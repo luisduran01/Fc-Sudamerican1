@@ -1,0 +1,11 @@
+{
+  "name": "fc-sudamerican1",
+  "version": "0.1.0",
+  "description": "FC Sudamerican1: videojuego de fútbol 3D original (WebGL2, sin dependencias en tiempo de ejecución)",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/simtest.mjs"
+  },
+  "license": "MIT"
+}
