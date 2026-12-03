@@ -253,15 +253,32 @@ export function pass(match, p, o = {}) {
   const e = passSigma(match, p, ang, 0.034, first);
   ang += rng.gauss() * e.sigma;
   speed *= Math.max(0.94, e.pow) * (1 + rng.gauss() * 0.035);
-  startKick(p, 0, first ? 0.06 : 0.11, 0.3, ang, () => {
-    if (release(match, p, Math.cos(ang) * speed, 0, Math.sin(ang) * speed, 0, 0, { type: 'pass', target: t })) {
+  const passSpin = (p.a.pase >= 72 && t && laneRisk(p.team, b.x, b.z, tx, tz, speed) > 0.22)
+    ? Math.sign(angDiff(p.facing, ang) || 1) * 0.18 : 0;
+  const dink = !!o.dink;
+  const relAng = Math.abs(angDiff(p.facing, ang));
+  const backheel = !dink && !first && relAng > 2.2 && p.a.pase >= 70;
+  const rabona = !dink && !first && !backheel && relAng > 1.05 && (p.a.pase >= 80 || p.a.regate >= 82);
+  const kickAnim = dink ? 2 : backheel ? -2 : rabona ? -1 : 0;
+  const kickFace = backheel ? p.facing : rabona ? p.facing + Math.sign(angDiff(p.facing, ang)) * 0.42 : ang;
+  const vy = dink ? clamp(2.1 + (speed - 8) * 0.08, 2.0, 3.2) : 0;
+  startKick(p, kickAnim, first ? 0.06 : 0.11, 0.3, kickFace, () => {
+    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpin, dink ? 0.04 : 0, { type: 'pass', target: t })) {
       p.team.stats.passes++;
+      if (o.oneTwo && !p.isGK) {
+        const gx = clamp(p.x + p.team.dir * 16, -HL + 4, HL - 4);
+        const gz = clamp(p.z + (o.dirz || 0) * 4.5, -HW + 3, HW - 3);
+        p.ai.runTo = { x: gx, z: gz, until: match.clock + 2.6 };
+        p.ai.runMode = 'run';
+        p.ai.runT = 2.6;
+        match.emit('tacticalCall', { side: p.team.side, team: p.team, kind: 'oneTwo', player: p });
+      }
     }
   });
   return true;
 }
 
-/** Pase al hueco: el balón va al espacio que ataca el compañero. */
+/** Pase al hueco: el balón va al espacio que ataca el compañero (raso o bombeado). */
 export function throughPass(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
@@ -272,11 +289,13 @@ export function throughPass(match, p, o = {}) {
   const D = Math.hypot(plan.x - b.x, plan.z - b.z);
   let ang = Math.atan2(plan.z - b.z, plan.x - b.x);
   const e = passSigma(match, p, ang, 0.036, first);
-  const blocked = D > 17 && laneRisk(p.team, b.x, b.z, lerp(b.x, plan.x, 0.6), lerp(b.z, plan.z, 0.6), 18) > 0.6;
+  const risk = laneRisk(p.team, b.x, b.z, lerp(b.x, plan.x, 0.6), lerp(b.z, plan.z, 0.6), 18);
+  const blocked = !!o.lofted || (D > 17 && risk > 0.6);
+  const throughSpin = !blocked && p.a.pase >= 74 && risk > 0.25 ? Math.sign(angDiff(p.facing, ang) || 1) * 0.28 : 0;
   let v;
   if (blocked) {
     // Por arriba: balón picado a la espalda de la defensa.
-    v = aimVelocity(b.x, b.z, plan.x, plan.z, 0.45, 0, 0.2, b.y);
+    v = aimVelocity(b.x, b.z, plan.x, plan.z, 0.48, 0, 0.2, b.y);
     rotate(v, rng.gauss() * e.sigma);
   } else {
     const speed = clamp(Math.max(rollSpeedForTime(D, plan.time), rollSpeedFor(D, 2.5)), 8, 26) * Math.max(0.94, e.pow);
@@ -284,9 +303,17 @@ export function throughPass(match, p, o = {}) {
     v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
   }
   startKick(p, blocked ? 2 : 0, first ? 0.06 : 0.12, 0.32, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, 0, blocked ? 0.2 : 0, { type: 'through', target: plan.t })) {
+    if (release(match, p, v.vx, v.vy, v.vz, throughSpin, blocked ? 0.2 : 0, { type: 'through', target: plan.t })) {
       p.team.stats.passes++;
       plan.t.ai.runTo = { x: plan.x, z: plan.z, until: match.clock + plan.time + 1.6 };
+      if (o.oneTwo && !p.isGK) {
+        const gx = clamp(p.x + p.team.dir * 16, -HL + 4, HL - 4);
+        const gz = clamp(p.z + (o.dirz || 0) * 4.5, -HW + 3, HW - 3);
+        p.ai.runTo = { x: gx, z: gz, until: match.clock + 2.6 };
+        p.ai.runMode = 'run';
+        p.ai.runT = 2.6;
+        match.emit('tacticalCall', { side: p.team.side, team: p.team, kind: 'oneTwo', player: p });
+      }
     }
   });
   return true;
@@ -348,14 +375,18 @@ export function cross(match, p, o = {}) {
     tx = lerp(tx, mate.x + mate.vx * 0.7, 0.6);
     tz = lerp(tz, mate.z + mate.vz * 0.7, 0.6);
   }
-  const curl = o.curl !== undefined ? o.curl : -side * 0.38;
-  const v = aimVelocity(b.x, b.z, tx, tz, angle, curl, 0.05, b.y, 1.75);
+  const curl = o.curl !== undefined ? o.curl : -side * (0.56 + (p.a.pase / 100) * 0.28);
+  const drivenCross = !!o.driven;
+  if (drivenCross) angle = Math.min(angle, 0.28);
+  const v = aimVelocity(b.x, b.z, tx, tz, angle, curl, drivenCross ? -0.05 : 0.05, b.y, drivenCross ? 1.05 : 1.75);
   const e = passSigma(match, p, v.yaw, 0.046, first);
   rotate(v, rng.gauss() * e.sigma);
   const k = e.pow * (1 + rng.gauss() * 0.04);
   v.vx *= k; v.vy *= k; v.vz *= k;
-  startKick(p, 2, first ? 0.08 : 0.16, 0.38, v.yaw, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, curl, 0.05, { type: 'cross', target: mate })) p.team.stats.passes++;
+  const rabona = !first && Math.abs(angDiff(p.facing, v.yaw)) > 1.05 && (p.a.pase >= 82 || p.a.regate >= 82);
+  const kickFace = rabona ? p.facing + Math.sign(angDiff(p.facing, v.yaw)) * 0.45 : v.yaw;
+  startKick(p, rabona ? -1 : 2, first ? 0.08 : 0.16, 0.38, kickFace, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, curl, drivenCross ? -0.05 : 0.05, { type: 'cross', target: mate })) p.team.stats.passes++;
   });
   return true;
 }
@@ -364,11 +395,16 @@ export function cross(match, p, o = {}) {
 // Tiros
 // ---------------------------------------------------------------------------
 
-export const SHOT_NAMES = { low: 'RASO', mid: 'MEDIA ALTURA', high: 'ALTO', finesse: 'COLOCADO', power: 'POTENTE', chip: 'VASELINA', outside: 'EXTERIOR', driven: 'RASO POTENTE' };
+export const SHOT_NAMES = {
+  low: 'RASO', mid: 'MEDIA ALTURA', high: 'ALTO', finesse: 'CON EFECTO',
+  power: 'POTENTE', knuckle: 'FOLHA SECA', chip: 'VASELINA',
+  outside: 'EXTERIOR', trivela: 'TRIVELA', driven: 'RASO POTENTE',
+  volley: 'VOLEA', bicycle: 'CHILENA', scissor: 'TIJERA', header: 'CABEZA',
+};
 
 export function shotKind(power, finesse, style = '') {
-  if (style === 'outside') return 'outside';
-  if (style === 'power') return 'power';
+  if (style === 'outside') return 'trivela';
+  if (style === 'power') return power >= 0.88 ? 'knuckle' : 'power';
   if (style === 'driven') return 'driven';
   if (finesse) return 'finesse';
   if (power < 0.3) return 'low';
@@ -377,7 +413,7 @@ export function shotKind(power, finesse, style = '') {
   return 'power';
 }
 
-/** Disparo. o: { dirz, power, finesse, aimZ, aimY } */
+/** Disparo. o: { dirz, power, finesse, aimZ, aimY, style, perfect } */
 export function shoot(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
@@ -391,67 +427,80 @@ export function shoot(match, p, o = {}) {
   if (o.aimZ !== undefined) zT = o.aimZ;
   else if (Math.abs(o.dirz || 0) > 0.35) zT = Math.sign(o.dirz) * 2.95;
   else {
-    // Sin dirección marcada: al lado más abierto, sin ajustar siempre al palo
-    const spread = p.team.isUser ? 2.5 : 1.3 + rng.next() * 1.8;
+    const spread = p.team.isUser ? 2.55 : 1.3 + rng.next() * 1.8;
     if (gk && Math.abs(gk.z) > 0.35) zT = (gk.z > 0 ? -1 : 1) * spread;
     else zT = (Math.abs(b.z) > 1 ? -Math.sign(b.z) : rng.chance(0.5) ? 1 : -1) * spread;
   }
-  if (finesse) zT = clamp(zT * 1.15, -3.3, 3.3);
+  if (finesse || style === 'outside') zT = clamp(zT * 1.16, -3.35, 3.35);
   const D = Math.hypot(gx - b.x, zT - b.z);
   let ang = Math.atan2(zT - b.z, gx - b.x);
   const pen = kickPenalty(p, ang);
-  let speed = (15 + 14 * power) * (0.8 + (0.28 * p.a.tiro) / 100) * pen.pow;
+  let speed = (15.2 + 14.2 * power) * (0.8 + (0.28 * p.a.tiro) / 100) * pen.pow;
   let yT;
   if (o.aimY !== undefined) yT = o.aimY;
-  else if (finesse) yT = 0.4 + power * 1.6;
-  else if (power < 0.3) yT = 0.15;
-  else if (power < 0.65) yT = 0.3 + ((power - 0.3) / 0.35) * 1.2;
-  else yT = 1.5 + ((power - 0.65) / 0.35) * 1.25;
-  if (style === 'driven') yT = 0.16 + power * 0.22;
+  else if (finesse || style === 'outside') yT = 0.45 + power * 1.65;
+  else if (power < 0.3) yT = 0.16;
+  else if (power < 0.65) yT = 0.32 + ((power - 0.3) / 0.35) * 1.18;
+  else yT = 1.45 + ((power - 0.65) / 0.35) * 1.2;
+  if (style === 'driven') yT = 0.14 + power * 0.22;
+
+  const tech = 0.76 + (p.a.tiro / 100) * 0.36;
   let spin = rng.gauss() * 0.06;
+  let lift = 0;
   if (finesse) {
-    speed *= 0.8;
-    spin = -Math.sign(zT || 1) * dir * 0.5;
+    speed *= 0.89;
+    spin = -Math.sign(zT || 1) * dir * 0.9 * tech;
+    lift = -0.18;
   } else if (style === 'outside') {
-    spin = (o.dirz < 0 ? -1 : 1) * dir * 0.72;
-    speed *= 0.94;
+    const curveSide = Math.abs(o.dirz || 0) > 0.25 ? Math.sign(o.dirz) : (zT >= 0 ? 1 : -1);
+    spin = curveSide * dir * 1.04 * tech;
+    speed *= 0.98;
+    lift = -0.15;
   } else if (style === 'power') {
-    speed *= 1.1;
-    spin *= 0.35;
-  } else if (style === 'driven') {
     speed *= 1.14;
-    spin *= 0.3;
-  } else if (o.curl) spin = o.curl;
+    spin *= 0.25;
+    lift = -0.28; // efecto folha seca: sube tenso y cae en picado
+  } else if (style === 'driven') {
+    speed *= 1.16;
+    spin *= 0.28;
+    lift = -0.08;
+  } else if (o.curl) {
+    spin = o.curl;
+    lift = o.lift ?? -0.14;
+  }
   const perfect = !!o.perfect;
   if (perfect) speed *= 1.12;
-  const sol = solveShot(D, speed, yT, spin, b.y);
+  const sol = solveShot(D, speed, yT, spin, b.y, lift);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
-  let sigma = 0.064 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.6) * pen.err *
-    (1 + Math.max(0, power - 0.82) * 3) * p.team.profile.shotError * (first ? 1.35 : 1) * (finesse ? 0.8 : 1) * cap;
-  if (perfect) sigma *= 0.45;
+  let sigma = 0.062 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.6) * pen.err *
+    (1 + Math.max(0, power - 0.82) * 2.8) * p.team.profile.shotError * (first ? 1.32 : 1) * (finesse ? 0.78 : 1) * cap;
+  if (perfect) sigma *= 0.44;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
-  const elev = sol.elev + rng.gauss() * sigma * 0.55;
+  const elev = sol.elev + rng.gauss() * sigma * 0.52;
   const q = shotQuality(match, p);
   const ch = Math.cos(elev) * speed;
-  const kind = shotKind(power, finesse, style);
-  const kickAnim = (b.y > 0.85 && first) ? 4 : (finesse || style === 'outside') ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
-  startKick(p, kickAnim, first ? 0.07 : 0.18, 0.42, ang, () => {
-    release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, 0, {
+  const volley = first && b.y > 0.45;
+  const bicycle = first && b.y > 0.92 && Math.abs(angDiff(p.facing, ang)) > 1.25;
+  const scissor = !bicycle && first && b.y >= 0.58 && b.y <= 1.28 && Math.abs(angDiff(p.facing, ang)) >= 0.72;
+  const kind = bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
+  const kickAnim = bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : style === 'outside' ? 6 : finesse ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  startKick(p, kickAnim, first ? 0.065 : 0.17, kickAnim === 4 || kickAnim === 7 ? 0.46 : 0.42, ang, () => {
+    release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, lift, {
       type: 'shot', shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, time: match.clock },
     });
   });
   return true;
 }
 
-/** Golpeo potente: trayectoria tensa, gran velocidad y mayor riesgo técnico. */
+/** Golpeo potente: trayectoria tensa con efecto descendente (folha seca). */
 export function powerShot(match, p, o = {}) {
-  return shoot(match, p, { ...o, style: 'power', power: clamp(o.power ?? 0.86, 0.78, 1) });
+  return shoot(match, p, { ...o, style: 'power', power: clamp(o.power ?? 0.86, 0.76, 1) });
 }
 
-/** Tiro de exterior: curva lateral pronunciada con el empeine exterior. */
+/** Tiro de exterior / trivela: curva lateral pronunciada con el empeine exterior. */
 export function outsideShot(match, p, o = {}) {
-  return shoot(match, p, { ...o, style: 'outside', power: clamp(o.power ?? 0.55, 0.35, 0.9) });
+  return shoot(match, p, { ...o, style: 'outside', power: clamp(o.power ?? 0.62, 0.36, 0.94) });
 }
 
 /** Vaselina: balón bombeado por encima del portero. */
@@ -501,36 +550,45 @@ export function clearBall(match, p, o = {}) {
 }
 
 /** Cabezazo. mode: 'shot' | 'pass' | 'clear'. Se ejecuta en el momento del contacto. */
-export function header(match, p, mode) {
+export function header(match, p, mode, opts = {}) {
   const b = match.ball, rng = match.rng;
   const dir = p.team.dir, gx = HL * dir;
+  const pow = clamp(opts.power ?? 0.5, 0, 1);
+  const diving = p.state === 'jump' && p.aux === 2;
   let vx, vy, vz, target = null, meta;
   if (mode === 'shot') {
     const gk = p.team.opponent.gk;
-    const zT = (gk && gk.z > 0 ? -1 : 1) * (0.9 + rng.next() * 1.8);
+    const zT = Math.abs(opts.dirz || 0) > 0.25
+      ? Math.sign(opts.dirz) * 2.85
+      : (gk && gk.z > 0 ? -1 : 1) * (1.0 + rng.next() * 1.85);
     const D = Math.hypot(gx - b.x, zT - b.z);
     const contested = nearestOpponentDist(p.team, p.x, p.z) < 1.3;
-    const speed = (10.5 + p.a.fisico * 0.055) * (contested ? 0.88 : 1);
-    const sol = solveShot(D, speed, 0.7, 0, b.y);
-    const sigma = 0.14 * (1.7 - p.a.tiro / 160 - p.a.fisico / 250) * p.team.profile.shotError * (contested ? 1.5 : 1);
+    const speed = (11.2 + p.a.fisico * 0.06 + pow * 2.2) * (diving ? 1.12 : 1) * (contested ? 0.9 : 1);
+    const targetY = pow > 0.62 ? 0.22 : 0.66; // cabezazo picado al césped o colocado
+    const sol = solveShot(D, speed, targetY, 0, b.y);
+    const sigma = 0.13 * (1.7 - p.a.tiro / 160 - p.a.fisico / 250) * p.team.profile.shotError * (contested ? 1.45 : 1);
     const ang = Math.atan2(zT - b.z, gx - b.x) + rng.gauss() * sigma;
-    const elev = sol.elev + rng.gauss() * sigma * 0.6;
+    const elev = sol.elev + rng.gauss() * sigma * 0.55;
     vx = Math.cos(ang) * Math.cos(elev) * speed; vy = Math.sin(elev) * speed; vz = Math.sin(ang) * Math.cos(elev) * speed;
     const q = shotQuality(match, p);
-    meta = { type: 'shot', header: true, shot: { team: p.team, shooter: p, xg: q.xg * 0.6, dist: q.d, kind: 'header', time: match.clock } };
+    meta = { type: 'shot', header: true, shot: { team: p.team, shooter: p, xg: q.xg * 0.65, dist: q.d, kind: 'header', time: match.clock } };
   } else if (mode === 'pass') {
-    target = findPassTarget(match, p, dir, 0, 0.2, { min: 3, max: 20, pref: 9, maxAng: 2.2 });
-    let ang, sp = 9.5;
+    const dx = opts.dirx || dir, dz = opts.dirz || 0;
+    target = findPassTarget(match, p, dx, dz, pow, { min: 3, max: 22, pref: 9 + pow * 6, maxAng: 2.2 });
+    let ang, sp = 9.5 + pow * 3;
     if (target) {
       ang = Math.atan2(target.z - b.z, target.x - b.x);
-      sp = clamp(Math.hypot(target.x - b.x, target.z - b.z) * 0.9 + 3, 7, 14);
-    } else ang = Math.atan2(rng.gauss() * 0.4, dir);
-    ang += rng.gauss() * 0.12;
-    vx = Math.cos(ang) * sp; vz = Math.sin(ang) * sp; vy = 1.2;
+      sp = clamp(Math.hypot(target.x - b.x, target.z - b.z) * 0.9 + 3.2, 7, 15);
+    } else ang = (opts.dirx || opts.dirz) ? Math.atan2(dz, dx) : Math.atan2(rng.gauss() * 0.4, dir);
+    ang += rng.gauss() * 0.11;
+    vx = Math.cos(ang) * sp; vz = Math.sin(ang) * sp; vy = 1.25;
     meta = { type: 'header', target };
   } else {
-    const ang = Math.atan2((Math.abs(b.z) > 4 ? Math.sign(b.z) : rng.gauss()) * 0.6, dir) + rng.gauss() * 0.2;
-    const sp = 12 + p.a.fisico * 0.045;
+    let ang;
+    if (opts.dirx || opts.dirz) ang = Math.atan2(opts.dirz, Math.abs(opts.dirx) > 0.1 ? opts.dirx : dir * 0.6);
+    else ang = Math.atan2((Math.abs(b.z) > 4 ? Math.sign(b.z) : rng.gauss()) * 0.6, dir);
+    ang += rng.gauss() * 0.18;
+    const sp = 12.5 + p.a.fisico * 0.05;
     vx = Math.cos(ang) * sp * 0.82; vz = Math.sin(ang) * sp * 0.82; vy = sp * 0.55;
     meta = { type: 'clear', header: true };
   }
@@ -547,7 +605,7 @@ export function header(match, p, mode) {
   b.predTick = -1;
   p.cooldownControl = 0.4;
   match.rules.onKick(p, meta);
-  match.emit('kick', { player: p, type: 'header', speed: Math.hypot(vx, vy, vz) });
+  match.emit('kick', { player: p, type: 'header', speed: Math.hypot(vx, vy, vz), header: true });
 }
 
 /** Saque de banda con las manos. */
@@ -575,56 +633,210 @@ export function throwIn(match, p, o = {}) {
   return true;
 }
 
+/** Saque rápido del portero con la mano hacia un compañero desmarcado. */
+export function gkThrow(match, p, o = {}) {
+  const b = match.ball;
+  if (b.owner !== p) return false;
+  const pow = o.power ?? 0.4;
+  const t = o.target || findPassTarget(match, p, o.dirx || p.team.dir, o.dirz || 0, pow, { min: 5, max: 38, pref: 12 + pow * 20, maxAng: 1.9 });
+  let v;
+  if (t) {
+    const lead = clamp(Math.hypot(t.x - b.x, t.z - b.z) / 24, 0.15, 0.65);
+    v = aimVelocity(b.x, b.z, t.x + t.vx * lead, t.z + t.vz * lead, pow > 0.55 ? 0.32 : 0.18, 0, 0, 1.45, 0.35);
+  } else {
+    const ang = (o.dirx || o.dirz) ? Math.atan2(o.dirz, o.dirx) : (p.team.dir > 0 ? 0 : Math.PI);
+    const sp = 14 + pow * 10;
+    v = { vx: Math.cos(ang) * sp, vy: 2.4 + pow * 2.2, vz: Math.sin(ang) * sp, yaw: ang };
+  }
+  p.facing = v.yaw;
+  p.setState('throw', 0.42, 0);
+  p.kickAngle = v.yaw;
+  p.pending = {
+    at: 0.19,
+    fn: () => {
+      if (release(match, p, v.vx, v.vy, v.vz, 0, 0, { type: 'pass', target: t })) p.team.stats.passes++;
+    },
+  };
+  return true;
+}
+
+/** Saque de volea / despeje largo tenso del portero (drop kick estilo FIFA/PES). */
+export function dropKick(match, p, o = {}) {
+  const b = match.ball;
+  if (b.owner !== p) return false;
+  const pow = o.power ?? 0.7;
+  const t = o.target || findPassTarget(match, p, o.dirx || p.team.dir, o.dirz || 0, pow, { min: 22, max: 66, pref: 38 + pow * 20, maxAng: 1.8 });
+  let v;
+  if (t) {
+    v = aimVelocity(b.x, b.z, clamp(t.x + t.vx * 1.1, -HL + 3, HL - 3), clamp(t.z + t.vz * 1.1, -HW + 3, HW - 3), 0.38, 0, 0.14, 0.9, 1.3);
+  } else {
+    const ang = (o.dirx || o.dirz) ? Math.atan2(o.dirz, o.dirx) : (p.team.dir > 0 ? 0 : Math.PI);
+    const sp = 23 + pow * 6;
+    v = { vx: Math.cos(ang) * sp * 0.9, vy: sp * 0.42, vz: Math.sin(ang) * sp * 0.9, yaw: ang };
+  }
+  b.held = false;
+  if (p.state === 'hold') p.setState('free');
+  b.y = 0.65;
+  b.x = p.x + Math.cos(v.yaw) * 0.5; b.z = p.z + Math.sin(v.yaw) * 0.5;
+  startKick(p, 4, 0.14, 0.38, v.yaw, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, 0, 0.14, { type: 'lob', target: t })) p.team.stats.passes++;
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Regate y protección
 // ---------------------------------------------------------------------------
+
+function stunCloseDefenders(match, p, radius, stunDur, forcePush = 0.5) {
+  const quality = p.a.regate / 100;
+  for (const o of p.team.opponent.players) {
+    if (o.isGK || o.state !== 'free') continue;
+    const dx = o.x - p.x, dz = o.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < radius && d > 1e-4) {
+      const resist = clamp((o.a.defensa / 100) * 0.55 - quality * 0.3, 0.1, 0.65);
+      if (match.rng.next() > resist) {
+        o.setState('stun', stunDur, 0);
+        o.vx += (dx / d) * forcePush;
+        o.vz += (dz / d) * forcePush;
+      }
+    }
+  }
+}
 
 /** Recorte: cambio brusco de dirección que descoloca al defensor. */
 export function feint(match, p, dirx, dirz) {
   if (match.ball.owner !== p || p.state !== 'free' || p.cooldownFeint > 0) return false;
   if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
   const l = Math.hypot(dirx, dirz) || 1;
-  const sp = Math.min(p.topSpeed() * 1.04, p.speed * 0.6 + 3.2 + p.a.regate * 0.025);
+  const ang = Math.atan2(dirz, dirx);
+  const side = Math.sign(angDiff(p.facing, ang) || 1);
+  const sp = Math.min(p.topSpeed() * 1.05, p.speed * 0.58 + 3.4 + p.a.regate * 0.026);
   p.vx = (dirx / l) * sp;
   p.vz = (dirz / l) * sp;
-  p.facing = Math.atan2(dirz, dirx);
-  p.feintT = 0.5;
-  p.cooldownFeint = Math.max(0.72, 1.2 - p.a.regate * 0.003);
+  p.facing = ang;
+  p.feintDur = 0.48;
+  p.feintT = 0.48;
+  p.feintSide = side;
+  p.feintKind = 'cut';
+  p.cooldownFeint = Math.max(0.68, 1.15 - p.a.regate * 0.003);
   p.aux = 1;
+  stunCloseDefenders(match, p, 1.9, 0.28, 0.4);
   match.emit('feint', { player: p, kind: 'cut' });
   return true;
 }
 
-/** Habilidad contextual: bicicleta, elástico o salida explosiva según presión. */
+/** Amago de tiro: cancela la carga de disparo/centro y corta en seco descolocando al rival. */
+export function fakeShot(match, p, dirx, dirz) {
+  if (match.ball.owner !== p || p.state !== 'free' || p.cooldownFeint > 0) return false;
+  const hasDir = dirx || dirz;
+  const ang = hasDir ? Math.atan2(dirz, dirx) : p.facing + (p.data.number % 2 === 0 ? 0.85 : -0.85);
+  const side = Math.sign(angDiff(p.facing, ang) || 1);
+  const sp = Math.min(p.topSpeed() * 1.08, Math.max(4.4, p.speed * 0.65 + 3.6));
+  p.vx = Math.cos(ang) * sp;
+  p.vz = Math.sin(ang) * sp;
+  p.facing = ang;
+  p.feintDur = 0.54;
+  p.feintT = 0.54;
+  p.feintSide = side;
+  p.feintKind = 'fakeshot';
+  p.cooldownFeint = Math.max(0.75, 1.2 - p.a.regate * 0.003);
+  p.aux = 1;
+  stunCloseDefenders(match, p, 2.35, 0.38, 0.7);
+  match.emit('feint', { player: p, kind: 'fakeshot' });
+  return true;
+}
+
+/** Autopase largo en carrera (knock-on) con posibilidad de auto-caño al rival frontal. */
+export function knockOn(match, p, dirx, dirz) {
+  if (match.ball.owner !== p || p.state !== 'free' || p.knockOnT > 0 || p.stamina < 0.1) return false;
+  const ang = (dirx || dirz) ? Math.atan2(dirz, dirx) : p.facing;
+  const fx = Math.cos(ang), fz = Math.sin(ang);
+  let bridged = false;
+  for (const o of p.team.opponent.players) {
+    if (o.isGK || o.state !== 'free') continue;
+    const rx = o.x - p.x, rz = o.z - p.z;
+    const along = rx * fx + rz * fz;
+    const perp = Math.abs(rx * fz - rz * fx);
+    if (along > 0.45 && along < 2.4 && perp < 0.75 && p.a.regate >= 76 && match.rng.chance(0.52)) {
+      o.cooldownControl = 0.42;
+      o.setState('stun', 0.38, 0);
+      match.emit('nutmeg', { victim: o, passer: p });
+      bridged = true;
+      break;
+    }
+  }
+  const sp = Math.min(p.topSpeed() * 1.1, Math.max(6.2, p.speed * (bridged ? 1.18 : 1.14)));
+  p.vx = fx * sp;
+  p.vz = fz * sp;
+  p.facing = ang;
+  p.knockOnT = bridged ? 0.46 : 0.38;
+  p.stamina = Math.max(0, p.stamina - 0.022);
+  match.emit('feint', { player: p, kind: bridged ? 'bridge' : 'knockon' });
+  return true;
+}
+
+/** Habilidad contextual FIFA/PES: Croqueta, Ruleta 360°, Elástico, Bicicleta, Sombrero, Espuela (Rainbow) o Drag-back. */
 export function skillMove(match, p, dirx, dirz) {
   if (match.ball.owner !== p || p.state !== 'free' || p.cooldownFeint > 0) return false;
-  const mv = Math.hypot(dirx, dirz) > 0.1 ? Math.atan2(dirz, dirx) : p.facing;
-  let nearest = null, nd = 3.4;
+  const hasDir = Math.hypot(dirx, dirz) > 0.1;
+  const mv = hasDir ? Math.atan2(dirz, dirx) : p.facing;
+  const relAng = angDiff(p.facing, mv);
+  let nearest = null, nd = 3.5;
   for (const o of p.team.opponent.players) {
     const d = Math.hypot(o.x - p.x, o.z - p.z);
     if (d < nd) { nd = d; nearest = o; }
   }
-  const side = nearest ? Math.sign(Math.sin(mv - Math.atan2(nearest.z - p.z, nearest.x - p.x)) || 1) : 1;
+  const side = nearest ? Math.sign(Math.sin(mv - Math.atan2(nearest.z - p.z, nearest.x - p.x)) || 1) : (Math.sign(relAng) || 1);
   const quality = clamp((p.a.regate * 0.65 + p.a.control * 0.35) / 100, 0.25, 1);
-  const kind = nd < 2.1 ? 'elastico' : p.speed > 3.2 ? 'stepover' : 'burst';
-  const difficulty = nearest ? clamp(0.18 + (nearest.a.defensa - p.a.regate) * 0.004 + (nd < 1.4 ? 0.16 : 0), 0.08, 0.72) : 0;
-  if (difficulty > 0 && match.rng.next() < difficulty * (1.05 - quality * 0.35)) {
-    p.stamina = Math.max(0, p.stamina - 0.035);
-    p.cooldownControl = 0.45;
-    p.feintT = 0.18;
-    p.aux = 4;
+
+  let kind = 'stepover', auxCode = 2, dur = 0.52;
+  if (Math.abs(relAng) > 2.05) {
+    kind = 'roulette'; auxCode = 4; dur = 0.62;
+  } else if (hasDir && Math.abs(relAng) > 1.35 && p.speed < 3.4) {
+    kind = 'dragback'; auxCode = 7; dur = 0.5;
+  } else if (nd < 2.25 && quality > 0.72 && p.a.regate >= 82 && p.speed < 4.7 && Math.abs(relAng) < 0.52) {
+    kind = 'rainbow'; auxCode = 6; dur = 0.64;
+  } else if (nd < 2.4 && hasDir && Math.abs(relAng) > 0.62) {
+    kind = 'croqueta'; auxCode = 5; dur = 0.48;
+  } else if (nd < 2.0 && quality > 0.62 && p.speed < 5.6 && Math.abs(relAng) < 0.6) {
+    kind = 'sombrero'; auxCode = 6; dur = 0.58;
+  } else if (nd < 2.55) {
+    kind = 'elastico'; auxCode = 3; dur = 0.58;
+  } else if (p.speed > 3.2) {
+    kind = 'stepover'; auxCode = 2; dur = 0.52;
+  } else {
+    kind = 'croqueta'; auxCode = 5; dur = 0.46;
+  }
+
+  const difficulty = nearest ? clamp(0.15 + (nearest.a.defensa - p.a.regate) * 0.004 + (nd < 1.35 ? 0.14 : 0), 0.06, 0.68) : 0;
+  if (difficulty > 0 && match.rng.next() < difficulty * (1.02 - quality * 0.38)) {
+    p.stamina = Math.max(0, p.stamina - 0.032);
+    p.cooldownControl = 0.42;
+    p.setState('stun', 0.28, 0);
     match.emit('feint', { player: p, kind: 'failed' });
     return false;
   }
-  const angle = kind === 'elastico' ? mv + side * Math.PI * 0.5 : mv + side * 0.32;
-  const burst = kind === 'burst' ? 4.4 : 3.1 + quality * 1.7;
-  p.vx = Math.cos(angle) * Math.min(p.topSpeed() * 1.08, p.speed * 0.35 + burst);
-  p.vz = Math.sin(angle) * Math.min(p.topSpeed() * 1.08, p.speed * 0.35 + burst);
-  p.facing = angle;
-  p.feintT = kind === 'elastico' ? 0.62 : 0.48;
-  p.cooldownFeint = Math.max(0.9, 1.5 - p.a.regate * 0.004);
-  p.stamina = Math.max(0, p.stamina - (kind === 'burst' ? 0.025 : 0.045));
-  p.aux = kind === 'elastico' ? 3 : kind === 'stepover' ? 2 : 1;
+
+  let angle = mv;
+  if (kind === 'elastico') angle = mv + side * 0.72;
+  else if (kind === 'croqueta') angle = p.facing + side * 0.85;
+  else if (kind === 'roulette') angle = mv;
+  else if (kind === 'stepover') angle = mv + side * 0.28;
+
+  const burst = kind === 'rainbow' ? 5.1 : kind === 'sombrero' ? 4.8 : kind === 'croqueta' ? 4.4 : 3.2 + quality * 1.7;
+  p.vx = Math.cos(angle) * Math.min(p.topSpeed() * 1.08, p.speed * 0.36 + burst);
+  p.vz = Math.sin(angle) * Math.min(p.topSpeed() * 1.08, p.speed * 0.36 + burst);
+  p.facing = kind === 'roulette' ? mv : angle;
+  p.feintDur = dur;
+  p.feintT = dur;
+  p.feintSide = side;
+  p.feintKind = kind;
+  p.cooldownFeint = Math.max(0.85, 1.45 - p.a.regate * 0.004);
+  p.stamina = Math.max(0, p.stamina - 0.035);
+  p.aux = auxCode;
+  stunCloseDefenders(match, p, 2.25, 0.34, 0.55);
   match.emit('feint', { player: p, kind });
   return true;
 }
@@ -633,27 +845,29 @@ export function skillMove(match, p, dirx, dirz) {
 // Defensa
 // ---------------------------------------------------------------------------
 
-export function startTackle(match, p, slide, dirx = 0, dirz = 0) {
+export function startTackle(match, p, slide, dirx = 0, dirz = 0, opts = {}) {
   if (p.state !== 'free' || p.cooldownTackle > 0) return false;
   if (slide && p.stamina < 0.16) return false;
   const b = match.ball;
-  let ang = p.facing;
+  const prevFacing = p.facing;
+  let ang = prevFacing;
   const d = Math.hypot(b.x - p.x, b.z - p.z);
-  if (d < (slide ? 6 : 3.5)) {
-    // Apunta al balón, anticipando un poco su movimiento.
+  if (d < (slide ? 6.2 : 3.7)) {
     const k = slide ? 0.22 : 0.1;
     ang = Math.atan2(b.z + b.vz * k - p.z, b.x + b.vx * k - p.x);
   } else if (dirx || dirz) ang = Math.atan2(dirz, dirx);
+  const relAng = Math.abs(angDiff(prevFacing, ang));
+  const shoulder = !slide && (!!opts.shoulder || (relAng > 0.45 && d < 2.2 && p.speed > 3.2));
   p.tackleDir = ang;
   p.facing = ang;
-  p.tackleQuality = clamp(0.72 + p.a.defensa * 0.002 + p.a.control * 0.001 - p.fatigue * 0.18, 0.55, 1.05);
+  p.tackleQuality = clamp(0.74 + p.a.defensa * 0.002 + (shoulder ? p.a.fuerza * 0.0018 : p.a.control * 0.001) - p.fatigue * 0.18, 0.55, 1.08);
   p.tackleSlide = slide;
-  p.stamina = Math.max(0, p.stamina - (slide ? 0.055 : 0.018));
+  p.stamina = Math.max(0, p.stamina - (slide ? 0.052 : 0.018));
   p.tackleResolved = false;
-  const tackleAux = !slide && d < 1.65 && Math.abs(Math.sin(ang - p.facing)) > 0.45 ? 1 : 0;
-  p.setState(slide ? 'slide' : 'tackle', slide ? 0.74 : 0.34, tackleAux);
-  p.cooldownTackle = slide ? 1.25 : 0.72;
-  match.emit('tackleStart', { player: p, slide });
+  const tackleAux = slide ? 0 : shoulder ? 1 : d > 1.9 ? 2 : 0;
+  p.setState(slide ? 'slide' : 'tackle', slide ? 0.72 : 0.36, tackleAux);
+  p.cooldownTackle = slide ? 1.2 : 0.68;
+  match.emit('tackleStart', { player: p, slide, shoulder });
   return true;
 }
 
@@ -663,22 +877,24 @@ export function resolveTackle(match, p) {
   const slide = p.state === 'slide';
   const c = b.owner;
   if (c && c.team === p.team) return;
-  if (b.y > 0.9) return;
-  if (c && b.held) return; // no se puede entrar al portero con el balón en las manos
-  // La entrada normal debe poder alcanzar el balón que el rival adelanta
-  // durante un sprint, pero sigue exigiendo orientación y timing.
+  if (b.y > 0.92) return;
+  if (c && b.held) return;
   const toBallX = b.x - p.x, toBallZ = b.z - p.z;
   const toBall = Math.hypot(toBallX, toBallZ) || 1;
   const approach = (Math.cos(p.tackleDir) * toBallX + Math.sin(p.tackleDir) * toBallZ) / toBall;
-  const reach = (slide ? 1.45 : 1.12) * (approach < 0.25 ? 0.74 : approach > 0.78 ? 1.06 : 0.92);
+  const reach = (slide ? 1.48 : 1.14) * (approach < 0.25 ? 0.74 : approach > 0.78 ? 1.06 : 0.92);
   const fx = p.x + Math.cos(p.tackleDir) * 0.55, fz = p.z + Math.sin(p.tackleDir) * 0.55;
   if (Math.hypot(fx - b.x, fz - b.z) > reach) {
     if (slide) {
-      // Entrada que se lleva por delante a un rival sin tocar balón.
       for (const o of p.team.opponent.players) {
-        if (o.isGK || o.state === 'down') continue;
+        if (o.isGK || o.state === 'down' || o.state === 'jump') continue;
         if (Math.hypot(o.x - p.x, o.z - p.z) < 0.75 && p.speed > 3) {
           p.tackleResolved = true;
+          if (o.feintT > 0.16 && rng.chance(0.35 + o.a.regate * 0.004)) {
+            o.jumpH = 0.32;
+            o.setState('jump', 0.34, 3); // salta limpiamente la barrida
+            return;
+          }
           if (rng.chance(0.75)) match.rules.foul(p, o, { slide: true, behind: false, late: true, relativeSpeed: p.speed, noBall: true });
           return;
         }
@@ -688,8 +904,7 @@ export function resolveTackle(match, p) {
   }
   p.tackleResolved = true;
   if (!c) {
-    // Balón suelto: lo puntea hacia delante.
-    const sp = slide ? 7.5 : 4.5;
+    const sp = slide ? 7.6 : 4.6;
     b.vx = Math.cos(p.tackleDir) * sp + rng.gauss();
     b.vz = Math.sin(p.tackleDir) * sp + rng.gauss();
     b.vy = slide ? 1.5 : 0;
@@ -700,6 +915,14 @@ export function resolveTackle(match, p) {
     b.predTick = -1;
     p.cooldownControl = 0.25;
     match.emit('tackle', { player: p, clean: true, slide });
+    return;
+  }
+  // Si el atacante ejecuta un regate bien medido ante una barrida, puede saltarla
+  if (slide && c.feintT > 0.16 && rng.chance(0.28 + (c.a.regate / 100) * 0.35)) {
+    c.jumpH = 0.34;
+    c.setState('jump', 0.34, 3);
+    p.setState('down', 0.5, 1);
+    match.emit('tackle', { player: p, victim: c, clean: false, slide });
     return;
   }
   const prof = p.team.profile;
@@ -726,29 +949,28 @@ export function resolveTackle(match, p) {
   if (r < prob) {
     c.cooldownControl = 0.55;
     c.shielding = false;
-    c.setState('stun', slide ? 0.52 : 0.3);
+    c.setState('stun', slide ? 0.52 : 0.32);
     p.team.stats.tackles++;
     if (!slide && r < prob * 0.55) {
       match.giveBall(p, true);
     } else {
       b.owner = null;
-      const sp = 4 + rng.next() * 3;
-      b.vx = Math.cos(p.tackleDir) * sp + rng.gauss() * 1.5;
-      b.vz = Math.sin(p.tackleDir) * sp + rng.gauss() * 1.5;
-      b.vy = slide ? 1.2 : 0;
+      const sp = (slide ? 5.2 : 3.8) + rng.next() * 3;
+      b.vx = Math.cos(p.tackleDir) * sp + rng.gauss() * 1.4;
+      b.vz = Math.sin(p.tackleDir) * sp + rng.gauss() * 1.4;
+      b.vy = slide ? 1.35 : 0.2;
       b.lastTouch = p;
       b.kickType = 'tackle';
       b.passTarget = null;
       b.offside = null;
       b.shot = null;
       b.predTick = -1;
-      p.cooldownControl = slide ? 0.5 : 0.15;
+      p.cooldownControl = slide ? 0.45 : 0.15;
     }
-    match.emit('tackle', { player: p, victim: c, clean: true, slide });
+    match.emit('tackle', { player: p, victim: c, clean: true, slide, shoulder: !slide && p.aux === 1 });
   } else if (rng.chance(foulP)) {
     match.rules.foul(p, c, { slide, behind, late, relativeSpeed, ballFirst });
   } else {
-    // Entrada fallida: el defensor queda superado un instante.
     if (!slide) p.setState('stun', 0.34);
     else p.setState('down', 0.52, 1);
     match.emit('tackle', { player: p, victim: c, clean: false, slide });

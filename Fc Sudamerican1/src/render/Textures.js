@@ -6,7 +6,7 @@ import { RNG, shade, hexToRgb } from '../core/MathUtils.js';
 import { drawCrest } from './Crests.js';
 
 const { HL, HW, BOX_D, BOX_HW, SIX_D, SIX_HW, PEN_SPOT, CIRCLE_R, MARGIN_X, MARGIN_Z, GOAL_HW } = PITCH;
-const FONT = '"Oswald", "Arial Narrow", Impact, sans-serif';
+const FONT = '"Barlow Condensed", "Oswald", "Arial Narrow", sans-serif';
 
 const memo = new Map();
 /** Las texturas fijas se dibujan una sola vez y se reutilizan entre partidos. */
@@ -33,29 +33,76 @@ function drawPitch(size, mode = 'dry') {
   const c = canvas(W, H), x = c.getContext('2d');
   const s = W / TW;
   const X = (m) => (m + HL + MARGIN_X) * s, Z = (m) => (m + HW + MARGIN_Z) * s;
-  const baseCol = mode === 'rain' ? '#0b3a1b' : mode === 'snow' ? '#123e28' : '#0f4c23';
-  const bandA = mode === 'rain' ? '#0e5225' : mode === 'snow' ? '#175234' : '#14622d';
-  const bandB = mode === 'rain' ? '#093d1b' : mode === 'snow' ? '#114129' : '#0e4921';
-  x.fillStyle = baseCol;
+
+  // Base exterior (banda técnica / contorno fuera del césped de juego)
+  const apronCol = mode === 'rain' ? '#0a2d16' : mode === 'snow' ? '#133322' : '#0c361a';
+  const baseCol = mode === 'rain' ? '#0e411f' : mode === 'snow' ? '#15442b' : '#135225';
+  const bandA = mode === 'rain' ? '#125629' : mode === 'snow' ? '#1b5838' : '#186730';
+  const bandB = mode === 'rain' ? '#0c431f' : mode === 'snow' ? '#14472d' : '#115024';
+
+  x.fillStyle = apronCol;
   x.fillRect(0, 0, W, H);
-  // Franjas de siega
+
+  // Zona de césped natural del rectángulo de juego + margen inmediato
+  const turfX0 = X(-HL - 1.6), turfZ0 = Z(-HW - 1.6);
+  const turfW = (HL * 2 + 3.2) * s, turfH = (HW * 2 + 3.2) * s;
+  x.fillStyle = baseCol;
+  x.fillRect(turfX0, turfZ0, turfW, turfH);
+
+  // Franjas de siega longitudinales con contraste natural suave
   const bands = 20, bw = (HL * 2) / bands;
-  for (let i = -2; i < bands + 2; i++) {
+  x.save();
+  x.beginPath();
+  x.rect(turfX0, turfZ0, turfW, turfH);
+  x.clip();
+  for (let i = -1; i < bands + 1; i++) {
     x.fillStyle = (i & 1) ? bandA : bandB;
-    x.fillRect(X(-HL + i * bw), 0, bw * s + 1, H);
+    x.fillRect(X(-HL + i * bw), turfZ0, bw * s + 1, turfH);
   }
-  // Cortes finos cruzados para dar profundidad al césped sin ocultar las franjas.
-  for (let i = 0; i < 68; i++) {
-    x.fillStyle = i % 2 ? 'rgba(175,235,180,0.018)' : 'rgba(0,20,0,0.042)';
-    x.fillRect(X(-HL), Z(-HW + i), HL * 2 * s, 0.44 * s);
+  // Segundo corte transversal sutil (efecto damero muy fino en campo profesional)
+  const crossBands = 14, ch = (HW * 2) / crossBands;
+  for (let j = 0; j < crossBands; j++) {
+    if (j & 1) {
+      x.fillStyle = mode === 'rain' ? 'rgba(200,240,210,0.022)' : 'rgba(185,235,175,0.028)';
+      x.fillRect(X(-HL), Z(-HW + j * ch), HL * 2 * s, ch * s);
+    } else {
+      x.fillStyle = 'rgba(0,18,6,0.032)';
+      x.fillRect(X(-HL), Z(-HW + j * ch), HL * 2 * s, ch * s);
+    }
   }
-  // Grano fino de briznas
+
+  // Variación orgánica del césped (parches sutiles de humedad y clorofila)
   const rng = new RNG(12345);
-  for (let i = 0; i < 85000; i++) {
+  for (let i = 0; i < 420; i++) {
     const px = rng.next() * W, py = rng.next() * H;
-    x.fillStyle = rng.chance(0.5) ? 'rgba(180,235,180,0.03)' : 'rgba(0,20,0,0.095)';
-    x.fillRect(px, py, 1.8 + rng.next() * 2.8, 1.4);
+    const rx = (2.2 + rng.next() * 5.8) * s;
+    const g = x.createRadialGradient(px, py, 0, px, py, rx);
+    if (rng.chance(0.52)) {
+      g.addColorStop(0, mode === 'snow' ? 'rgba(140,185,155,0.05)' : 'rgba(135,195,90,0.048)');
+    } else {
+      g.addColorStop(0, 'rgba(6,28,12,0.065)');
+    }
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(px - rx, py - rx, rx * 2, rx * 2);
   }
+
+  // Micro-textura densa de briznas de hierba
+  for (let i = 0; i < 120000; i++) {
+    const px = rng.next() * W, py = rng.next() * H;
+    const tone = rng.next();
+    if (tone < 0.44) x.fillStyle = 'rgba(170,225,130,0.042)';
+    else if (tone < 0.88) x.fillStyle = 'rgba(4,22,8,0.095)';
+    else x.fillStyle = 'rgba(115,140,70,0.032)';
+    x.fillRect(px, py, 1.4 + rng.next() * 2.4, 1.1 + rng.next() * 1.1);
+  }
+  x.restore();
+
+  // Pista / césped perimetral oscuro con sutil borde de drenaje alrededor del terreno
+  x.strokeStyle = 'rgba(255,255,255,0.08)';
+  x.lineWidth = Math.max(1.2, 0.08 * s);
+  x.strokeRect(turfX0, turfZ0, turfW, turfH);
+
   if (mode === 'snow') {
     for (let i = 0; i < 360; i++) {
       const px = rng.next() * W;
@@ -68,27 +115,49 @@ function drawPitch(size, mode = 'dry') {
       x.fillRect(px - r, edge - r, r * 2, r * 2);
     }
   }
-  // Zonas gastadas delante de las porterías y puntos de saque
+
+  // Desgaste realista en áreas pequeñas, puntos de penalti, círculo central y senda de linieres
   for (const k of [-1, 1]) {
-    const g = x.createRadialGradient(X(k * (HL - 3.6)), Z(0), 0, X(k * (HL - 3.6)), Z(0), 9.5 * s);
-    g.addColorStop(0, mode === 'rain' ? 'rgba(28,58,32,0.28)' : 'rgba(54,88,42,0.24)');
+    const g = x.createRadialGradient(X(k * (HL - 2.9)), Z(0), 0.5 * s, X(k * (HL - 2.9)), Z(0), 8.2 * s);
+    g.addColorStop(0, mode === 'rain' ? 'rgba(46,42,28,0.34)' : 'rgba(84,92,48,0.28)');
+    g.addColorStop(0.55, mode === 'rain' ? 'rgba(30,52,32,0.18)' : 'rgba(54,84,42,0.14)');
     g.addColorStop(1, 'rgba(35,90,45,0)');
     x.fillStyle = g;
-    x.fillRect(X(k * (HL - 3.6)) - 10 * s, Z(-10), 20 * s, 20 * s);
+    x.fillRect(X(k * (HL - 2.9)) - 9 * s, Z(-9), 18 * s, 18 * s);
+
+    // Desgaste del punto de penalti
+    const gp = x.createRadialGradient(X(k * (HL - PEN_SPOT)), Z(0), 0.1 * s, X(k * (HL - PEN_SPOT)), Z(0), 1.6 * s);
+    gp.addColorStop(0, 'rgba(72,78,42,0.26)');
+    gp.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gp;
+    x.fillRect(X(k * (HL - PEN_SPOT)) - 2 * s, Z(-2), 4 * s, 4 * s);
   }
-  // Líneas reglamentarias
-  x.strokeStyle = 'rgba(255,255,255,0.95)';
-  x.fillStyle = 'rgba(255,255,255,0.95)';
-  x.lineWidth = Math.max(2.5, 0.125 * s);
+  // Desgaste sutil en el punto central y bandas de los asistentes
+  const gc = x.createRadialGradient(X(0), Z(0), 0.2 * s, X(0), Z(0), 2.4 * s);
+  gc.addColorStop(0, 'rgba(65,78,42,0.2)');
+  gc.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gc;
+  x.fillRect(X(-2.5), Z(-2.5), 5 * s, 5 * s);
+  x.fillStyle = 'rgba(40,56,30,0.12)';
+  x.fillRect(X(0), Z(-HW - 1.15), HL * s, 0.7 * s);
+  x.fillRect(X(-HL), Z(HW + 0.45), HL * s, 0.7 * s);
+
+  // Líneas reglamentarias de cal con leve sombra y nitidez
+  x.save();
+  x.shadowColor = 'rgba(0,20,6,0.28)';
+  x.shadowBlur = Math.max(1, 0.08 * s);
+  x.strokeStyle = 'rgba(248,250,248,0.94)';
+  x.fillStyle = 'rgba(248,250,248,0.94)';
+  x.lineWidth = Math.max(2.6, 0.125 * s);
   x.strokeRect(X(-HL), Z(-HW), HL * 2 * s, HW * 2 * s);
   x.beginPath(); x.moveTo(X(0), Z(-HW)); x.lineTo(X(0), Z(HW)); x.stroke();
   x.beginPath(); x.arc(X(0), Z(0), CIRCLE_R * s, 0, Math.PI * 2); x.stroke();
   x.beginPath(); x.arc(X(0), Z(0), 0.22 * s, 0, Math.PI * 2); x.fill();
-  x.strokeStyle = 'rgba(255,255,255,0.38)';
-  x.lineWidth = Math.max(1.5, 0.06 * s);
+  x.strokeStyle = 'rgba(255,255,255,0.34)';
+  x.lineWidth = Math.max(1.4, 0.055 * s);
   x.beginPath(); x.arc(X(0), Z(0), 0.42 * s, 0, Math.PI * 2); x.stroke();
-  x.strokeStyle = 'rgba(255,255,255,0.95)';
-  x.lineWidth = Math.max(2.5, 0.125 * s);
+  x.strokeStyle = 'rgba(248,250,248,0.94)';
+  x.lineWidth = Math.max(2.6, 0.125 * s);
   for (const k of [-1, 1]) {
     const gx = k * HL;
     x.strokeRect(Math.min(X(gx), X(gx - k * BOX_D)), Z(-BOX_HW), BOX_D * s, BOX_HW * 2 * s);
@@ -100,22 +169,30 @@ function drawPitch(size, mode = 'dry') {
     if (k > 0) x.arc(X(px), Z(0), CIRCLE_R * s, Math.PI - a, Math.PI + a);
     else x.arc(X(px), Z(0), CIRCLE_R * s, -a, a);
     x.stroke();
-    x.fillStyle = 'rgba(255,255,255,0.95)';
-    x.beginPath(); x.arc(X(gx - k * PEN_SPOT), Z(0), 0.2 * s, 0, Math.PI * 2); x.fill();
     for (const kz of [-1, 1]) {
       x.beginPath();
       const cx = X(gx), cz = Z(kz * HW);
       const a0 = k > 0 ? (kz > 0 ? Math.PI : Math.PI / 2) : (kz > 0 ? -Math.PI / 2 : 0);
       x.arc(cx, cz, 1 * s, a0, a0 + Math.PI / 2);
       x.stroke();
+      // Marcas de distancia reglamentaria (9.15 m desde el córner)
+      x.beginPath();
+      x.moveTo(X(gx - k * 9.15), Z(kz * (HW + 0.15)));
+      x.lineTo(X(gx - k * 9.15), Z(kz * (HW + 0.55)));
+      x.stroke();
+      x.beginPath();
+      x.moveTo(X(gx + k * 0.15), Z(kz * (HW - 9.15)));
+      x.lineTo(X(gx + k * 0.55), Z(kz * (HW - 9.15)));
+      x.stroke();
     }
     x.beginPath(); x.moveTo(X(gx), Z(-GOAL_HW)); x.lineTo(X(gx), Z(GOAL_HW)); x.stroke();
   }
   // Área técnica (banda lejana)
-  x.setLineDash([0.6 * s, 0.5 * s]);
+  x.setLineDash([0.55 * s, 0.45 * s]);
   x.lineWidth = Math.max(1.5, 0.07 * s);
   for (const k of [-1, 1]) x.strokeRect(X(k * 14 - 6), Z(-HW - 3.6), 12 * s, 2.6 * s);
   x.setLineDash([]);
+  x.restore();
   return c;
 }
 
@@ -147,30 +224,47 @@ export function seatsTexture() {
 }
 
 const SPONSORS = [
-  ['NORTEK', '#0b1e3a', '#ffffff'], ['VALORA BANK', '#f2f2f2', '#0a3d2a'], ['AEROLUX', '#b3122f', '#ffffff'],
-  ['KUMO ENERGY', '#111111', '#f6d21a'], ['ZENIT COLA', '#0d6efd', '#ffffff'], ['PIXELA', '#f26b3a', '#1c1c1c'],
-  ['ORBIT MOBILE', '#3a2360', '#e8b93c'], ['LUMEN TV', '#ffffff', '#c8102e'], ['TERRA SPORT', '#0d8a4f', '#ffffff'],
-  ['FC SUDAMERICAN1', '#15151a', '#ffffff'],
+  ['NORTEK', '#09090b', '#ffffff'],
+  ['VALORA BANK', '#f4f4f6', '#09090b'],
+  ['AEROLUX', '#0d0d10', '#ffffff'],
+  ['KUMO ENERGY', '#f4f4f6', '#09090b'],
+  ['ZENIT GLOBAL', '#09090b', '#ffffff'],
+  ['PIXELA PRO', '#f4f4f6', '#09090b'],
+  ['ORBIT TELECOM', '#0d0d10', '#ffffff'],
+  ['LUMEN MEDIA', '#f4f4f6', '#09090b'],
+  ['TERRA SPORT', '#09090b', '#ffffff'],
+  ['FC SUDAMERICAN1', '#f4f4f6', '#09090b'],
 ];
 
-/** Tira de vallas publicitarias con marcas ficticias. */
+/** Tira de vallas publicitarias en blanco y negro de estética profesional. */
 export function adsTexture() {
-  return cached('ads', drawAds);
+  return cached('ads-bw', drawAds);
 }
 
 function drawAds() {
   const n = SPONSORS.length, pw = 256, h = 64;
   const c = canvas(pw * n, h), x = c.getContext('2d');
   SPONSORS.forEach(([name, bg, fg], i) => {
+    const ox = i * pw;
     x.fillStyle = bg;
-    x.fillRect(i * pw, 0, pw, h);
+    x.fillRect(ox, 0, pw, h);
+    // Filete superior e inferior sutil en blanco/negro
+    x.fillStyle = fg === '#ffffff' ? 'rgba(255,255,255,0.2)' : 'rgba(9,9,11,0.16)';
+    x.fillRect(ox, 0, pw, 3);
+    x.fillRect(ox, h - 3, pw, 3);
+    // Acento lateral geométrico limpio
     x.fillStyle = fg;
-    x.font = `800 38px ${FONT}`;
+    x.fillRect(ox + 10, 18, 4, h - 36);
+    x.fillRect(ox + pw - 14, 18, 4, h - 36);
+    // Tipografía nítida
+    x.fillStyle = fg;
+    x.font = `800 34px ${FONT}`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
-    x.fillText(name, i * pw + pw / 2, h / 2 + 2, pw - 24);
-    x.fillStyle = 'rgba(0,0,0,0.25)';
-    x.fillRect(i * pw + pw - 2, 0, 2, h);
+    x.fillText(name, ox + pw / 2, h / 2 + 1, pw - 42);
+    // Separador entre paneles LED
+    x.fillStyle = fg === '#ffffff' ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.3)';
+    x.fillRect(ox + pw - 2, 0, 2, h);
   });
   return { canvas: c, panels: n };
 }
@@ -432,35 +526,65 @@ export function kitAtlas(entries, cell = 384) {
   return { canvas: c, rects };
 }
 
-/** Pantalla del marcador del estadio. */
+/** Pantalla del marcador del estadio (estilo profesional blanco y negro). */
 export function drawScoreboard(c, info) {
   const x = c.getContext('2d'), W = c.width, H = c.height;
   const g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0b1020');
-  g.addColorStop(1, '#131b33');
+  g.addColorStop(0, '#070709');
+  g.addColorStop(0.5, '#0e0e12');
+  g.addColorStop(1, '#050507');
   x.fillStyle = g;
   x.fillRect(0, 0, W, H);
-  x.fillStyle = 'rgba(255,255,255,0.06)';
+  // Trama LED sutil
+  x.fillStyle = 'rgba(255,255,255,0.035)';
   for (let i = 0; i < H; i += 6) x.fillRect(0, i, W, 2);
-  drawCrest(x, info.home, W * 0.17, H * 0.42, H * 0.5);
-  drawCrest(x, info.away, W * 0.83, H * 0.42, H * 0.5);
+  // Marco blanco superior e inferior
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, W, H * 0.085);
+  x.fillStyle = '#09090b';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
+  x.font = `800 ${H * 0.056}px ${FONT}`;
+  x.fillText('FC SUDAMERICAN1  ·  TRANSMISIÓN OFICIAL', W / 2, H * 0.045);
+
+  drawCrest(x, info.home, W * 0.17, H * 0.44, H * 0.44);
+  drawCrest(x, info.away, W * 0.83, H * 0.44, H * 0.44);
+
+  // Placa blanca central del marcador
+  const boxW = W * 0.28, boxH = H * 0.42;
+  const bx = (W - boxW) / 2, by = H * 0.21;
   x.fillStyle = '#ffffff';
-  x.font = `800 ${H * 0.46}px ${FONT}`;
-  x.fillText(`${info.score[0]}  -  ${info.score[1]}`, W / 2, H * 0.4);
-  x.font = `700 ${H * 0.11}px ${FONT}`;
-  x.fillStyle = '#ffd54a';
-  x.fillText(info.clock, W / 2, H * 0.74);
-  x.fillStyle = '#c9d4ff';
-  x.font = `700 ${H * 0.1}px ${FONT}`;
-  x.fillText(info.home.name.toUpperCase(), W * 0.17, H * 0.82, W * 0.3);
-  x.fillText(info.away.name.toUpperCase(), W * 0.83, H * 0.82, W * 0.3);
+  x.fillRect(bx, by, boxW, boxH);
+  x.fillStyle = 'rgba(9,9,11,0.14)';
+  x.fillRect(W / 2 - 2, by + H * 0.06, 4, boxH - H * 0.12);
+
+  x.fillStyle = '#09090b';
+  x.font = `800 ${H * 0.34}px ${FONT}`;
+  x.fillText(`${info.score[0]}`, W / 2 - boxW * 0.24, by + boxH * 0.52);
+  x.fillText(`${info.score[1]}`, W / 2 + boxW * 0.24, by + boxH * 0.52);
+
+  // Reloj en cápsula negra con borde blanco
+  const cw = W * 0.16, ch = H * 0.14;
+  const cx = (W - cw) / 2, cy = H * 0.68;
+  x.fillStyle = '#141418';
+  x.fillRect(cx, cy, cw, ch);
+  x.strokeStyle = 'rgba(255,255,255,0.65)';
+  x.lineWidth = 2;
+  x.strokeRect(cx, cy, cw, ch);
+  x.font = `700 ${H * 0.095}px ${FONT}`;
+  x.fillStyle = '#ffffff';
+  x.fillText(info.clock, W / 2, cy + ch * 0.53);
+
+  x.fillStyle = '#f4f4f6';
+  x.font = `700 ${H * 0.095}px ${FONT}`;
+  x.fillText(info.home.name.toUpperCase(), W * 0.17, H * 0.78, W * 0.3);
+  x.fillText(info.away.name.toUpperCase(), W * 0.83, H * 0.78, W * 0.3);
+
   if (info.banner) {
-    x.fillStyle = 'rgba(255,213,74,0.95)';
+    x.fillStyle = '#ffffff';
     x.fillRect(0, H * 0.88, W, H * 0.12);
-    x.fillStyle = '#10131c';
-    x.font = `800 ${H * 0.09}px ${FONT}`;
-    x.fillText(info.banner, W / 2, H * 0.945, W * 0.94);
+    x.fillStyle = '#09090b';
+    x.font = `800 ${H * 0.088}px ${FONT}`;
+    x.fillText(info.banner, W / 2, H * 0.942, W * 0.94);
   }
 }

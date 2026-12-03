@@ -8,7 +8,7 @@ async function start() {
     await Promise.race([
       Promise.all([
         document.fonts.load('800 32px "Barlow Condensed"'),
-        document.fonts.load('900 32px "Big Shoulders Display"'),
+        document.fonts.load('700 20px "Inter"'),
       ]),
       new Promise((r) => setTimeout(r, 1800)),
     ]);

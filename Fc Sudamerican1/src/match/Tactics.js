@@ -16,6 +16,14 @@ export const SLIDERS = [
   { key: 'line', name: 'ALTURA DE DEFENSA', lo: 'Atrás', hi: 'Adelantada' },
 ];
 
+export const LIVE_PLANS = [
+  { id: 'balanced', name: 'EQUILIBRADA', mentality: 0, width: 0.52, depth: 0.5, pressing: 0.52, tempo: 0.55, line: 0.5 },
+  { id: 'counter', name: 'CONTRAATAQUE RÁPIDO', mentality: 0, width: 0.56, depth: 0.65, pressing: 0.34, tempo: 0.88, line: 0.32 },
+  { id: 'possession', name: 'TIKI-TAKA / POSESIÓN', mentality: 1, width: 0.72, depth: 0.34, pressing: 0.65, tempo: 0.32, line: 0.68 },
+  { id: 'gegenpress', name: 'PRESIÓN ALTA', mentality: 1, width: 0.55, depth: 0.45, pressing: 0.92, tempo: 0.78, line: 0.82 },
+  { id: 'parkbus', name: 'CERROJO DEFENSIVO', mentality: -2, width: 0.34, depth: 0.28, pressing: 0.22, tempo: 0.65, line: 0.18 },
+];
+
 /** Táctica inicial a partir del estilo propio de un equipo. */
 export function tacticsFromStyle(style) {
   return {

@@ -110,7 +110,7 @@ export function buildStadium(r, scene, opts) {
   pb.color(1, 1, 1);
   pb.quad([-BX, 0, BZ], [BX, 0, BZ], [BX, 0, -BZ], [-BX, 0, -BZ], [0, 0, 1, 1]);
   const pitchTex = r.texture(pitchTexture(quality >= 1 ? 4096 : 2048, weather), { aniso: 8 });
-  scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: weather === 'lluvia' ? 0.28 : 0.04 } });
+  scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: weather === 'lluvia' ? 0.24 : 0.05 } });
 
   // Precipitación animada en GPU mediante lote instanciado (sin sobrecarga de CPU).
   if (weather === 'lluvia' || weather === 'nieve') {
@@ -138,15 +138,15 @@ export function buildStadium(r, scene, opts) {
   // ------------------------------------------------- Estructura (color por vértice)
   const b = new MeshBuilder();
   const concrete = '#3f4650', dark = '#171b22', steel = '#8793a3', roofTop = '#c7cdd6', roofUnder = '#252c36';
-  // Suelo exterior y pista perimetral
-  b.color('#1e2126');
+  // Suelo exterior y pista perimetral realista
+  b.color('#181b20');
   b.quad([-400, -0.06, 400], [400, -0.06, 400], [400, -0.06, -400], [-400, -0.06, -400]);
-  b.color('#3b3f47');
+  b.color('#262a31');
   const ring = (x0, z0, x1, z1) => b.quad([x0, -0.02, z1], [x1, -0.02, z1], [x1, -0.02, z0], [x0, -0.02, z0]);
   ring(-L_FRONT_X, BZ, L_FRONT_X, L_FRONT_Z); ring(-L_FRONT_X, -L_FRONT_Z, L_FRONT_X, -BZ);
   ring(BX, -BZ, L_FRONT_X, BZ); ring(-L_FRONT_X, -BZ, -BX, BZ);
 
-  // Porterías, refuerzos traseros, banderines y cámaras de retransmisión
+  // Porterías, refuerzos traseros, tensores, banderines y cámaras de retransmisión
   b.color('#f4f4f4');
   for (const s of [-1, 1]) {
     const gx = s * HL;
@@ -157,6 +157,11 @@ export function buildStadium(r, scene, opts) {
       b.tube([gx, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, GOAL_H, k * GOAL_HW], 0.028, 6);
       b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, 0, k * GOAL_HW], 0.028, 6);
       b.tube([gx, 0.04, k * GOAL_HW], [gx + s * GOAL_D, 0.04, k * GOAL_HW], 0.024, 6);
+      // Postes tensores traseros de estadio profesional
+      b.color('#454c57');
+      b.tube([gx + s * (GOAL_D + 1.15), 0, k * (GOAL_HW + 0.35)], [gx + s * (GOAL_D + 1.15), GOAL_H + 0.45, k * (GOAL_HW + 0.35)], 0.032, 6);
+      b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * (GOAL_D + 1.15), GOAL_H + 0.45, k * (GOAL_HW + 0.35)], 0.014, 5);
+      b.color('#c9ccd2');
     }
     b.tube([gx + s * GOAL_D, GOAL_H, -GOAL_HW], [gx + s * GOAL_D, GOAL_H, GOAL_HW], 0.028, 6);
     b.tube([gx + s * GOAL_D, 0.04, -GOAL_HW], [gx + s * GOAL_D, 0.04, GOAL_HW], 0.024, 6);
@@ -423,7 +428,7 @@ export function buildStadium(r, scene, opts) {
   ab.quad([BX, 0.03, BZ], [-BX, 0.03, BZ], [-BX, 0.97, BZ], [BX, 0.97, BZ], [0.3, 0, 0.3 + rep(BX * 2), 1]);
   ab.quad([BX, 0.03, -BZ], [BX, 0.03, BZ], [BX, 0.97, BZ], [BX, 0.97, -BZ], [0.5, 0, 0.5 + rep(BZ * 2), 1]);
   ab.quad([-BX, 0.03, BZ], [-BX, 0.03, -BZ], [-BX, 0.97, -BZ], [-BX, 0.97, BZ], [0.7, 0, 0.7 + rep(BZ * 2), 1]);
-  scene.add({ geo: ab.build(r), mat: { map: adTex, unlit: true, emissive: night ? 0.25 : 0, noShadow: true } });
+  scene.add({ geo: ab.build(r), mat: { map: adTex, unlit: true, emissive: night ? 0.14 : 0, noShadow: true } });
 
   // -------------------------------------------------------------- Marcador
   const sbCanvas = document.createElement('canvas');

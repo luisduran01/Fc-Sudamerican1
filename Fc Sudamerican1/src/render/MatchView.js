@@ -213,23 +213,41 @@ export class MatchView {
 
       const prevSt = this.prevStates[e];
       this.prevStates[e] = st;
-      if (st === 1 && prevSt !== 1) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.14, z + Math.sin(f[k + 3]) * 0.45, 5, 'turf');
+      const auxRaw = Math.round(f[k + 8]);
+      const flags = Math.floor(auxRaw / 100);
+      const auxCode = (auxRaw % 10) - 2;
+      if (st === 1 && prevSt !== 1) {
+        const kx = x + Math.cos(f[k + 3]) * 0.45, kz = z + Math.sin(f[k + 3]) * 0.45;
+        if (auxCode >= 4 || auxCode <= -1) {
+          this.spawnFX(kx, 0.16, kz, 8, 'turf');
+          this.spawnFX(kx, 0.22, kz, 3, 'gold');
+        } else {
+          this.spawnFX(kx, 0.14, kz, 5, 'turf');
+        }
+      }
+      else if (st === 2 && prevSt !== 2) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.08, z + Math.sin(f[k + 3]) * 0.45, 4, 'turf');
       else if (st === 3 && Math.sin(time * 47 + e) > 0.25) this.spawnFX(x, 0.08, z, 2, 'turf');
-      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, 6, 'turf');
+      else if (prevSt === 5 && st !== 5) this.spawnFX(x, 0.06, z, 4, 'turf');
+      else if (st === 9 && auxCode === 2 && sp > 0.4 && Math.sin(time * 45 + e) > 0.15) this.spawnFX(x, 0.06, z, 2, 'turf');
+      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, 8, 'turf');
+      else if (st === 0 && auxCode >= 1 && auxCode <= 7 && Math.sin(time * 42 + e) > 0.65) this.spawnFX(x, 0.06, z, 2, 'turf');
+      else if (st === 0 && (flags & 128) && sp > 6.5 && Math.sin(time * 58 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
+      else if (st === 0 && (flags & 32) && Math.sin(time * 40 + e) > 0.82) this.spawnFX(x, 0.05, z, 1, 'turf');
       else if (st === 0 && sp > 7.4 && Math.sin(time * 53 + e * 3) > 0.88) this.spawnFX(x, 0.05, z, 1, 'turf');
     }
 
-    // Balón: rueda según lo que se desplaza + estela de disparo potente
-    const bx = f[0], by = f[1], bz = f[2];
+    // Balón: rueda según desplazamiento y spin lateral + estela de disparo potente o con efecto
+    const bx = f[0], by = f[1], bz = f[2], spinY = f[3] || 0;
     const prevTrail = this.ballTrail[0];
     const bSpeed = prevTrail && dt > 0 ? Math.hypot(bx - prevTrail[0], by - prevTrail[1], bz - prevTrail[2]) / Math.max(dt, 1 / 120) : 0;
-    this.rollBall(bx, by, bz);
+    this.rollBall(bx, by, bz, spinY, dt);
     M.fromTranslation(T, bx, by + (BALL_VIS - BALL.R), bz);
     M.multiply(T, T, this.quatMatrix());
     M.scale(T, T, BALL_VIS, BALL_VIS, BALL_VIS);
     this.ballBatch.reset();
     this.ballBatch.push(T, 1, 1, 1, 1);
-    if (bSpeed > 18 || overlay.trailGold) {
+    const curved = Math.abs(spinY) > 0.42 && bSpeed > 11;
+    if (bSpeed > 18 || overlay.trailGold || curved) {
       this.ballTrail.unshift([bx, by + (BALL_VIS - BALL.R), bz]);
       if (this.ballTrail.length > 9) this.ballTrail.length = 9;
       for (let i = 1; i < this.ballTrail.length; i++) {
@@ -239,6 +257,7 @@ export class MatchView {
         M.fromTranslation(T, pt[0], pt[1], pt[2]);
         M.scale(T, T, sc, sc, sc);
         if (overlay.trailGold) this.ballBatch.push(T, 1, 0.84, 0.24, k * 0.42);
+        else if (curved) this.ballBatch.push(T, 0.45, 0.86, 1, k * 0.32);
         else this.ballBatch.push(T, 0.88, 0.96, 1, k * 0.34);
       }
       if (overlay.trailGold && Math.sin(time * 60) > 0.2) this.spawnFX(bx, by + 0.1, bz, 1, 'gold');
@@ -334,25 +353,36 @@ export class MatchView {
     o[12] = x; o[13] = y; o[14] = z; o[15] = 1;
   }
 
-  rollBall(x, y, z) {
+  rollBall(x, y, z, spinY = 0, dt = 0) {
     const l = this.ballLast;
     if (!l) { this.ballLast = [x, y, z]; return; }
     const dx = x - l[0], dz = z - l[2];
     l[0] = x; l[1] = y; l[2] = z;
     const d = Math.hypot(dx, dz);
-    if (d < 1e-5 || d > 3) return;
-    // Eje de giro: vertical x dirección de avance
-    const ax = dz / d, az = -dx / d;
-    const half = (d / BALL.R) * 0.5;
-    const s = Math.sin(half), c = Math.cos(half);
     const q = this.ballQ;
-    const rx = ax * s, ry = 0, rz = az * s, rw = c;
-    const nx = rw * q[0] + rx * q[3] + ry * q[2] - rz * q[1];
-    const ny = rw * q[1] - rx * q[2] + ry * q[3] + rz * q[0];
-    const nz = rw * q[2] + rx * q[1] - ry * q[0] + rz * q[3];
-    const nw = rw * q[3] - rx * q[0] - ry * q[1] - rz * q[2];
-    const n = Math.hypot(nx, ny, nz, nw) || 1;
-    q[0] = nx / n; q[1] = ny / n; q[2] = nz / n; q[3] = nw / n;
+    if (d >= 1e-5 && d <= 3) {
+      // Eje de giro: vertical x dirección de avance
+      const ax = dz / d, az = -dx / d;
+      const half = (d / BALL.R) * 0.5;
+      const s = Math.sin(half), c = Math.cos(half);
+      const rx = ax * s, rz = az * s, rw = c;
+      const nx = rw * q[0] + rx * q[3] - rz * q[1];
+      const ny = rw * q[1] - rx * q[2] + rz * q[0];
+      const nz = rw * q[2] + rx * q[1] + rz * q[3];
+      const nw = rw * q[3] - rx * q[0] - rz * q[2];
+      const n = Math.hypot(nx, ny, nz, nw) || 1;
+      q[0] = nx / n; q[1] = ny / n; q[2] = nz / n; q[3] = nw / n;
+    }
+    if (Math.abs(spinY) > 0.02 && dt > 0) {
+      const halfY = (-spinY * 14 * Math.min(dt, 0.05)) * 0.5;
+      const ry = Math.sin(halfY), rw = Math.cos(halfY);
+      const nx = rw * q[0] + ry * q[2];
+      const ny = rw * q[1] + ry * q[3];
+      const nz = rw * q[2] - ry * q[0];
+      const nw = rw * q[3] - ry * q[1];
+      const n = Math.hypot(nx, ny, nz, nw) || 1;
+      q[0] = nx / n; q[1] = ny / n; q[2] = nz / n; q[3] = nw / n;
+    }
   }
 
   quatMatrix() {

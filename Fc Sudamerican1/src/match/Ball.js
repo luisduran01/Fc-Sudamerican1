@@ -92,26 +92,81 @@ export class Ball {
     }
     const sp = o.speed;
     const sprinting = o.intent.sprint && o.sprintBlend > 0.55 && sp > 5.2;
-    const touch = 0.5 + 0.5 * Math.sin(o.runPhase * 2.2 + o.data.number * 0.17);
-    let tx, tz;
+    const strideSin = Math.sin(o.runPhase * 2);
+    const touch = 0.5 + 0.5 * strideSin;
+    let tx, tz, ty = R;
+    const fx = Math.cos(o.facing), fz = Math.sin(o.facing);
     if (o.shielding && o.shieldX !== undefined) {
       tx = o.x + o.shieldX * 0.5;
       tz = o.z + o.shieldZ * 0.5;
+    } else if (o.trapT > 0 && o.state === 'free') {
+      const dur = o.trapDur || 0.34;
+      const tp = Math.max(0, Math.min(1, 1 - o.trapT / dur));
+      const lead = 0.26 + tp * 0.28;
+      tx = o.x + fx * lead;
+      tz = o.z + fz * lead;
+      ty = R + Math.pow(1 - tp, 1.45) * 0.92;
+    } else if (o.feintT > 0 && o.state === 'free' && o.aux >= 1 && o.aux <= 7) {
+      const dur = o.feintDur || 0.5;
+      const p = Math.max(0, Math.min(1, 1 - o.feintT / dur));
+      const side = o.feintSide || 1;
+      let lead = 0.42 + sp * 0.05;
+      let lat = 0;
+      if (o.aux === 1) { // Recorte / Amago
+        lead = 0.38 + p * 0.25;
+        lat = side * Math.sin(p * Math.PI) * 0.34;
+      } else if (o.aux === 2) { // Bicicleta (Stepovers)
+        lead = 0.46 + sp * 0.05;
+        lat = Math.sin(p * Math.PI * 3) * 0.14;
+      } else if (o.aux === 3) { // Elástico: afuera -> adentro rápido
+        lead = 0.42 + p * 0.22;
+        lat = side * (p < 0.45 ? (p / 0.45) * 0.34 : 0.34 - ((p - 0.45) / 0.55) * 0.62);
+      } else if (o.aux === 4) { // Ruleta 360: gira alrededor del cuerpo
+        const ang = o.facing + side * p * Math.PI * 2;
+        tx = o.x + Math.cos(ang) * 0.34;
+        tz = o.z + Math.sin(ang) * 0.34;
+        lead = -1;
+      } else if (o.aux === 5) { // La Croqueta: desplazamiento lateral limpio entre pies
+        lead = 0.4 + p * 0.28;
+        lat = side * (-0.28 + p * 0.66);
+      } else if (o.aux === 6) { // Autopase / Sombrero / Rainbow flick
+        const rainbow = o.feintKind === 'rainbow';
+        lead = rainbow ? (0.36 + p * 0.88) : (0.45 + p * 0.68);
+        ty = R + Math.sin(p * Math.PI) * (rainbow ? 1.15 : 0.72);
+      } else if (o.aux === 7) { // Pisar balón / Drag-back
+        lead = 0.2 + Math.sin(p * Math.PI) * 0.18;
+        lat = side * p * 0.22;
+      }
+      if (lead >= 0) {
+        tx = o.x + fx * lead - fz * lat;
+        tz = o.z + fz * lead + fx * lat;
+      }
+    } else if (o.agile) {
+      // Conducción técnica ágil (R1 / Finesse Dribble): toques ultracortos y cambios laterales rápidos
+      const lead = 0.26 + sp * 0.045;
+      const lat = Math.sin(o.runPhase * 1.35) * 0.125 * Math.min(1, sp / 1.5 + 0.35);
+      tx = o.x + fx * lead - fz * lat;
+      tz = o.z + fz * lead + fx * lat;
     } else {
-      // A sprint produces longer touches. Technical players keep the ball
-      // closer, while a tired or pressured runner exposes it to a tackle.
+      // Toques rítmicos sincronizados con la zancada + autopase en carrera (knock-on)
       const control = o.a.control / 100;
-      const touchLead = sprinting ? 0.12 + (1 - control) * 0.18 : 0.065;
-      const lead = 0.34 + sp * (sprinting ? 0.09 : 0.075) + touch * sp * touchLead;
-      tx = o.x + Math.cos(o.facing) * lead;
-      tz = o.z + Math.sin(o.facing) * lead;
+      const touchLead = sprinting ? 0.14 + (1 - control) * 0.18 : 0.075;
+      const knockBoost = o.knockOnT > 0 ? 0.56 * (o.knockOnT / 0.38) : 0;
+      const lead = 0.34 + sp * (sprinting ? 0.095 : 0.072) + touch * sp * touchLead + knockBoost;
+      const latAmp = sprinting ? 0.055 : 0.105;
+      const footSign = (o.data.number % 4 === 0) ? -1 : 1;
+      const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.045) * Math.min(1, sp / 2.2);
+      tx = o.x + fx * lead - fz * lat;
+      tz = o.z + fz * lead + fx * lat;
     }
-    const k = Math.min(1, (13 + o.a.regate * 0.14 - (sprinting ? 1.5 : 0)) * dt);
+    const fastK = o.feintT > 0 || o.agile ? 22 : (o.knockOnT > 0 ? 11 : 14 + o.a.regate * 0.14 - (sprinting ? 1.5 : 0));
+    const k = Math.min(1, fastK * dt);
     const nx = this.x + (tx - this.x) * k, nz = this.z + (tz - this.z) * k;
     this.vx = (nx - this.x) / dt;
     this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
-    this.y = R; this.vy = 0;
+    this.y = this.y + (ty - this.y) * Math.min(1, 20 * dt);
+    this.vy = 0;
     this.spinY = 0; this.lift = 0;
   }
 

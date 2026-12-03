@@ -473,9 +473,10 @@ export class Game {
     if (!m) return;
     switch (type) {
       case 'kick':
-        a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw');
+        a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw', { type: d.type, kind: d.kind, spin: d.spin });
         if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
         break;
+      case 'feint': a.feint(d.kind); break;
       case 'bounce': a.bounce(d.v); break;
       case 'net': a.net(); break;
       case 'post':
@@ -488,6 +489,15 @@ export class Game {
         break;
       case 'whistle': a.whistle(d.kind); break;
       case 'tackleStart': a.tackle(d.slide); break;
+      case 'shoulder': a.shoulderBump(); break;
+      case 'trap': a.trap(); break;
+      case 'block':
+        a.block();
+        if (d.speed > 17) {
+          a.ooh(0.45);
+          this.view.excite(0.25, 0.25, 0.35);
+        }
+        break;
       case 'touch': if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); break;
       case 'shot':
         m.shotsLog.push(d);
@@ -499,7 +509,7 @@ export class Game {
           this.view.excite(d.side === 0 ? 0.45 : 0.1, d.side === 0 ? 0.1 : 0.45, 0.8);
         }
         break;
-      case 'save': if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); } break;
+      case 'save': if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } break;
       case 'goal': {
         const home = d.side === 0;
         const mySide = this.networkMode === 'guest' ? 1 : 0;
@@ -549,8 +559,23 @@ export class Game {
         hud.toast(`MENTALIDAD: ${mName}`, 'tac', 2.0);
         break;
       }
-      case 'tacticalCall':
-        hud.toast(d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO' : 'PRESIÓN ALTA', 'tac', 2.2);
+      case 'tacticalCall': {
+        if (d.kind === 'callRun' || d.kind === 'plan') a.tacticPing();
+        const msg = d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO'
+          : d.kind === 'teamPress' ? 'PRESIÓN ALTA'
+            : d.kind === 'oneTwo' ? 'PARED 1-2'
+              : d.kind === 'callRun' ? `DESMARQUE: ${d.label || ''}`
+                : d.kind === 'plan' ? `PLAN: ${d.label || ''}`
+                  : d.kind === 'cancel' ? 'SUPER CANCEL'
+                    : 'AJUSTE TÁCTICO';
+        hud.toast(msg, d.kind === 'oneTwo' || d.kind === 'cancel' ? 'adv' : 'tac', d.kind === 'oneTwo' || d.kind === 'cancel' ? 1.5 : 2.1);
+        break;
+      }
+      case 'nutmeg':
+        a.nutmeg();
+        a.ooh(0.5);
+        this.view.excite(0.4, 0.4, 0.4);
+        hud.toast('¡CAÑO!', 'adv', 1.8);
         break;
       case 'shootoutReady':
         this.cut();
@@ -754,9 +779,14 @@ export class Game {
     const a = this.audio, hud = this.hud;
     const homeIs = (team) => team === m.teams[0];
     m.on('kick', (d) => {
-      a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw');
+      a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw', {
+        type: d.type,
+        kind: m.ball.shot && m.ball.shot.kind,
+        spin: Math.abs(m.ball.spinY || 0),
+      });
       if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
     });
+    m.on('feint', (d) => a.feint(d.kind));
     m.on('bounce', (d) => a.bounce(d.v));
     m.on('net', () => a.net());
     m.on('post', (d) => {
@@ -769,6 +799,15 @@ export class Game {
     });
     m.on('whistle', (d) => a.whistle(d.kind));
     m.on('tackleStart', (d) => a.tackle(d.slide));
+    m.on('tackle', (d) => { if (d.shoulder) a.shoulderBump(); });
+    m.on('trap', () => a.trap());
+    m.on('block', (d) => {
+      a.block();
+      if (d.speed > 17) {
+        a.ooh(0.45);
+        this.view.excite(0.25, 0.25, 0.35);
+      }
+    });
     m.on('touch', (d) => { if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); });
     m.on('shot', (d) => {
       hud.shotTelemetry(d);
@@ -779,7 +818,7 @@ export class Game {
         this.view.excite(homeIs(d.team) ? 0.45 : 0.1, homeIs(d.team) ? 0.1 : 0.45, 0.8);
       }
     });
-    m.on('save', (d) => { if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); } });
+    m.on('save', (d) => { if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } });
     m.on('goal', (d) => {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
@@ -809,7 +848,23 @@ export class Game {
       const mName = (MENTALITIES.find((x) => x.id === d.mentality) || MENTALITIES[2]).name;
       hud.toast(`MENTALIDAD: ${mName}`, 'tac', 2.0);
     });
-    m.on('tacticalCall', (d) => hud.toast(d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO' : 'PRESIÓN ALTA', 'tac', 2.2));
+    m.on('tacticalCall', (d) => {
+      if (d.kind === 'callRun' || d.kind === 'plan') a.tacticPing();
+      const msg = d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO'
+        : d.kind === 'teamPress' ? 'PRESIÓN ALTA'
+          : d.kind === 'oneTwo' ? 'PARED 1-2'
+            : d.kind === 'callRun' ? `DESMARQUE: ${d.label || ''}`
+              : d.kind === 'plan' ? `PLAN: ${d.label || ''}`
+                : d.kind === 'cancel' ? 'SUPER CANCEL'
+                  : 'AJUSTE TÁCTICO';
+      hud.toast(msg, d.kind === 'oneTwo' || d.kind === 'cancel' ? 'adv' : 'tac', d.kind === 'oneTwo' || d.kind === 'cancel' ? 1.5 : 2.1);
+    });
+    m.on('nutmeg', () => {
+      a.nutmeg();
+      a.ooh(0.5);
+      this.view.excite(0.4, 0.4, 0.4);
+      hud.toast('¡CAÑO!', 'adv', 1.8);
+    });
     m.on('shootoutReady', (d) => {
       this.cut();
       this.view.director.setMode('penalty', { side: 1 }, true);

@@ -104,6 +104,7 @@ export class MatchRules {
     m.referee.flag(x);
     m.referee.signal(GESTURE.whistle, 1.4);
     m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
+    if (p.state === 'free') p.setState('gesture', 1.25, -2);
     m.emit('offside', { player: p, team: p.team });
     m.emit('whistle', { kind: 'short' });
   }
@@ -145,6 +146,9 @@ export class MatchRules {
         m.emit('out', { kind: 'CORNER', team: defending.opponent });
       } else {
         m.deadBall(STATE.BALL_OUT, 1.3, { type: 'GOAL_KICK', team: defending, x: s * (HL - SIX_D), z: kz * 5.5 });
+        if (m.lastShooter && m.clock - m.lastShooter.time < 2.5 && m.lastShooter.xg > 0.16 && m.lastShooter.player.state === 'free') {
+          m.lastShooter.player.setState('gesture', 0.95, -1);
+        }
         m.emit('out', { kind: 'GOAL_KICK', team: defending });
       }
     }
@@ -210,6 +214,7 @@ export class MatchRules {
     const m = this.m;
     team.stats.fouls++;
     victim.setState('down', 1.6, 0);
+    if (offender.state === 'free') offender.setState('gesture', 1.35, -2);
     if (card === 'yellow') {
       offender.yellow++;
       team.stats.yellow++;

@@ -105,11 +105,40 @@ export class AudioEngine {
   }
 
   // ------------------------------------------------------------------ efectos
-  kick(power = 0.5, soft = false) {
+  kick(power = 0.5, soft = false, meta = {}) {
     if (!this.ctx) return;
     const p = Math.min(1, Math.max(0.15, power));
+    if (meta.type === 'header') {
+      this.tone(this.sfxBus, { freq: 125 + p * 35, f2: 52, d: 0.095, peak: 0.48 * p + 0.12 });
+      this.burst(this.sfxBus, { freq: 950, q: 0.9, d: 0.045, peak: 0.18 * p, type: 'bandpass' });
+      return;
+    }
     this.tone(this.sfxBus, { freq: 150 + p * 60, f2: 48, d: 0.11, peak: (soft ? 0.35 : 0.75) * p + 0.1 });
     this.burst(this.sfxBus, { freq: 2600, q: 0.8, d: 0.035, peak: 0.25 * p, type: 'highpass' });
+    if (meta.kind === 'power' || meta.kind === 'knuckle') {
+      this.tone(this.sfxBus, { freq: 105, f2: 36, d: 0.14, peak: 0.42 * p });
+    }
+    if ((meta.spin || 0) > 0.42 || meta.kind === 'trivela' || meta.kind === 'finesse') {
+      this.burst(this.sfxBus, { freq: 1850, f2: 3600, q: 1.8, a: 0.015, d: 0.16, peak: 0.2 * p, type: 'bandpass' });
+    }
+  }
+
+  feint(kind = 'cut') {
+    if (!this.ctx) return;
+    this.burst(this.sfxBus, {
+      freq: kind === 'sombrero' ? 1400 : 880, f2: 1950, q: 1.2, a: 0.01, d: 0.09, peak: 0.14, type: 'bandpass',
+    });
+  }
+
+  nutmeg() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 440, f2: 1120, d: 0.11, peak: 0.18, type: 'triangle' });
+    this.burst(this.sfxBus, { freq: 1850, f2: 3200, q: 1.5, a: 0.008, d: 0.08, peak: 0.15, type: 'bandpass' });
+  }
+
+  tacticPing() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 740, f2: 960, d: 0.08, peak: 0.11, type: 'sine' });
   }
 
   bounce(v = 3) {
@@ -132,8 +161,27 @@ export class AudioEngine {
   }
 
   tackle(slide) {
+    if (!this.ctx) return;
     this.burst(this.sfxBus, { freq: 420, q: 0.7, d: slide ? 0.3 : 0.12, peak: 0.4, type: 'lowpass', buf: this.brown });
     this.tone(this.sfxBus, { freq: 95, f2: 55, d: 0.1, peak: 0.35 });
+  }
+
+  trap() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 145, f2: 85, d: 0.065, peak: 0.18, type: 'sine' });
+    this.burst(this.sfxBus, { freq: 620, q: 0.8, a: 0.005, d: 0.05, peak: 0.12, type: 'lowpass' });
+  }
+
+  block() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 118, f2: 54, d: 0.1, peak: 0.34, type: 'triangle' });
+    this.burst(this.sfxBus, { freq: 950, q: 0.9, d: 0.075, peak: 0.28, type: 'bandpass' });
+  }
+
+  shoulderBump() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 86, f2: 44, d: 0.095, peak: 0.28, type: 'sine' });
+    this.burst(this.sfxBus, { freq: 340, q: 0.6, d: 0.08, peak: 0.22, type: 'lowpass', buf: this.brown });
   }
 
   whistle(kind = 'short') {

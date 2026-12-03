@@ -14,11 +14,14 @@ export class UserControl {
     this.input = input;
     this.side = side;
     this.team = match.teams[side];
-    this.charge = null;   // { type, t, finesse, driven }
+    this.charge = null;   // { type, t, finesse, driven, dink, drivenCross, oneTwo }
     this.idle = true;
     this.lastKind = '';
     this.lastPerfect = false;
     this.lastShootTap = -99;
+    this.lastPassTap = -99;
+    this.lastLobTap = -99;
+    this.lastSprintTap = -99;
   }
 
   get power() {
@@ -26,7 +29,9 @@ export class UserControl {
   }
 
   get inSweetSpot() {
-    if (!this.charge || this.charge.type !== 'shoot') return false;
+    if (!this.charge) return false;
+    const t = this.charge.type;
+    if (t !== 'shoot' && t !== 'powerShot' && t !== 'outsideShot') return false;
     const pow = this.power;
     return pow >= 0.72 && pow <= 0.87;
   }
@@ -56,6 +61,7 @@ export class UserControl {
       if (inp.pressed('mentUp')) m.adjustMentality(this.side, 1);
       if (inp.pressed('offsideTrap')) m.triggerOffsideTrap(this.side);
       if (inp.pressed('teamPress')) m.triggerTeamPress(this.side);
+      if (inp.pressed('tacticPreset')) m.cycleTacticPreset(this.side);
     }
 
     // Modo Tanda de penaltis
@@ -119,11 +125,36 @@ export class UserControl {
     const canPlay = this.canPlay(p);
     const attacking = canPlay || m.possession === p.team;
 
+    if (st === STATE.PLAYING && !taking && inp.pressed('callRun')) {
+      m.callTeammateRun(this.side, p, mv.x, mv.z);
+    }
+
+    // Super Cancel (PES): anula acción en cola en pleno desplazamiento para retomar control manual
+    let superCanceled = false;
+    if (!has && !taking && p.queued && (inp.pressed('feint') || (inp.down('sprint') && inp.pressed('shield')) || (inp.pressed('sprint') && inp.down('shield')))) {
+      p.queued = null;
+      this.charge = null;
+      this.lastKind = 'CANCEL';
+      superCanceled = true;
+      m.emit('tacticalCall', { side: this.side, team: this.team, kind: 'cancel' });
+    }
+
+    // Autopase en carrera (doble toque de sprint)
+    if (has && !taking && !ball.held && inp.pressed('sprint')) {
+      if (m.clock - this.lastSprintTap < 0.3 && (mv.x || mv.z || p.speed > 2)) {
+        Act.knockOn(m, p, mv.x, mv.z);
+        this.lastSprintTap = -99;
+      } else {
+        this.lastSprintTap = m.clock;
+      }
+    }
+
     // Salida manual del portero al pulsar gkRush mientras se defiende
     m.gks[this.side].userRush = !attacking && inp.down('gkRush');
 
-    // --- Protección del balón ---
+    // --- Protección del balón y regate ágil (R1/Finesse Dribble) ---
     p.shielding = false;
+    p.agile = false;
     if (has && !taking && !ball.held && inp.down('shield')) {
       let near = null, nd = 4.5;
       for (const o of p.team.opponent.players) {
@@ -135,24 +166,29 @@ export class UserControl {
         p.shieldX = (p.x - near.x) / (nd || 1);
         p.shieldZ = (p.z - near.z) / (nd || 1);
         it.face = Math.atan2(p.shieldZ, p.shieldX);
+      } else if (!this.idle) {
+        p.agile = true;
       }
     }
-    // --- Contención ---
-    if (!attacking && inp.down('shield') && ball.owner && ball.owner.team !== p.team) {
-      const c = ball.owner;
-      const gx = -HL * p.team.dir;
-      let gdx = gx - c.x, gdz = -c.z;
-      const gl = Math.hypot(gdx, gdz) || 1;
-      const tx = c.x + (gdx / gl) * 2.3 + c.vx * 0.2, tz = c.z + (gdz / gl) * 2.3 + c.vz * 0.2;
-      if (this.idle) {
-        const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-        if (d > 0.3) { it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 2, 0.3, 1); it.sprint = d > 6; }
-      } else it.speed = 0.8;
+    // --- Contención (jockey defensivo) ---
+    if (!attacking && inp.down('shield')) {
+      p.shielding = true;
+      if (ball.owner && ball.owner.team !== p.team) {
+        const c = ball.owner;
+        const gx = -HL * p.team.dir;
+        let gdx = gx - c.x, gdz = -c.z;
+        const gl = Math.hypot(gdx, gdz) || 1;
+        const tx = c.x + (gdx / gl) * 2.3 + c.vx * 0.2, tz = c.z + (gdz / gl) * 2.3 + c.vz * 0.2;
+        if (this.idle) {
+          const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+          if (d > 0.3) { it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 2, 0.3, 1); it.sprint = d > 6; }
+        } else it.speed = 0.8;
+      }
       it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
     }
     m.ais[p.team.side].teammatePress = !attacking && inp.down('through');
 
-    if (attacking) this.attackInput(p, taking, dt);
+    if (attacking) this.attackInput(p, taking, dt, superCanceled);
     else this.defenseInput(p);
     inp.endStep();
   }
@@ -174,17 +210,36 @@ export class UserControl {
     }
   }
 
-  attackInput(p, taking, dt) {
+  attackInput(p, taking, dt, superCanceled = false) {
     const m = this.m, inp = this.input, mv = inp.move;
-    if (!this.charge) {
-      for (const type of ['pass', 'lob', 'shoot']) {
+    let canceledFakeShot = false;
+    // Amago de tiro: cancelar disparo o centro en carga pulsando pase o recorte
+    if (this.charge && (this.charge.type === 'shoot' || this.charge.type === 'lob' || this.charge.type === 'powerShot' || this.charge.type === 'outsideShot')
+      && !taking && (inp.pressed('pass') || inp.pressed('feint'))) {
+      this.charge = null;
+      this.lastKind = 'AMAGO';
+      Act.fakeShot(m, p, mv.x, mv.z);
+      canceledFakeShot = true;
+    }
+
+    if (!this.charge && !canceledFakeShot) {
+      for (const type of ['pass', 'lob', 'shoot', 'powerShot', 'outsideShot']) {
         if (inp.pressed(type)) {
-          let driven = false;
+          let driven = false, dink = false, drivenCross = false;
           if (type === 'shoot') {
             driven = (m.clock - this.lastShootTap) < 0.28;
             this.lastShootTap = m.clock;
+          } else if (type === 'pass') {
+            dink = (m.clock - this.lastPassTap) < 0.28;
+            this.lastPassTap = m.clock;
+          } else if (type === 'lob') {
+            drivenCross = (m.clock - this.lastLobTap) < 0.28;
+            this.lastLobTap = m.clock;
           }
-          this.charge = { type, t: 0, finesse: false, driven };
+          this.charge = {
+            type, t: 0, finesse: false, driven, dink, drivenCross,
+            oneTwo: inp.down('oneTwo'),
+          };
           break;
         }
       }
@@ -192,53 +247,90 @@ export class UserControl {
     const c = this.charge;
     if (c) {
       c.t += dt;
-      if (c.type === 'shoot' && inp.down('shield')) c.finesse = true;
+      if ((c.type === 'shoot' || c.type === 'lob') && inp.down('shield')) c.finesse = true;
+      if (c.type === 'pass' && inp.down('oneTwo')) c.oneTwo = true;
+      const pow = this.power;
       if (c.type === 'shoot') {
-        const pow = this.power;
         const style = c.driven ? 'driven' : '';
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
+      } else if (c.type === 'powerShot') {
+        this.lastKind = Act.SHOT_NAMES[Act.shotKind(clamp(0.76 + pow * 0.24, 0.76, 1), false, 'power')];
+      } else if (c.type === 'outsideShot') {
+        this.lastKind = Act.SHOT_NAMES.trivela;
       }
       if (inp.released(c.type) || !inp.down(c.type) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
-        const perfect = c.type === 'shoot' && !taking && power >= 0.72 && power <= 0.87;
-        const style = c.driven ? 'driven' : '';
+        const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot';
+        const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
+        const style = c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
+        const extra = {
+          dink: !!c.dink,
+          drivenCross: !!c.drivenCross,
+          oneTwo: !!(c.oneTwo || inp.down('oneTwo')),
+        };
         this.lastPerfect = perfect;
         this.charge = null;
-        this.fire(p, c.type, power, c.finesse, style, perfect);
+        this.fire(p, c.type, power, c.finesse, style, perfect, extra);
       }
     }
-    if (inp.pressed('through')) this.fire(p, 'through', 0.5, false);
+    if (inp.pressed('through')) {
+      this.fire(p, 'through', 0.5, false, '', false, {
+        oneTwo: inp.down('oneTwo'),
+        lofted: inp.down('shield'),
+      });
+    }
     if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
-    if (inp.pressed('powerShot')) Act.powerShot(m, p, { dirx: mv.x, dirz: mv.z, power: Math.max(0.78, this.power) });
-    if (inp.pressed('outsideShot')) Act.outsideShot(m, p, { dirx: mv.x, dirz: mv.z, power: Math.max(0.48, this.power) });
-    if (inp.pressed('feint') && !taking) Act.feint(m, p, mv.x, mv.z);
+    if (!canceledFakeShot && !superCanceled && inp.pressed('feint') && !taking) Act.feint(m, p, mv.x, mv.z);
     if (inp.pressed('skill') && !taking) Act.skillMove(m, p, mv.x, mv.z);
   }
 
   defenseInput(p) {
-    const m = this.m, inp = this.input, mv = inp.move;
+    const m = this.m, inp = this.input, mv = inp.move, b = m.ball;
     this.charge = null;
-    if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z);
+    if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield') });
     else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z);
-    if (inp.pressed('lob')) p.queued = { type: 'lob', power: 0.6, finesse: false, x: mv.x, z: mv.z, t: 0.9 };
+    if (inp.pressed('lob')) {
+      p.queued = { type: 'lob', power: 0.65, finesse: false, x: mv.x, z: mv.z, t: 0.9 };
+      if (!b.owner && b.y > 1.22 && Math.hypot(b.x - p.x, b.z - p.z) < 2.85 && p.state === 'free') {
+        p.facing = Math.atan2(b.z - p.z, b.x - p.x);
+        p.jumpH = clamp(0.4 + p.a.fisico * 0.0042, 0.44, 0.78);
+        p.setState('jump', 0.58, p.speed > 4.0 && b.y < 2.15 ? 2 : 0);
+      }
+    }
   }
 
-  fire(p, type, power, finesse, style = '', perfect = false) {
+  fire(p, type, power, finesse, style = '', perfect = false, extra = {}) {
     const m = this.m, ball = m.ball, mv = this.input.move;
     if (!this.canPlay(p)) {
-      p.queued = { type, power, finesse, style, perfect, x: mv.x, z: mv.z, t: 0.7 };
+      p.queued = {
+        type, power, finesse, style, perfect,
+        dink: !!extra.dink, drivenCross: !!extra.drivenCross,
+        oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
+        x: mv.x, z: mv.z, t: 0.72,
+      };
+      if (!ball.owner && ball.y > 1.22 && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.85 && p.state === 'free') {
+        p.facing = Math.atan2(ball.z - p.z, ball.x - p.x);
+        p.jumpH = clamp(0.38 + p.a.fisico * 0.0042, 0.42, 0.78);
+        const diving = p.speed > 4.0 && ball.y < 2.15;
+        p.setState('jump', 0.58, diving ? 2 : 0);
+      }
       return;
     }
     if (p.state !== 'free' && p.state !== 'hold') return;
     const sp = m.setPiece;
-    const o = { dirx: mv.x, dirz: mv.z, power, finesse, style, perfect };
+    const o = {
+      dirx: mv.x, dirz: mv.z, power, finesse, style, perfect,
+      dink: !!extra.dink, drivenCross: !!extra.drivenCross,
+      oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
+    };
     if (sp && sp.taker === p) { this.fireSetPiece(p, sp, type, o); return; }
     if (ball.owner === p && ball.held) {
-      ball.held = false;
-      if (p.state === 'hold') p.setState('free');
-      ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
-      if (type === 'pass' || type === 'through') { ball.y = 0.11; Act.pass(m, p, o); }
-      else { ball.y = 0.5; Act.lob(m, p, { ...o, power: Math.max(0.6, power) }); }
+      if (type === 'pass' || type === 'through') {
+        if (p.state === 'hold') p.setState('free');
+        Act.gkThrow(m, p, o);
+      } else {
+        Act.dropKick(m, p, { ...o, power: Math.max(0.65, power) });
+      }
       return;
     }
     this.openPlay(p, type, o);
@@ -252,11 +344,13 @@ export class UserControl {
       case 'lob': {
         const u = p.u, v = p.v;
         const first = m.ball.owner !== p;
-        if (u > HL - 30 && Math.abs(v) > 11) return Act.cross(m, p, { power: o.power });
+        if (u > HL - 30 && Math.abs(v) > 11) return Act.cross(m, p, { power: o.power, driven: !!(o.finesse || o.drivenCross) });
         if (u < -HL + 26 && (first || Act.pressure(m, p) > 0.7)) return Act.clearBall(m, p, o);
         return Act.lob(m, p, o);
       }
       case 'shoot': return Act.shoot(m, p, o);
+      case 'powerShot': return Act.powerShot(m, p, { ...o, power: clamp(0.76 + (o.power ?? 0.5) * 0.24, 0.76, 1) });
+      case 'outsideShot': return Act.outsideShot(m, p, { ...o, power: clamp(0.36 + (o.power ?? 0.5) * 0.58, 0.36, 0.94) });
       case 'chip': return Act.chip(m, p, o);
       default: return false;
     }
@@ -266,12 +360,13 @@ export class UserControl {
   fireQueued(p) {
     const q = p.queued;
     p.queued = null;
-    if (!q || p.state !== 'free') return false;
+    if (!q || (p.state !== 'free' && p.state !== 'jump')) return false;
     const mv = this.input.move;
     const has = mv.x || mv.z;
     return !!this.openPlay(p, q.type, {
       dirx: has ? mv.x : q.x, dirz: has ? mv.z : q.z,
       power: q.power, finesse: q.finesse, style: q.style || '', perfect: !!q.perfect,
+      dink: !!q.dink, drivenCross: !!q.drivenCross, oneTwo: !!q.oneTwo, lofted: !!q.lofted,
     });
   }
 

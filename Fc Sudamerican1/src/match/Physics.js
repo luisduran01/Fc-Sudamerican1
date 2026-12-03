@@ -25,7 +25,7 @@ export function stepBall(s, dt, surface = 'soleado') {
       const k = nh / hs;
       s.vx *= k;
       s.vz *= k;
-      const curl = s.spinY * 0.045 * dt;
+      const curl = s.spinY * 0.058 * dt;
       const rx = s.vx * Math.cos(curl) - s.vz * Math.sin(curl);
       s.vz = s.vx * Math.sin(curl) + s.vz * Math.cos(curl);
       s.vx = rx;
@@ -269,11 +269,11 @@ export function aimVelocity(fx, fz, tx, tz, angle, spinY = 0, lift = 0, h0 = R, 
 }
 
 /** Altura y desvío lateral del balón al recorrer una distancia horizontal D. */
-function heightAt(speed, elev, spinY, h0, D) {
+function heightAt(speed, elev, spinY, h0, D, lift = 0) {
   const s = tmp;
   s.x = 0; s.y = h0; s.z = 0;
   s.vx = speed * Math.cos(elev); s.vy = speed * Math.sin(elev); s.vz = 0;
-  s.spinY = spinY; s.lift = 0;
+  s.spinY = spinY; s.lift = lift;
   if (s.y <= R && s.vy <= 0) { s.y = R; s.vy = 0; }
   const dt = 1 / 90;
   let t = 0;
@@ -290,16 +290,16 @@ function heightAt(speed, elev, spinY, h0, D) {
  * Tiro a puerta: dada la velocidad, busca la elevación que hace pasar el balón
  * a la altura targetY tras recorrer D metros.
  */
-export function solveShot(D, speed, targetY, spinY = 0, h0 = R) {
-  let lo = -0.12, hi = 0.75, r = null;
+export function solveShot(D, speed, targetY, spinY = 0, h0 = R, lift = 0) {
+  let lo = -0.12, hi = 0.78, r = null;
   for (let i = 0; i < 16; i++) {
     const e = (lo + hi) / 2;
-    r = heightAt(speed, e, spinY, h0, D);
+    r = heightAt(speed, e, spinY, h0, D, lift);
     if (!r.reached || r.y < targetY) lo = e;
     else hi = e;
   }
   const elev = (lo + hi) / 2;
-  r = heightAt(speed, elev, spinY, h0, D);
+  r = heightAt(speed, elev, spinY, h0, D, lift);
   return { elev, yawFix: -Math.atan2(r.lateral, D), time: r.time };
 }
 

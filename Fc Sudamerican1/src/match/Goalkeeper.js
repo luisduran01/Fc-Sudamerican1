@@ -268,11 +268,11 @@ export class GoalkeeperAI {
       stretch = Math.abs(cz - p.z) / 0.6;
       if (dist > 0.52) return false;
     }
-    this.resolveSave(p, sp, clamp(stretch, 0, 1));
+    this.resolveSave(p, sp, clamp(stretch, 0, 1), cy);
     return true;
   }
 
-  resolveSave(p, sp, stretch) {
+  resolveSave(p, sp, stretch, impactY = 1.0) {
     const m = this.m, ball = m.ball, rng = m.rng, dir = this.team.dir;
     const shot = ball.shot;
     const pc = clamp(0.82 - (sp - 12) * 0.04 - stretch * 0.35 + ((p.a.porteria || 70) - 75) * 0.01, 0.05, 0.95);
@@ -296,16 +296,29 @@ export class GoalkeeperAI {
       m.emit('save', { gk: p, shooter, catch: true, xg: shot ? shot.xg : 0, speed: sp });
     } else {
       const side = p.state === 'dive' ? p.dive.side : (ball.z >= p.z ? 1 : -1);
-      const wide = rng.chance(0.45);
       const back = -dir; // hacia nuestra portería
-      if (wide) {
+      const tipOver = impactY > 1.82 && sp > 13.5;
+      const footParry = impactY < 0.46;
+      const wide = rng.chance(0.45);
+      if (tipOver) {
+        // Manotazo para enviarla por encima del larguero a córner
+        ball.vx = back * Math.abs(ball.vx) * 0.22;
+        ball.vz = side * (1.8 + rng.next() * 2.5);
+        ball.vy = 4.2 + rng.next() * 2.2;
+      } else if (footParry) {
+        // Parada refleja abajo con el pie hacia un lateral seguro
+        ball.vx = -back * (3.5 + rng.next() * 5);
+        ball.vz = side * (5 + rng.next() * 4);
+        ball.vy = 1.2 + rng.next() * 1.8;
+      } else if (wide) {
         ball.vx = back * Math.abs(ball.vx) * 0.25;
         ball.vz = side * (6 + rng.next() * 3);
+        ball.vy = 2 + rng.next() * 3.5;
       } else {
         ball.vx = -back * (4 + rng.next() * 6);
         ball.vz = side * (2 + rng.next() * 5);
+        ball.vy = 2 + rng.next() * 3.5;
       }
-      ball.vy = 2 + rng.next() * 3.5;
       ball.x = p.x - back * 0.35;
       ball.spinY = 0; ball.lift = 0;
       ball.lastTouch = p;
@@ -392,22 +405,31 @@ export class GoalkeeperAI {
       if (s > bs) { bs = s; best = t; }
     }
     if (p.state === 'hold') p.setState('free');
-    ball.held = false;
     if (best) {
-      ball.y = 0.11;
-      ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
-      Act.pass(m, p, { target: best, power: 0.45 });
+      if (!feet && Math.hypot(best.x - p.x, best.z - p.z) < 28) {
+        Act.gkThrow(m, p, { target: best, power: 0.48 });
+      } else {
+        ball.held = false;
+        ball.y = 0.11;
+        ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
+        Act.pass(m, p, { target: best, power: 0.45 });
+      }
     } else {
-      // Saque largo hacia el compañero más adelantado
+      // Saque largo de volea hacia el compañero más adelantado
       let far = null, fu = -99;
       for (const t of team.players) {
         if (t === p) continue;
         const s = t.u + rng.next() * 12;
         if (s > fu) { fu = s; far = t; }
       }
-      ball.y = feet ? 0.11 : 0.5;
-      ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
-      Act.lob(m, p, { target: far, power: 1 });
+      if (!feet) {
+        Act.dropKick(m, p, { target: far, power: 0.85 });
+      } else {
+        ball.held = false;
+        ball.y = 0.11;
+        ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
+        Act.lob(m, p, { target: far, power: 1 });
+      }
     }
     this.holdT = 0;
   }

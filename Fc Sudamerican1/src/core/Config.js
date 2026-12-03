@@ -18,9 +18,9 @@ export const BALL = {
   BOUNCE_FRICTION: 0.72,
   ROLL_A: 1.25,       // frenada constante al rodar
   ROLL_K: 0.115,      // frenada proporcional a la velocidad
-  MAGNUS: 0.34,       // efecto lateral
-  LIFT: 0.23,         // sustentación por efecto hacia atrás
-  SPIN_DECAY: 0.55,
+  MAGNUS: 0.45,       // efecto lateral realista (rosca / trivela / centros)
+  LIFT: 0.25,         // sustentación o caída por topspin
+  SPIN_DECAY: 0.46,
 };
 
 export const SIM_DT = 1 / 60;

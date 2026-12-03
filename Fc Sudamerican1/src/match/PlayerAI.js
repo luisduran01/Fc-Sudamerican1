@@ -168,20 +168,38 @@ export function carrierAI(m, p, tai, dt) {
       case 'shot': {
         const d = act.q.d;
         const power = clamp(0.32 + d / 45 + rng.gauss() * 0.1, 0.15, 0.9);
-        Act.shoot(m, p, { power, finesse: d < 18 && rng.chance(0.3) });
+        if (d > 19 && d < 29 && act.q.blockers === 0 && rng.chance(0.24)) {
+          if (p.a.tiro >= 78 && rng.chance(0.5)) Act.outsideShot(m, p, { power: clamp(0.58 + rng.next() * 0.25, 0.5, 0.9) });
+          else Act.powerShot(m, p, { power: clamp(0.78 + rng.next() * 0.2, 0.76, 0.98) });
+        } else {
+          Act.shoot(m, p, { power, finesse: d < 18 && rng.chance(0.32) });
+        }
         return;
       }
       case 'chip': Act.chip(m, p, {}); return;
-      case 'pass': Act.pass(m, p, { target: act.t, power: 0.3 }); ai.lastPassTo = act.t; return;
+      case 'pass': {
+        const oneTwo = p.u > -10 && prof.vision > 0.74 && act.t.u > p.u - 2 && rng.chance(0.22);
+        Act.pass(m, p, { target: act.t, power: 0.3, oneTwo });
+        ai.lastPassTo = act.t;
+        return;
+      }
       case 'lob': Act.lob(m, p, { target: act.t }); return;
-      case 'through': Act.throughPass(m, p, { plan: act.plan }); return;
-      case 'cross': Act.cross(m, p, { zone: act.zone }); return;
+      case 'through': {
+        const oneTwo = p.u > -10 && prof.vision > 0.74 && rng.chance(0.18);
+        Act.throughPass(m, p, { plan: act.plan, oneTwo });
+        return;
+      }
+      case 'cross': Act.cross(m, p, { zone: act.zone, driven: rng.chance(0.22) }); return;
       case 'clear': Act.clearBall(m, p, {}); return;
       default:
         ai.dribX = act.dx; ai.dribZ = act.dz; ai.dribSprint = act.sprint;
-        if (act.feint && p.cooldownFeint <= 0 && rng.chance(0.35 + p.a.regate / 300)) {
+        if (act.sprint && p.a.ritmo >= 80 && p.stamina > 0.45 && p.knockOnT <= 0 && Math.abs(p.u) < HL - 16 && rng.chance(0.06)) {
+          Act.knockOn(m, p, act.dx, act.dz);
+        } else if (act.feint && p.cooldownFeint <= 0 && rng.chance(0.35 + p.a.regate / 300)) {
           const side = rng.chance(0.5) ? 1 : -1;
-          Act.feint(m, p, act.dx - act.dz * 0.7 * side, act.dz + act.dx * 0.7 * side);
+          const sx = act.dx - act.dz * 0.7 * side, sz = act.dz + act.dx * 0.7 * side;
+          if (p.a.regate >= 78 && rng.chance(0.42)) Act.skillMove(m, p, sx, sz);
+          else Act.feint(m, p, sx, sz);
         }
     }
   }

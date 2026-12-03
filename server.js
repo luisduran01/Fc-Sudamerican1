@@ -187,12 +187,19 @@ function startMatchInRoom(r) {
   const q = (type, data) => {
     r.eventQueue.push({ type, data });
   };
-  m.on('kick', (d) => q('kick', { speed: d.speed, type: d.type, perfect: !!d.perfect }));
+  m.on('kick', (d) => q('kick', {
+    speed: d.speed, type: d.type, perfect: !!d.perfect,
+    kind: m.ball.shot && m.ball.shot.kind, spin: Math.round(Math.abs(m.ball.spinY || 0) * 100) / 100,
+  }));
+  m.on('feint', (d) => q('feint', { kind: d.kind }));
   m.on('bounce', (d) => q('bounce', { v: d.v }));
   m.on('net', (d) => q('net', { speed: d.speed }));
   m.on('post', (d) => q('post', { speed: d.speed, bar: !!d.bar }));
   m.on('whistle', (d) => q('whistle', { kind: d.kind }));
   m.on('tackleStart', (d) => q('tackleStart', { slide: !!d.slide }));
+  m.on('tackle', (d) => { if (d.shoulder) q('shoulder', {}); });
+  m.on('trap', () => q('trap', {}));
+  m.on('block', (d) => q('block', { speed: d.speed }));
   m.on('touch', (d) => q('touch', { speed: d.speed }));
   m.on('shot', (d) => q('shot', {
     xg: d.xg, side: d.team.side, speedKmh: d.speedKmh, perfect: !!d.perfect,
@@ -207,7 +214,11 @@ function startMatchInRoom(r) {
     inShort: d.inPlayer.short, subsUsed: d.subsUsed,
   }));
   m.on('tacticsChange', (d) => q('tacticsChange', { side: d.side, mentality: d.mentality }));
-  m.on('tacticalCall', (d) => q('tacticalCall', { side: d.side, kind: d.kind }));
+  m.on('tacticalCall', (d) => q('tacticalCall', { side: d.side, kind: d.kind, label: d.label || '' }));
+  m.on('nutmeg', (d) => q('nutmeg', {
+    victimShort: d.victim?.data?.short || '',
+    passerShort: d.passer?.data?.short || '',
+  }));
   m.on('shootoutReady', (d) => q('shootoutReady', { round: d.round, turn: d.turn, takerShort: d.taker.data.short }));
   m.on('shootoutKick', (d) => q('shootoutKick', { side: d.side, scored: !!d.scored }));
   m.on('goal', (d) => q('goal', {

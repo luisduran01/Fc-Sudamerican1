@@ -18,7 +18,7 @@ const SET_PIECE_HELP = {
   SHOOTOUT: 'W / S: elegir lado · E: disparar / estirarse (portero)',
 };
 
-const QUICK_HELP = 'WASD mover · SHIFT sprint · ESPACIO pase/entrada · ALT/V al hueco · R centro · E tiro (dorada = perfecto) · T salida portero · TAB cámara · 1-4 táctica · ESC pausa';
+const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase (×2 picado) · CTRL pared 1-2 · H desmarque · ALT/V hueco · R centro · E tiro · G potente · B trivela · X/Z regates · 5 plan táctico · TAB cámara';
 const QUICK_HELP_2P = 'J1: WASD + ESPACIO pase · E tiro · R centro · Q cambiar | J2: FLECHAS + K pase · L tiro · I centro · U cambiar';
 
 export const ONLINE_EMOTES = ['¡Buen gol!', '¡Casi!', '¡Parada!', '¡Buen partido!'];
@@ -28,8 +28,9 @@ export class HUD {
     this.root = root;
     root.innerHTML = `
       <div class="sb">
+        <div class="sb-brand"><span>FC</span></div>
         <div class="sb-team h"><img class="sb-crest" alt=""><span class="sb-name"></span></div>
-        <div class="sb-score"><b class="sb-h">0</b><i>-</i><b class="sb-a">0</b></div>
+        <div class="sb-score"><b class="sb-h">0</b><i>:</i><b class="sb-a">0</b></div>
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
         <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-half">1ª</em></div>
       </div>
@@ -427,7 +428,7 @@ export class HUD {
     if (e.power.hidden === !!ch) e.power.hidden = !ch;
     if (ch) {
       e.powerB.style.width = Math.round(ch.power * 100) + '%';
-      const isShoot = ch.type === 'shoot';
+      const isShoot = ch.type === 'shoot' || ch.type === 'powerShot' || ch.type === 'outsideShot';
       e.powerSweet.hidden = !isShoot;
       const label = isShoot ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}` : ch.type === 'lob' ? 'ELEVADO / CENTRO' : 'PASE';
       if (L.pl !== label) { L.pl = label; e.powerL.textContent = label; }
@@ -439,7 +440,7 @@ export class HUD {
     if (e.power2.hidden === !!ch2) e.power2.hidden = !ch2;
     if (ch2) {
       e.power2B.style.width = Math.round(ch2.power * 100) + '%';
-      const isShoot2 = ch2.type === 'shoot';
+      const isShoot2 = ch2.type === 'shoot' || ch2.type === 'powerShot' || ch2.type === 'outsideShot';
       e.power2Sweet.hidden = !isShoot2;
       const label2 = isShoot2 ? `J2 DISPARO ${ch2.kind || ''}` : ch2.type === 'lob' ? 'J2 ELEVADO' : 'J2 PASE';
       if (L.pl2 !== label2) { L.pl2 = label2; e.power2L.textContent = label2; }
@@ -453,7 +454,7 @@ export class HUD {
     let help = m.state === 'SHOOTOUT' ? SET_PIECE_HELP.SHOOTOUT : (mySp && !inReplay ? SET_PIECE_HELP[sp.type] : '');
     if (m.state === 'INTRO' && (m.userTeam || onlineRole)) help = isLocal2P ? QUICK_HELP_2P : QUICK_HELP;
     else if (!help && mainPlayer && mainPlayer.isGK && m.ball.owner === mainPlayer && m.ball.held && !inReplay) {
-      help = 'ESPACIO: sacar en corto · R: sacar en largo';
+      help = 'ESPACIO: saque rápido con la mano · R / E: despeje de volea · WASD: apuntar';
     }
     if (L.help !== help) { L.help = help; e.help.textContent = help || ''; e.help.hidden = !help; }
 
