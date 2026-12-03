@@ -118,7 +118,7 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   b.predTick = -1;
   p.cooldownControl = 0.35;
   match.rules.onKick(p, meta);
-  match.emit('kick', { player: p, type: meta.type, speed: Math.hypot(vx, vy, vz) });
+  match.emit('kick', { player: p, type: meta.type, speed: Math.hypot(vx, vy, vz), perfect: !!(meta.shot && meta.shot.perfect) });
   return true;
 }
 
@@ -217,8 +217,9 @@ export function findThroughTarget(match, p, dirx, dirz, power) {
 
 function passSigma(match, p, ang, base, first) {
   const pen = kickPenalty(p, ang);
+  const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressure(match, p) * 0.5) * pen.err *
-    p.team.profile.passError * (first ? 1.4 : 1) * (1 + p.fatigue * 0.25);
+    p.team.profile.passError * (first ? 1.4 : 1) * (1 + p.fatigue * 0.25) * cap;
   return { sigma: s, pow: pen.pow };
 }
 
@@ -406,7 +407,7 @@ export function shoot(match, p, o = {}) {
   else if (power < 0.3) yT = 0.15;
   else if (power < 0.65) yT = 0.3 + ((power - 0.3) / 0.35) * 1.2;
   else yT = 1.5 + ((power - 0.65) / 0.35) * 1.25;
-  if (style === 'driven') yT = 0.16 + power * 0.28;
+  if (style === 'driven') yT = 0.16 + power * 0.22;
   let spin = rng.gauss() * 0.06;
   if (finesse) {
     speed *= 0.8;
@@ -417,19 +418,27 @@ export function shoot(match, p, o = {}) {
   } else if (style === 'power') {
     speed *= 1.1;
     spin *= 0.35;
+  } else if (style === 'driven') {
+    speed *= 1.14;
+    spin *= 0.3;
   } else if (o.curl) spin = o.curl;
+  const perfect = !!o.perfect;
+  if (perfect) speed *= 1.12;
   const sol = solveShot(D, speed, yT, spin, b.y);
+  const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   let sigma = 0.064 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.6) * pen.err *
-    (1 + Math.max(0, power - 0.82) * 3) * p.team.profile.shotError * (first ? 1.35 : 1) * (finesse ? 0.8 : 1);
+    (1 + Math.max(0, power - 0.82) * 3) * p.team.profile.shotError * (first ? 1.35 : 1) * (finesse ? 0.8 : 1) * cap;
+  if (perfect) sigma *= 0.45;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
   const elev = sol.elev + rng.gauss() * sigma * 0.55;
   const q = shotQuality(match, p);
   const ch = Math.cos(elev) * speed;
   const kind = shotKind(power, finesse, style);
-  startKick(p, 1, first ? 0.07 : 0.18, 0.42, ang, () => {
+  const kickAnim = (b.y > 0.85 && first) ? 4 : (finesse || style === 'outside') ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  startKick(p, kickAnim, first ? 0.07 : 0.18, 0.42, ang, () => {
     release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, 0, {
-      type: 'shot', shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, time: match.clock },
+      type: 'shot', shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, time: match.clock },
     });
   });
   return true;
@@ -641,7 +650,8 @@ export function startTackle(match, p, slide, dirx = 0, dirz = 0) {
   p.tackleSlide = slide;
   p.stamina = Math.max(0, p.stamina - (slide ? 0.055 : 0.018));
   p.tackleResolved = false;
-  p.setState(slide ? 'slide' : 'tackle', slide ? 0.74 : 0.34, 0);
+  const tackleAux = !slide && d < 1.65 && Math.abs(Math.sin(ang - p.facing)) > 0.45 ? 1 : 0;
+  p.setState(slide ? 'slide' : 'tackle', slide ? 0.74 : 0.34, tackleAux);
   p.cooldownTackle = slide ? 1.25 : 0.72;
   match.emit('tackleStart', { player: p, slide });
   return true;

@@ -1,192 +1,240 @@
-// Transporte P2P para partidas: PeerJS solo mueve entradas y snapshots.
-// La simulación y las reglas siguen ejecutándose exclusivamente en el host.
-
-const PEER_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-
-function loadPeer() {
-  if (window.Peer) return Promise.resolve(window.Peer);
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = PEER_URL;
-    script.onload = () => window.Peer ? resolve(window.Peer) : reject(new Error('PeerJS no está disponible'));
-    script.onerror = () => reject(new Error('No se pudo cargar PeerJS'));
-    document.head.appendChild(script);
-  });
-}
-
-export class NetworkInput {
-  constructor() {
-    this.keys = new Set();
-    this.pressedQ = new Set();
-    this.releasedQ = new Set();
-    this.enabled = true;
-    this._move = { x: 0, z: 0 };
-  }
-  apply(message) {
-    this.keys = new Set(message.keys || []);
-    this.pressedQ = new Set(message.pressed || []);
-    this.releasedQ = new Set(message.released || []);
-  }
-  down(a) { return this.enabled && this.keys.has(a); }
-  pressed(a) { return this.enabled && this.pressedQ.has(a); }
-  released(a) { return this.enabled && this.releasedQ.has(a); }
-  get move() {
-    const x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0);
-    const z = (this.down('down') ? 1 : 0) - (this.down('up') ? 1 : 0);
-    const k = x && z ? Math.SQRT1_2 : 1;
-    this._move.x = x * k; this._move.z = z * k;
-    return this._move;
-  }
-  endStep() {
-    this.pressedQ.clear();
-    this.releasedQ.clear();
-  }
-}
+// Cliente WebSocket para multijugador en tiempo real (estado autoritativo en el servidor).
+// Gestiona salas, lista de lobbies, ping, envío de entradas y recepción de snapshots.
 
 export class Network {
   constructor(game) {
     this.game = game;
-    this.peer = null;
-    this.conn = null;
-    this.role = null;
-    this.remoteInput = new NetworkInput();
-    this.lastSend = 0;
+    this.ws = null;
+    this.role = null;       // 'host' | 'guest' | null
+    this.room = null;
+    this.rooms = [];
+    this.connected = false;
+    this.pingMs = null;
     this.status = 'Desconectado';
-    this.onStatus = null;
+    this.lastSend = 0;
+    this.pingTimer = null;
+    this.pendingPressed = new Set();
+    this.pendingReleased = new Set();
+    this.lastKeysKey = '';
+    this.listeners = new Set();
+    this._pendingConnect = null;
   }
 
-  report(status) {
-    this.status = status;
-    if (this.onStatus) this.onStatus(status);
+  onMessage(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
   }
 
-  async host(name = 'Partida amistosa') {
-    const Peer = await loadPeer();
-    this.close();
-    this.role = 'host';
-    this.roomName = String(name).trim().slice(0, 24) || 'Partida amistosa';
-    let opened = false;
-    for (let attempt = 0; attempt < 5 && !opened; attempt++) {
-      const id = String(100000 + Math.floor(Math.random() * 900000));
-      this.peer = new Peer(id);
-      try {
-        await new Promise((resolve, reject) => {
-          this.peer.once('open', () => {
-            this.roomId = id;
-            this.report(`Sala "${this.roomName}" · código ${id}`);
-            opened = true;
-            resolve();
-          });
-          this.peer.once('error', reject);
-          this.peer.on('connection', (c) => this.accept(c));
-        });
-      } catch (error) {
-        this.peer.destroy();
-        this.peer = null;
-        if (error.type !== 'unavailable-id') throw error;
-      }
+  emit(msg) {
+    for (const fn of Array.from(this.listeners)) fn(msg);
+  }
+
+  wsUrl() {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}/ws`;
+  }
+
+  async connect() {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) return;
+    if (this._pendingConnect) return this._pendingConnect;
+
+    this._pendingConnect = new Promise((resolve, reject) => {
+      const ws = new WebSocket(this.wsUrl());
+      this.ws = ws;
+      let settled = false;
+
+      ws.onopen = () => {
+        this.connected = true;
+        this.status = 'Conectado al servidor';
+        this.startPing();
+        settled = true;
+        this._pendingConnect = null;
+        resolve();
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try {
+          msg = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
+        this.handle(msg);
+      };
+
+      ws.onerror = () => {
+        this.status = 'Error de conexión';
+        if (!settled) {
+          settled = true;
+          this._pendingConnect = null;
+          reject(new Error('No se pudo conectar con el servidor WebSocket.'));
+        }
+      };
+
+      ws.onclose = () => {
+        this.connected = false;
+        this.stopPing();
+        this.ws = null;
+        this._pendingConnect = null;
+        if (this.role) {
+          this.room = null;
+          this.role = null;
+          this.status = 'Desconectado del servidor';
+          this.emit({ type: 'network:disconnected' });
+        }
+      };
+    });
+
+    return this._pendingConnect;
+  }
+
+  startPing() {
+    this.stopPing();
+    const beat = () => this.send({ type: 'ping', t: performance.now() });
+    beat();
+    this.pingTimer = setInterval(beat, 2500);
+  }
+
+  stopPing() {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
     }
-    if (!opened) throw new Error('No se pudo reservar un código corto para la sala');
-    return this.roomId;
   }
 
-  async join(id) {
-    const Peer = await loadPeer();
-    this.close();
-    this.role = 'guest';
-    const roomId = String(id).trim();
-    if (!/^\d{6}$/.test(roomId)) throw new Error('El código debe tener 6 números');
-    this.peer = new Peer();
-    await new Promise((resolve, reject) => {
-      this.peer.on('open', () => {
-        const c = this.peer.connect(roomId, { reliable: true });
-        c.on('open', () => { this.accept(c); resolve(); });
-        c.on('error', reject);
-      });
-      this.peer.on('error', reject);
-    });
+  send(msg) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(msg));
+    }
   }
 
-  accept(conn) {
-    this.conn = conn;
-    conn.on('data', (message) => this.receive(message));
-    conn.on('close', () => this.report('El otro jugador se desconectó'));
-    this.report(this.role === 'host' ? 'Jugador conectado' : 'Conectado al host');
-    if (this.role === 'host' && this.game.lastCfg) this.send({
-      type: 'match', cfg: this.game.lastCfg, roomName: this.roomName, roomId: this.roomId,
-    });
-  }
-
-  send(message) {
-    if (this.conn && this.conn.open) this.conn.send(message);
-  }
-
-  receive(message) {
-    if (message.type === 'input' && this.role === 'host') {
-      this.remoteInput.apply(message);
+  handle(msg) {
+    if (msg.type === 'pong') {
+      this.pingMs = Math.max(1, Math.round(performance.now() - msg.t));
       return;
     }
-
-    if (message.type === 'match' && this.role === 'guest') {
-      this.game.startMatch({ ...message.cfg, networkRole: 'guest', roomName: message.roomName });
+    if (msg.type === 'rooms:list') {
+      this.rooms = msg.rooms || [];
+    } else if (msg.type === 'room:created' || msg.type === 'room:joined') {
+      this.role = msg.role;
+      this.room = msg.room;
+      this.status = `Sala ${msg.room.id}`;
+    } else if (msg.type === 'room:peer_joined' || msg.type === 'room:peer_left' || msg.type === 'room:updated' || msg.type === 'room:returned_lobby') {
+      this.room = msg.room;
+    } else if (msg.type === 'room:closed') {
+      this.room = null;
+      this.role = null;
+    } else if (msg.type === 'match:started') {
+      this.pendingPressed.clear();
+      this.pendingReleased.clear();
+      this.lastKeysKey = '';
+      this.game.startOnlineMatch(msg.cfg);
+    } else if (msg.type === 'match:snapshot') {
+      this.game.applyOnlineSnapshot(msg);
       return;
     }
-    if (message.type === 'snapshot' && this.role === 'guest') this.applySnapshot(message);
+    this.emit(msg);
   }
 
-  update(dt, now, match) {
-    if (!this.conn || !this.conn.open) return;
-    if (this.role === 'guest') {
-      if (now - this.lastSend < 50) return;
-      this.lastSend = now;
-      const input = this.game.input;
-      this.send({
-        type: 'input',
-        keys: Array.from(input.keys),
-        pressed: Array.from(input.pressedQ),
-        released: Array.from(input.releasedQ),
-      });
-    } else if (this.role === 'host' && match && now - this.lastSend >= 50) {
-      this.lastSend = now;
-      this.send({ type: 'snapshot', ...snapshot(match) });
-    }
+  async listRooms() {
+    await this.connect();
+    this.send({ type: 'rooms:list' });
   }
 
-  applySnapshot(s) {
-    const m = this.game.match;
-    if (!m || !s.players) return;
-    m.clock = s.clock;
-    m.time = s.time;
-    m.half = s.half;
-    m.state = s.state;
-    m.teams[0].score = s.score[0];
-    m.teams[1].score = s.score[1];
-    m.ball.x = s.ball.x; m.ball.y = s.ball.y; m.ball.z = s.ball.z;
-    m.ball.vx = s.ball.vx; m.ball.vy = s.ball.vy; m.ball.vz = s.ball.vz;
-    for (let i = 0; i < s.players.length; i++) {
-      const p = m.roster[i], q = s.players[i];
-      if (!p || !q) continue;
-      p.x = q.x; p.y = q.y; p.z = q.z; p.vx = q.vx; p.vz = q.vz;
-      p.facing = q.facing; p.state = q.state; p.runPhase = q.runPhase;
-    }
+  async createRoom(roomName, playerName) {
+    await this.connect();
+    this.send({ type: 'room:create', roomName, playerName });
+  }
+
+  async joinRoom(roomId, playerName) {
+    await this.connect();
+    this.send({ type: 'room:join', roomId, playerName });
+  }
+
+  updateConfig(config) {
+    this.send({ type: 'room:config', config });
+  }
+
+  setGuestTactics(tactics) {
+    this.send({ type: 'room:guest_tactics', tactics });
+  }
+
+  setReady(ready) {
+    this.send({ type: 'room:ready', ready: !!ready });
+  }
+
+  startMatch() {
+    this.send({ type: 'match:start' });
+  }
+
+  beginPlay() {
+    this.send({ type: 'match:beginPlay' });
+  }
+
+  secondHalf() {
+    this.send({ type: 'match:secondHalf' });
+  }
+
+  swapSides() {
+    this.send({ type: 'room:swap_sides' });
+  }
+
+  restartMatch() {
+    this.send({ type: 'match:restart' });
+  }
+
+  sendTactics(tactics) {
+    this.send({ type: 'match:tactics', tactics });
+  }
+
+  sendSub(outId, benchId) {
+    this.send({ type: 'match:sub', outId, benchId });
+  }
+
+  sendEmote(emoteId) {
+    this.send({ type: 'match:emote', emoteId });
+  }
+
+  returnToLobby() {
+    this.send({ type: 'match:lobby' });
+  }
+
+  captureInput(input) {
+    if (!input || !this.role) return;
+    for (const a of input.pressedQ) this.pendingPressed.add(a);
+    for (const a of input.releasedQ) this.pendingReleased.add(a);
+    input.endStep();
+  }
+
+  flushInput(now, input) {
+    if (!this.role || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.captureInput(input);
+    const keys = input.enabled ? Array.from(input.activeSet ? input.activeSet() : input.keys) : [];
+    const keysKey = keys.join(',');
+    const hasEdges = this.pendingPressed.size > 0 || this.pendingReleased.size > 0;
+    if (!hasEdges && keysKey === this.lastKeysKey && now - this.lastSend < 80) return;
+    if (!hasEdges && now - this.lastSend < 32) return;
+
+    this.lastSend = now;
+    this.lastKeysKey = keysKey;
+    this.send({
+      type: 'match:input',
+      keys,
+      pressed: Array.from(this.pendingPressed),
+      released: Array.from(this.pendingReleased),
+    });
+    this.pendingPressed.clear();
+    this.pendingReleased.clear();
   }
 
   close() {
-    if (this.peer) this.peer.destroy();
-    this.peer = null; this.conn = null; this.role = null; this.roomId = ''; this.roomName = '';
-    this.remoteInput = new NetworkInput();
-    this.report('Desconectado');
+    if (this.ws && this.role) {
+      this.send({ type: 'room:leave' });
+    }
+    this.role = null;
+    this.room = null;
+    this.pendingPressed.clear();
+    this.pendingReleased.clear();
+    this.lastKeysKey = '';
   }
-}
-
-function snapshot(m) {
-  return {
-    clock: m.clock, time: m.time, half: m.half, state: m.state,
-    score: [m.teams[0].score, m.teams[1].score],
-    ball: { x: m.ball.x, y: m.ball.y, z: m.ball.z, vx: m.ball.vx, vy: m.ball.vy, vz: m.ball.vz },
-    players: m.roster.map((p) => ({
-      x: p.x, y: p.y, z: p.z, vx: p.vx, vz: p.vz,
-      facing: p.facing, state: p.state, runPhase: p.runPhase,
-    })),
-  };
 }

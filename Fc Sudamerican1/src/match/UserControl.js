@@ -1,5 +1,5 @@
 // Control del jugador humano: convierte la entrada en movimiento y acciones
-// del futbolista seleccionado, tanto en juego abierto como en los saques.
+// del futbolista seleccionado, tanto en juego abierto como en saques y penaltis.
 
 import { clamp } from '../core/MathUtils.js';
 import { PITCH, STATE } from '../core/Config.js';
@@ -14,13 +14,21 @@ export class UserControl {
     this.input = input;
     this.side = side;
     this.team = match.teams[side];
-    this.charge = null;   // { type, t, finesse }
+    this.charge = null;   // { type, t, finesse, driven }
     this.idle = true;
     this.lastKind = '';
+    this.lastPerfect = false;
+    this.lastShootTap = -99;
   }
 
   get power() {
     return this.charge ? clamp(this.charge.t / CHARGE_TIME, 0, 1) : 0;
+  }
+
+  get inSweetSpot() {
+    if (!this.charge || this.charge.type !== 'shoot') return false;
+    const pow = this.power;
+    return pow >= 0.72 && pow <= 0.87;
   }
 
   /** Lado al que se tira el portero del usuario en un penalti (o null = decide la IA). */
@@ -41,6 +49,31 @@ export class UserControl {
     const p = m.userTeam && this.side === m.userTeam.side ? m.controlled : m.remoteControlled;
     const mv = inp.move;
     this.idle = !(mv.x || mv.z);
+
+    // Atajos tácticos en directo
+    if (m.state === STATE.PLAYING || m.isSetPiece) {
+      if (inp.pressed('mentDown')) m.adjustMentality(this.side, -1);
+      if (inp.pressed('mentUp')) m.adjustMentality(this.side, 1);
+      if (inp.pressed('offsideTrap')) m.triggerOffsideTrap(this.side);
+      if (inp.pressed('teamPress')) m.triggerTeamPress(this.side);
+    }
+
+    // Modo Tanda de penaltis
+    if (m.state === STATE.SHOOTOUT && m.shootout) {
+      const so = m.shootout;
+      if (so.phase === 'ready') {
+        if (so.team.side === this.side && so.taker) {
+          this.shootoutAttackInput(so.taker, dt);
+        } else if (so.team.opponent.side === this.side) {
+          m.shootoutKeeperInput(this.side, mv.z);
+        }
+      } else {
+        this.charge = null;
+      }
+      inp.endStep();
+      return;
+    }
+
     if (!p) { inp.endStep(); return; }
     const st = m.state, sp = m.setPiece, ball = m.ball;
     if (st === STATE.GOAL || p.state === 'celeb') { this.charge = null; inp.endStep(); return; }
@@ -48,7 +81,7 @@ export class UserControl {
     const it = p.intent;
 
     if (inp.pressed('switch') && !taking) {
-      if (this.side === m.userTeam.side) m.switchPlayer();
+      if (m.userTeam && this.side === m.userTeam.side) m.switchPlayer();
       else m.switchRemotePlayer();
     }
 
@@ -72,16 +105,22 @@ export class UserControl {
       it.face = null;
     }
 
-    // Un jugador controlado nunca debe conservar el bloqueo de colocación de
-    // un saque anterior una vez que el juego está en marcha.
     if (st === STATE.PLAYING && p.fixed) p.fixed = false;
 
     const canAct = st === STATE.PLAYING || (taking && !sp.intro && st !== STATE.INTRO);
-    if (!canAct) { this.charge = null; inp.endStep(); return; }
+    if (!canAct) {
+      m.gks[this.side].userRush = false;
+      this.charge = null;
+      inp.endStep();
+      return;
+    }
 
     const has = ball.owner === p;
     const canPlay = this.canPlay(p);
     const attacking = canPlay || m.possession === p.team;
+
+    // Salida manual del portero al pulsar gkRush mientras se defiende
+    m.gks[this.side].userRush = !attacking && inp.down('gkRush');
 
     // --- Protección del balón ---
     p.shielding = false;
@@ -118,22 +157,54 @@ export class UserControl {
     inp.endStep();
   }
 
+  shootoutAttackInput(p, dt) {
+    const m = this.m, inp = this.input, mv = inp.move;
+    if (!this.charge && inp.pressed('shoot')) {
+      this.charge = { type: 'shoot', t: 0, finesse: false, driven: false };
+    }
+    const c = this.charge;
+    if (c) {
+      c.t += dt;
+      this.lastKind = 'PENALTI';
+      if (inp.released('shoot') || !inp.down('shoot') || c.t > CHARGE_TIME + 0.15) {
+        const power = this.power;
+        this.charge = null;
+        m.takeShootoutKick(p, { dirz: mv.z, power });
+      }
+    }
+  }
+
   attackInput(p, taking, dt) {
     const m = this.m, inp = this.input, mv = inp.move;
     if (!this.charge) {
       for (const type of ['pass', 'lob', 'shoot']) {
-        if (inp.pressed(type)) { this.charge = { type, t: 0, finesse: false }; break; }
+        if (inp.pressed(type)) {
+          let driven = false;
+          if (type === 'shoot') {
+            driven = (m.clock - this.lastShootTap) < 0.28;
+            this.lastShootTap = m.clock;
+          }
+          this.charge = { type, t: 0, finesse: false, driven };
+          break;
+        }
       }
     }
     const c = this.charge;
     if (c) {
       c.t += dt;
       if (c.type === 'shoot' && inp.down('shield')) c.finesse = true;
-      if (c.type === 'shoot') this.lastKind = Act.SHOT_NAMES[Act.shotKind(this.power, c.finesse)];
+      if (c.type === 'shoot') {
+        const pow = this.power;
+        const style = c.driven ? 'driven' : '';
+        this.lastKind = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
+      }
       if (inp.released(c.type) || !inp.down(c.type) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
+        const perfect = c.type === 'shoot' && !taking && power >= 0.72 && power <= 0.87;
+        const style = c.driven ? 'driven' : '';
+        this.lastPerfect = perfect;
         this.charge = null;
-        this.fire(p, c.type, power, c.finesse);
+        this.fire(p, c.type, power, c.finesse, style, perfect);
       }
     }
     if (inp.pressed('through')) this.fire(p, 'through', 0.5, false);
@@ -149,23 +220,20 @@ export class UserControl {
     this.charge = null;
     if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z);
     else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z);
-    // Despeje anticipado: se ejecuta en cuanto llegue al balón (o de cabeza)
     if (inp.pressed('lob')) p.queued = { type: 'lob', power: 0.6, finesse: false, x: mv.x, z: mv.z, t: 0.9 };
   }
 
-  fire(p, type, power, finesse) {
+  fire(p, type, power, finesse, style = '', perfect = false) {
     const m = this.m, ball = m.ball, mv = this.input.move;
     if (!this.canPlay(p)) {
-      // Todavía no llega al balón: se guarda para rematar o pasar de primeras
-      p.queued = { type, power, finesse, x: mv.x, z: mv.z, t: 0.7 };
+      p.queued = { type, power, finesse, style, perfect, x: mv.x, z: mv.z, t: 0.7 };
       return;
     }
     if (p.state !== 'free' && p.state !== 'hold') return;
     const sp = m.setPiece;
-    const o = { dirx: mv.x, dirz: mv.z, power, finesse };
+    const o = { dirx: mv.x, dirz: mv.z, power, finesse, style, perfect };
     if (sp && sp.taker === p) { this.fireSetPiece(p, sp, type, o); return; }
     if (ball.owner === p && ball.held) {
-      // Portero con el balón en las manos
       ball.held = false;
       if (p.state === 'hold') p.setState('free');
       ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
@@ -201,7 +269,10 @@ export class UserControl {
     if (!q || p.state !== 'free') return false;
     const mv = this.input.move;
     const has = mv.x || mv.z;
-    return !!this.openPlay(p, q.type, { dirx: has ? mv.x : q.x, dirz: has ? mv.z : q.z, power: q.power, finesse: q.finesse });
+    return !!this.openPlay(p, q.type, {
+      dirx: has ? mv.x : q.x, dirz: has ? mv.z : q.z,
+      power: q.power, finesse: q.finesse, style: q.style || '', perfect: !!q.perfect,
+    });
   }
 
   fireSetPiece(p, sp, type, o) {
@@ -221,7 +292,6 @@ export class UserControl {
         if (type === 'pass' || type === 'through') Act.pass(m, p, o);
         else {
           const side = Math.sign(p.z * dir);
-          // Con dirección hacia portería el balón se cierra; si no, se abre
           const inswing = o.dirx * dir > 0.3;
           Act.cross(m, p, { power: o.power, curl: (inswing ? 1 : -1) * side * 0.42 });
         }

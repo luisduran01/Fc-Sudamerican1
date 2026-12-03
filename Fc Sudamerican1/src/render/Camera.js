@@ -9,8 +9,11 @@ const DEG = Math.PI / 180;
 
 export const CAMERA_STYLES = {
   tv: { name: 'RETRANSMISIÓN', h: 26, d: 58, fov: 24 },
+  dinamica: { name: 'DINÁMICA PRO', h: 19, d: 47, fov: 28 },
   cercana: { name: 'CERCANA', h: 15, d: 41, fov: 30 },
   panoramica: { name: 'PANORÁMICA', h: 36, d: 70, fov: 25 },
+  aerea: { name: 'TÁCTICA ÁGUILA', h: 46, d: 76, fov: 25 },
+  pro: { name: 'JUGADOR PRO', h: 10.5, d: 28, fov: 35 },
 };
 
 export const REPLAY_ANGLES = ['tvzoom', 'behind', 'lateral', 'close'];
@@ -26,10 +29,19 @@ export class CameraDirector {
     this.tx = 0; this.ty = 0; this.tz = 0;
     this.fov = 24;
     this.params = {};
+    this.shakeT = 0;
+    this.shakeDur = 0.25;
+    this.shakeMag = 0;
   }
 
   setStyle(id) {
     this.style = CAMERA_STYLES[id] || CAMERA_STYLES.tv;
+  }
+
+  shake(mag = 0.35, dur = 0.28) {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeDur = dur;
+    this.shakeT = dur;
   }
 
   /** Cambia de plano. Con cut=true no hay transición suave. */
@@ -92,9 +104,9 @@ export class CameraDirector {
       }
       case 'penalty': {
         const side = p.side || 1;
-        px = side * (HL - 30); py = 6; pz = 9;
-        tx = side * (HL - 4); ty = 1.2; tz = 0; fov = 30;
-        rate = 5;
+        px = side * (HL - 24); py = 3.8; pz = 3.4;
+        tx = side * HL; ty = 1.25; tz = 0; fov = 33;
+        rate = 5.5;
         break;
       }
       default: {
@@ -116,9 +128,19 @@ export class CameraDirector {
       this.tx += (tx - this.tx) * k; this.ty += (ty - this.ty) * k; this.tz += (tz - this.tz) * k;
       this.fov += (fov - this.fov) * Math.min(1, k * 0.7);
     }
+    let sx = 0, sy = 0, sz = 0;
+    if (this.shakeT > 0) {
+      this.shakeT = Math.max(0, this.shakeT - dt);
+      const decay = this.shakeT / Math.max(0.01, this.shakeDur);
+      const mag = this.shakeMag * decay;
+      sx = Math.sin(this.t * 67) * mag;
+      sy = Math.cos(this.t * 53) * mag * 0.7;
+      sz = Math.sin(this.t * 43) * mag;
+      if (this.shakeT === 0) this.shakeMag = 0;
+    }
     const c = this.cam;
-    c.pos[0] = this.px; c.pos[1] = this.py; c.pos[2] = this.pz;
-    c.target[0] = this.tx; c.target[1] = this.ty; c.target[2] = this.tz;
+    c.pos[0] = this.px + sx; c.pos[1] = this.py + sy; c.pos[2] = this.pz + sz;
+    c.target[0] = this.tx + sx * 0.4; c.target[1] = this.ty + sy * 0.4; c.target[2] = this.tz + sz * 0.4;
     c.fov = this.fov * DEG;
     c.update();
   }

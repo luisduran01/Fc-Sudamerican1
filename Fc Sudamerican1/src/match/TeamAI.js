@@ -49,10 +49,14 @@ export class TeamAI {
     this.defLine = -20; this.len = 30; this.wide = 0.7; this.vShift = 0;
     this.boxMode = false;
     this.teammatePress = false; // el usuario pide presión de un compañero
+    this.offsideTrapT = 0;
+    this.teamPressT = 0;
   }
 
   update(dt) {
     const m = this.m, team = this.team, opp = team.opponent, ball = m.ball;
+    if (this.offsideTrapT > 0) this.offsideTrapT = Math.max(0, this.offsideTrapT - dt);
+    if (this.teamPressT > 0) this.teamPressT = Math.max(0, this.teamPressT - dt);
     const poss = m.possession;
     const mine = poss === team, theirs = poss === opp;
     if (poss !== this.lastPoss) {
@@ -90,13 +94,13 @@ export class TeamAI {
     const m = tac.mentality, A = this.attackness;
     const defA = clamp(this.ballU - 30 + m * 3 + tac.line * 8, -38, 10 + tac.line * 12);
     const defD = clamp(this.ballU - 13 - (1 - tac.line) * 9 + m * 1.5, -46.5, 4 + tac.line * 10);
-    this.defLine = lerp(defD, defA, A);
+    this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
     this.len = lerp(25 + tac.depth * 9, 33 + tac.depth * 13, A) * (1 + m * 0.03);
     this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A);
     this.vShift = this.ballV * lerp(0.42, 0.12, A);
     // Zona a partir de la cual el equipo sale a morder
-    const counterpress = this.lostT < 4 && tac.pressing > 0.45;
-    this.engage = counterpress || this.ballU < -15 + tac.pressing * 55;
+    const counterpress = this.lostT < 4 && (tac.pressing > 0.45 || this.teamPressT > 0);
+    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + tac.pressing * 55;
     this.counterpress = counterpress;
   }
 
@@ -187,15 +191,16 @@ export class TeamAI {
     } else if (owner.team !== team && !(owner.isGK && ball.held)) {
       let n = clamp(Math.round(prof.pressers * (0.55 + tac.pressing * 0.75)), 1, 3);
       if (this.counterpress) n = Math.max(n, 2);
+      if (this.teamPressT > 0) n = Math.max(n, 3);
       if (this.ballU < -25 && prof.cover) n = Math.max(n, 2);
       if (userHere) {
         // El usuario es el primer hombre; los compañeros solo ayudan si lo pide
         // o si el jugador controlado está muy lejos de la jugada.
         const far = userHere.ai.eta > (sorted[0] ? sorted[0].ai.eta : 0) + 1.3;
-        n = this.teammatePress || far ? 1 : 0;
+        n = this.teammatePress || this.teamPressT > 0 || far ? 1 : 0;
         // En campo propio siempre ayuda un compañero, salvo que el usuario ya esté encima
         if (this.ballU < 0 && n === 0 && userHere.ai.eta > 0.45) n = 1;
-        if (this.ballU < -28 && this.teammatePress) n = 2;
+        if ((this.ballU < -28 && this.teammatePress) || this.teamPressT > 0) n = 2;
       }
       const gx = -HL * team.dir;
       // Preferencia por quien ya está entre el balón y la portería

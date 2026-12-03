@@ -13,6 +13,7 @@ export class Ball {
     this.pred = { n: PRED_N, dt: PRED_DT, x: new Float32Array(PRED_N), y: new Float32Array(PRED_N), z: new Float32Array(PRED_N) };
     this.predTick = -1;
     this.kickId = 0;
+    this.surface = 'soleado';
     this.reset(0, 0);
   }
 
@@ -58,7 +59,7 @@ export class Ball {
     const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
     for (let i = 0; i < n; i++) {
       const px = this.x, py = this.y, pz = this.z;
-      const bounce = stepBall(this, h);
+      const bounce = stepBall(this, h, this.surface);
       if (bounce > 2.2) match.onBallBounce(bounce);
       const g = collideGoal(this, px, py, pz);
       if (g) match.onBallFrame(g, this.hit);

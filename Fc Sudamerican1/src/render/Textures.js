@@ -21,48 +21,64 @@ function canvas(w, h) {
   return c;
 }
 
-/** Césped segado a franjas con todas las líneas reglamentarias. */
-export function pitchTexture(size = 4096) {
-  return cached('pitch' + size, () => drawPitch(size));
+/** Césped segado a franjas con todas las líneas reglamentarias y adaptación climática. */
+export function pitchTexture(size = 4096, weather = 'soleado') {
+  const mode = weather === 'lluvia' ? 'rain' : weather === 'nieve' ? 'snow' : 'dry';
+  return cached('pitch' + size + '-' + mode, () => drawPitch(size, mode));
 }
 
-function drawPitch(size) {
+function drawPitch(size, mode = 'dry') {
   const TW = HL * 2 + MARGIN_X * 2, TH = HW * 2 + MARGIN_Z * 2;
   const W = size, H = Math.round((size * TH) / TW);
   const c = canvas(W, H), x = c.getContext('2d');
   const s = W / TW;
   const X = (m) => (m + HL + MARGIN_X) * s, Z = (m) => (m + HW + MARGIN_Z) * s;
-  x.fillStyle = '#104b23';
+  const baseCol = mode === 'rain' ? '#0b3a1b' : mode === 'snow' ? '#123e28' : '#0f4c23';
+  const bandA = mode === 'rain' ? '#0e5225' : mode === 'snow' ? '#175234' : '#14622d';
+  const bandB = mode === 'rain' ? '#093d1b' : mode === 'snow' ? '#114129' : '#0e4921';
+  x.fillStyle = baseCol;
   x.fillRect(0, 0, W, H);
   // Franjas de siega
   const bands = 20, bw = (HL * 2) / bands;
   for (let i = -2; i < bands + 2; i++) {
-    x.fillStyle = (i & 1) ? '#125a29' : '#0d421f';
+    x.fillStyle = (i & 1) ? bandA : bandB;
     x.fillRect(X(-HL + i * bw), 0, bw * s + 1, H);
   }
   // Cortes finos cruzados para dar profundidad al césped sin ocultar las franjas.
   for (let i = 0; i < 68; i++) {
-    x.fillStyle = i % 2 ? 'rgba(170,225,170,0.014)' : 'rgba(0,20,0,0.035)';
-    x.fillRect(X(-HL), Z(-HW + i), HL * 2 * s, 0.42 * s);
+    x.fillStyle = i % 2 ? 'rgba(175,235,180,0.018)' : 'rgba(0,20,0,0.042)';
+    x.fillRect(X(-HL), Z(-HW + i), HL * 2 * s, 0.44 * s);
   }
-  // Grano del césped
+  // Grano fino de briznas
   const rng = new RNG(12345);
-  for (let i = 0; i < 70000; i++) {
+  for (let i = 0; i < 85000; i++) {
     const px = rng.next() * W, py = rng.next() * H;
-    x.fillStyle = rng.chance(0.5) ? 'rgba(170,225,170,0.025)' : 'rgba(0,20,0,0.085)';
-    x.fillRect(px, py, 2 + rng.next() * 3, 1.5);
+    x.fillStyle = rng.chance(0.5) ? 'rgba(180,235,180,0.03)' : 'rgba(0,20,0,0.095)';
+    x.fillRect(px, py, 1.8 + rng.next() * 2.8, 1.4);
   }
-  // Zonas gastadas delante de las porterías
+  if (mode === 'snow') {
+    for (let i = 0; i < 360; i++) {
+      const px = rng.next() * W;
+      const edge = rng.chance(0.68) ? (rng.chance(0.5) ? rng.next() * H * 0.14 : H - rng.next() * H * 0.14) : rng.next() * H;
+      const r = (0.35 + rng.next() * 1.8) * s;
+      const g = x.createRadialGradient(px, edge, 0, px, edge, r);
+      g.addColorStop(0, 'rgba(235,244,255,0.22)');
+      g.addColorStop(1, 'rgba(235,244,255,0)');
+      x.fillStyle = g;
+      x.fillRect(px - r, edge - r, r * 2, r * 2);
+    }
+  }
+  // Zonas gastadas delante de las porterías y puntos de saque
   for (const k of [-1, 1]) {
-    const g = x.createRadialGradient(X(k * (HL - 4)), Z(0), 0, X(k * (HL - 4)), Z(0), 9 * s);
-    g.addColorStop(0, 'rgba(35,90,45,0.2)');
+    const g = x.createRadialGradient(X(k * (HL - 3.6)), Z(0), 0, X(k * (HL - 3.6)), Z(0), 9.5 * s);
+    g.addColorStop(0, mode === 'rain' ? 'rgba(28,58,32,0.28)' : 'rgba(54,88,42,0.24)');
     g.addColorStop(1, 'rgba(35,90,45,0)');
     x.fillStyle = g;
-    x.fillRect(X(k * (HL - 4)) - 10 * s, Z(-10), 20 * s, 20 * s);
+    x.fillRect(X(k * (HL - 3.6)) - 10 * s, Z(-10), 20 * s, 20 * s);
   }
-  // Líneas
-  x.strokeStyle = 'rgba(255,255,255,0.93)';
-  x.fillStyle = 'rgba(255,255,255,0.93)';
+  // Líneas reglamentarias
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.fillStyle = 'rgba(255,255,255,0.95)';
   x.lineWidth = Math.max(2.5, 0.125 * s);
   x.strokeRect(X(-HL), Z(-HW), HL * 2 * s, HW * 2 * s);
   x.beginPath(); x.moveTo(X(0), Z(-HW)); x.lineTo(X(0), Z(HW)); x.stroke();
@@ -71,21 +87,21 @@ function drawPitch(size) {
   x.strokeStyle = 'rgba(255,255,255,0.38)';
   x.lineWidth = Math.max(1.5, 0.06 * s);
   x.beginPath(); x.arc(X(0), Z(0), 0.42 * s, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.lineWidth = Math.max(2.5, 0.125 * s);
   for (const k of [-1, 1]) {
     const gx = k * HL;
     x.strokeRect(Math.min(X(gx), X(gx - k * BOX_D)), Z(-BOX_HW), BOX_D * s, BOX_HW * 2 * s);
     x.strokeRect(Math.min(X(gx), X(gx - k * SIX_D)), Z(-SIX_HW), SIX_D * s, SIX_HW * 2 * s);
     const px = gx - k * PEN_SPOT;
     x.beginPath(); x.arc(X(px), Z(0), 0.2 * s, 0, Math.PI * 2); x.fill();
-    // Semicírculo del área
     const a = Math.acos((BOX_D - PEN_SPOT) / CIRCLE_R);
     x.beginPath();
     if (k > 0) x.arc(X(px), Z(0), CIRCLE_R * s, Math.PI - a, Math.PI + a);
     else x.arc(X(px), Z(0), CIRCLE_R * s, -a, a);
     x.stroke();
-    x.fillStyle = 'rgba(255,255,255,0.93)';
+    x.fillStyle = 'rgba(255,255,255,0.95)';
     x.beginPath(); x.arc(X(gx - k * PEN_SPOT), Z(0), 0.2 * s, 0, Math.PI * 2); x.fill();
-    // Esquinas
     for (const kz of [-1, 1]) {
       x.beginPath();
       const cx = X(gx), cz = Z(kz * HW);
@@ -93,7 +109,6 @@ function drawPitch(size) {
       x.arc(cx, cz, 1 * s, a0, a0 + Math.PI / 2);
       x.stroke();
     }
-    // Línea de gol entre los postes, algo más marcada
     x.beginPath(); x.moveTo(X(gx), Z(-GOAL_HW)); x.lineTo(X(gx), Z(GOAL_HW)); x.stroke();
   }
   // Área técnica (banda lejana)
@@ -160,17 +175,28 @@ function drawAds() {
   return { canvas: c, panels: n };
 }
 
-/** Balón de diseño propio: paneles oscuros y trazos de color para ver el giro. */
-export function ballTexture() {
-  return cached('ball', drawBall);
+/** Balón de diseño propio con costuras, sombreado y versión invernal de alta visibilidad. */
+export function ballTexture(winter = false) {
+  return cached(winter ? 'ball-winter' : 'ball', () => drawBall(winter));
 }
 
-function drawBall() {
+function drawBall(winter = false) {
   const W = 512, H = 256;
   const c = canvas(W, H), x = c.getContext('2d');
-  x.fillStyle = '#f7f7f4';
+  const g = x.createLinearGradient(0, 0, 0, H);
+  if (winter) { g.addColorStop(0, '#ff9838'); g.addColorStop(0.5, '#ff7314'); g.addColorStop(1, '#e65a00'); }
+  else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#f2f3f0'); g.addColorStop(1, '#e1e4e0'); }
+  x.fillStyle = g;
   x.fillRect(0, 0, W, H);
-  // 12 vértices de un icosaedro proyectados a coordenadas equirectangulares
+  // Costuras geométricas finas
+  x.strokeStyle = winter ? 'rgba(20,24,34,0.32)' : 'rgba(40,48,64,0.22)';
+  x.lineWidth = 2;
+  for (let row = 1; row < 4; row++) {
+    x.beginPath(); x.moveTo(0, (row * H) / 4); x.lineTo(W, (row * H) / 4); x.stroke();
+  }
+  for (let col = 0; col < 6; col++) {
+    x.beginPath(); x.moveTo((col * W) / 6, 0); x.lineTo((col * W) / 6, H); x.stroke();
+  }
   const phi = (1 + Math.sqrt(5)) / 2;
   const vs = [];
   for (const a of [-1, 1]) for (const b of [-phi, phi]) { vs.push([0, a, b], [a, b, 0], [b, 0, a]); }
@@ -180,14 +206,19 @@ function drawBall() {
     const px = ((lon + Math.PI) / (Math.PI * 2)) * W, py = (0.5 - lat / Math.PI) * H;
     const stretch = 1 / Math.max(0.35, Math.cos(lat));
     for (const off of [-W, 0, W]) {
-      x.fillStyle = i % 3 === 0 ? '#1b9aaa' : '#1a1c22';
+      x.fillStyle = winter
+        ? (i % 3 === 0 ? '#ffd23f' : '#151926')
+        : (i % 3 === 0 ? '#1b9aaa' : '#161b26');
       x.beginPath();
-      x.ellipse(px + off, py, 26 * stretch, 26, 0, 0, Math.PI * 2);
+      x.ellipse(px + off, py, 25 * stretch, 25, 0, 0, Math.PI * 2);
       x.fill();
+      x.strokeStyle = winter ? '#ffbe4d' : 'rgba(255,255,255,0.6)';
+      x.lineWidth = 1.6;
+      x.stroke();
     }
   });
-  x.strokeStyle = '#e4572e';
-  x.lineWidth = 7;
+  x.strokeStyle = winter ? '#111622' : '#e4572e';
+  x.lineWidth = 6.5;
   x.beginPath();
   for (let i = 0; i <= W; i += 8) {
     const y = H / 2 + Math.sin((i / W) * Math.PI * 4) * 48;

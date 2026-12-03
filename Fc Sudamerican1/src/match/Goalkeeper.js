@@ -22,6 +22,7 @@ export class GoalkeeperAI {
     this.noise = 0;
     this.noiseT = 0;
     this.saveCd = 0;
+    this.userRush = false;
   }
 
   get gk() { return this.team.gk; }
@@ -171,8 +172,27 @@ export class GoalkeeperAI {
         }
       }
     }
-    // No abandonar el área salvo con el equipo volcado
-    if (!(ballU > 0 && m.possession === team)) {
+    // Salida manual del portero pedida por el usuario
+    if (this.userRush && m.live && (!c || c.team !== team)) {
+      tx = clamp(bx, -HL + 0.5, HL - 0.5);
+      if (tx * dir > -2) tx = -2 * dir;
+      tz = clamp(bz, -HW + 2, HW - 2);
+      sprint = true;
+      const db = Math.hypot(ball.x - p.x, ball.z - p.z);
+      if (c && db < 1.5 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1.1) {
+        this.smotherCd = 0.85;
+        const prob = clamp(0.55 * prof.gkReach + ((p.a.porteria || 70) - c.a.regate) * 0.004, 0.15, 0.85);
+        if (m.rng.chance(prob)) {
+          c.setState('stun', 0.5);
+          c.cooldownControl = 0.6;
+          m.giveBall(p, true);
+          ball.held = true;
+          m.emit('save', { gk: p, shooter: c, claim: true });
+          return;
+        }
+      }
+    } else if (!(ballU > 0 && m.possession === team)) {
+      // No abandonar el área salvo con el equipo volcado
       const u = clamp(tx * dir, -HL + 0.6, -HL + BOX_D - 1);
       tx = u * dir;
       tz = clamp(tz, -BOX_HW + 2, BOX_HW - 2);
@@ -205,8 +225,9 @@ export class GoalkeeperAI {
     const maxV = (4.4 + (p.a.porteria || 70) * 0.027) * prof.gkReach;
     const need = Math.max(0, Math.abs(lat) - 0.85) / tc;
     const v = Math.min(need, maxV);
+    const diveAux = (Math.abs(lat) < 0.95 && cy < 0.82) ? 0 : (cy > 1.32 ? side * 2 : side);
     p.dive = { vx: 0, vz: side * v, h: clamp(cy - 0.38, 0, 2.05), side, y: cy, pc: tc / dur };
-    p.setState('dive', dur, side);
+    p.setState('dive', dur, diveAux);
     this.m.emit('dive', { gk: p });
   }
 

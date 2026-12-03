@@ -16,6 +16,7 @@ uniform mat4 uVP;
 uniform mat4 uLightVP;
 uniform float uTime;
 uniform float uCrowd;
+uniform float uPrecip;
 uniform vec2 uExcite;
 out vec3 vN;
 out vec3 vW;
@@ -24,12 +25,24 @@ out vec4 vCol;
 out vec4 vL;
 void main() {
   vec4 w = iModel * vec4(aPos, 1.0);
-  if (uCrowd > 0.5) {
+  if (uPrecip > 0.5) {
+    vec3 anchor = iModel[3].xyz;
+    float fall = uPrecip > 1.5 ? 2.6 : 16.5;
+    float h = 18.0;
+    float yLoop = mod(anchor.y - uTime * fall + iUV.x * h, h) + 0.4;
+    float dy = yLoop - anchor.y;
+    float windX = uPrecip > 1.5 ? sin(uTime * 1.4 + iUV.y * 25.0) * 1.1 : -uTime * 1.8;
+    float windZ = uPrecip > 1.5 ? cos(uTime * 1.1 + iUV.x * 19.0) * 0.9 : uTime * 0.6;
+    w.y += dy;
+    w.x += mod(windX + iUV.x * 8.0, 12.0) - 6.0;
+    w.z += mod(windZ + iUV.y * 8.0, 12.0) - 6.0;
+    vUV = aUV;
+  } else if (uCrowd > 0.5) {
     float ph = iUV.x;
     float ex = mix(uExcite.x, uExcite.y, iUV.y);
-    float jump = max(0.0, sin(uTime * (7.0 + ph * 3.0) + ph * 40.0));
-    float sway = sin(uTime * 1.3 + ph * 30.0) * 0.02;
-    w.y += jump * ex * 0.3 + sway * aPos.y;
+    float jump = max(0.0, sin(uTime * (7.5 + ph * 3.5) + ph * 40.0));
+    float sway = sin(uTime * 1.6 + ph * 30.0) * (0.02 + ex * 0.035);
+    w.y += jump * ex * 0.36 + abs(sway) * aPos.y * 0.4;
     w.x += sway * aPos.y;
     vUV = aUV;
   } else {
@@ -37,7 +50,7 @@ void main() {
   }
   mat3 m3 = mat3(iModel);
   vec3 s2 = vec3(dot(m3[0], m3[0]), dot(m3[1], m3[1]), dot(m3[2], m3[2]));
-  vN = m3 * (aNrm / s2);
+  vN = m3 * (aNrm / max(s2, vec3(1e-5)));
   vW = w.xyz;
   vCol = vec4(aCol.rgb * mix(vec3(1.0), iColor.rgb, aCol.a), iColor.a);
   vL = uLightVP * w;
@@ -66,19 +79,22 @@ uniform float uEmissive;
 uniform float uSpec;
 uniform float uAlpha;
 uniform float uShadowOn;
+uniform float uShadowSize;
 uniform vec3 uLamp[4];
 uniform vec3 uLampCol;
 out vec4 o;
-float shadow() {
+float shadow(float ndl) {
   vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
-  float b = 0.0016;
-  float t = 1.0 / 2048.0;
-  float s = texture(uShadow, vec3(p.xy + vec2(-t, -t) * 0.7, p.z - b));
-  s += texture(uShadow, vec3(p.xy + vec2(t, -t) * 0.7, p.z - b));
-  s += texture(uShadow, vec3(p.xy + vec2(-t, t) * 0.7, p.z - b));
-  s += texture(uShadow, vec3(p.xy + vec2(t, t) * 0.7, p.z - b));
-  return s * 0.25;
+  float b = clamp(0.0014 * (1.0 - ndl) + 0.0007, 0.0007, 0.0022);
+  float t = 1.0 / max(uShadowSize, 512.0);
+  float s = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      s += texture(uShadow, vec3(p.xy + vec2(float(x), float(y)) * t * 0.85, p.z - b));
+    }
+  }
+  return s / 9.0;
 }
 void main() {
   vec4 base = vCol;
@@ -93,19 +109,31 @@ void main() {
     if (!gl_FrontFacing) n = -n;
     float ndl = max(dot(n, uSun), 0.0);
     float sh = 1.0;
-    if (uFlags.w > 0.5 && uShadowOn > 0.5) sh = mix(0.38, 1.0, shadow());
+    if (uFlags.w > 0.5 && uShadowOn > 0.5) sh = mix(0.42, 1.0, shadow(ndl));
     vec3 hemi = mix(uGround, uSky, n.y * 0.5 + 0.5);
     vec3 light = hemi + uSunCol * ndl * sh;
     vec3 v = normalize(uCam - vW);
-    for (int i = 0; i < 4; i++) {
-      vec3 l = normalize(uLamp[i] - vW);
-      light += uLampCol * max(dot(n, l), 0.0);
-    }
-    col = base.rgb * light + base.rgb * uEmissive;
+    vec3 specSum = vec3(0.0);
     if (uSpec > 0.0) {
-      vec3 h = normalize(uSun + v);
-      col += uSunCol * pow(max(dot(n, h), 0.0), 40.0) * uSpec * sh;
+      vec3 hSun = normalize(uSun + v);
+      specSum += uSunCol * pow(max(dot(n, hSun), 0.0), 44.0) * uSpec * sh;
     }
+    for (int i = 0; i < 4; i++) {
+      vec3 dL = uLamp[i] - vW;
+      float d2 = dot(dL, dL);
+      vec3 l = dL * inversesqrt(max(d2, 1.0));
+      float att = 1.0 / (1.0 + 0.000085 * d2);
+      float nll = max(dot(n, l), 0.0);
+      light += uLampCol * nll * att * 1.28;
+      if (uSpec > 0.0) {
+        vec3 hL = normalize(l + v);
+        specSum += uLampCol * pow(max(dot(n, hL), 0.0), 36.0) * uSpec * att * 0.85;
+      }
+    }
+    float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.4);
+    vec3 rim = (uSky * 0.55 + uSunCol * 0.45 + uLampCol * 0.25) * fresnel * 0.14;
+    col = base.rgb * light + base.rgb * uEmissive + specSum + rim;
+    col = (col * 1.08) / (1.0 + 0.16 * col);
   }
   float d = length(uCam - vW);
   float f = 1.0 - exp(-d * uFogD);
@@ -142,26 +170,28 @@ uniform vec3 uHorizon;
 uniform vec3 uSun;
 uniform vec3 uGlow;
 uniform float uNight;
+uniform float uTime;
 out vec4 o;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   vec3 d = normalize(vDir);
   float h = clamp(d.y, 0.0, 1.0);
-  vec3 c = mix(uHorizon, uTop, pow(h, 0.55));
+  vec3 c = mix(uHorizon, uTop, pow(h, 0.52));
   float s = max(dot(d, uSun), 0.0);
-  c += uGlow * (pow(s, 240.0) * 2.0 + pow(s, 12.0) * 0.25);
+  c += uGlow * (pow(s, 220.0) * 2.1 + pow(s, 10.0) * 0.28);
   if (uNight > 0.5) {
-    vec2 g = floor(d.xz / max(d.y, 0.05) * 90.0);
-    float st = step(0.9965, hash(g)) * smoothstep(0.05, 0.4, d.y);
-    c += vec3(st) * (0.5 + 0.5 * hash(g + 3.0));
+    vec2 g = floor(d.xz / max(d.y, 0.05) * 96.0);
+    float st = step(0.996, hash(g)) * smoothstep(0.05, 0.42, d.y);
+    float tw = 0.65 + 0.35 * sin(uTime * 2.2 + hash(g + 7.0) * 40.0);
+    c += vec3(st) * (0.45 + 0.55 * hash(g + 3.0)) * tw;
   } else {
-    // Nubes suaves
-    vec2 q = d.xz / max(d.y, 0.08) * 1.6;
-    float n = sin(q.x * 1.7 + sin(q.y * 1.3)) * sin(q.y * 1.1 + sin(q.x * 0.7)) * 0.5 + 0.5;
-    n = smoothstep(0.62, 0.95, n) * smoothstep(0.02, 0.3, d.y);
-    c = mix(c, vec3(1.0), n * 0.55);
+    vec2 q = d.xz / max(d.y, 0.08) * 1.55 + vec2(uTime * 0.014, uTime * 0.006);
+    float n1 = sin(q.x * 1.7 + sin(q.y * 1.3)) * sin(q.y * 1.1 + sin(q.x * 0.7)) * 0.5 + 0.5;
+    float n2 = sin(q.x * 3.1 - uTime * 0.01 + cos(q.y * 2.4)) * 0.5 + 0.5;
+    float n = smoothstep(0.56, 0.94, mix(n1, n2, 0.3)) * smoothstep(0.02, 0.28, d.y);
+    c = mix(c, mix(uHorizon, vec3(1.0), 0.78), n * 0.52);
   }
-  if (d.y < 0.0) c = mix(uHorizon, uHorizon * 0.5, clamp(-d.y * 4.0, 0.0, 1.0));
+  if (d.y < 0.0) c = mix(uHorizon, uHorizon * 0.45, clamp(-d.y * 4.0, 0.0, 1.0));
   o = vec4(c, 1.0);
 }`;
 
@@ -500,6 +530,7 @@ export class Renderer {
     gl.uniform3fv(this.sky.u.uSun, env.sun);
     gl.uniform3fv(this.sky.u.uGlow, env.glow);
     gl.uniform1f(this.sky.u.uNight, env.night ? 1 : 0);
+    gl.uniform1f(this.sky.u.uTime, time);
     gl.bindVertexArray(this.skyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
@@ -518,6 +549,7 @@ export class Renderer {
     gl.uniform3fv(u.uCam, cam.pos);
     gl.uniform2fv(u.uExcite, env.excite || [0, 0]);
     gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
+    gl.uniform1f(u.uShadowSize, this.shadowSize || 2048);
     gl.uniform3fv(u.uLamp, env.lampFlat);
     gl.uniform3fv(u.uLampCol, env.lampCol);
     gl.uniform1i(u.uMap, 0);
@@ -539,6 +571,7 @@ export class Renderer {
         gl.uniform1f(u.uSpec, m.spec || 0);
         gl.uniform1f(u.uAlpha, m.alpha === undefined ? 1 : m.alpha);
         gl.uniform1f(u.uCrowd, m.crowd ? 1 : 0);
+        gl.uniform1f(u.uPrecip, m.precip || 0);
         if (m.doubleSided) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
         if (transparent) {
           gl.enable(gl.BLEND);

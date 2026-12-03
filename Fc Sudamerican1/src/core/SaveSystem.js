@@ -1,21 +1,44 @@
-// Guardado local: ajustes, última selección de equipos y tácticas, y progreso.
+// Guardado local: ajustes, última selección de equipos, torneo, logros y progreso.
 // Si el navegador no permite almacenamiento, todo sigue funcionando en memoria.
 
 const KEY = 'fc-sudamerican-v1';
+
+export const ACHIEVEMENTS = [
+  { id: 'first_goal', name: 'PRIMER GRITO', desc: 'Marca tu primer gol en un partido.' },
+  { id: 'first_win', name: 'PRIMERA VICTORIA', desc: 'Gana un partido completo.' },
+  { id: 'clean_sheet', name: 'ARCO EN CERO', desc: 'Gana un partido sin recibir goles.' },
+  { id: 'goleada', name: 'GOLEADA HISTÓRICA', desc: 'Gana por 3 o más goles de diferencia.' },
+  { id: 'comeback', name: 'REMONTADA ÉPICA', desc: 'Gana un partido tras ir perdiendo en la 2.ª parte.' },
+  { id: 'perfect_shot', name: 'TIRO PERFECTO', desc: 'Ejecuta un remate en la zona dorada.' },
+  { id: 'shootout_win', name: 'NERVIOS DE ACERO', desc: 'Gana una tanda de penaltis.' },
+  { id: 'copa_champ', name: 'CAMPEÓN DE AMÉRICA', desc: 'Conquista la Copa Sudamericana.' },
+  { id: 'streak_3', name: 'RACHA GANADORA', desc: 'Encadena 3 victorias seguidas.' },
+  { id: 'online_win', name: 'REINADO EN LÍNEA', desc: 'Consigue una victoria en multijugador online.' },
+];
 
 function defaults() {
   return {
     settings: {
       master: 0.8, music: 0.6, sfx: 0.9, crowd: 0.7,
-      voice: true, captions: true, radar: true,
+      radar: true,
       quality: 'alta', fps: 60, camera: 'tv',
       halfMinutes: 5, stadiumWeather: 'soleado', night: false, difficulty: 'normal',
+      tiebreaker: 'none',
+      touchControls: 'auto',
+      replaySpeed: 0.75,
       controls: {},
     },
     last: { home: 'chile-sdc', away: 'argentina-bdp', side: 0, homeKit: 'home', awayKit: null },
-    tactics: {},        // por id de equipo
-    progress: { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, history: [] },
-    career: null,       // reservado para el modo carrera
+    tactics: {},
+    progress: {
+      played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0,
+      cleanSheets: 0, penaltiesWon: 0, onlineWon: 0, streak: 0, bestStreak: 0,
+      trophies: [],
+      achievements: {},
+      history: [],
+    },
+    tournament: null,
+    career: null,
   };
 }
 
@@ -34,7 +57,11 @@ export class SaveSystem {
         Object.assign(d.settings, s.settings || {});
         Object.assign(d.last, s.last || {});
         Object.assign(d.progress, s.progress || {});
+        d.progress.trophies = Array.isArray(d.progress.trophies) ? d.progress.trophies : [];
+        d.progress.achievements = d.progress.achievements && typeof d.progress.achievements === 'object' ? d.progress.achievements : {};
+        d.progress.history = Array.isArray(d.progress.history) ? d.progress.history : [];
         d.tactics = s.tactics || {};
+        d.tournament = s.tournament || null;
         d.career = s.career || null;
       }
     } catch (e) {
@@ -63,14 +90,45 @@ export class SaveSystem {
     this.save();
   }
 
+  unlockAchievement(id) {
+    const a = this.data.progress.achievements;
+    if (a[id]) return null;
+    const def = ACHIEVEMENTS.find((x) => x.id === id);
+    if (!def) return null;
+    a[id] = new Date().toISOString().slice(0, 10);
+    this.save();
+    return def;
+  }
+
+  addTrophy(entry) {
+    this.data.progress.trophies.unshift({ ...entry, date: new Date().toISOString().slice(0, 10) });
+    this.data.progress.trophies.length = Math.min(this.data.progress.trophies.length, 24);
+    this.save();
+  }
+
   /** Registra el resultado de un partido jugado por el usuario. */
   recordMatch(r) {
     const p = this.data.progress;
     p.played++;
     p.gf += r.gf; p.ga += r.ga;
-    if (r.gf > r.ga) p.won++; else if (r.gf < r.ga) p.lost++; else p.drawn++;
+    const won = r.gf > r.ga || !!r.shootoutWin;
+    const lost = r.gf < r.ga || !!r.shootoutLoss;
+    if (won) {
+      p.won++;
+      p.streak = (p.streak || 0) + 1;
+      p.bestStreak = Math.max(p.bestStreak || 0, p.streak);
+      if (r.ga === 0) p.cleanSheets = (p.cleanSheets || 0) + 1;
+      if (r.shootoutWin) p.penaltiesWon = (p.penaltiesWon || 0) + 1;
+      if (r.online) p.onlineWon = (p.onlineWon || 0) + 1;
+    } else if (lost) {
+      p.lost++;
+      p.streak = 0;
+    } else {
+      p.drawn++;
+      p.streak = 0;
+    }
     p.history.unshift({ ...r, date: new Date().toISOString().slice(0, 10) });
-    p.history.length = Math.min(p.history.length, 20);
+    p.history.length = Math.min(p.history.length, 24);
     this.save();
   }
 }

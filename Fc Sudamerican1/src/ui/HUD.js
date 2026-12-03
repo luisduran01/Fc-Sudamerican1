@@ -1,5 +1,5 @@
 // Interfaz durante el partido: marcador, reloj, jugador seleccionado, barra de
-// potencia, avisos de jugada, subtítulos del comentarista, radar y repetición.
+// potencia (con zona dorada), impulsos, radar, repetición, penaltis y táctil.
 
 import { PITCH } from '../core/Config.js';
 import { crestURL } from '../render/Crests.js';
@@ -15,9 +15,13 @@ const SET_PIECE_HELP = {
   CORNER: 'R: centro (mantén: 1.er palo → penalti → 2.º palo) · ESPACIO: en corto',
   FREE_KICK: 'E: tiro · R: centro / balón largo · ESPACIO: pase · WASD: apuntar',
   PENALTY: 'W / S: lado · E: disparar (mantén = más alto y fuerte)',
+  SHOOTOUT: 'W / S: elegir lado · E: disparar / estirarse (portero)',
 };
 
-const QUICK_HELP = 'WASD mover · SHIFT sprint · ESPACIO pase / entrada · ALT o V al hueco · R elevado / centro · E tiro · G potente · B exterior · X recorte · Z habilidad · F vaselina · Q cambiar jugador · ESC pausa';
+const QUICK_HELP = 'WASD mover · SHIFT sprint · ESPACIO pase/entrada · ALT/V al hueco · R centro · E tiro (dorada = perfecto) · T salida portero · TAB cámara · 1-4 táctica · ESC pausa';
+const QUICK_HELP_2P = 'J1: WASD + ESPACIO pase · E tiro · R centro · Q cambiar | J2: FLECHAS + K pase · L tiro · I centro · U cambiar';
+
+export const ONLINE_EMOTES = ['¡Buen gol!', '¡Casi!', '¡Parada!', '¡Buen partido!'];
 
 export class HUD {
   constructor(root) {
@@ -29,38 +33,172 @@ export class HUD {
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
         <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-half">1ª</em></div>
       </div>
+      <div class="mom-bar" hidden><span class="mom-h"></span><i class="mom-fill"></i><span class="mom-a"></span></div>
+      <div class="net-pill" hidden><i></i><span>ONLINE</span></div>
+      <div class="tac-pill" hidden></div>
+      <div class="shot-pill" hidden></div>
+      <div class="so-track" hidden>
+        <div class="so-head"><b>TANDA DE PENALTIS</b><span class="so-who"></span></div>
+        <div class="so-rows">
+          <div class="so-row h"><span class="so-n"></span><div class="so-dots"></div><b class="so-sc">0</b></div>
+          <div class="so-row a"><span class="so-n"></span><div class="so-dots"></div><b class="so-sc">0</b></div>
+        </div>
+      </div>
+      <div class="train-pill" hidden>
+        <span class="tr-stat">TIROS 0 · GOLES 0</span>
+        <div class="tr-btns">
+          <button type="button" data-train="open">ATAQUE</button>
+          <button type="button" data-train="freekick">FALTA</button>
+          <button type="button" data-train="penalty">PENALTI</button>
+          <button type="button" data-train="reset">N: REPETIR</button>
+        </div>
+      </div>
       <div class="banner" hidden><div class="banner-in"><b></b><span></span></div></div>
       <div class="goal" hidden><div class="goal-word">¡GOL!</div><div class="goal-who"></div></div>
-      <div class="replay" hidden><b>REPETICIÓN</b><span>ESPACIO para saltar</span></div>
-      <div class="caption" hidden></div>
+      <div class="replay" hidden>
+        <b>REPETICIÓN</b>
+        <em class="rep-meta"></em>
+        <div class="rep-btns">
+          <button type="button" data-rep="angle">C: ÁNGULO</button>
+          <button type="button" data-rep="speed">F: VELOCIDAD</button>
+          <button type="button" data-rep="skip">ESPACIO: SALTAR</button>
+        </div>
+      </div>
       <div class="me" hidden>
         <div class="me-num"></div>
         <div class="me-info"><b class="me-name"></b><span class="me-pos"></span>
           <div class="me-bars"><div class="me-st"><i></i></div></div></div>
       </div>
-      <div class="power" hidden><span class="power-l"></span><div class="power-b"><i></i></div></div>
+      <div class="me me-p2" hidden>
+        <div class="me-num"></div>
+        <div class="me-info"><b class="me-name"></b><span class="me-pos"></span>
+          <div class="me-bars"><div class="me-st"><i></i></div></div></div>
+      </div>
+      <div class="power" hidden><span class="power-l"></span><div class="power-b"><u class="power-sweet"></u><i></i></div></div>
+      <div class="power power-p2" hidden><span class="power-l"></span><div class="power-b"><u class="power-sweet"></u><i></i></div></div>
+      <div class="emotes" hidden>${ONLINE_EMOTES.map((t, i) => `<button type="button" data-emote="${i}">${t}</button>`).join('')}</div>
+      <div class="emote-pops"></div>
       <div class="help" hidden></div>
       <canvas class="radar" width="260" height="170" hidden></canvas>
       <div class="cards"></div>
+      <div class="touch-pad" hidden>
+        <div class="touch-stick"><div class="touch-knob"></div></div>
+        <div class="touch-btns">
+          <button type="button" class="tb-pass" data-act="pass">PASAR</button>
+          <button type="button" class="tb-shoot" data-act="shoot">TIRAR</button>
+          <button type="button" class="tb-lob" data-act="lob">CENTRO</button>
+          <button type="button" class="tb-thru" data-act="through">HUECO</button>
+          <button type="button" class="tb-spr" data-act="sprint">SPRINT</button>
+          <button type="button" class="tb-sw" data-act="switch">CAMBIAR</button>
+          <button type="button" class="tb-pau" data-act="pause">PAUSA</button>
+        </div>
+      </div>
     `;
     const q = (s) => root.querySelector(s);
     this.el = {
       crestH: q('.sb-team.h .sb-crest'), crestA: q('.sb-team.a .sb-crest'),
       nameH: q('.sb-team.h .sb-name'), nameA: q('.sb-team.a .sb-name'),
       scoreH: q('.sb-h'), scoreA: q('.sb-a'), time: q('.sb-time'), half: q('.sb-half'),
+      momBar: q('.mom-bar'), momFill: q('.mom-fill'),
+      netPill: q('.net-pill'), netText: q('.net-pill span'),
+      tacPill: q('.tac-pill'), shotPill: q('.shot-pill'),
+      soTrack: q('.so-track'), soWho: q('.so-who'),
+      soNameH: q('.so-row.h .so-n'), soDotsH: q('.so-row.h .so-dots'), soScH: q('.so-row.h .so-sc'),
+      soNameA: q('.so-row.a .so-n'), soDotsA: q('.so-row.a .so-dots'), soScA: q('.so-row.a .so-sc'),
+      trainPill: q('.train-pill'), trainStat: q('.tr-stat'),
       banner: q('.banner'), bannerT: q('.banner b'), bannerS: q('.banner span'),
       goal: q('.goal'), goalWho: q('.goal-who'),
-      replay: q('.replay'), caption: q('.caption'),
-      me: q('.me'), meNum: q('.me-num'), meName: q('.me-name'), mePos: q('.me-pos'), meSt: q('.me-st i'),
-      power: q('.power'), powerB: q('.power-b i'), powerL: q('.power-l'),
+      replay: q('.replay'), repMeta: q('.rep-meta'),
+      me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meSt: q('.me:not(.me-p2) .me-st i'),
+      me2: q('.me-p2'), me2Num: q('.me-p2 .me-num'), me2Name: q('.me-p2 .me-name'), me2Pos: q('.me-p2 .me-pos'), me2St: q('.me-p2 .me-st i'),
+      power: q('.power:not(.power-p2)'), powerB: q('.power:not(.power-p2) .power-b i'), powerL: q('.power:not(.power-p2) .power-l'), powerSweet: q('.power:not(.power-p2) .power-sweet'),
+      power2: q('.power-p2'), power2B: q('.power-p2 .power-b i'), power2L: q('.power-p2 .power-l'), power2Sweet: q('.power-p2 .power-sweet'),
+      emotes: q('.emotes'), emotePops: q('.emote-pops'),
       help: q('.help'), radar: q('.radar'), cards: q('.cards'), sb: q('.sb'),
+      touchPad: q('.touch-pad'), touchStick: q('.touch-stick'), touchKnob: q('.touch-knob'),
     };
     this.rctx = this.el.radar.getContext('2d');
     this.bannerT = 0;
-    this.captionT = 0;
+    this.goalT = 0;
+    this.toastT = 0;
+    this.shotT = 0;
     this.last = {};
     this.showRadar = true;
-    this.showCaptions = true;
+    this._handlers = {};
+    this._bound = false;
+  }
+
+  bindControls(handlers) {
+    this._handlers = handlers || {};
+    if (this._bound) return;
+    this._bound = true;
+
+    this.root.addEventListener('click', (e) => {
+      const em = e.target.closest('[data-emote]');
+      if (em && this._handlers.onEmote) { this._handlers.onEmote(Number(em.dataset.emote)); return; }
+      const rp = e.target.closest('[data-rep]');
+      if (rp) {
+        const k = rp.dataset.rep;
+        if (k === 'angle' && this._handlers.onReplayAngle) this._handlers.onReplayAngle();
+        else if (k === 'speed' && this._handlers.onReplaySpeed) this._handlers.onReplaySpeed();
+        else if (k === 'skip' && this._handlers.onReplaySkip) this._handlers.onReplaySkip();
+        return;
+      }
+      const tr = e.target.closest('[data-train]');
+      if (tr && this._handlers.onTrainingDrill) {
+        this._handlers.onTrainingDrill(tr.dataset.train);
+      }
+    });
+
+    // Controles táctiles
+    let stickPtr = null;
+    const stick = this.el.touchStick;
+    const knob = this.el.touchKnob;
+    const updateStick = (e) => {
+      const rect = stick.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.42;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (this._handlers.input) this._handlers.input.setTouchMove(dx / maxR, dy / maxR);
+    };
+    const resetStick = () => {
+      stickPtr = null;
+      knob.style.transform = 'translate(0px, 0px)';
+      if (this._handlers.input) this._handlers.input.setTouchMove(0, 0);
+    };
+    stick.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      stickPtr = e.pointerId;
+      if (stick.setPointerCapture) stick.setPointerCapture(e.pointerId);
+      updateStick(e);
+    });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickPtr) updateStick(e); });
+    stick.addEventListener('pointerup', (e) => { if (e.pointerId === stickPtr) resetStick(); });
+    stick.addEventListener('pointercancel', (e) => { if (e.pointerId === stickPtr) resetStick(); });
+
+    const btnMap = new Map();
+    this.el.touchPad.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || !this._handlers.input) return;
+      e.preventDefault();
+      if (b.setPointerCapture) b.setPointerCapture(e.pointerId);
+      btnMap.set(e.pointerId, b.dataset.act);
+      b.classList.add('on');
+      this._handlers.input.setTouchAction(b.dataset.act, true);
+    });
+    const relBtn = (e) => {
+      const act = btnMap.get(e.pointerId);
+      if (!act || !this._handlers.input) return;
+      btnMap.delete(e.pointerId);
+      const b = this.el.touchPad.querySelector(`[data-act="${act}"]`);
+      if (b) b.classList.remove('on');
+      this._handlers.input.setTouchAction(act, false);
+    };
+    this.el.touchPad.addEventListener('pointerup', relBtn);
+    this.el.touchPad.addEventListener('pointercancel', relBtn);
   }
 
   setMatch(m) {
@@ -69,12 +207,20 @@ export class HUD {
     e.crestA.src = crestURL(a.data, 96);
     e.nameH.textContent = h.short;
     e.nameA.textContent = a.short;
+    e.soNameH.textContent = h.short;
+    e.soNameA.textContent = a.short;
     this.root.style.setProperty('--hc', h.kit.shirt);
     this.root.style.setProperty('--ac', a.kit.shirt);
     this.colors = [h.kit.shirt, a.kit.shirt];
     this.last = {};
+    this.toastT = 0;
+    this.shotT = 0;
     e.cards.innerHTML = '';
-    e.goal.hidden = true; e.banner.hidden = true; e.replay.hidden = true; e.caption.hidden = true;
+    e.emotePops.innerHTML = '';
+    e.goal.hidden = true; e.banner.hidden = true; e.replay.hidden = true;
+    e.me2.hidden = true; e.power2.hidden = true; e.netPill.hidden = true;
+    e.tacPill.hidden = true; e.shotPill.hidden = true; e.soTrack.hidden = true;
+    e.trainPill.hidden = true; e.emotes.hidden = true; e.touchPad.hidden = true;
   }
 
   banner(title, sub = '', dur = 2.2, kind = '') {
@@ -83,35 +229,57 @@ export class HUD {
     e.bannerS.textContent = sub;
     e.banner.className = 'banner ' + kind;
     e.banner.hidden = false;
-    // Reinicia la animación de entrada
     e.banner.firstElementChild.style.animation = 'none';
     void e.banner.offsetWidth;
     e.banner.firstElementChild.style.animation = '';
     this.bannerT = dur;
   }
 
+  toast(text, kind = 'tac', dur = 2.4) {
+    const e = this.el;
+    e.tacPill.textContent = text;
+    e.tacPill.className = 'tac-pill ' + kind;
+    e.tacPill.hidden = false;
+    this.toastT = dur;
+  }
+
+  shotTelemetry({ speedKmh, xg, kind, perfect }) {
+    const e = this.el;
+    const kmh = Math.round(speedKmh || 0);
+    const xgTxt = Number(xg || 0).toFixed(2);
+    const extra = perfect ? ' · ¡TIRO PERFECTO!' : kind ? ` · ${kind}` : '';
+    e.shotPill.textContent = `${kmh} KM/H · xG ${xgTxt}${extra}`;
+    e.shotPill.className = 'shot-pill' + (perfect ? ' perfect' : '');
+    e.shotPill.hidden = false;
+    this.shotT = 2.7;
+  }
+
+  emotePop(who, text) {
+    const d = document.createElement('div');
+    d.className = 'emote-pop';
+    d.innerHTML = `<b>${esc(who)}:</b> <span>${esc(text)}</span>`;
+    this.el.emotePops.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  }
+
   goal(info) {
     const e = this.el;
-    e.goalWho.innerHTML = `<b>${esc(info.scorer.data.short)}</b> ${info.minute}'${info.own ? ' (en propia puerta)' : ''} · ${esc(info.team.name)}`;
+    const short = info.scorerShort || (info.scorer && info.scorer.data.short) || '';
+    const teamName = info.teamName || (info.team && info.team.name) || '';
+    const kitShirt = info.kitShirt || (info.team && info.team.kit.shirt) || '#e3263f';
+    e.goalWho.innerHTML = `<b>${esc(short)}</b> ${info.minute}'${info.own ? ' (en propia puerta)' : ''} · ${esc(teamName)}`;
     e.goal.hidden = false;
-    e.goal.style.setProperty('--gc', info.team.kit.shirt);
+    e.goal.style.setProperty('--gc', kitShirt);
     this.goalT = 4.2;
   }
 
   card(player, card) {
     const d = document.createElement('div');
     d.className = 'card-pop ' + (card === 'yellow' ? 'y' : 'r');
-    d.innerHTML = `<i></i><span>${esc(player.data.short)}</span>`;
+    const short = typeof player === 'string' ? player : player.data.short;
+    d.innerHTML = `<i></i><span>${esc(short)}</span>`;
     this.el.cards.appendChild(d);
     setTimeout(() => d.remove(), 4000);
-  }
-
-  caption(text, dur) {
-    if (!this.showCaptions) return;
-    const e = this.el.caption;
-    e.textContent = text;
-    e.hidden = false;
-    this.captionT = dur + 0.8;
   }
 
   replay(on, label) {
@@ -124,58 +292,182 @@ export class HUD {
     this.root.hidden = !v;
   }
 
-  update(dt, m, user, inReplay) {
+  update(dt, m, user, inReplay, extraState = {}) {
     const e = this.el, L = this.last;
     const [h, a] = m.teams;
     if (L.sh !== h.score) { L.sh = h.score; e.scoreH.textContent = h.score; }
     if (L.sa !== a.score) { L.sa = a.score; e.scoreA.textContent = a.score; }
     const clock = m.clockText();
     if (L.clock !== clock) { L.clock = clock; e.time.textContent = clock; }
-    if (L.half !== m.half) { L.half = m.half; e.half.textContent = m.half === 1 ? '1ª' : '2ª'; }
-    const extra = m.time >= m.halfLen;
+    const halfTxt = m.state === 'SHOOTOUT' ? 'PEN' : m.half === 1 ? '1ª' : m.half === 2 ? '2ª' : m.half === 3 ? 'PR1' : 'PR2';
+    if (L.half !== halfTxt) { L.half = halfTxt; e.half.textContent = halfTxt; }
+    const hl = m.currentHalfLen ? m.currentHalfLen() : m.halfLen;
+    const extra = m.state === 'PLAYING' && m.time >= hl;
     if (L.extra !== extra) { L.extra = extra; e.time.classList.toggle('extra', extra); }
 
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) e.banner.hidden = true;
-    if (this.captionT > 0 && (this.captionT -= dt) <= 0) e.caption.hidden = true;
     if (this.goalT > 0 && (this.goalT -= dt) <= 0) e.goal.hidden = true;
+    if (this.shotT > 0 && (this.shotT -= dt) <= 0) e.shotPill.hidden = true;
+    if (this.toastT > 0) {
+      this.toastT -= dt;
+      if (this.toastT <= 0 && !m.advantage) e.tacPill.hidden = true;
+    } else if (m.advantage) {
+      e.tacPill.textContent = 'LEY DE LA VENTAJA';
+      e.tacPill.className = 'tac-pill adv';
+      e.tacPill.hidden = false;
+    } else if (!e.tacPill.hidden) {
+      e.tacPill.hidden = true;
+    }
 
-    // Jugador controlado
-    const p = m.controlled;
-    const showMe = !!p && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
+    // Barra de impulso (momentum)
+    const showMom = !inReplay && (m.state === 'PLAYING' || m.state === 'GOAL');
+    if (e.momBar.hidden === showMom) e.momBar.hidden = !showMom;
+    if (showMom) {
+      const mom = Math.max(-1, Math.min(1, m.momentum || 0));
+      const w = Math.abs(mom) * 50;
+      e.momFill.style.width = `${w}%`;
+      e.momFill.style.left = mom >= 0 ? `${50 - w}%` : '50%';
+      e.momFill.style.background = mom >= 0 ? this.colors[0] : this.colors[1];
+    }
+
+    // Repetición metadata
+    if (inReplay && extraState.replayMeta && L.repMeta !== extraState.replayMeta) {
+      L.repMeta = extraState.replayMeta;
+      e.repMeta.textContent = extraState.replayMeta;
+    }
+
+    // Tanda de penaltis
+    const showSo = m.state === 'SHOOTOUT' && !!m.shootout;
+    if (e.soTrack.hidden === showSo) e.soTrack.hidden = !showSo;
+    if (showSo) {
+      const so = m.shootout;
+      const dots = (arr) => {
+        const total = Math.max(5, arr.length);
+        let out = '';
+        for (let i = 0; i < total; i++) {
+          if (i < arr.length) out += arr[i] ? '<i class="ok">●</i>' : '<i class="no">✕</i>';
+          else out += '<i>○</i>';
+        }
+        return out;
+      };
+      const soKey = `${so.score[0]}-${so.score[1]}-${so.kicks[0].join('')}-${so.kicks[1].join('')}-${so.taker?.data?.short || ''}`;
+      if (L.so !== soKey) {
+        L.so = soKey;
+        e.soDotsH.innerHTML = dots(so.kicks[0]);
+        e.soDotsA.innerHTML = dots(so.kicks[1]);
+        e.soScH.textContent = so.score[0];
+        e.soScA.textContent = so.score[1];
+        e.soWho.textContent = so.taker ? `Lanza: ${so.taker.data.short}` : '';
+      }
+    }
+
+    // Entrenamiento
+    const showTrain = !!m.training && !inReplay;
+    if (e.trainPill.hidden === showTrain) e.trainPill.hidden = !showTrain;
+    if (showTrain) {
+      const trKey = `${m.training.shots}-${m.training.goals}-${m.training.drill}`;
+      if (L.tr !== trKey) {
+        L.tr = trKey;
+        e.trainStat.textContent = `TIROS ${m.training.shots} · GOLES ${m.training.goals}`;
+        e.trainPill.querySelectorAll('[data-train]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.train === m.training.drill);
+        });
+      }
+    }
+
+    const onlineRole = extraState.onlineRole || null;
+    if (onlineRole) {
+      if (e.netPill.hidden) e.netPill.hidden = false;
+      const ms = extraState.pingMs;
+      const txt = ms ? `ONLINE · ${ms} ms` : 'ONLINE · CONECTADO';
+      if (L.net !== txt) { L.net = txt; e.netText.textContent = txt; }
+    } else if (!e.netPill.hidden) {
+      e.netPill.hidden = true;
+    }
+
+    const showEmotes = !!onlineRole && !inReplay && m.state !== 'INTRO';
+    if (e.emotes.hidden === showEmotes) e.emotes.hidden = !showEmotes;
+
+    const isLocal2P = !!extraState.local2p;
+    const mainPlayer = onlineRole === 'guest' ? m.remoteControlled : m.controlled;
+    const showMe = !!mainPlayer && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
     if (e.me.hidden === showMe) e.me.hidden = !showMe;
     if (showMe) {
-      if (L.p !== p) {
-        L.p = p;
-        e.meNum.textContent = p.data.number;
-        e.meName.textContent = p.data.name;
-        e.mePos.textContent = `${POS_LABEL[p.role] || p.role} · ${p.data.ovr}`;
+      const prefix = isLocal2P ? 'J1 · ' : onlineRole === 'guest' ? 'VISITANTE · ' : onlineRole === 'host' ? 'LOCAL · ' : '';
+      const crampTxt = mainPlayer.crampT > 0 ? ' · CALAMBRE' : '';
+      if (L.p !== mainPlayer || L.prefix !== prefix || L.cramp !== crampTxt) {
+        L.p = mainPlayer;
+        L.prefix = prefix;
+        L.cramp = crampTxt;
+        e.meNum.textContent = mainPlayer.data.number;
+        e.meName.textContent = mainPlayer.data.name;
+        e.mePos.textContent = `${prefix}${POS_LABEL[mainPlayer.role] || mainPlayer.role} · ${mainPlayer.data.ovr}${crampTxt}`;
       }
-      const st = Math.round(p.stamina * 100);
+      const st = Math.round(mainPlayer.stamina * 100);
       if (L.st !== st) { L.st = st; e.meSt.style.width = st + '%'; e.meSt.className = st < 25 ? 'low' : ''; }
     }
-    // Barra de potencia
-    const ch = user && user.charge;
+
+    // Jugador 2 en modo 2 jugadores local
+    const p2 = isLocal2P ? m.remoteControlled : null;
+    const showMe2 = !!p2 && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
+    if (e.me2.hidden === showMe2) e.me2.hidden = !showMe2;
+    if (showMe2) {
+      if (L.p2 !== p2) {
+        L.p2 = p2;
+        e.me2Num.textContent = p2.data.number;
+        e.me2Name.textContent = p2.data.name;
+        e.me2Pos.textContent = `J2 · ${POS_LABEL[p2.role] || p2.role} · ${p2.data.ovr}`;
+      }
+      const st2 = Math.round(p2.stamina * 100);
+      if (L.st2 !== st2) { L.st2 = st2; e.me2St.style.width = st2 + '%'; e.me2St.className = st2 < 25 ? 'low' : ''; }
+    }
+
+    // Barra de potencia (local o sincronizada por servidor) con zona dorada de Tiro Perfecto
+    const ch = extraState.onlineCharge || (user && user.charge ? { type: user.charge.type, power: user.power, kind: user.lastKind, perfect: user.inSweetSpot } : null);
     if (e.power.hidden === !!ch) e.power.hidden = !ch;
     if (ch) {
-      e.powerB.style.width = Math.round(user.power * 100) + '%';
-      const label = ch.type === 'shoot' ? `DISPARO ${user.lastKind || ''}` : ch.type === 'lob' ? 'ELEVADO / CENTRO' : 'PASE';
+      e.powerB.style.width = Math.round(ch.power * 100) + '%';
+      const isShoot = ch.type === 'shoot';
+      e.powerSweet.hidden = !isShoot;
+      const label = isShoot ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}` : ch.type === 'lob' ? 'ELEVADO / CENTRO' : 'PASE';
       if (L.pl !== label) { L.pl = label; e.powerL.textContent = label; }
-      e.powerB.className = user.power > 0.86 && ch.type === 'shoot' ? 'hot' : '';
+      e.powerB.className = ch.perfect && isShoot ? 'perfect' : ch.power > 0.88 && isShoot ? 'hot' : '';
     }
-    // Ayuda contextual en los saques
+
+    const u2 = extraState.user2;
+    const ch2 = isLocal2P && u2 && u2.charge ? { type: u2.charge.type, power: u2.power, kind: u2.lastKind, perfect: u2.inSweetSpot } : null;
+    if (e.power2.hidden === !!ch2) e.power2.hidden = !ch2;
+    if (ch2) {
+      e.power2B.style.width = Math.round(ch2.power * 100) + '%';
+      const isShoot2 = ch2.type === 'shoot';
+      e.power2Sweet.hidden = !isShoot2;
+      const label2 = isShoot2 ? `J2 DISPARO ${ch2.kind || ''}` : ch2.type === 'lob' ? 'J2 ELEVADO' : 'J2 PASE';
+      if (L.pl2 !== label2) { L.pl2 = label2; e.power2L.textContent = label2; }
+      e.power2B.className = ch2.perfect && isShoot2 ? 'perfect' : ch2.power > 0.88 && isShoot2 ? 'hot' : '';
+    }
+
+    // Ayuda contextual
     const sp = m.setPiece;
-    let help = sp && !sp.intro && m.userTeam === sp.team && !inReplay ? SET_PIECE_HELP[sp.type] : '';
-    if (m.state === 'INTRO' && m.userTeam) help = QUICK_HELP;
-    else if (!help && p && p.isGK && m.ball.owner === p && m.ball.held && !inReplay) help = 'ESPACIO: sacar en corto · R: sacar en largo';
+    const mySide = onlineRole === 'guest' ? 1 : (m.userTeam ? m.userTeam.side : null);
+    const mySp = sp && !sp.intro && ((mySide !== null && sp.team.side === mySide) || (isLocal2P && m.remoteTeam && sp.team === m.remoteTeam));
+    let help = m.state === 'SHOOTOUT' ? SET_PIECE_HELP.SHOOTOUT : (mySp && !inReplay ? SET_PIECE_HELP[sp.type] : '');
+    if (m.state === 'INTRO' && (m.userTeam || onlineRole)) help = isLocal2P ? QUICK_HELP_2P : QUICK_HELP;
+    else if (!help && mainPlayer && mainPlayer.isGK && m.ball.owner === mainPlayer && m.ball.held && !inReplay) {
+      help = 'ESPACIO: sacar en corto · R: sacar en largo';
+    }
     if (L.help !== help) { L.help = help; e.help.textContent = help || ''; e.help.hidden = !help; }
 
+    // Controles táctiles
+    const showTouch = !!extraState.touchOn && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
+    if (e.touchPad.hidden === showTouch) e.touchPad.hidden = !showTouch;
+
     // Radar
-    const showRadar = this.showRadar && !inReplay && m.state !== 'GOAL' && m.state !== 'INTRO';
+    const showRadar = this.showRadar && !inReplay && m.state !== 'GOAL' && m.state !== 'INTRO' && m.state !== 'SHOOTOUT';
     if (e.radar.hidden === showRadar) e.radar.hidden = !showRadar;
-    if (showRadar) this.drawRadar(m);
+    if (showRadar) this.drawRadar(m, onlineRole, isLocal2P);
   }
 
-  drawRadar(m) {
+  drawRadar(m, onlineRole, isLocal2P) {
     const c = this.rctx, W = 260, H = 170;
     const X = (x) => 10 + ((x + HL) / (HL * 2)) * (W - 20), Y = (z) => 8 + ((z + HW) / (HW * 2)) * (H - 16);
     c.clearRect(0, 0, W, H);
@@ -190,16 +482,19 @@ export class HUD {
       const bw = (16.5 / (HL * 2)) * (W - 20);
       c.strokeRect(k > 0 ? X(HL) - bw : X(-HL), Y(-20.16), bw, Y(20.16) - Y(-20.16));
     }
+    const p1Focus = onlineRole === 'guest' ? null : m.controlled;
+    const p2Focus = (onlineRole === 'guest' || onlineRole === 'host' || isLocal2P) ? m.remoteControlled : null;
     for (let t = 0; t < 2; t++) {
       const team = m.teams[t];
       c.fillStyle = this.colors[t];
-      c.strokeStyle = 'rgba(255,255,255,0.9)';
       for (const p of team.players) {
+        const is1 = p === p1Focus;
+        const is2 = p === p2Focus;
         c.beginPath();
-        c.arc(X(p.x), Y(p.z), p === m.controlled ? 5 : 3.6, 0, Math.PI * 2);
+        c.arc(X(p.x), Y(p.z), (is1 || is2) ? 5 : 3.6, 0, Math.PI * 2);
         c.fill();
-        c.lineWidth = p === m.controlled ? 2 : 0.8;
-        if (p === m.controlled) c.strokeStyle = '#ffd23f'; else c.strokeStyle = 'rgba(255,255,255,0.75)';
+        c.lineWidth = (is1 || is2) ? 2 : 0.8;
+        c.strokeStyle = is1 ? '#ffd23f' : is2 ? '#38bdf8' : 'rgba(255,255,255,0.75)';
         c.stroke();
       }
     }

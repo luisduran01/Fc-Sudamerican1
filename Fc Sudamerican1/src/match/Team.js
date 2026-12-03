@@ -31,6 +31,9 @@ export class Team {
     this.score = 0;
     this.stats = emptyStats();
     this.dismissed = [];
+    this.subsUsed = 0;
+    this.maxSubs = 5;
+    this.subbedOut = [];
     const baseFormation = this.tactics.formation === 'PERSONALIZADA' ? (this.tactics.baseFormation || '4-3-3') : this.tactics.formation;
     const lineup = pickLineup(data.squad, baseFormation).map((entry) => {
       const custom = this.tactics.customSlots && this.tactics.customSlots[entry.player.id];
@@ -39,10 +42,20 @@ export class Team {
     this.players = lineup.map((e, i) => new Player(this, e, i));
     this.gk = this.players[0];
     this.bench = data.squad.filter((p) => !lineup.some((e) => e.player.id === p.id));
+    this.initialBench = this.bench.slice();
+    if (!this.tactics.captainId && this.players.length > 1) {
+      const cap = this.players.reduce((a, b) => (b.data.ovr > a.data.ovr ? b : a), this.players[1]);
+      this.tactics.captainId = cap.data.id;
+    }
   }
 
   get name() { return this.data.name; }
   get short() { return this.data.short; }
+
+  hasCaptainOnPitch() {
+    const cid = this.tactics.captainId;
+    return !!cid && this.players.some((p) => !p.sentOff && p.data.id === cid);
+  }
 
   /** Cambia la formación en pleno partido recolocando a los mismos jugadores. */
   setFormation(name) {
@@ -69,6 +82,21 @@ export class Team {
     player.slot = { ...player.slot, d: position.d, w: position.w };
     this.tactics.customSlots = { ...(this.tactics.customSlots || {}), [playerId]: { ...position } };
     return true;
+  }
+
+  substitute(outPlayerId, benchPlayerId) {
+    if (this.subsUsed >= this.maxSubs) return null;
+    const out = this.players.find((p) => p.data.id === outPlayerId && !p.sentOff);
+    const bi = this.bench.findIndex((b) => b.id === benchPlayerId);
+    if (!out || bi < 0) return null;
+    if (out.isGK && this.bench[bi].role !== 'GK' && this.bench.some((b) => b.role === 'GK')) return null;
+    const [inData] = this.bench.splice(bi, 1);
+    const outData = out.data;
+    const benchLookIdx = this.initialBench.findIndex((b) => b.id === benchPlayerId);
+    this.subbedOut.push(outData);
+    this.subsUsed++;
+    out.replaceWith(inData, benchLookIdx);
+    return { player: out, outData, inData, subsUsed: this.subsUsed, benchLookIdx };
   }
 
   remove(player) {

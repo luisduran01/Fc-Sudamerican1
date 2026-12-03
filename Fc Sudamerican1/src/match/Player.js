@@ -50,6 +50,9 @@ export class Player {
     this.holdHigh = false;
     this.dive = null;
     this.jumpH = 0;
+    this.crampT = 0;
+    this.crampCd = 0;
+    this.benchLookIdx = -1;
     this.ai = { decT: 0, holdT: 0, runMode: 'rest', runT: Math.random() * 3, icept: { x: 0, z: 0, t: 0 }, eta: 9, au: 0, av: 0, supT: 0 };
     this.dist = 0;              // distancia recorrida (estadística)
   }
@@ -60,11 +63,29 @@ export class Player {
   get u() { return this.x * this.team.dir; }
   get v() { return this.z * this.team.dir; }
 
+  replaceWith(playerData, benchLookIdx = -1) {
+    this.data = playerData;
+    this.a = { ...playerData.attrs };
+    this.stamina = 1;
+    this.fatigue = 0;
+    this.yellow = 0;
+    this.sentOff = false;
+    this.crampT = 0;
+    this.crampCd = 0;
+    this.cooldownControl = 0;
+    this.cooldownTackle = 0;
+    this.cooldownFeint = 0;
+    this.feintT = 0;
+    this.dist = 0;
+    this.benchLookIdx = benchLookIdx;
+  }
+
   /** Velocidad punta actual (el cansancio la reduce). */
   topSpeed() {
     const base = 5.15 + (4.35 * this.a.ritmo) / 100;
     const surface = this.surface === 'nieve' ? 0.88 : this.surface === 'lluvia' ? 0.97 : 1;
-    return base * surface * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
+    const cramp = this.crampT > 0 ? 0.72 : 1;
+    return base * surface * cramp * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
   }
 
   accel() {
@@ -179,7 +200,17 @@ export class Player {
     if (this.cooldownControl > 0) this.cooldownControl -= dt;
     if (this.cooldownTackle > 0) this.cooldownTackle -= dt;
     if (this.cooldownFeint > 0) this.cooldownFeint -= dt;
-    if (this.feintT > 0) this.feintT -= dt;
+    if (this.feintT > 0) {
+      this.feintT -= dt;
+      if (this.feintT <= 0 && this.state === 'free') this.aux = 0;
+    }
+    if (this.crampT > 0) this.crampT = Math.max(0, this.crampT - dt);
+    if (this.crampCd > 0) this.crampCd = Math.max(0, this.crampCd - dt);
+    if (match.live && !this.isGK && this.crampCd <= 0 && this.fatigue > 0.72 && this.stamina < 0.08 && match.rng.chance(dt * 0.08)) {
+      this.crampT = 4.5;
+      this.crampCd = 45;
+      match.emit('cramp', { player: this });
+    }
     if (this.queued && (this.queued.t -= dt) <= 0) this.queued = null;
     const hasBall = match.ball.owner === this;
     const p = this.stateDur > 0 ? this.stateT / this.stateDur : 1;

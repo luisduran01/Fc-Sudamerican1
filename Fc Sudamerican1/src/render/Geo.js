@@ -180,10 +180,10 @@ export function unitLimb(seg = 10, taper = 0.8) {
  * La u de textura recorre el cuerpo: 0 costado izquierdo, 0.25 espalda,
  * 0.5 costado derecho, 0.75 pecho.
  */
-export function unitTorso(seg = 16) {
+export function unitTorso(seg = 18) {
   const b = new MeshBuilder();
   const rings = [
-    [0.0, 0.8, 0.86], [0.3, 0.84, 0.9], [0.66, 1.0, 1.0], [0.9, 0.97, 0.82], [1.0, 0.7, 0.6],
+    [0.0, 0.78, 0.84], [0.22, 0.81, 0.87], [0.46, 0.9, 0.94], [0.7, 1.0, 1.0], [0.9, 0.98, 0.83], [1.0, 0.68, 0.58],
   ];
   const base = b.n;
   for (let j = 0; j < rings.length; j++) {
@@ -191,7 +191,7 @@ export function unitTorso(seg = 16) {
     for (let k = 0; k <= seg; k++) {
       const a = (k / seg) * Math.PI * 2;
       const x = Math.cos(a) * rx, z = -Math.sin(a) * rz;
-      b.vert(x, y, z, Math.cos(a), 0.1, -Math.sin(a), k / seg, y);
+      b.vert(x, y, z, Math.cos(a), 0.12, -Math.sin(a), k / seg, y);
     }
   }
   const w = seg + 1;
@@ -201,20 +201,32 @@ export function unitTorso(seg = 16) {
       b.i.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
     }
   }
-  // Tapa de los hombros
-  const top = b.vert(0, 1.03, 0, 0, 1, 0, 0.02, 0.99);
+  const top = b.vert(0, 1.04, 0, 0, 1, 0, 0.02, 0.99);
   const tb = base + (rings.length - 1) * w;
   for (let k = 0; k < seg; k++) b.i.push(top, tb + k + 1, tb + k);
   return b.data();
 }
 
-/** Espectador: cuerpo teñido por instancia y cabeza con color propio. */
+/** Espectador: torso con hombros, brazo sugerido y cabeza con color propio. */
 export function crowdPerson() {
   const b = new MeshBuilder();
   b.color(1, 1, 1, 1);
-  b.box(0, 0.31, 0, 0.44, 0.62, 0.26, 'bk');
+  b.box(0, 0.3, 0, 0.44, 0.58, 0.25, 'b');
+  b.box(-0.26, 0.34, 0, 0.09, 0.42, 0.14, 'b');
+  b.box(0.26, 0.34, 0, 0.09, 0.42, 0.14, 'b');
   b.color(0.86, 0.68, 0.55, 0);
-  b.box(0, 0.75, 0, 0.19, 0.22, 0.19, 'b');
+  b.box(0, 0.72, 0.01, 0.18, 0.21, 0.18, 'b');
+  b.color(0.14, 0.13, 0.15, 0);
+  b.box(0, 0.85, -0.01, 0.19, 0.08, 0.19, 'b');
+  return b.data();
+}
+
+/** Gota o copo pequeño para lotes instanciados de clima. */
+export function unitStreak(rain = true) {
+  const b = new MeshBuilder();
+  b.color(1, 1, 1, 1);
+  if (rain) b.tube([0, 0.45, 0], [-0.07, -0.45, 0.03], 0.015, 4);
+  else b.sphere(0, 0, 0, 0.052, 0.052, 0.052, 5, 4);
   return b.data();
 }
 

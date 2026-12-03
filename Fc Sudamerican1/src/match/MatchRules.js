@@ -51,11 +51,28 @@ export class MatchRules {
       const on = !!g && Math.abs(g.z) < GOAL_HW - 0.05 && g.y < GOAL_H - 0.05;
       meta.shot.onTarget = on;
       if (on) team.stats.onTarget++;
-      m.lastShooter = { player: p, team, time: m.clock, xg: meta.shot.xg, onTarget: on };
-      m.emit('shot', { player: p, team, xg: meta.shot.xg, onTarget: on, kind: meta.shot.kind, dist: meta.shot.dist });
+      const speedKmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);
+      const entry = {
+        side: team.side,
+        x: +(ball.x * team.dir).toFixed(2),
+        z: +(ball.z * team.dir).toFixed(2),
+        xg: +meta.shot.xg.toFixed(3),
+        onTarget: on,
+        kind: meta.shot.kind,
+        perfect: !!meta.shot.perfect,
+        speedKmh,
+        minute: m.minute() + 1,
+        goal: false,
+      };
+      m.shotsLog.push(entry);
+      if (m.training) m.training.shots++;
+      if (m.advantage && m.advantage.team === team) m.advantage = null;
+      m.lastShooter = { player: p, team, time: m.clock, xg: meta.shot.xg, onTarget: on, logIdx: m.shotsLog.length - 1 };
+      m.emit('shot', { player: p, team, xg: meta.shot.xg, onTarget: on, kind: meta.shot.kind, dist: meta.shot.dist, speedKmh, perfect: !!meta.shot.perfect });
     }
     // El control pasa al destinatario para que el usuario pueda recibir
     if (m.userTeam === p.team && meta.target && !sp) m.setControlled(meta.target);
+    if (m.remoteTeam === p.team && meta.target && !sp) m.setRemoteControlled(meta.target);
   }
 
   /**
@@ -140,10 +157,7 @@ export class MatchRules {
     const m = this.m, rng = m.rng;
     if (m.state !== STATE.PLAYING) return;
     const team = offender.team;
-    team.stats.fouls++;
     const x = clamp(victim.x, -HL + 0.5, HL - 0.5), z = clamp(victim.z, -HW + 0.5, HW - 0.5);
-    victim.setState('down', 1.6, 0);
-    // ¿Ocasión manifiesta de gol? El atacante solo tenía por delante al portero.
     const dir = team.dir;
     let coverers = 0;
     for (const d of team.players) {
@@ -158,20 +172,62 @@ export class MatchRules {
     let card = null;
     if (r < pR) card = 'red';
     else if (r < pR + pY) card = 'yellow';
-    if (card === 'yellow') {
-      offender.yellow++;
-      team.stats.yellow++;
-      if (offender.yellow >= 2) card = 'second';
-    }
-    if (card === 'red' || card === 'second') team.stats.red++;
+    if (card === 'yellow' && offender.yellow >= 1) card = 'second';
     const u = x * dir;
     const penalty = u < -HL + BOX_D && Math.abs(z) < BOX_HW;
     const b = m.ball;
+
+    // Ley de la ventaja si el equipo agredido mantiene o domina claramente el balón
+    if (!penalty && card !== 'red' && card !== 'second' && !m.advantage) {
+      let minMate = 99, minOpp = 99;
+      for (const q of victim.team.players) {
+        if (q === victim || q.isGK) continue;
+        const d = Math.hypot(q.x - b.x, q.z - b.z);
+        if (d < minMate) minMate = d;
+      }
+      for (const o of team.players) {
+        const d = Math.hypot(o.x - b.x, o.z - b.z);
+        if (d < minOpp) minOpp = d;
+      }
+      const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.2 && minMate + 1.1 < minOpp);
+      if (keepsBall) {
+        victim.setState('stun', 0.45, 0);
+        m.advantage = { offender, victim, card, penalty: false, x, z, t: 2.8, team: victim.team };
+        m.emit('advantage', { team: victim.team, offender, victim });
+        return;
+      }
+    }
+
+    this.applyFoulStop(offender, victim, card, penalty, x, z, team);
+  }
+
+  triggerAdvantageFoul(adv) {
+    if (!adv || this.m.state !== STATE.PLAYING) return;
+    this.applyFoulStop(adv.offender, adv.victim, adv.card, false, adv.x, adv.z, adv.offender.team);
+  }
+
+  applyFoulStop(offender, victim, card, penalty, x, z, team) {
+    const m = this.m;
+    team.stats.fouls++;
+    victim.setState('down', 1.6, 0);
+    if (card === 'yellow') {
+      offender.yellow++;
+      team.stats.yellow++;
+    } else if (card === 'second') {
+      offender.yellow++;
+      team.stats.yellow++;
+      team.stats.red++;
+    } else if (card === 'red') {
+      team.stats.red++;
+    }
+    const b = m.ball;
+    const dir = team.dir;
     b.owner = null;
     b.held = false;
     b.passTarget = null;
     b.offside = null;
     b.vx *= 0.3; b.vz *= 0.3;
+    m.advantage = null;
     m.refSpot = { x: x + (dir > 0 ? 2 : -2), z: z + 2 };
     m.foulInfo = { offender, victim, card, penalty, x, z };
     const next = penalty
@@ -342,7 +398,8 @@ export class MatchRules {
       this.placeGeneric(team, bx, bz, CIRCLE_R + 0.2, { attack: bx * dir > 0 ? 0.85 : 0.6, defend: 0.1 });
       sp.direct = direct;
       if (direct) {
-        taker = team.best((p) => p.a.tiro * 0.6 + p.a.pase * 0.4);
+        const desig = team.tactics.fkTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.fkTakerId);
+        taker = desig || team.best((p) => p.a.tiro * 0.6 + p.a.pase * 0.4);
         this.buildWall(team.opponent, bx, bz, dGoal < 22 ? 4 : 3);
       } else if (bx * dir < -HL + 30) {
         taker = this.nearestOutfield(team, bx, bz, (p) => LINE_OF[p.role] === 'DEF') || this.nearestOutfield(team, bx, bz);
@@ -449,7 +506,8 @@ export class MatchRules {
 
   placePenalty(team, bx, sp) {
     const m = this.m, dir = team.dir, opp = team.opponent;
-    const taker = team.best((p) => p.a.tiro);
+    const desig = team.tactics.penTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.penTakerId);
+    const taker = desig || team.best((p) => p.a.tiro);
     sp.taker = taker;
     opp.gk.place(HL * dir - dir * 0.15, 0, dir > 0 ? Math.PI : 0);
     team.gk.place((-HL + 6) * dir, 0, dir > 0 ? 0 : Math.PI);

@@ -1,27 +1,36 @@
-// Orquestador: une menús, partido, vista 3D, sonido, comentarista, repeticiones
-// y guardado. Lleva el bucle principal con simulación a paso fijo.
+// Orquestador: une menús, partido, vista 3D, sonido, repeticiones interactivas,
+// torneo, logros, controles táctiles/mando, multijugador (local 2J y online WS) y guardado.
 
-import { SIM_DT, STATE } from './Config.js';
-import { Input } from './Input.js';
+import { PITCH, SIM_DT, STATE } from './Config.js';
+import { Input, P2_KEYMAP } from './Input.js';
 import { SaveSystem } from './SaveSystem.js';
-import { getTeam } from '../data/TeamsData.js';
+import { getTeam, TEAMS } from '../data/TeamsData.js';
+import { MENTALITIES, tacticsFromStyle } from '../match/Tactics.js';
 import { Match } from '../match/Match.js';
 import { UserControl } from '../match/UserControl.js';
 import { findPassTarget } from '../match/Actions.js';
 import { FRAME_SIZE } from '../match/Replay.js';
 import { Renderer } from '../render/GL.js';
+import { CAMERA_STYLES, REPLAY_ANGLES } from '../render/Camera.js';
 import { MatchView, viewSetup } from '../render/MatchView.js';
 import { MenuScene, menuSetup } from '../render/MenuScene.js';
 import { AudioEngine } from '../audio/Audio.js';
-import { Commentary } from '../audio/Commentary.js';
 import { UI } from '../ui/UI.js';
-import { HUD } from '../ui/HUD.js';
-import { Network, NetworkInput } from './Network.js';
+import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
+import { Network } from './Network.js';
 
 const QUALITY = {
   baja: { dpr: 0.8, shadows: 0, crowd: 0.5 },
   media: { dpr: 1, shadows: 1024, crowd: 1 },
   alta: { dpr: 1.5, shadows: 2048, crowd: 1 },
+};
+
+const REPLAY_SPEEDS = [0.35, 0.75, 1.0];
+const REPLAY_ANGLE_NAMES = {
+  tvzoom: 'TV ZOOM',
+  behind: 'PORTERÍA',
+  lateral: 'LATERAL',
+  close: 'PRIMER PLANO',
 };
 
 export class Game {
@@ -30,18 +39,23 @@ export class Game {
     this.canvas = els.canvas;
     this.save = new SaveSystem();
     this.input = new Input(this.save.settings.controls || {});
+    this.input2 = null;
     this.audio = new AudioEngine();
-    this.commentary = new Commentary();
     this.renderer = new Renderer(this.canvas, { shadowSize: 2048 });
     this.ui = new UI(els.ui, this);
     this.hud = new HUD(els.hud);
     this.network = new Network(this);
-    this.networkMode = null;
+    this.networkMode = null; // 'host' | 'guest' | null
+    this.local2p = false;
+    this.onlineMeta = null;
+    this.onlineSnapAt = 0;
+    this.onlineMvp = null;
     this.mode = 'splash';
     this.match = null;
     this.view = null;
     this.menuScene = null;
     this.user = null;
+    this.user2 = null;
     this.paused = false;
     this.replay = null;
     this.acc = 0;
@@ -53,15 +67,42 @@ export class Game {
     this.lastCfg = null;
     this.crowdT = 0;
     this.introT = 0;
-    this.commentary.onCaption = (text, dur) => this.hud.caption(text, dur);
+    this.trailGoldT = 0;
+    this.halftimeBehind = false;
+    this.replayAngleIdx = 0;
+    this.replaySpeedIdx = Math.max(0, REPLAY_SPEEDS.indexOf(Number(this.save.settings.replaySpeed) || 0.75));
     this.input.onAction((a, e) => this.onAction(a, e));
+    this.hud.bindControls({
+      input: this.input,
+      onEmote: (idx) => this.sendEmote(idx),
+      onReplayAngle: () => this.cycleReplayAngle(),
+      onReplaySpeed: () => this.cycleReplaySpeed(),
+      onReplaySkip: () => { if (this.replay) this.endReplay(); },
+      onTrainingDrill: (drill) => this.setTrainingDrill(drill),
+    });
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode === 'match' && !this.paused && this.match && this.match.state !== STATE.FULL_TIME) this.pause();
+      if (document.hidden && this.mode === 'match' && !this.paused && !this.networkMode && this.match && this.match.state !== STATE.FULL_TIME) this.pause();
     });
     const unlock = () => this.audio.init();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+
+    this.network.onMessage((msg) => {
+      if ((msg.type === 'room:closed' || msg.type === 'network:disconnected') && this.mode === 'match') {
+        this.quitToMenu(msg.reason || 'Se perdió la conexión con la sala.');
+      } else if (msg.type === 'room:peer_left' && this.mode === 'match') {
+        this.hud.banner('RIVAL DESCONECTADO', 'La IA continúa en su lugar', 3.5, 'alert');
+      } else if (msg.type === 'room:returned_lobby') {
+        this.cleanupMatchOnly();
+        this.mode = 'menu';
+        this.buildMenuScene();
+        this.ui.multiplayerLobby();
+      } else if (msg.type === 'match:emote' && this.mode === 'match') {
+        const text = ONLINE_EMOTES[msg.emoteId];
+        if (text) this.hud.emotePop(msg.fromName || 'RIVAL', text);
+      }
+    });
   }
 
   boot() {
@@ -78,6 +119,13 @@ export class Game {
     return QUALITY[this.save.settings.quality] || QUALITY.alta;
   }
 
+  isTouchControlsOn() {
+    const pref = this.save.settings.touchControls || 'auto';
+    if (pref === 'on') return true;
+    if (pref === 'off') return false;
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
   resize() {
     const q = this.quality;
     const device = Math.min(window.devicePixelRatio || 1, 2);
@@ -90,10 +138,9 @@ export class Game {
     const s = this.save.settings;
     this.frameMs = 1000 / (Number(s.fps) === 30 ? 30 : 60);
     this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx, crowd: s.crowd });
-    this.commentary.voiceOn = !!s.voice;
-    this.commentary.volume = s.master;
-    this.hud.showCaptions = !!s.captions;
     this.hud.showRadar = !!s.radar;
+    const spIdx = REPLAY_SPEEDS.indexOf(Number(s.replaySpeed));
+    if (spIdx >= 0) this.replaySpeedIdx = spIdx;
     if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
     const q = this.quality;
     if (this.renderer.shadowSize !== q.shadows) this.renderer.setShadowSize(q.shadows);
@@ -127,6 +174,40 @@ export class Game {
     f.classList.add('cut');
   }
 
+  unlockAch(id) {
+    const def = this.save.unlockAchievement(id);
+    if (def) {
+      this.audio.trophyFanfare();
+      this.hud.banner('¡LOGRO DESBLOQUEADO!', def.name, 3.2, 'yellow');
+    }
+  }
+
+  disposeInput2() {
+    if (this.input2) {
+      this.input2.dispose();
+      this.input2 = null;
+    }
+    this.user2 = null;
+  }
+
+  cleanupMatchOnly() {
+    this.clearTimers();
+    this.audio.crowdStop();
+    this.match = null;
+    this.user = null;
+    this.user2 = null;
+    this.replay = null;
+    this.paused = false;
+    this.onlineMeta = null;
+    this.onlineMvp = null;
+    this.trailGoldT = 0;
+    this.halftimeBehind = false;
+    this.disposeInput2();
+    this.input.setSplitMode(false);
+    this.input.enabled = true;
+    this.hud.setVisible(false);
+  }
+
   // ----------------------------------------------------------------- Menú
   buildMenuScene() {
     const last = this.save.data.last;
@@ -145,49 +226,50 @@ export class Game {
     this.ui.main();
   }
 
-  quitToMenu() {
-    this.clearTimers();
-    this.commentary.detach();
-    this.audio.crowdStop();
-    this.match = null;
-    this.user = null;
-    this.replay = null;
-    this.paused = false;
-    this.input.enabled = true;
+  quitToMenu(notice) {
+    this.cleanupMatchOnly();
     this.network.close();
     this.networkMode = null;
-    this.hud.setVisible(false);
+    this.local2p = false;
     this.mode = 'menu';
     this.buildMenuScene();
     this.cut();
-    this.ui.main();
+    this.ui.main(notice);
   }
 
-  // -------------------------------------------------------------- Partido
+  // -------------------------------------------------------------- Partido Local
   startMatch(cfg) {
     this.clearTimers();
     this.lastCfg = cfg;
-    this.commentary.detach();
+    this.networkMode = null;
+    this.local2p = !!cfg.local2p;
+    this.onlineMeta = null;
+    this.onlineMvp = null;
+    this.trailGoldT = 0;
+    this.halftimeBehind = false;
+    this.disposeInput2();
     this.renderer.releaseAll();
-    const networkCfg = cfg.networkRole === 'host' ? { remoteSide: 1 } : {};
-    const userSide = cfg.networkRole === 'guest' ? 1 : cfg.userSide;
-    const match = new Match({ ...cfg, userSide, ...networkCfg, external: true });
+
+    this.input.setSplitMode(this.local2p);
+    const matchCfg = this.local2p
+      ? { ...cfg, userSide: 0, remoteSide: 1, external: true }
+      : { ...cfg, external: true };
+
+    const match = new Match(matchCfg);
     this.match = match;
     this.user = null;
+    this.user2 = null;
+
     if (match.userTeam) {
-      this.user = new UserControl(match, this.input);
+      this.user = new UserControl(match, this.input, match.userTeam.side);
       match.user = this.user;
     }
-    if (cfg.networkRole === 'host' && match.remoteTeam) {
-      if (!this.network.remoteInput) this.network.remoteInput = new NetworkInput();
-      match.remoteUser = new UserControl(match, this.network.remoteInput, 1);
+    if (this.local2p && match.remoteTeam) {
+      this.input2 = new Input({}, { keymap: P2_KEYMAP, mouse: false, padIndex: 1 });
+      this.user2 = new UserControl(match, this.input2, 1);
+      match.remoteUser = this.user2;
     }
-    if (cfg.networkRole === 'guest') {
-      match.setControlled(match.teams[1].players[1]);
-    }
-    if (cfg.networkRole === 'host') this.network.send({
-      type: 'match', cfg, roomName: this.network.roomName, roomId: this.network.roomId,
-    });
+
     this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality.crowd));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
@@ -204,17 +286,457 @@ export class Game {
     this.introT = 0;
     this.input.reset();
     this.input.enabled = true;
+    if (this.input2) { this.input2.reset(); this.input2.enabled = true; }
     this.audio.music(null);
     this.audio.crowdStart();
     this.audio.crowdSet(0.4);
     this.updateScoreboard();
     this.cut();
     const [h, a] = match.teams;
-    this.hud.banner(`${h.name}  ·  ${a.name}`, 'ENTER o ESPACIO para empezar', 5.5, 'intro');
+    const sub = cfg.startMode === 'shootout'
+      ? 'TANDA DE PENALTIS · ENTER o ESPACIO para empezar'
+      : cfg.startMode === 'training'
+        ? 'ENTRENAMIENTO · ENTER o ESPACIO para empezar'
+        : this.local2p
+          ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
+          : 'ENTER o ESPACIO para empezar';
+    this.hud.banner(`${h.name}  ·  ${a.name}`, sub, 5.5, 'intro');
+  }
+
+  // -------------------------------------------------------------- Partido Online (WS)
+  startOnlineMatch(cfg) {
+    this.clearTimers();
+    this.disposeInput2();
+    this.input.setSplitMode(false);
+    this.local2p = false;
+    this.networkMode = this.network.role || 'host';
+    this.onlineMvp = null;
+    this.trailGoldT = 0;
+    this.halftimeBehind = false;
+    this.onlineMeta = { ch0: null, ch1: null, pt0: -1, pt1: -1 };
+    this.renderer.releaseAll();
+
+    const home = TEAMS.find((t) => t.id === cfg.homeId) || TEAMS[0];
+    const away = TEAMS.find((t) => t.id === cfg.awayId) || TEAMS[1];
+    const homeTactics = cfg.homeTactics || tacticsFromStyle(home.style);
+    const awayTactics = cfg.awayTactics || tacticsFromStyle(away.style);
+
+    this.lastCfg = {
+      home,
+      away,
+      homeTactics,
+      awayTactics,
+      homeKit: cfg.homeKit,
+      awayKit: cfg.awayKit,
+      difficulty: cfg.difficulty,
+      halfMinutes: cfg.halfMinutes,
+      stadiumWeather: cfg.stadiumWeather,
+      tiebreaker: cfg.tiebreaker || 'none',
+      userSide: this.networkMode === 'guest' ? 1 : 0,
+      networkRole: this.networkMode,
+    };
+
+    const match = new Match({
+      home,
+      away,
+      homeTactics,
+      awayTactics,
+      homeKit: cfg.homeKit || 'home',
+      awayKit: cfg.awayKit === 'auto' ? undefined : cfg.awayKit,
+      difficulty: cfg.difficulty || 'normal',
+      halfMinutes: cfg.halfMinutes || 3,
+      stadiumWeather: cfg.stadiumWeather || 'noche',
+      tiebreaker: cfg.tiebreaker || 'none',
+      userSide: 0,
+      remoteSide: cfg.hasGuest ? 1 : null,
+      seed: cfg.seed,
+      external: true,
+    });
+
+    this.match = match;
+    this.user = null;
+    this.user2 = null;
+    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality.crowd));
+    this.view.director.setStyle(this.save.settings.camera);
+    this.view.capture(match);
+    this.view.director.setMode('intro');
+    this.menuScene = null;
+    this.hud.setMatch(match);
+    this.hud.setVisible(true);
+    this.ui.hide();
+    this.mode = 'match';
+    this.paused = false;
+    this.replay = null;
+    this.acc = 0;
+    this.introT = 0;
+    this.onlineSnapAt = performance.now();
+    this.input.reset();
+    this.input.enabled = true;
+    this.audio.music(null);
+    this.audio.crowdStart();
+    this.audio.crowdSet(0.4);
+    this.updateScoreboard();
+    this.cut();
+    const roleLabel = this.networkMode === 'host' ? 'LOCAL (ANFITRIÓN)' : 'VISITANTE (INVITADO)';
+    this.hud.banner(`${home.name}  ·  ${away.name}`, `MULTIJUGADOR ONLINE · Juegas como ${roleLabel}`, 5.5, 'intro');
+  }
+
+  applyOnlineSnapshot(s) {
+    const m = this.match, view = this.view;
+    if (!m || !view || this.mode !== 'match') return;
+
+    const prevState = m.state;
+    m.clock = s.clock;
+    m.time = s.time;
+    m.half = s.half;
+    m.state = s.state;
+    m.stateT = s.stateT || 0;
+    m.momentum = s.momentum ?? m.momentum;
+    m.advantage = s.adv ? { team: m.teams[0] } : null;
+    m.teams[0].score = s.score[0];
+    m.teams[1].score = s.score[1];
+    if (s.stats) {
+      Object.assign(m.teams[0].stats, s.stats[0]);
+      Object.assign(m.teams[1].stats, s.stats[1]);
+    }
+    if (Array.isArray(s.scorers)) {
+      m.scorers = s.scorers.map((item) => ({
+        team: m.teams[item.side],
+        scorer: { data: { short: item.short } },
+        minute: item.minute,
+        own: item.own,
+      }));
+    }
+    if (s.shootout) {
+      m.shootout = {
+        ...s.shootout,
+        taker: s.shootout.takerShort ? { data: { short: s.shootout.takerShort } } : null,
+      };
+    } else if (s.state !== STATE.SHOOTOUT) {
+      m.shootout = null;
+    }
+    m.controlled = s.c0 >= 0 ? m.roster[s.c0] : null;
+    m.remoteControlled = s.c1 >= 0 ? m.roster[s.c1] : null;
+    m.ball.owner = s.bo >= 0 ? m.roster[s.bo] : null;
+    m.ball.held = !!s.bh;
+    m.celebHero = s.hero >= 0 ? m.roster[s.hero] : null;
+    m.setPiece = s.sp ? {
+      type: s.sp.type,
+      team: m.teams[s.sp.side],
+      taker: s.sp.taker >= 0 ? m.roster[s.sp.taker] : null,
+      intro: !!s.sp.intro,
+    } : null;
+
+    this.onlineMeta = {
+      ch0: s.ch0,
+      ch1: s.ch1,
+      pt0: s.pt0 ?? -1,
+      pt1: s.pt1 ?? -1,
+    };
+
+    if (Array.isArray(s.frame)) {
+      view.pushFrame(s.frame);
+      m.ball.x = s.frame[0]; m.ball.y = s.frame[1]; m.ball.z = s.frame[2];
+      const rep = m.replay;
+      for (let dup = 0; dup < 2; dup++) {
+        rep.buf.set(s.frame, rep.head * FRAME_SIZE);
+        rep.head = (rep.head + 1) % rep.cap;
+        if (rep.count < rep.cap) rep.count++;
+      }
+      this.onlineSnapAt = performance.now();
+    }
+
+    if (prevState === STATE.INTRO && s.state !== STATE.INTRO) {
+      this.hud.el.banner.hidden = true;
+      this.cut();
+      view.director.setMode(s.state === STATE.SHOOTOUT ? 'penalty' : 'tv', s.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
+    }
+
+    if (this.replay && s.state !== STATE.GOAL && s.state !== STATE.BALL_OUT) {
+      this.endReplay();
+    }
+
+    if (this.ui.visible && this.ui.screen === 'half' && s.state !== STATE.HALF_TIME) {
+      this.ui.hide();
+      this.hud.setVisible(true);
+      this.audio.music(null);
+    }
+
+    if (Array.isArray(s.events)) {
+      for (const ev of s.events) this.handleOnlineEvent(ev.type, ev.data);
+    }
+  }
+
+  handleOnlineEvent(type, d) {
+    const m = this.match, a = this.audio, hud = this.hud;
+    if (!m) return;
+    switch (type) {
+      case 'kick':
+        a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw');
+        if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
+        break;
+      case 'bounce': a.bounce(d.v); break;
+      case 'net': a.net(); break;
+      case 'post':
+        a.post(d.speed);
+        if (d.speed > 6) {
+          a.ooh(0.9);
+          this.view.excite(0.5, 0.5, 0.6);
+          this.view.director.shake(0.32, 0.25);
+        }
+        break;
+      case 'whistle': a.whistle(d.kind); break;
+      case 'tackleStart': a.tackle(d.slide); break;
+      case 'touch': if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); break;
+      case 'shot':
+        m.shotsLog.push(d);
+        hud.shotTelemetry(d);
+        if (d.perfect) this.trailGoldT = 1.4;
+        if (d.xg > 0.25) {
+          a.cheer(0.2, 1.4);
+          a.clapPattern();
+          this.view.excite(d.side === 0 ? 0.45 : 0.1, d.side === 0 ? 0.1 : 0.45, 0.8);
+        }
+        break;
+      case 'save': if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); } break;
+      case 'goal': {
+        const home = d.side === 0;
+        const mySide = this.networkMode === 'guest' ? 1 : 0;
+        const mine = d.side === mySide;
+        if (mine && !d.own) this.unlockAch('first_goal');
+        if (m.shotsLog.length) m.shotsLog[m.shotsLog.length - 1].goal = true;
+        a.cheer(mine ? 1 : 0.45, mine ? 6 : 3.5);
+        a.drumPattern(mine ? 1 : 0.7);
+        a.chantPattern(mine ? 1 : 0.7);
+        if (!mine) a.boo(0.3);
+        a.crowdSet(mine ? 0.9 : 0.3);
+        this.view.excite(home ? 1 : 0.02, home ? 0.02 : 1, 7);
+        this.view.director.shake(0.45, 0.35);
+        const team = m.teams[d.side];
+        hud.goal({ scorerShort: d.scorerShort, teamName: d.teamName, kitShirt: team.kit.shirt, minute: d.minute, own: d.own });
+        this.updateScoreboard('¡GOL DE ' + d.teamName.toUpperCase() + '!');
+        this.view.director.setMode('goal', {}, false);
+        this.later(4.2, () => {
+          if (this.match === m && m.state === STATE.GOAL && !this.replay) {
+            this.startReplay('goal');
+          }
+        });
+        break;
+      }
+      case 'out': {
+        const names = { CORNER: '¡CÓRNER!', THROW_IN: 'SAQUE DE BANDA', GOAL_KICK: 'SAQUE DE PUERTA' };
+        hud.banner(names[d.kind], d.teamName, 1.8);
+        break;
+      }
+      case 'advantage':
+        hud.toast('LEY DE LA VENTAJA', 'adv', 2.4);
+        break;
+      case 'cramp':
+        hud.toast(`CALAMBRE: ${d.playerShort}`, 'warn', 2.6);
+        break;
+      case 'sub': {
+        a.subChime();
+        const t = m.teams[d.side];
+        if (t && d.outId && d.inId) t.substitute(d.outId, d.inId);
+        this.view.applySub(d.slotIndex, d.side, d.benchLookIdx);
+        hud.banner('CAMBIO', `▲ ${d.inShort}  ▼ ${d.outShort}`, 2.6);
+        if (this.ui.visible && this.ui.screen === 'subs') this.ui.subs(this.ui._subsBack);
+        break;
+      }
+      case 'tacticsChange': {
+        const mName = (MENTALITIES.find((x) => x.id === d.mentality) || MENTALITIES[2]).name;
+        hud.toast(`MENTALIDAD: ${mName}`, 'tac', 2.0);
+        break;
+      }
+      case 'tacticalCall':
+        hud.toast(d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO' : 'PRESIÓN ALTA', 'tac', 2.2);
+        break;
+      case 'shootoutReady':
+        this.cut();
+        this.view.director.setMode('penalty', { side: 1 }, true);
+        a.heartbeat();
+        hud.toast(`PENALTI · ${d.takerShort}`, 'tac', 2.0);
+        break;
+      case 'shootoutKick':
+        hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
+        break;
+      case 'foul': {
+        hud.banner(d.penalty ? '¡PENALTI!' : 'FALTA', `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty ? 'alert' : '');
+        const mySide = this.networkMode === 'guest' ? 1 : 0;
+        if (d.offenderSide !== mySide) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
+        break;
+      }
+      case 'card':
+        a.cardSting(d.card !== 'yellow');
+        hud.card(d.playerShort, d.card);
+        hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.playerName, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
+        break;
+      case 'offside':
+        hud.banner('FUERA DE JUEGO', d.playerShort, 1.8);
+        break;
+      case 'setPiece':
+        this.cut();
+        this.view.hasPrev = false;
+        this.view.director.setMode('tv', d.type === 'PENALTY' ? { zoom: -7 } : d.type === 'CORNER' ? { zk: 0.46, zoom: 4.5 } : {}, true);
+        if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', d.teamName, 2.2, 'alert'); }
+        this.updateScoreboard();
+        break;
+      case 'restart':
+        this.view.director.params = {};
+        break;
+      case 'halfTime': {
+        const mySide = this.networkMode === 'guest' ? 1 : 0;
+        if (d.half === 1 && m.teams[mySide].score < m.teams[1 - mySide].score) this.halftimeBehind = true;
+        hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5);
+        this.later(2.0, () => { if (this.match === m) { this.audio.music('select'); this.hud.setVisible(false); this.ui.halfTime(); } });
+        break;
+      }
+      case 'fullTime': {
+        this.onlineMvp = d.mvp || null;
+        if (d.shootout) m.shootoutWinner = d.winnerSide !== null ? m.teams[d.winnerSide] : null;
+        hud.banner('FINAL DEL PARTIDO', '', 3);
+        a.cheer(0.7, 5);
+        this.view.excite(0.8, 0.5, 6);
+        const mySide = this.networkMode === 'guest' ? 1 : 0;
+        const u = m.teams[mySide], o = u.opponent;
+        const shootoutWin = !!(d.shootout && d.winnerSide === mySide);
+        const shootoutLoss = !!(d.shootout && d.winnerSide !== null && d.winnerSide !== mySide);
+        this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: 'online', shootoutWin, shootoutLoss, online: true });
+        this.checkMatchAchievements(u, o, shootoutWin, true);
+        this.later(2.8, () => {
+          if (this.match !== m) return;
+          const track = d.winnerSide === null ? 'draw' : d.winnerSide === mySide ? 'win' : 'lose';
+          this.audio.music(track);
+          this.hud.setVisible(false);
+          this.ui.fullTime();
+        });
+        break;
+      }
+      default: break;
+    }
+  }
+
+  checkMatchAchievements(u, o, shootoutWin, isOnline) {
+    if (u.score > 0) this.unlockAch('first_goal');
+    if (u.score > o.score || shootoutWin) {
+      this.unlockAch('first_win');
+      if (o.score === 0) this.unlockAch('clean_sheet');
+      if (u.score - o.score >= 3) this.unlockAch('goleada');
+      if (this.halftimeBehind) this.unlockAch('comeback');
+      if (shootoutWin) this.unlockAch('shootout_win');
+      if (isOnline) this.unlockAch('online_win');
+      if (this.save.data.progress.streak >= 3) this.unlockAch('streak_3');
+    }
+  }
+
+  substitute(side, outId, benchId) {
+    if (!this.match) return null;
+    if (this.networkMode) {
+      this.network.sendSub(outId, benchId);
+      return { ok: true, online: true };
+    }
+    return this.match.substitute(side, outId, benchId);
+  }
+
+  sendEmote(idx) {
+    const text = ONLINE_EMOTES[idx];
+    if (!text) return;
+    if (this.networkMode) this.network.sendEmote(idx);
+    this.hud.emotePop('TÚ', text);
+  }
+
+  setTrainingDrill(drill) {
+    if (!this.match || !this.match.training) return;
+    const target = drill === 'reset' ? (this.match.training.drill || 'open') : drill;
+    this.match.resetTrainingDrill(target);
+    const lbl = target === 'freekick' ? 'TIRO LIBRE' : target === 'penalty' ? 'PENALTI' : 'ATAQUE ABIERTO';
+    this.hud.toast(`ENTRENAMIENTO: ${lbl}`, 'tac', 2.0);
+  }
+
+  cycleCameraStyle() {
+    if (!this.view) return;
+    const ids = Object.keys(CAMERA_STYLES);
+    const cur = this.save.settings.camera || 'tv';
+    const next = ids[(ids.indexOf(cur) + 1) % ids.length];
+    this.save.setSetting('camera', next);
+    this.view.director.setStyle(next);
+    this.hud.banner('CÁMARA', CAMERA_STYLES[next].name, 1.5);
+  }
+
+  cycleReplayAngle() {
+    if (!this.replay || !this.view) return;
+    this.replayAngleIdx = (this.replayAngleIdx + 1) % REPLAY_ANGLES.length;
+    const angle = REPLAY_ANGLES[this.replayAngleIdx];
+    this.view.director.setMode('replay', { angle, goalSide: this.replay.side }, true);
+    this.cut();
+  }
+
+  cycleReplaySpeed() {
+    if (!this.replay) return;
+    this.replaySpeedIdx = (this.replaySpeedIdx + 1) % REPLAY_SPEEDS.length;
+    this.save.setSetting('replaySpeed', REPLAY_SPEEDS[this.replaySpeedIdx]);
+  }
+
+  advanceTournament(winnerSide) {
+    const t = this.save.data.tournament;
+    if (!t || t.round >= 3) return;
+    const r = t.rounds[t.round];
+    const [h, a] = this.match.teams;
+    const uMatch = r[0];
+    const uHome = uMatch.a === h.data.id;
+    uMatch.sa = uHome ? h.score : a.score;
+    uMatch.sb = uHome ? a.score : h.score;
+    if (this.match.shootout) {
+      uMatch.pen = uHome ? [...this.match.shootout.score] : [this.match.shootout.score[1], this.match.shootout.score[0]];
+    }
+    const winTeam = winnerSide !== null ? this.match.teams[winnerSide] : null;
+    uMatch.winner = winTeam ? winTeam.data.id : (uMatch.sa >= uMatch.sb ? uMatch.a : uMatch.b);
+
+    // Simular resto de cruces de la ronda
+    for (let i = 1; i < r.length; i++) {
+      const m = r[i];
+      if (m.winner) continue;
+      const ta = getTeam(m.a), tb = getTeam(m.b);
+      let sa = Math.floor(Math.random() * 3) + (ta.ovr > tb.ovr ? 1 : 0);
+      let sb = Math.floor(Math.random() * 3) + (tb.ovr > ta.ovr ? 1 : 0);
+      if (sa === sb) {
+        const pa = 3 + Math.floor(Math.random() * 3);
+        let pb = 3 + Math.floor(Math.random() * 3);
+        if (pa === pb) pb += (Math.random() < 0.5 ? 1 : -1);
+        m.pen = [Math.max(1, pa), Math.max(1, pb)];
+        m.winner = m.pen[0] > m.pen[1] ? m.a : m.b;
+      } else {
+        m.winner = sa > sb ? m.a : m.b;
+      }
+      m.sa = sa;
+      m.sb = sb;
+    }
+
+    if (t.round < 2) {
+      const nextR = t.rounds[t.round + 1];
+      for (let i = 0; i < nextR.length; i++) {
+        nextR[i].a = r[i * 2].winner;
+        nextR[i].b = r[i * 2 + 1].winner;
+      }
+      t.round++;
+    } else {
+      t.round = 3;
+      t.championId = uMatch.winner;
+      if (t.championId === t.userTeamId) {
+        const champTeam = getTeam(t.userTeamId);
+        this.save.addTrophy({ name: 'Copa Sudamericana', team: champTeam.name, date: new Date().toISOString().slice(0, 10) });
+        this.unlockAch('copa_champ');
+      }
+    }
+    this.save.save();
   }
 
   restartMatch() {
-    if (this.lastCfg) this.startMatch(this.lastCfg);
+    if (this.networkMode === 'host') {
+      this.network.restartMatch();
+      return;
+    }
+    if (!this.networkMode && this.lastCfg) this.startMatch(this.lastCfg);
   }
 
   updateScoreboard(banner) {
@@ -230,14 +752,26 @@ export class Game {
   bindMatch(m) {
     const a = this.audio, hud = this.hud;
     const homeIs = (team) => team === m.teams[0];
-    m.on('kick', (d) => a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw'));
+    m.on('kick', (d) => {
+      a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw');
+      if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
+    });
     m.on('bounce', (d) => a.bounce(d.v));
     m.on('net', () => a.net());
-    m.on('post', (d) => { a.post(d.speed); if (d.speed > 6) { a.ooh(0.9); this.view.excite(0.5, 0.5, 0.6); } });
+    m.on('post', (d) => {
+      a.post(d.speed);
+      if (d.speed > 6) {
+        a.ooh(0.9);
+        this.view.excite(0.5, 0.5, 0.6);
+        this.view.director.shake(0.32, 0.25);
+      }
+    });
     m.on('whistle', (d) => a.whistle(d.kind));
     m.on('tackleStart', (d) => a.tackle(d.slide));
     m.on('touch', (d) => { if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); });
     m.on('shot', (d) => {
+      hud.shotTelemetry(d);
+      if (d.perfect) this.trailGoldT = 1.4;
       if (d.xg > 0.25) {
         a.cheer(0.2, 1.4);
         a.clapPattern();
@@ -247,12 +781,14 @@ export class Game {
     m.on('save', (d) => { if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); } });
     m.on('goal', (d) => {
       const home = homeIs(d.team);
+      if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       a.cheer(home ? 1 : 0.45, home ? 6 : 3.5);
       a.drumPattern(home ? 1 : 0.7);
       a.chantPattern(home ? 1 : 0.7);
       if (!home) a.boo(0.3);
       a.crowdSet(home ? 0.9 : 0.3);
       this.view.excite(home ? 1 : 0.02, home ? 0.02 : 1, 7);
+      this.view.director.shake(0.45, 0.35);
       hud.goal(d);
       this.updateScoreboard('¡GOL DE ' + d.team.name.toUpperCase() + '!');
       this.view.director.setMode('goal', {}, false);
@@ -261,11 +797,33 @@ export class Game {
       const names = { CORNER: '¡CÓRNER!', THROW_IN: 'SAQUE DE BANDA', GOAL_KICK: 'SAQUE DE PUERTA' };
       hud.banner(names[d.kind], d.team.name, 1.8);
     });
+    m.on('advantage', () => hud.toast('LEY DE LA VENTAJA', 'adv', 2.4));
+    m.on('cramp', (d) => hud.toast(`CALAMBRE: ${d.player.data.short}`, 'warn', 2.6));
+    m.on('sub', (d) => {
+      a.subChime();
+      this.view.applySub(d.slotIndex, d.side, d.benchLookIdx);
+      hud.banner('CAMBIO', `▲ ${d.inPlayer.short}  ▼ ${d.outPlayer.short}`, 2.6);
+    });
+    m.on('tacticsChange', (d) => {
+      const mName = (MENTALITIES.find((x) => x.id === d.mentality) || MENTALITIES[2]).name;
+      hud.toast(`MENTALIDAD: ${mName}`, 'tac', 2.0);
+    });
+    m.on('tacticalCall', (d) => hud.toast(d.kind === 'offsideTrap' ? 'TRAMPA DEL FUERA DE JUEGO' : 'PRESIÓN ALTA', 'tac', 2.2));
+    m.on('shootoutReady', (d) => {
+      this.cut();
+      this.view.director.setMode('penalty', { side: 1 }, true);
+      a.heartbeat();
+      hud.toast(`PENALTI · ${d.taker.data.short}`, 'tac', 2.0);
+    });
+    m.on('shootoutKick', (d) => {
+      hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
+    });
     m.on('foul', (d) => {
       hud.banner(d.penalty ? '¡PENALTI!' : 'FALTA', `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty ? 'alert' : '');
       if (!homeIs(d.offender.team)) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
     });
     m.on('card', (d) => {
+      a.cardSting(d.card !== 'yellow');
       hud.card(d.player, d.card);
       hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
     });
@@ -274,48 +832,64 @@ export class Game {
       this.cut();
       this.view.hasPrev = false;
       this.view.director.setMode('tv', d.type === 'PENALTY' ? { zoom: -7 } : d.type === 'CORNER' ? { zk: 0.46, zoom: 4.5 } : {}, true);
-      if (d.type === 'PENALTY') hud.banner('PENALTI', d.team.name, 2.2, 'alert');
+      if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', d.team.name, 2.2, 'alert'); }
       this.updateScoreboard();
     });
     m.on('restart', () => { this.view.director.params = {}; });
-    m.on('halfTime', () => {
-      hud.banner('DESCANSO', '', 2.5);
+    m.on('halfTime', (d) => {
+      if (d.half === 1 && m.userTeam && m.userTeam.score < m.userTeam.opponent.score) this.halftimeBehind = true;
+      hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5);
       this.later(2.2, () => { if (this.match === m) { this.audio.music('select'); this.hud.setVisible(false); this.ui.halfTime(); } });
     });
     m.on('fullTime', (d) => {
       hud.banner('FINAL DEL PARTIDO', '', 3);
       a.cheer(0.7, 5);
       this.view.excite(0.8, 0.5, 6);
-      if (m.userTeam) {
+      const shootoutWin = !!(d.shootout && m.userTeam && d.winner === m.userTeam);
+      const shootoutLoss = !!(d.shootout && m.userTeam && d.winner && d.winner !== m.userTeam);
+      if (m.userTeam && !this.local2p && !m.training) {
         const u = m.userTeam, o = u.opponent;
-        this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: this.lastCfg.difficulty });
+        if (this.lastCfg.startMode === 'shootout') {
+          this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: this.lastCfg.difficulty, shootoutWin, shootoutLoss });
+          if (shootoutWin) this.unlockAch('shootout_win');
+        } else {
+          this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: this.lastCfg.difficulty, shootoutWin, shootoutLoss });
+          this.checkMatchAchievements(u, o, shootoutWin, false);
+        }
+        if (this.lastCfg.tournament) {
+          this.advanceTournament(d.winner ? d.winner.side : null);
+        }
       }
       this.later(3, () => {
         if (this.match !== m) return;
         let track = 'draw';
-        if (m.userTeam && d.winner) track = d.winner === m.userTeam ? 'win' : 'lose';
+        if (m.userTeam && !this.local2p && d.winner) track = d.winner === m.userTeam ? 'win' : 'lose';
         else if (d.winner) track = 'win';
         this.audio.music(track);
         this.hud.setVisible(false);
         this.ui.fullTime();
       });
     });
-    this.commentary.attach(m);
   }
 
   secondHalf() {
     this.ui.hide();
     this.hud.setVisible(true);
     this.audio.music(null);
-    this.match.startSecondHalf();
+    if (this.networkMode) {
+      this.network.secondHalf();
+    } else {
+      this.match.startSecondHalf();
+    }
     this.input.reset();
+    if (this.input2) this.input2.reset();
   }
 
   pause() {
     if (this.mode !== 'match' || this.paused || this.ui.visible) return;
     this.paused = true;
     this.input.enabled = false;
-    this.commentary.stop();
+    if (this.input2) this.input2.enabled = false;
     this.audio.crowdSet(0.15);
     this.ui.pause();
   }
@@ -325,6 +899,7 @@ export class Game {
     this.resumedAt = performance.now();
     this.input.reset();
     this.input.enabled = true;
+    if (this.input2) { this.input2.reset(); this.input2.enabled = true; }
     this.ui.hide();
     this.audio.crowdSet(0.4);
   }
@@ -334,16 +909,35 @@ export class Game {
     const m = this.match;
     if (a === 'pause') {
       if (!this.paused && !this.ui.visible && performance.now() - this.resumedAt > 250) {
-        this.ui.skipEvent = e; // la misma pulsación no debe cerrar el menú recién abierto
+        this.ui.skipEvent = e;
         this.pause();
       }
       return;
     }
     if (this.paused || this.ui.visible) return;
-    if (this.replay && (a === 'pass' || a === 'confirm' || a === 'shoot')) { this.endReplay(); this.input.endStep(); return; }
-    if (m.state === STATE.INTRO && (a === 'pass' || a === 'confirm') && this.introT > 0.6) { this.beginPlay(); this.input.endStep(); }
-    // Saltar la celebración: directo a la repetición
-    if (m.state === STATE.GOAL && !this.replay && (a === 'pass' || a === 'confirm') && m.stateT > 1.3 && !m.replayRequested) {
+    if (this.replay) {
+      if (a === 'camNext' || a === 'shield' || a === 'lob') { this.cycleReplayAngle(); this.input.endStep(); return; }
+      if (a === 'chip' || a === 'slowmo') { this.cycleReplaySpeed(); this.input.endStep(); return; }
+      if (a === 'pass' || a === 'confirm' || a === 'shoot') { this.endReplay(); this.input.endStep(); return; }
+      return;
+    }
+    if (a === 'camNext') {
+      this.cycleCameraStyle();
+      this.input.endStep();
+      return;
+    }
+    if (a === 'resetDrill' && m.training) {
+      this.setTrainingDrill('reset');
+      this.input.endStep();
+      return;
+    }
+    if (m.state === STATE.INTRO && (a === 'pass' || a === 'confirm') && this.introT > 0.6) {
+      if (this.networkMode) this.network.beginPlay();
+      else this.beginPlay();
+      this.input.endStep();
+      return;
+    }
+    if (!this.networkMode && m.state === STATE.GOAL && !this.replay && (a === 'pass' || a === 'confirm') && m.stateT > 1.3 && !m.replayRequested) {
       m.replayRequested = true;
       this.startReplay('goal');
       this.input.endStep();
@@ -355,47 +949,50 @@ export class Game {
     if (!m || m.state !== STATE.INTRO) return;
     this.hud.el.banner.hidden = true;
     this.cut();
-    this.view.director.setMode('tv', {}, true);
+    this.view.director.setMode(m.startMode === 'shootout' ? 'penalty' : 'tv', m.startMode === 'shootout' ? { side: 1 } : {}, true);
     m.beginPlay();
   }
 
   // ---------------------------------------------------------- Repeticiones
-  startReplay(reason) {
+  startReplay(reason, manual = false) {
     const m = this.match;
+    if (!m || !m.replay) return;
     const goal = reason === 'goal';
-    const since = goal ? m.stateT : 0; // tiempo transcurrido desde el gol
+    const since = goal ? m.stateT : 0;
     const clip = m.replay.clip(goal ? since + 5.6 : 5.5);
-    if (clip.n < 90) { if (goal) m.resumeAfterGoal(); return; }
+    if (clip.n < 90) { if (goal && !this.networkMode && !manual) m.resumeAfterGoal(); return; }
     const len = clip.n / 60;
-    const end = goal ? Math.max(1.5, Math.min(len - 0.05, len - since + 1.1)) : len - 0.3;
+    const end = goal ? Math.max(1.5, Math.min(len - 0.05, len - since + 1.1)) : len - 0.25;
     const lastBallX = clip.frames[(Math.max(0, Math.floor(end * 60) - 1)) * FRAME_SIZE];
     const side = lastBallX >= 0 ? 1 : -1;
     const segs = goal
       ? [{ angle: 'tvzoom', from: Math.max(0, end - 5.2), to: end, speed: 0.8 }, { angle: 'behind', from: Math.max(0, end - 3.4), to: end, speed: 0.45 }]
-      : [{ angle: Math.random() < 0.5 ? 'lateral' : 'close', from: Math.max(0, end - 4), to: end, speed: 0.55 }];
-    this.replay = { clip, segs, idx: 0, t: segs[0].from, side, goal };
+      : [{ angle: Math.random() < 0.5 ? 'lateral' : 'close', from: Math.max(0, end - 4.5), to: end, speed: 0.65 }];
+    this.replayAngleIdx = Math.max(0, REPLAY_ANGLES.indexOf(segs[0].angle));
+    this.replay = { clip, segs, idx: 0, t: segs[0].from, side, goal, manual };
     this.view.director.setMode('replay', { angle: segs[0].angle, goalSide: side }, true);
     this.view.focusOverride = null;
     this.view.ballLast = null;
-    this.hud.replay(true, 'REPETICIÓN');
+    this.hud.replay(true, manual ? 'ÚLTIMA JUGADA' : 'REPETICIÓN');
     this.cut();
     this.audio.crowdSet(0.25);
   }
 
   endReplay() {
-    const m = this.match, wasGoal = this.replay && this.replay.goal;
+    const m = this.match, wasGoal = this.replay && this.replay.goal, wasManual = this.replay && this.replay.manual;
     this.replay = null;
     this.hud.replay(false);
     this.cut();
     this.view.hasPrev = false;
     this.view.ballLast = null;
-    this.view.capture(m);
-    this.view.director.setMode('tv', {}, true);
+    if (!this.networkMode) this.view.capture(m);
+    this.view.director.setMode(m.state === STATE.SHOOTOUT ? 'penalty' : 'tv', m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
     this.view.focusOverride = null;
     this.audio.crowdSet(0.4);
     this.acc = 0;
     this.input.reset();
-    if (wasGoal && m.state === STATE.GOAL) m.resumeAfterGoal();
+    if (this.input2) this.input2.reset();
+    if (!this.networkMode && wasGoal && !wasManual && m.state === STATE.GOAL) m.resumeAfterGoal();
   }
 
   // ------------------------------------------------------------- Bucle
@@ -406,6 +1003,9 @@ export class Game {
     const dt = Math.min(0.1, Math.max(0, elapsed / 1000));
     this.last = now;
     this.time += dt;
+    if (this.trailGoldT > 0) this.trailGoldT = Math.max(0, this.trailGoldT - dt);
+    this.input.pollGamepad();
+    if (this.input2) this.input2.pollGamepad();
     this.governor(dt);
     try {
       if (this.mode === 'match') this.frameMatch(dt);
@@ -416,7 +1016,6 @@ export class Game {
     }
   }
 
-  /** Si el equipo no llega a un ritmo fluido, baja un escalón la calidad gráfica. */
   governor(dt) {
     if (this.mode !== 'match' || this.paused || document.hidden) { this.slowT = 0; return; }
     this.slowT = dt > 0.036 ? (this.slowT || 0) + dt : Math.max(0, (this.slowT || 0) - dt * 2);
@@ -446,10 +1045,33 @@ export class Game {
     this.view.draw(1, dt, this.time, { hideMarks: true });
   }
 
+  buildSprayOverlay(m) {
+    if (m.state !== STATE.FREE_KICK && m.state !== STATE.PENALTY) return null;
+    const sp = m.setPiece;
+    const bx = m.ball.x, bz = m.ball.z;
+    if (m.state === STATE.PENALTY || !sp) return { x: bx, z: bz };
+    const gx = sp.team.dir * PITCH.HL;
+    const dGoal = Math.hypot(gx - bx, bz);
+    if (dGoal > 32) return { x: bx, z: bz };
+    const ang = Math.atan2(-bz, gx - bx);
+    return {
+      x: bx, z: bz,
+      wallX: bx + Math.cos(ang) * 9.15,
+      wallZ: bz + Math.sin(ang) * 9.15,
+      wallAngle: ang,
+      wallLen: 3.2,
+    };
+  }
+
   frameMatch(dt) {
     const m = this.match, view = this.view;
     if (!m) return;
-    this.network.update(dt, performance.now(), m);
+
+    if (this.networkMode) {
+      this.frameOnlineMatch(dt);
+      return;
+    }
+
     let alpha = 1;
     if (this.replay) {
       this.frameReplay(dt);
@@ -476,7 +1098,6 @@ export class Game {
           this.startReplay(rq.reason);
           if (this.replay) { this.frameReplay(0); this.afterFrame(dt); return; }
         }
-        this.commentary.tick(dt);
         this.audio.crowdTick(dt, m.state === STATE.PLAYING);
         this.crowdT -= dt;
         if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
@@ -485,24 +1106,40 @@ export class Game {
           this.audio.crowdSet(0.35 + danger * 0.35);
         }
       }
-      // Marcas del jugador controlado
-      const overlay = { controlled: -1 };
-      const p = m.controlled;
-      if (p && m.state !== STATE.GOAL && m.state !== STATE.INTRO) {
-        overlay.controlled = m.roster.indexOf(p);
-        const user = this.user, sp = m.setPiece;
+
+      const overlay = {
+        controlled: -1,
+        controlled2: -1,
+        trailGold: this.trailGoldT > 0,
+        spray: this.buildSprayOverlay(m),
+      };
+      const buildOverlay = (p, user, inp, isP2) => {
+        if (!p || m.state === STATE.GOAL || m.state === STATE.INTRO) return;
+        if (isP2) overlay.controlled2 = m.roster.indexOf(p);
+        else overlay.controlled = m.roster.indexOf(p);
+        const sp = m.setPiece;
         const taking = sp && sp.taker === p;
         if (taking || (user && user.charge)) {
-          const mv = this.input.move;
+          const mv = inp.move;
           const ang = taking || !(mv.x || mv.z) ? p.facing : Math.atan2(mv.z, mv.x);
-          overlay.aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: user ? user.power : 0 };
+          const aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: user ? user.power : 0 };
+          if (isP2) overlay.aim2 = aim; else overlay.aim = aim;
         }
         if (m.ball.owner === p && m.state === STATE.PLAYING && !m.ball.held) {
-          const mv = this.input.move;
+          const mv = inp.move;
           const t = findPassTarget(m, p, mv.x, mv.z, user ? user.power : 0.3);
-          if (t) overlay.target = m.roster.indexOf(t);
+          if (t) {
+            if (isP2) overlay.target2 = m.roster.indexOf(t);
+            else overlay.target = m.roster.indexOf(t);
+          }
         }
+      };
+
+      buildOverlay(m.controlled, this.user, this.input, false);
+      if (this.local2p && m.remoteControlled) {
+        buildOverlay(m.remoteControlled, this.user2, this.input2, true);
       }
+
       if (m.state === STATE.GOAL && m.celebHero) {
         const h = m.celebHero;
         view.focusOverride = { x: h.x, y: 1, z: h.z };
@@ -512,21 +1149,90 @@ export class Game {
     this.afterFrame(dt);
   }
 
+  frameOnlineMatch(dt) {
+    const m = this.match, view = this.view;
+    this.network.flushInput(performance.now(), this.input);
+    if (m.state === STATE.INTRO) this.introT += dt;
+
+    if (this.replay) {
+      this.frameReplay(dt);
+    } else {
+      this.audio.crowdTick(dt, m.state === STATE.PLAYING);
+      this.crowdT -= dt;
+      if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
+        this.crowdT = 0.6;
+        const danger = Math.max(0, (Math.abs(m.ball.x) - 25) / 27);
+        this.audio.crowdSet(0.35 + danger * 0.35);
+      }
+
+      const alpha = Math.min(1, (performance.now() - this.onlineSnapAt) / 33.3);
+      const isGuest = this.networkMode === 'guest';
+      const meta = this.onlineMeta || {};
+      const myPlayer = isGuest ? m.remoteControlled : m.controlled;
+      const otherPlayer = isGuest ? m.controlled : m.remoteControlled;
+      const myCharge = isGuest ? meta.ch1 : meta.ch0;
+      const myTarget = isGuest ? meta.pt1 : meta.pt0;
+
+      const overlay = {
+        controlled: -1,
+        controlled2: -1,
+        trailGold: this.trailGoldT > 0,
+        spray: this.buildSprayOverlay(m),
+      };
+      if (m.state !== STATE.GOAL && m.state !== STATE.INTRO) {
+        if (myPlayer) {
+          overlay.controlled = m.roster.indexOf(myPlayer);
+          const taking = m.setPiece && m.setPiece.taker === myPlayer;
+          if (taking || myCharge) {
+            const mv = this.input.move;
+            const ang = taking || !(mv.x || mv.z) ? myPlayer.facing : Math.atan2(mv.z, mv.x);
+            overlay.aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: myCharge ? myCharge.power : 0 };
+          }
+          if (myTarget >= 0) overlay.target = myTarget;
+        }
+        if (otherPlayer) {
+          overlay.controlled2 = m.roster.indexOf(otherPlayer);
+        }
+      }
+
+      if (m.state === STATE.GOAL && m.celebHero) {
+        view.focusOverride = { x: m.celebHero.x, y: 1, z: m.celebHero.z };
+      } else view.focusOverride = null;
+
+      view.draw(alpha, dt, this.time, overlay);
+    }
+    this.afterFrame(dt);
+  }
+
   afterFrame(dt) {
     const m = this.match;
-    this.hud.update(dt, m, this.user, !!this.replay);
+    const isGuest = this.networkMode === 'guest';
+    const meta = this.onlineMeta || {};
+    const angle = REPLAY_ANGLES[this.replayAngleIdx] || 'tvzoom';
+    const speed = REPLAY_SPEEDS[this.replaySpeedIdx] || 0.75;
+    this.hud.update(dt, m, this.user, !!this.replay, {
+      local2p: this.local2p,
+      user2: this.user2,
+      onlineRole: this.networkMode,
+      pingMs: this.network.pingMs,
+      onlineCharge: this.networkMode ? (isGuest ? meta.ch1 : meta.ch0) : null,
+      touchOn: this.isTouchControlsOn(),
+      replayMeta: this.replay ? `${REPLAY_ANGLE_NAMES[angle] || angle} · ${speed}x` : '',
+    });
     if (Math.floor(this.time) !== this.sbSec) { this.sbSec = Math.floor(this.time); this.updateScoreboard(); }
   }
 
   frameReplay(dt) {
     const r = this.replay, view = this.view;
     const seg = r.segs[r.idx];
-    r.t += dt * seg.speed;
+    const speedMul = REPLAY_SPEEDS[this.replaySpeedIdx] || seg.speed;
+    r.t += dt * speedMul;
     if (r.t >= seg.to) {
       r.idx++;
       if (r.idx >= r.segs.length) { this.endReplay(); this.view.draw(1, dt, this.time, { hideMarks: true }); return; }
       const nx = r.segs[r.idx];
       r.t = nx.from;
+      this.replayAngleIdx = Math.max(0, REPLAY_ANGLES.indexOf(nx.angle));
       view.director.setMode('replay', { angle: nx.angle, goalSide: r.side }, true);
       view.ballLast = null;
       this.cut();
@@ -534,6 +1240,6 @@ export class Game {
     const f = r.t * 60;
     const i0 = Math.min(r.clip.n - 2, Math.max(0, Math.floor(f)));
     view.setFrames(r.clip.frames, i0 * FRAME_SIZE, r.clip.frames, (i0 + 1) * FRAME_SIZE);
-    view.draw(Math.min(1, f - i0), dt, this.time, { hideMarks: true });
+    view.draw(Math.min(1, f - i0), dt, this.time, { hideMarks: true, trailGold: this.trailGoldT > 0 });
   }
 }

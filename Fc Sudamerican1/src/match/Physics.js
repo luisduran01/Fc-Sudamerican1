@@ -11,13 +11,17 @@ const R = BALL.R;
  * vertical si ha botado (0 si no).
  * s: { x, y, z, vx, vy, vz, spinY, lift }
  */
-export function stepBall(s, dt) {
+export function stepBall(s, dt, surface = 'soleado') {
   let bounce = 0;
+  const rollAMul = surface === 'lluvia' ? 0.78 : surface === 'nieve' ? 1.48 : 1;
+  const rollKMul = surface === 'lluvia' ? 0.85 : surface === 'nieve' ? 1.35 : 1;
+  const restMul = surface === 'lluvia' ? 0.92 : surface === 'nieve' ? 0.78 : 1;
+  const bFricMul = surface === 'lluvia' ? 1.12 : surface === 'nieve' ? 0.84 : 1;
   if (s.y <= R + 1e-4 && s.vy === 0) {
     // Rodando sobre el césped.
     const hs = Math.hypot(s.vx, s.vz);
     if (hs > 1e-3) {
-      const nh = Math.max(0, hs - (BALL.ROLL_A + BALL.ROLL_K * hs) * dt);
+      const nh = Math.max(0, hs - (BALL.ROLL_A * rollAMul + BALL.ROLL_K * rollKMul * hs) * dt);
       const k = nh / hs;
       s.vx *= k;
       s.vz *= k;
@@ -57,9 +61,9 @@ export function stepBall(s, dt) {
           s.vy = 0;
         } else {
           bounce = -s.vy;
-          s.vy = -s.vy * BALL.REST;
-          s.vx *= BALL.BOUNCE_FRICTION;
-          s.vz *= BALL.BOUNCE_FRICTION;
+          s.vy = -s.vy * BALL.REST * restMul;
+          s.vx *= Math.min(0.95, BALL.BOUNCE_FRICTION * bFricMul);
+          s.vz *= Math.min(0.95, BALL.BOUNCE_FRICTION * bFricMul);
           s.spinY *= 0.5;
           s.lift *= 0.3;
         }

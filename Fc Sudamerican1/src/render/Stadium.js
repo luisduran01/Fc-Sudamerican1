@@ -5,7 +5,7 @@
 import { PITCH } from '../core/Config.js';
 import { RNG, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
-import { MeshBuilder, crowdPerson, billboardQuad } from './Geo.js';
+import { MeshBuilder, crowdPerson, billboardQuad, unitStreak } from './Geo.js';
 import { pitchTexture, netTexture, seatsTexture, adsTexture, glowTexture, drawScoreboard } from './Textures.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, GOAL_D, MARGIN_X, MARGIN_Z } = PITCH;
@@ -109,28 +109,30 @@ export function buildStadium(r, scene, opts) {
   const pb = new MeshBuilder();
   pb.color(1, 1, 1);
   pb.quad([-BX, 0, BZ], [BX, 0, BZ], [BX, 0, -BZ], [-BX, 0, -BZ], [0, 0, 1, 1]);
-  const pitchTex = r.texture(pitchTexture(quality >= 1 ? 4096 : 2048), { aniso: 8 });
-  scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: 0 } });
+  const pitchTex = r.texture(pitchTexture(quality >= 1 ? 4096 : 2048, weather), { aniso: 8 });
+  scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: weather === 'lluvia' ? 0.28 : 0.04 } });
 
-  // Precipitación ligera: geometría estática de bajo coste con movimiento aparente
-  // dado por la animación del material y evita cargar sistemas de partículas.
+  // Precipitación animada en GPU mediante lote instanciado (sin sobrecarga de CPU).
   if (weather === 'lluvia' || weather === 'nieve') {
-    const precip = new MeshBuilder();
-    const prng = new RNG(weather === 'lluvia' ? 812 : 913);
-    const count = quality >= 1 ? 120 : 70;
+    const isRain = weather === 'lluvia';
+    const streakGeo = r.geometry(unitStreak(isRain));
+    const count = quality >= 1 ? (isRain ? 260 : 180) : (isRain ? 140 : 100);
+    const pBatch = r.batch(streakGeo, count, false);
+    const prng = new RNG(isRain ? 812 : 913);
+    const pm = M.create();
     for (let i = 0; i < count; i++) {
-      const x = (prng.next() * 2 - 1) * (BX + 8);
-      const z = (prng.next() * 2 - 1) * (BZ + 8);
-      const y = 2 + prng.next() * 14;
-      if (weather === 'lluvia') {
-        precip.color(0.65, 0.78, 0.95, 0.32);
-        precip.tube([x, y, z], [x - 0.16, y - 1.2, z + 0.08], 0.018, 4);
-      } else {
-        precip.color(0.96, 0.98, 1, 0.8);
-        precip.tube([x, y, z], [x + 0.03, y - 0.1, z + 0.03], 0.055, 5);
-      }
+      const px = (prng.next() * 2 - 1) * (BX + 10);
+      const pz = (prng.next() * 2 - 1) * (BZ + 10);
+      const py = 1 + prng.next() * 17;
+      M.fromTranslation(pm, px, py, pz);
+      if (isRain) pBatch.push(pm, 0.72, 0.85, 1.0, 0.42, prng.next(), prng.next(), 1, 1);
+      else pBatch.push(pm, 0.96, 0.98, 1.0, 0.86, prng.next(), prng.next(), 1, 1);
     }
-    scene.add({ geo: precip.build(r), mat: { blend: 'alpha', unlit: true, noShadow: true, alpha: weather === 'lluvia' ? 0.6 : 0.9 } });
+    scene.add({
+      geo: streakGeo,
+      batch: pBatch,
+      mat: { blend: 'alpha', unlit: true, noShadow: true, precip: isRain ? 1 : 2, alpha: isRain ? 0.56 : 0.88 },
+    });
   }
 
   // ------------------------------------------------- Estructura (color por vértice)
@@ -144,7 +146,7 @@ export function buildStadium(r, scene, opts) {
   ring(-L_FRONT_X, BZ, L_FRONT_X, L_FRONT_Z); ring(-L_FRONT_X, -L_FRONT_Z, L_FRONT_X, -BZ);
   ring(BX, -BZ, L_FRONT_X, BZ); ring(-L_FRONT_X, -BZ, -BX, BZ);
 
-  // Porterías
+  // Porterías, refuerzos traseros, banderines y cámaras de retransmisión
   b.color('#f4f4f4');
   for (const s of [-1, 1]) {
     const gx = s * HL;
@@ -152,18 +154,36 @@ export function buildStadium(r, scene, opts) {
     b.tube([gx, GOAL_H, -GOAL_HW - 0.06], [gx, GOAL_H, GOAL_HW + 0.06], 0.06, 10);
     b.color('#c9ccd2');
     for (const k of [-1, 1]) {
-      b.tube([gx, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, GOAL_H, k * GOAL_HW], 0.025, 6);
-      b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, 0, k * GOAL_HW], 0.025, 6);
+      b.tube([gx, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, GOAL_H, k * GOAL_HW], 0.028, 6);
+      b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, 0, k * GOAL_HW], 0.028, 6);
+      b.tube([gx, 0.04, k * GOAL_HW], [gx + s * GOAL_D, 0.04, k * GOAL_HW], 0.024, 6);
     }
-    b.tube([gx + s * GOAL_D, GOAL_H, -GOAL_HW], [gx + s * GOAL_D, GOAL_H, GOAL_HW], 0.025, 6);
-    b.color('#f4f4f4');
-    // Banderines de córner
+    b.tube([gx + s * GOAL_D, GOAL_H, -GOAL_HW], [gx + s * GOAL_D, GOAL_H, GOAL_HW], 0.028, 6);
+    b.tube([gx + s * GOAL_D, 0.04, -GOAL_HW], [gx + s * GOAL_D, 0.04, GOAL_HW], 0.024, 6);
+    // Cámaras TV detrás de portería
+    for (const cz of [-8.5, 8.5]) {
+      const cx = gx + s * (GOAL_D + 2.5);
+      b.color('#1c2028');
+      b.tube([cx, 0, cz - 0.35], [cx, 1.05, cz], 0.025, 5);
+      b.tube([cx, 0, cz + 0.35], [cx, 1.05, cz], 0.025, 5);
+      b.tube([cx + s * 0.35, 0, cz], [cx, 1.05, cz], 0.025, 5);
+      b.box(cx, 1.15, cz, 0.44, 0.24, 0.22);
+      b.color('#0d1016');
+      b.box(cx - s * 0.28, 1.15, cz, 0.2, 0.14, 0.14);
+      b.color('#e3263f');
+      b.box(cx - s * 0.14, 1.29, cz, 0.06, 0.04, 0.08);
+    }
+    // Banderines de córner con paño ondulado
     for (const k of [-1, 1]) {
-      b.color('#e8e8e8');
-      b.tube([gx, 0, k * HW], [gx, 1.55, k * HW], 0.022, 6);
-      b.color('#f2c230');
-      b.quad([gx, 1.5, k * HW], [gx - s * 0.42, 1.36, k * HW], [gx, 1.2, k * HW], [gx, 1.2, k * HW]);
-      b.quad([gx, 1.5, k * HW], [gx, 1.2, k * HW], [gx - s * 0.42, 1.36, k * HW], [gx - s * 0.42, 1.36, k * HW]);
+      b.color('#f0f0f0');
+      b.tube([gx, 0, k * HW], [gx, 1.56, k * HW], 0.023, 6);
+      const wDir = -s * 0.22;
+      b.color('#ffd23f');
+      b.quad([gx, 1.52, k * HW], [gx + wDir, 1.44, k * HW + 0.05], [gx + wDir, 1.28, k * HW + 0.05], [gx, 1.22, k * HW]);
+      b.quad([gx, 1.22, k * HW], [gx + wDir, 1.28, k * HW + 0.05], [gx + wDir, 1.44, k * HW + 0.05], [gx, 1.52, k * HW]);
+      b.color(homeCol);
+      b.quad([gx + wDir, 1.44, k * HW + 0.05], [gx + wDir * 2.0, 1.36, k * HW - 0.03], [gx + wDir, 1.28, k * HW + 0.05], [gx + wDir, 1.28, k * HW + 0.05]);
+      b.quad([gx + wDir, 1.28, k * HW + 0.05], [gx + wDir * 2.0, 1.36, k * HW - 0.03], [gx + wDir, 1.44, k * HW + 0.05], [gx + wDir, 1.44, k * HW + 0.05]);
       b.color('#f4f4f4');
     }
   }
@@ -450,10 +470,23 @@ export function buildStadium(r, scene, opts) {
     const pool = new MeshBuilder();
     const poolTex = r.texture(glowTexture());
     for (const [x, z] of [[-42, -31], [42, -31], [-42, 31], [42, 31]]) {
-      pool.color(1, 0.92, 0.72, 0.22);
-      pool.quad([x - 25, 0.018, z + 25], [x + 25, 0.018, z + 25], [x + 25, 0.018, z - 25], [x - 25, 0.018, z - 25]);
+      pool.color(1, 0.92, 0.72, 0.24);
+      pool.quad([x - 27, 0.018, z + 27], [x + 27, 0.018, z + 27], [x + 27, 0.018, z - 27], [x - 27, 0.018, z - 27]);
     }
-    scene.add({ geo: pool.build(r), mat: { map: poolTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.8 } });
+    scene.add({ geo: pool.build(r), mat: { map: poolTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.82 } });
+
+    // Haces volumétricos suaves desde las torres hacia el campo
+    const beams = new MeshBuilder();
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const tx = sx * 83, ty = 43.5, tz = sz * 66;
+        const bx = sx * 24, bz = sz * 18;
+        beams.color(1, 0.96, 0.84, 0.055);
+        beams.quad([tx - 3.2, ty, tz], [tx + 3.2, ty, tz], [bx + 18, 0.5, bz], [bx - 18, 0.5, bz]);
+        beams.quad([tx, ty, tz - 3.2], [tx, ty, tz + 3.2], [bx, 0.5, bz + 16], [bx, 0.5, bz - 16]);
+      }
+    }
+    scene.add({ geo: beams.build(r), mat: { blend: 'add', unlit: true, noShadow: true, doubleSided: true } });
   }
   return out;
 }

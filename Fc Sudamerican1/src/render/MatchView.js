@@ -8,7 +8,7 @@ import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
 import * as M from './Mat4.js';
 import { Scene, Camera } from './GL.js';
-import { unitSphere, groundQuad, billboardQuad } from './Geo.js';
+import { unitSphere, groundQuad, billboardQuad, unitBox } from './Geo.js';
 import { ballTexture, blobTexture, markersTexture, kitAtlas, drawScoreboard } from './Textures.js';
 import { buildStadium, environment, updateGlow } from './Stadium.js';
 import { Figures, makeLook } from './PlayerModel.js';
@@ -25,10 +25,15 @@ export function viewSetup(match, weather, quality) {
     kit: p.isGK ? p.team.gkKit : p.team.kit,
     isGK: p.isGK,
   }));
+  const bench = match.teams.map((t) => (t.initialBench || t.bench || []).map((b) => ({
+    data: b,
+    kit: b.role === 'GK' ? t.gkKit : t.kit,
+    isGK: b.role === 'GK',
+  })));
   return {
     home: match.teams[0].data, away: match.teams[1].data,
     awayKit: match.teams[1].kit,
-    roster, weather: weather || 'soleado', quality,
+    roster, bench, weather: weather || 'soleado', quality,
   };
 }
 
@@ -46,33 +51,53 @@ export class MatchView {
       awayColor: setup.awayKit ? setup.awayKit.shirt : undefined, awayKit: setup.awayKit,
     });
 
-    // Camisetas: 22 jugadores + árbitro + 2 asistentes
+    // Camisetas: 22 titulares + suplentes + árbitro + 2 asistentes
     const entries = setup.roster.map((e) => ({ kit: e.kit, number: e.data.number, name: e.data.short }));
+    const benchOffsets = [entries.length, 0];
+    const benchList0 = (setup.bench && setup.bench[0]) || [];
+    for (const e of benchList0) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short });
+    benchOffsets[1] = entries.length;
+    const benchList1 = (setup.bench && setup.bench[1]) || [];
+    for (const e of benchList1) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short });
+    const refOffset = entries.length;
     for (let i = 0; i < 3; i++) entries.push({ kit: REFEREE_KIT, number: '' });
     const atlas = kitAtlas(entries, (setup.quality ?? 1) >= 1 ? 256 : 128);
     this.atlasTex = r.texture(atlas.canvas, { aniso: 4 });
     this.figures = new Figures(r, this.scene, this.atlasTex, ENTITIES + 2);
     this.looks = setup.roster.map((e, i) => makeLook(e.data, e.kit, atlas.rects[i], e.isGK, i));
+    this.benchLooks = [
+      benchList0.map((e, i) => makeLook(e.data, e.kit, atlas.rects[benchOffsets[0] + i], e.isGK, i + 30)),
+      benchList1.map((e, i) => makeLook(e.data, e.kit, atlas.rects[benchOffsets[1] + i], e.isGK, i + 50)),
+    ];
     const refData = { height: 1, skin: '#d9a57e', hair: '#22201c', hairStyle: 0, number: 0 };
     for (let i = 0; i < 3; i++) {
-      const look = makeLook({ ...refData, hairStyle: i === 1 ? 1 : 0 }, REFEREE_KIT, atlas.rects[setup.roster.length + i], false, i + 3);
+      const look = makeLook({ ...refData, hairStyle: i === 1 ? 1 : 0 }, REFEREE_KIT, atlas.rects[refOffset + i], false, i + 3);
       look.boots = [0.08, 0.08, 0.09];
       if (i > 0) look.flag = i === 1 ? [0.95, 0.85, 0.1] : [0.95, 0.3, 0.1];
       this.looks.push(look);
     }
 
-    // Balón
+    // Balón (+ estela para tiros potentes; naranja en nieve)
     this.ballGeo = r.geometry(unitSphere(20, 14));
-    this.ballBatch = r.batch(this.ballGeo, 4);
-    this.scene.add({ geo: this.ballGeo, batch: this.ballBatch, mat: { map: r.texture(ballTexture(), { aniso: 4 }), spec: 0.25 }, castShadow: true });
+    this.ballBatch = r.batch(this.ballGeo, 16);
+    this.scene.add({ geo: this.ballGeo, batch: this.ballBatch, mat: { map: r.texture(ballTexture(setup.weather === 'nieve'), { aniso: 4 }), spec: 0.45 }, castShadow: true });
     this.ballQ = [0, 0, 0, 1];
     this.ballLast = null;
+    this.ballTrail = [];
+
+    // Partículas de césped, salpicaduras y chispas de disparo
+    this.fxGeo = r.geometry(unitBox());
+    this.fxBatch = r.batch(this.fxGeo, 180);
+    this.scene.add({ geo: this.fxGeo, batch: this.fxBatch, mat: { blend: 'alpha', noShadow: true } });
+    this.fx = Array.from({ length: 180 }, () => ({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 1, g: 1, b: 1, s: 0.05 }));
+    this.fxHead = 0;
+    this.prevStates = new Int8Array(ENTITIES);
 
     // Sombras de contacto y marcas sobre el césped
     this.quadGeo = r.geometry(groundQuad());
     this.blobs = r.batch(this.quadGeo, ENTITIES + 4);
     this.scene.add({ geo: this.quadGeo, batch: this.blobs, mat: { map: r.texture(blobTexture()), blend: 'alpha', unlit: true, noShadow: true, offset: true } });
-    this.marks = r.batch(this.quadGeo, 12);
+    this.marks = r.batch(this.quadGeo, 24);
     this.markTex = r.texture(markersTexture());
     this.scene.add({ geo: this.quadGeo, batch: this.marks, mat: { map: this.markTex, blend: 'alpha', unlit: true, noShadow: true, offset: true } });
     this.billGeo = r.geometry(billboardQuad());
@@ -95,6 +120,12 @@ export class MatchView {
     };
   }
 
+  applySub(slotIndex, side, benchLookIdx) {
+    if (slotIndex < 0 || slotIndex >= 22) return;
+    const bl = this.benchLooks[side] && this.benchLooks[side][benchLookIdx];
+    if (bl) this.looks[slotIndex] = bl;
+  }
+
   /** Guarda el estado actual de la simulación como fotograma más reciente. */
   capture(match) {
     const t = this.prev;
@@ -109,6 +140,15 @@ export class MatchView {
     this.prev.set(a.subarray(aOff, aOff + FRAME_SIZE));
     this.cur.set(b.subarray(bOff, bOff + FRAME_SIZE));
     this.hasPrev = true;
+  }
+
+  /** Recibe un fotograma de red autoritativo e interpola suavemente hacia él. */
+  pushFrame(frame) {
+    const t = this.prev;
+    this.prev = this.cur;
+    this.cur = t;
+    this.cur.set(frame);
+    if (!this.hasPrev) { this.prev.set(this.cur); this.hasPrev = true; }
   }
 
   /** Reacción del público: valores 0..1 para afición local y visitante. */
@@ -164,56 +204,106 @@ export class MatchView {
     for (let e = 0, k = HEADER; e < ENTITIES; e++, k += STRIDE) {
       const st = f[k + 6];
       if (st < 0) continue;
-      const x = f[k], y = f[k + 1], z = f[k + 2];
-      fig.emit(this.looks[e], x, y, z, f[k + 3], f[k + 4], f[k + 5], st, f[k + 7], f[k + 8], time);
+      const x = f[k], y = f[k + 1], z = f[k + 2], sp = f[k + 4];
+      fig.emit(this.looks[e], x, y, z, f[k + 3], sp, f[k + 5], st, f[k + 7], f[k + 8], time);
       M.fromTranslation(T, x, 0.012, z);
-      const s = st === 3 || st === 4 || st === 6 ? 1.5 : 0.95;
+      const s = st === 3 || st === 4 || st === 6 ? 1.55 : st === 5 ? 1.15 : 0.95;
       M.scale(T, T, s, 1, s);
       this.blobs.push(T, 1, 1, 1, blobA * Math.max(0.3, 1 - y * 0.5));
+
+      const prevSt = this.prevStates[e];
+      this.prevStates[e] = st;
+      if (st === 1 && prevSt !== 1) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.14, z + Math.sin(f[k + 3]) * 0.45, 5, 'turf');
+      else if (st === 3 && Math.sin(time * 47 + e) > 0.25) this.spawnFX(x, 0.08, z, 2, 'turf');
+      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, 6, 'turf');
+      else if (st === 0 && sp > 7.4 && Math.sin(time * 53 + e * 3) > 0.88) this.spawnFX(x, 0.05, z, 1, 'turf');
     }
 
-    // Balón: rueda según lo que se desplaza
+    // Balón: rueda según lo que se desplaza + estela de disparo potente
     const bx = f[0], by = f[1], bz = f[2];
+    const prevTrail = this.ballTrail[0];
+    const bSpeed = prevTrail && dt > 0 ? Math.hypot(bx - prevTrail[0], by - prevTrail[1], bz - prevTrail[2]) / Math.max(dt, 1 / 120) : 0;
     this.rollBall(bx, by, bz);
     M.fromTranslation(T, bx, by + (BALL_VIS - BALL.R), bz);
     M.multiply(T, T, this.quatMatrix());
     M.scale(T, T, BALL_VIS, BALL_VIS, BALL_VIS);
     this.ballBatch.reset();
     this.ballBatch.push(T, 1, 1, 1, 1);
+    if (bSpeed > 18 || overlay.trailGold) {
+      this.ballTrail.unshift([bx, by + (BALL_VIS - BALL.R), bz]);
+      if (this.ballTrail.length > 9) this.ballTrail.length = 9;
+      for (let i = 1; i < this.ballTrail.length; i++) {
+        const pt = this.ballTrail[i];
+        const k = 1 - i / this.ballTrail.length;
+        const sc = BALL_VIS * (0.35 + 0.55 * k);
+        M.fromTranslation(T, pt[0], pt[1], pt[2]);
+        M.scale(T, T, sc, sc, sc);
+        if (overlay.trailGold) this.ballBatch.push(T, 1, 0.84, 0.24, k * 0.42);
+        else this.ballBatch.push(T, 0.88, 0.96, 1, k * 0.34);
+      }
+      if (overlay.trailGold && Math.sin(time * 60) > 0.2) this.spawnFX(bx, by + 0.1, bz, 1, 'gold');
+    } else if (this.ballTrail.length) {
+      this.ballTrail.length = 0;
+    }
+    this.updateFX(dt);
     M.fromTranslation(T, bx, 0.014, bz);
     const bs = 0.36 + by * 0.12;
     M.scale(T, T, bs, 1, bs);
     this.blobs.push(T, 1, 1, 1, Math.max(0.25, 0.95 - by * 0.07));
 
-    // Marcas del jugador controlado
+    // Spray evanescente de libre / penalti sobre el césped
+    if (overlay.spray) {
+      const sp = overlay.spray;
+      M.fromTranslation(T, sp.x, 0.016, sp.z);
+      M.scale(T, T, 0.95, 1, 0.95);
+      this.marks.push(T, 0.95, 0.98, 1, 0.65, 0.5, 0, 0.25, 1);
+      if (sp.wallX !== undefined) {
+        M.fromTranslation(T, sp.wallX, 0.016, sp.wallZ);
+        M.rotateY(T, T, -sp.wallAngle);
+        M.scale(T, T, 0.4, 1, sp.wallLen || 3.2);
+        this.marks.push(T, 0.95, 0.98, 1, 0.55, 0.5, 0, 0.25, 1);
+      }
+    }
+
+    // Marcas del jugador controlado (J1 amarillo, J2 / rival humano cian)
     if (!overlay.hideMarks) {
       const mc = this.colors.mark;
-      if (overlay.controlled !== undefined && overlay.controlled >= 0) {
-        const k = HEADER + overlay.controlled * STRIDE;
-        if (f[k + 6] >= 0) {
-          const x = f[k], z = f[k + 2];
-          M.fromTranslation(T, x, 0.02, z);
-          M.scale(T, T, 1.5, 1, 1.5);
-          this.marks.push(T, mc[0], mc[1], mc[2], 0.95, 0, 0, 0.25, 1);
-          // Triángulo sobre la cabeza, siempre de cara a la cámara
-          this.billboard(T, x, f[k + 1] + 2.25, z, 0.42);
-          this.bills.push(T, mc[0], mc[1], mc[2], 0.95, 0.75, 0, 0.25, 1);
-        }
-      }
+      const mc2 = [0.22, 0.74, 0.97];
+      const drawControlled = (idx, color) => {
+        if (idx === undefined || idx < 0) return;
+        const k = HEADER + idx * STRIDE;
+        if (f[k + 6] < 0) return;
+        const x = f[k], z = f[k + 2];
+        M.fromTranslation(T, x, 0.02, z);
+        M.scale(T, T, 1.5, 1, 1.5);
+        this.marks.push(T, color[0], color[1], color[2], 0.95, 0, 0, 0.25, 1);
+        this.billboard(T, x, f[k + 1] + 2.25, z, 0.42);
+        this.bills.push(T, color[0], color[1], color[2], 0.95, 0.75, 0, 0.25, 1);
+      };
+      drawControlled(overlay.controlled, mc);
+      drawControlled(overlay.controlled2, mc2);
       if (overlay.target !== undefined && overlay.target >= 0) {
         const k = HEADER + overlay.target * STRIDE;
         M.fromTranslation(T, f[k], 0.02, f[k + 2]);
         M.scale(T, T, 1.3, 1, 1.3);
         this.marks.push(T, 1, 1, 1, 0.5, 0.5, 0, 0.25, 1);
       }
-      if (overlay.aim) {
-        const a = overlay.aim;
+      if (overlay.target2 !== undefined && overlay.target2 >= 0 && overlay.target2 !== overlay.target) {
+        const k = HEADER + overlay.target2 * STRIDE;
+        M.fromTranslation(T, f[k], 0.02, f[k + 2]);
+        M.scale(T, T, 1.3, 1, 1.3);
+        this.marks.push(T, mc2[0], mc2[1], mc2[2], 0.5, 0.5, 0, 0.25, 1);
+      }
+      const drawAim = (a, color) => {
+        if (!a) return;
         const len = 2.2 + (a.power || 0) * 4.5;
         M.fromTranslation(T, a.x + Math.cos(a.angle) * (len / 2 + 0.7), 0.025, a.z + Math.sin(a.angle) * (len / 2 + 0.7));
         M.rotateY(T, T, -a.angle);
         M.scale(T, T, len, 1, 1.1);
-        this.marks.push(T, mc[0], mc[1], mc[2], 0.85, 0.25, 0, 0.25, 1);
-      }
+        this.marks.push(T, color[0], color[1], color[2], 0.85, 0.25, 0, 0.25, 1);
+      };
+      drawAim(overlay.aim, mc);
+      drawAim(overlay.aim2, mc2);
     }
 
     // Cámara
@@ -273,5 +363,53 @@ export class MatchView {
     o[8] = 2 * (x * z + y * w); o[9] = 2 * (y * z - x * w); o[10] = 1 - 2 * (x * x + y * y); o[11] = 0;
     o[12] = 0; o[13] = 0; o[14] = 0; o[15] = 1;
     return o;
+  }
+
+  spawnFX(x, y, z, count, kind) {
+    const w = this.setup.weather;
+    for (let i = 0; i < count; i++) {
+      const p = this.fx[this.fxHead];
+      this.fxHead = (this.fxHead + 1) % this.fx.length;
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.9 + Math.random() * 2.8;
+      p.x = x + (Math.random() - 0.5) * 0.22;
+      p.y = y;
+      p.z = z + (Math.random() - 0.5) * 0.22;
+      p.vx = Math.cos(a) * sp;
+      p.vy = 1.1 + Math.random() * 2.4;
+      p.vz = Math.sin(a) * sp;
+      p.max = 0.28 + Math.random() * 0.26;
+      p.life = p.max;
+      p.s = kind === 'gold' ? 0.065 : 0.04 + Math.random() * 0.035;
+      if (kind === 'gold') {
+        p.r = 1; p.g = 0.85; p.b = 0.24;
+      } else if (w === 'lluvia') {
+        p.r = 0.72; p.g = 0.86; p.b = 0.96;
+      } else if (w === 'nieve') {
+        p.r = 0.92; p.g = 0.96; p.b = 1;
+      } else {
+        p.r = 0.16; p.g = 0.44 + Math.random() * 0.16; p.b = 0.16;
+      }
+    }
+  }
+
+  updateFX(dt) {
+    this.fxBatch.reset();
+    if (!dt || dt <= 0) return;
+    const step = Math.min(dt, 0.05);
+    for (let i = 0; i < this.fx.length; i++) {
+      const p = this.fx[i];
+      if (p.life <= 0) continue;
+      p.life -= step;
+      if (p.life <= 0) continue;
+      p.vy -= 9.8 * step;
+      p.x += p.vx * step;
+      p.y = Math.max(0.02, p.y + p.vy * step);
+      p.z += p.vz * step;
+      const k = p.life / p.max;
+      M.fromTranslation(T, p.x, p.y, p.z);
+      M.scale(T, T, p.s * (0.6 + 0.4 * k), p.s * (0.6 + 0.4 * k), p.s * (0.6 + 0.4 * k));
+      this.fxBatch.push(T, p.r, p.g, p.b, k * 0.78);
+    }
   }
 }

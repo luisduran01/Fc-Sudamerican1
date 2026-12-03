@@ -39,6 +39,7 @@ export const STATE = {
   FOUL: 'FOUL',
   GOAL: 'GOAL',
   HALF_TIME: 'HALF_TIME',
+  SHOOTOUT: 'SHOOTOUT',
   FULL_TIME: 'FULL_TIME',
 };
 

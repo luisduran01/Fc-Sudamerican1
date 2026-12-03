@@ -1,5 +1,5 @@
-// Entrada de teclado. Traduce teclas físicas a acciones del juego y guarda
-// pulsaciones y sueltas hasta que la simulación las consume.
+// Entrada de teclado, mando (Gamepad API) y controles táctiles en pantalla.
+// Traduce teclas físicas, botones del mando y gestos táctiles a acciones del juego.
 
 export const DEFAULT_KEYMAP = {
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
@@ -16,10 +16,58 @@ export const DEFAULT_KEYMAP = {
   KeyX: 'feint',
   KeyZ: 'skill',
   KeyQ: 'switch',
+  KeyT: 'gkRush',
+  Tab: 'camNext',
+  Digit1: 'mentDown',
+  Digit2: 'mentUp',
+  Digit3: 'offsideTrap',
+  Digit4: 'teamPress',
+  KeyN: 'resetDrill',
+  KeyY: 'slowmo',
   Escape: 'pause', KeyP: 'pause',
   Enter: 'confirm',
   MouseLeft: 'pass',
   MouseRight: 'shoot',
+};
+
+export const P1_KEYMAP = {
+  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+  ShiftLeft: 'sprint',
+  Space: 'pass',
+  AltLeft: 'through', KeyV: 'through',
+  KeyE: 'shoot',
+  KeyG: 'powerShot',
+  KeyB: 'outsideShot',
+  KeyR: 'lob',
+  KeyF: 'chip',
+  KeyC: 'shield',
+  KeyX: 'feint',
+  KeyZ: 'skill',
+  KeyQ: 'switch',
+  KeyT: 'gkRush',
+  Tab: 'camNext',
+  Digit1: 'mentDown',
+  Digit2: 'mentUp',
+  Digit3: 'offsideTrap',
+  Digit4: 'teamPress',
+  Escape: 'pause',
+};
+
+export const P2_KEYMAP = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  ShiftRight: 'sprint',
+  KeyK: 'pass',
+  KeyL: 'shoot',
+  KeyI: 'lob',
+  KeyO: 'through',
+  KeyU: 'switch',
+  KeyP: 'shield',
+  KeyM: 'feint',
+  KeyY: 'gkRush',
+  Comma: 'skill',
+  Period: 'chip',
+  Slash: 'powerShot',
+  Semicolon: 'outsideShot',
 };
 
 export const CONTROLS_HELP = {
@@ -29,7 +77,8 @@ export const CONTROLS_HELP = {
     ['ESPACIO o CLIC IZQ.', 'Pase (mantener = más fuerte)'],
     ['ALT o V', 'Pase al hueco'],
     ['R', 'Pase elevado / centro'],
-    ['E o CLIC DER.', 'Disparo (mantener = más potencia y altura)'],
+    ['E o CLIC DER.', 'Disparo (zona dorada = tiro perfecto)'],
+    ['E × 2', 'Tiro raso potente'],
     ['G', 'Disparo potente'],
     ['B', 'Disparo de exterior'],
     ['C + E', 'Disparo colocado'],
@@ -45,37 +94,90 @@ export const CONTROLS_HELP = {
     ['R', 'Despeje'],
     ['C', 'Contención'],
     ['ALT o V', 'Presión de un compañero'],
+    ['T', 'Salida manual del portero'],
+    ['TAB', 'Cambiar cámara en directo'],
+    ['1 / 2 / 3 / 4', 'Mentalidad −/+ · Trampa FJ · Presión'],
     ['ESC', 'Pausa'],
+  ],
+  p2: [
+    ['FLECHAS', 'Moverse'],
+    ['SHIFT DER.', 'Sprint'],
+    ['K', 'Pase / Entrada'],
+    ['L', 'Disparo / Entrada deslizante'],
+    ['I', 'Pase elevado / Centro / Despeje'],
+    ['O', 'Pase al hueco / Presión compañero'],
+    ['U', 'Cambiar de jugador'],
+    ['Y', 'Salida manual del portero'],
+    ['P', 'Proteger / Contención / Colocado (P+L)'],
+    ['M / , / .', 'Regate / Habilidad / Vaselina'],
+    ['/', 'Disparo potente'],
   ],
 };
 
+const GP_BUTTONS = {
+  0: 'pass',
+  1: 'shoot',
+  2: 'lob',
+  3: 'through',
+  4: 'switch',
+  5: 'sprint',
+  6: 'shield',
+  7: 'gkRush',
+  9: 'pause',
+};
+
 export class Input {
-  constructor(bindings = {}) {
-    this.keymap = { ...DEFAULT_KEYMAP };
-    for (const [action, code] of Object.entries(bindings)) {
-      if (typeof code === 'string' && code) {
-        for (const key of Object.keys(this.keymap)) if (this.keymap[key] === action) delete this.keymap[key];
-        this.keymap[code] = action;
-      }
-    }
+  constructor(bindings = {}, opts = {}) {
+    this.customBindings = bindings || {};
+    this.baseKeymap = opts.keymap ? { ...opts.keymap } : { ...DEFAULT_KEYMAP };
+    this.allowMouse = opts.mouse !== false;
+    this.padIndex = opts.padIndex ?? 0;
+    this.splitMode = false;
+    this.keymap = {};
+    this.applyBindings();
     this.keys = new Set();
+    this.padKeys = new Set();
+    this.touchKeys = new Set();
     this.pressedQ = new Set();
     this.releasedQ = new Set();
     this.enabled = true;
     this._move = { x: 0, z: 0 };
+    this._padMove = { x: 0, z: 0 };
+    this._touchMove = { x: 0, z: 0 };
+    this._lastPadPoll = -1;
     this.listeners = [];
     this._down = (e) => this.onKey(e, true);
     this._up = (e) => this.onKey(e, false);
-    this._mouseDown = (e) => this.onMouse(e, true);
-    this._mouseUp = (e) => this.onMouse(e, false);
-    this._contextMenu = (e) => e.preventDefault();
+    this._mouseDown = (e) => { if (this.allowMouse && !this.splitMode) this.onMouse(e, true); };
+    this._mouseUp = (e) => { if (this.allowMouse && !this.splitMode) this.onMouse(e, false); };
+    this._contextMenu = (e) => { if (this.allowMouse) e.preventDefault(); };
     this._blur = () => this.reset();
     window.addEventListener('keydown', this._down);
     window.addEventListener('keyup', this._up);
-    window.addEventListener('mousedown', this._mouseDown);
-    window.addEventListener('mouseup', this._mouseUp);
-    window.addEventListener('contextmenu', this._contextMenu);
+    if (this.allowMouse) {
+      window.addEventListener('mousedown', this._mouseDown);
+      window.addEventListener('mouseup', this._mouseUp);
+      window.addEventListener('contextmenu', this._contextMenu);
+    }
     window.addEventListener('blur', this._blur);
+  }
+
+  applyBindings() {
+    this.keymap = this.splitMode ? { ...P1_KEYMAP } : { ...this.baseKeymap };
+    if (!this.splitMode) {
+      for (const [action, code] of Object.entries(this.customBindings)) {
+        if (typeof code === 'string' && code) {
+          for (const key of Object.keys(this.keymap)) if (this.keymap[key] === action) delete this.keymap[key];
+          this.keymap[code] = action;
+        }
+      }
+    }
+  }
+
+  setSplitMode(on) {
+    this.splitMode = !!on;
+    this.applyBindings();
+    this.reset();
   }
 
   /** Escucha pulsaciones de acción (para menús, pausa, saltar repeticiones). */
@@ -118,13 +220,96 @@ export class Input {
     }, down);
   }
 
-  reset() {
-    this.keys.clear();
-    this.pressedQ.clear();
-    this.releasedQ.clear();
+  setTouchMove(x, z) {
+    const m = Math.hypot(x, z);
+    if (m > 1) {
+      this._touchMove.x = x / m;
+      this._touchMove.z = z / m;
+    } else {
+      this._touchMove.x = x;
+      this._touchMove.z = z;
+    }
   }
 
-  down(a) { return this.enabled && this.keys.has(a); }
+  setTouchAction(action, down) {
+    if (!action) return;
+    if (down) {
+      if (!this.touchKeys.has(action)) {
+        this.touchKeys.add(action);
+        this.pressedQ.add(action);
+        for (const fn of this.listeners.slice()) fn(action, null);
+      }
+    } else if (this.touchKeys.has(action)) {
+      this.touchKeys.delete(action);
+      this.releasedQ.add(action);
+    }
+  }
+
+  pollGamepad() {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (now - this._lastPadPoll < 6) return;
+    this._lastPadPoll = now;
+    const pads = navigator.getGamepads();
+    const gp = pads ? pads[this.padIndex] : null;
+    if (!gp || !gp.connected) {
+      if (this.padKeys.size) this.padKeys.clear();
+      this._padMove.x = 0;
+      this._padMove.z = 0;
+      return;
+    }
+    const ax = gp.axes[0] || 0;
+    const az = gp.axes[1] || 0;
+    const dx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
+    const dz = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+    let mx = Math.abs(ax) > 0.2 ? ax : dx;
+    let mz = Math.abs(az) > 0.2 ? az : dz;
+    const mag = Math.hypot(mx, mz);
+    if (mag > 1) { mx /= mag; mz /= mag; }
+    this._padMove.x = mx;
+    this._padMove.z = mz;
+
+    const nextDown = new Set();
+    for (const [idxStr, action] of Object.entries(GP_BUTTONS)) {
+      const btn = gp.buttons[Number(idxStr)];
+      if (btn && (btn.pressed || btn.value > 0.45)) nextDown.add(action);
+    }
+    for (const a of nextDown) {
+      if (!this.padKeys.has(a)) {
+        this.padKeys.add(a);
+        this.pressedQ.add(a);
+        for (const fn of this.listeners.slice()) fn(a, null);
+      }
+    }
+    for (const a of Array.from(this.padKeys)) {
+      if (!nextDown.has(a)) {
+        this.padKeys.delete(a);
+        this.releasedQ.add(a);
+      }
+    }
+  }
+
+  reset() {
+    this.keys.clear();
+    this.padKeys.clear();
+    this.touchKeys.clear();
+    this.pressedQ.clear();
+    this.releasedQ.clear();
+    this._touchMove.x = 0;
+    this._touchMove.z = 0;
+  }
+
+  activeSet() {
+    if (!this.padKeys.size && !this.touchKeys.size) return this.keys;
+    const s = new Set(this.keys);
+    for (const a of this.padKeys) s.add(a);
+    for (const a of this.touchKeys) s.add(a);
+    return s;
+  }
+
+  down(a) {
+    return this.enabled && (this.keys.has(a) || this.padKeys.has(a) || this.touchKeys.has(a));
+  }
   pressed(a) { return this.enabled && this.pressedQ.has(a); }
   released(a) { return this.enabled && this.releasedQ.has(a); }
 
@@ -136,15 +321,14 @@ export class Input {
 
   rebind(action, code) {
     if (!action || !code) return;
-    for (const key of Object.keys(this.keymap)) {
-      if (this.keymap[key] === action || key === code) delete this.keymap[key];
-    }
-    this.keymap[code] = action;
+    this.customBindings[action] = code;
+    this.applyBindings();
     this.reset();
   }
 
   restoreDefaults() {
-    this.keymap = { ...DEFAULT_KEYMAP };
+    this.customBindings = {};
+    this.applyBindings();
     this.reset();
   }
 
@@ -155,6 +339,14 @@ export class Input {
     let x = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     let z = (this.keys.has('down') ? 1 : 0) - (this.keys.has('up') ? 1 : 0);
     if (x && z) { x *= Math.SQRT1_2; z *= Math.SQRT1_2; }
+    if (!x && !z && (this._padMove.x || this._padMove.z)) {
+      x = this._padMove.x;
+      z = this._padMove.z;
+    }
+    if (!x && !z && (this._touchMove.x || this._touchMove.z)) {
+      x = this._touchMove.x;
+      z = this._touchMove.z;
+    }
     m.x = x; m.z = z;
     return m;
   }
@@ -168,9 +360,11 @@ export class Input {
   dispose() {
     window.removeEventListener('keydown', this._down);
     window.removeEventListener('keyup', this._up);
-    window.removeEventListener('mousedown', this._mouseDown);
-    window.removeEventListener('mouseup', this._mouseUp);
-    window.removeEventListener('contextmenu', this._contextMenu);
+    if (this.allowMouse) {
+      window.removeEventListener('mousedown', this._mouseDown);
+      window.removeEventListener('mouseup', this._mouseUp);
+      window.removeEventListener('contextmenu', this._contextMenu);
+    }
     window.removeEventListener('blur', this._blur);
   }
 }

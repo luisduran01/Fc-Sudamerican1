@@ -180,6 +180,42 @@ export class AudioEngine {
     } else this.tone(this.sfxBus, { freq: 330, f2: 220, d: 0.1, peak: 0.14, type: 'triangle' });
   }
 
+  perfectShot() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 620, f2: 1180, d: 0.14, peak: 0.22, type: 'triangle' });
+    this.tone(this.sfxBus, { freq: 920, f2: 1480, d: 0.12, peak: 0.16, type: 'sine', delay: 0.03 });
+  }
+
+  cardSting(red = false) {
+    if (!this.ctx) return;
+    if (red) {
+      this.tone(this.sfxBus, { freq: 310, f2: 210, d: 0.28, peak: 0.24, type: 'sawtooth' });
+      this.tone(this.sfxBus, { freq: 230, f2: 145, d: 0.36, peak: 0.24, type: 'sawtooth', delay: 0.16 });
+    } else {
+      this.tone(this.sfxBus, { freq: 540, f2: 420, d: 0.2, peak: 0.18, type: 'triangle' });
+    }
+  }
+
+  subChime() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 660, d: 0.09, peak: 0.15, type: 'sine' });
+    this.tone(this.sfxBus, { freq: 880, d: 0.14, peak: 0.15, type: 'sine', delay: 0.08 });
+  }
+
+  heartbeat() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 76, f2: 42, d: 0.11, peak: 0.24, type: 'sine' });
+    this.tone(this.sfxBus, { freq: 64, f2: 38, d: 0.13, peak: 0.18, type: 'sine', delay: 0.16 });
+  }
+
+  trophyFanfare() {
+    if (!this.ctx) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this.tone(this.sfxBus, { freq: f, d: i === 3 ? 0.45 : 0.18, peak: 0.18, type: 'triangle', delay: i * 0.09 });
+    });
+  }
+
   // ------------------------------------------------------------------ público
   crowdStart() {
     if (!this.ctx || this.crowdOn) return;
