@@ -210,23 +210,42 @@ export class GoalkeeperAI {
   /** Lanza la estirada (o el salto) hacia el punto previsto de paso del balón. */
   launchSave(p, cz, cy, ct) {
     const prof = this.team.profile;
+    const ball = this.m.ball;
+    const dir = this.team.dir;
     const lat = cz - p.z;
     const side = lat >= 0 ? 1 : -1;
-    p.facing = this.team.dir > 0 ? 0 : Math.PI;
-    if (Math.abs(lat) < 0.55) {
-      if (cy > 2.0) {
-        p.jumpH = 0.55;
-        p.setState('jump', 0.55, 1);
+    // Orienta ligeramente hacia el ángulo del disparo manteniendo sideSign consistente
+    p.facing = Math.atan2((ball.z - p.z) * 0.35, dir * Math.max(4, Math.abs(ball.x - p.x)));
+    if (Math.abs(lat) < 0.6) {
+      if (cy > 1.72) {
+        p.jumpH = clamp(cy - 1.36, 0.34, 0.72);
+        p.setState('jump', 0.54, 1);
+        return;
+      }
+      if (cy <= 1.25) {
+        const tc = clamp(ct, 0.14, 0.44);
+        const dur = tc + 0.22;
+        p.dive = {
+          vx: dir * 1.15,
+          vz: lat * 1.35,
+          h: 0.08,
+          side,
+          y: cy,
+          pc: tc / dur,
+        };
+        p.setState('dive', dur, 0);
+        this.m.emit('dive', { gk: p });
       }
       return;
     }
-    const tc = clamp(ct, 0.1, 0.7);
-    const dur = tc + 0.22;
-    const maxV = (4.4 + (p.a.porteria || 70) * 0.027) * prof.gkReach;
-    const need = Math.max(0, Math.abs(lat) - 0.85) / tc;
+    const tc = clamp(ct, 0.12, 0.68);
+    const dur = tc + 0.28;
+    const maxV = (4.6 + (p.a.porteria || 70) * 0.028) * prof.gkReach;
+    const need = Math.max(0, Math.abs(lat) - 0.82) / tc;
     const v = Math.min(need, maxV);
-    const diveAux = (Math.abs(lat) < 0.95 && cy < 0.82) ? 0 : (cy > 1.32 ? side * 2 : side);
-    p.dive = { vx: 0, vz: side * v, h: clamp(cy - 0.38, 0, 2.05), side, y: cy, pc: tc / dur };
+    const cutVx = dir * clamp(1.75 - Math.abs(lat) * 0.32, 0.35, 1.85);
+    const diveAux = (Math.abs(lat) < 0.95 && cy < 0.78) ? 0 : (cy > 1.30 ? side * 2 : side);
+    p.dive = { vx: cutVx, vz: side * v, h: clamp(cy - 0.42, 0.04, 1.95), side, y: cy, pc: tc / dur };
     p.setState('dive', dur, diveAux);
     this.m.emit('dive', { gk: p });
   }
@@ -260,7 +279,8 @@ export class GoalkeeperAI {
       const r = pointSeg(cz, cy, p.z - s * 0.7, p.y + 0.25, p.z + s * 1.1, p.y + 0.5);
       dist = r.d;
       stretch = r.t;
-      if (dist > 0.34) return false;
+      const reachTol = Math.abs(p.aux) >= 2 ? 0.38 : 0.36;
+      if (dist > reachTol) return false;
     } else {
       const top = (p.state === 'jump' ? 2.45 + p.y : 2.05);
       const r = pointSeg(cz, cy, p.z, 0, p.z, top);
@@ -318,6 +338,29 @@ export class GoalkeeperAI {
         ball.vx = -back * (4 + rng.next() * 6);
         ball.vz = side * (2 + rng.next() * 5);
         ball.vy = 2 + rng.next() * 3.5;
+      }
+      if (p.state === 'free') {
+        if (footParry) {
+          p.tackleDir = Math.atan2(ball.z - p.z, ball.x - p.x);
+          p.tackleResolved = true;
+          p.setState('tackle', 0.34, 2);
+        } else if (impactY > 1.75) {
+          p.jumpH = 0.38;
+          p.setState('jump', 0.44, 1);
+        } else {
+          const tc = 0.18, dur = 0.46;
+          p.facing = Math.atan2((ball.z - p.z) * 0.35, dir * Math.max(4, Math.abs(ball.x - p.x)));
+          p.dive = {
+            vx: dir * 0.55,
+            vz: side * 2.35,
+            h: clamp(impactY - 0.55, 0.08, 0.65),
+            side,
+            y: impactY,
+            pc: tc / dur,
+          };
+          p.setState('dive', dur, impactY > 1.3 ? side * 2 : side);
+          m.emit('dive', { gk: p });
+        }
       }
       ball.x = p.x - back * 0.35;
       ball.spinY = 0; ball.lift = 0;

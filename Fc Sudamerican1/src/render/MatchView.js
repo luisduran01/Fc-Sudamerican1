@@ -2,7 +2,7 @@
 // la dibuja a partir de "fotogramas" de simulación, ya sean en directo o de
 // una repetición. No contiene reglas ni lógica de juego.
 
-import { lerp, lerpAngle, hexToRgb } from '../core/MathUtils.js';
+import { lerp, lerpAngle, angDiff, clamp, hexToRgb } from '../core/MathUtils.js';
 import { BALL } from '../core/Config.js';
 import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
@@ -92,6 +92,9 @@ export class MatchView {
     this.fx = Array.from({ length: 180 }, () => ({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 1, g: 1, b: 1, s: 0.05 }));
     this.fxHead = 0;
     this.prevStates = new Int8Array(ENTITIES);
+    this.kin = Array.from({ length: ENTITIES }, () => ({
+      has: false, x: 0, z: 0, facing: 0, fwd: 1, lat: 0, turn: 0, accel: 0, prevSp: 0,
+    }));
 
     // Sombras de contacto y marcas sobre el césped
     this.quadGeo = r.geometry(groundQuad());
@@ -132,7 +135,11 @@ export class MatchView {
     this.prev = this.cur;
     this.cur = t;
     match.writeFrame(this.cur, 0);
-    if (!this.hasPrev) { this.prev.set(this.cur); this.hasPrev = true; }
+    if (!this.hasPrev) {
+      this.prev.set(this.cur);
+      this.hasPrev = true;
+      for (let i = 0; i < ENTITIES; i++) this.kin[i].has = false;
+    }
   }
 
   /** Fotogramas arbitrarios (repeticiones, escena del menú). */
@@ -201,11 +208,46 @@ export class MatchView {
     const night = this.env.night;
     const blobA = night ? 0.85 : 0.5;
 
+    const a = this.prev, b = this.cur;
     for (let e = 0, k = HEADER; e < ENTITIES; e++, k += STRIDE) {
       const st = f[k + 6];
-      if (st < 0) continue;
-      const x = f[k], y = f[k + 1], z = f[k + 2], sp = f[k + 4];
-      fig.emit(this.looks[e], x, y, z, f[k + 3], sp, f[k + 5], st, f[k + 7], f[k + 8], time);
+      const kin = this.kin[e];
+      if (st < 0) { kin.has = false; continue; }
+      const x = f[k], y = f[k + 1], z = f[k + 2], facing = f[k + 3], sp = f[k + 4];
+      const relocated = !kin.has || Math.abs(x - kin.x) > 3.5 || Math.abs(z - kin.z) > 3.5;
+      if (relocated || dt <= 0) {
+        kin.has = true;
+        kin.x = x; kin.z = z; kin.facing = facing;
+        kin.fwd = 1; kin.lat = 0; kin.turn = 0; kin.accel = 0; kin.prevSp = sp;
+      } else {
+        const simDx = b[k] - a[k], simDz = b[k + 2] - a[k + 2];
+        const simDist = Math.hypot(simDx, simDz);
+        let targetFwd = 1, targetLat = 0;
+        if (simDist > 0.002 && sp > 0.25) {
+          const mx = simDx / simDist, mz = simDz / simDist;
+          const fx = Math.cos(facing), fz = Math.sin(facing);
+          targetFwd = mx * fx + mz * fz;
+          targetLat = -mx * fz + mz * fx;
+        }
+        const dFace = angDiff(kin.facing, facing);
+        const rawTurn = dt > 0.001 ? clamp(dFace / dt, -10, 10) : 0;
+        const rawAccel = dt > 0.001 ? clamp((sp - kin.prevSp) / dt, -18, 18) : 0;
+        const kKin = 1 - Math.exp(-14 * dt);
+        const kTurn = 1 - Math.exp(-11 * dt);
+        kin.fwd += (targetFwd - kin.fwd) * kKin;
+        kin.lat += (targetLat - kin.lat) * kKin;
+        kin.turn += (rawTurn - kin.turn) * kTurn;
+        kin.accel += (rawAccel - kin.accel) * kTurn;
+        kin.x = x; kin.z = z; kin.facing = facing; kin.prevSp = sp;
+      }
+      fig.emit(this.looks[e], x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
+        snap: relocated,
+        fwdDot: kin.fwd,
+        latDot: kin.lat,
+        turnRate: kin.turn,
+        accel: kin.accel,
+        seed: e,
+      });
       M.fromTranslation(T, x, 0.012, z);
       const s = st === 3 || st === 4 || st === 6 ? 1.55 : st === 5 ? 1.15 : 0.95;
       M.scale(T, T, s, 1, s);
@@ -230,6 +272,8 @@ export class MatchView {
       else if (prevSt === 5 && st !== 5) this.spawnFX(x, 0.06, z, 4, 'turf');
       else if (st === 9 && auxCode === 2 && sp > 0.4 && Math.sin(time * 45 + e) > 0.15) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, 8, 'turf');
+      else if (prevSt === 6 && st === 4) this.spawnFX(x, 0.08, z, 6, 'turf');
+      else if (st === 4 && auxCode >= 2 && sp > 1.4 && Math.sin(time * 48 + e) > 0.3) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && auxCode >= 1 && auxCode <= 7 && Math.sin(time * 42 + e) > 0.65) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && (flags & 128) && sp > 6.5 && Math.sin(time * 58 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && (flags & 32) && Math.sin(time * 40 + e) > 0.82) this.spawnFX(x, 0.05, z, 1, 'turf');

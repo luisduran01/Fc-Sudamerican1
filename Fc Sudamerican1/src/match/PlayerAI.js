@@ -273,7 +273,7 @@ export function pressAI(m, p, tai, dt, idx) {
     it.mx = 0; it.mz = 0; it.speed = 0;
   }
   it.sprint = sprint && p.stamina > 0.15;
-  it.face = d < 6 ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
+  it.face = d < 8 ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
   return true;
 }
 

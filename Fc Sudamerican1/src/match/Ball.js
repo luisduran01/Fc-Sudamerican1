@@ -82,11 +82,42 @@ export class Ball {
     const o = this.owner;
     if (this.held) {
       const f = o.facing;
-      const high = o.state === 'throw' || o.holdHigh;
-      const reach = high ? 0.12 : 0.36;
-      this.x = o.x + Math.cos(f) * reach;
-      this.z = o.z + Math.sin(f) * reach;
-      this.y = o.y + (high ? 2.02 : 1.12) * (o.data.height || 1);
+      const h = o.data.height || 1;
+      let tx, ty, tz;
+      if (o.state === 'dive' && o.dive) {
+        const prog = o.stateDur > 0 ? Math.min(1, o.stateT / o.stateDur) : 0.5;
+        if (o.aux === 0) {
+          tx = o.x + Math.cos(f) * 0.54;
+          tz = o.z + Math.sin(f) * 0.54;
+          ty = Math.max(R, o.y + 0.24 * h);
+        } else {
+          const pc = Math.max(0.2, o.dive.pc || 0.6);
+          const reachIn = Math.min(1, prog / pc);
+          const tuck = prog > 0.65 ? Math.min(1, (prog - 0.65) / 0.35) : 0;
+          const ext = reachIn * (1 - 0.38 * tuck);
+          tx = o.x + Math.cos(f) * 0.22;
+          tz = o.z + o.dive.side * (0.46 + 0.44 * ext);
+          ty = Math.max(R, o.y + (0.34 + 0.14 * ext) * h);
+        }
+      } else if (o.state === 'down' && o.aux >= 2) {
+        const prog = o.stateDur > 0 ? Math.min(1, o.stateT / o.stateDur) : 1;
+        const r = prog * prog * (3 - 2 * prog);
+        const reach = 0.38 - 0.02 * r;
+        tx = o.x + Math.cos(f) * reach;
+        tz = o.z + Math.sin(f) * reach;
+        ty = Math.max(R, o.y + (0.28 + 0.84 * r) * h);
+      } else {
+        const high = o.state === 'throw' || o.holdHigh;
+        const reach = high ? 0.12 : 0.36;
+        tx = o.x + Math.cos(f) * reach;
+        tz = o.z + Math.sin(f) * reach;
+        ty = o.y + (high ? 2.02 : 1.12) * h;
+      }
+      const dist = Math.hypot(tx - this.x, ty - this.y, tz - this.z);
+      const k = (dt <= 0 || dist > 2.2) ? 1 : (1 - Math.exp(-28 * dt));
+      this.x += (tx - this.x) * k;
+      this.y += (ty - this.y) * k;
+      this.z += (tz - this.z) * k;
       this.vx = o.vx; this.vy = 0; this.vz = o.vz;
       return;
     }
@@ -148,24 +179,25 @@ export class Ball {
       tx = o.x + fx * lead - fz * lat;
       tz = o.z + fz * lead + fx * lat;
     } else {
-      // Toques rítmicos sincronizados con la zancada + autopase en carrera (knock-on)
+      // Toques rítmicos sincronizados con la zancada + micro-bote realista y autopase en carrera
       const control = o.a.control / 100;
-      const touchLead = sprinting ? 0.14 + (1 - control) * 0.18 : 0.075;
+      const touchLead = sprinting ? 0.14 + (1 - control) * 0.17 : 0.072;
       const knockBoost = o.knockOnT > 0 ? 0.56 * (o.knockOnT / 0.38) : 0;
-      const lead = 0.34 + sp * (sprinting ? 0.095 : 0.072) + touch * sp * touchLead + knockBoost;
-      const latAmp = sprinting ? 0.055 : 0.105;
+      const lead = 0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost;
+      const latAmp = sprinting ? 0.048 : 0.092;
       const footSign = (o.data.number % 4 === 0) ? -1 : 1;
-      const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.045) * Math.min(1, sp / 2.2);
+      const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.042) * Math.min(1, sp / 2.0);
       tx = o.x + fx * lead - fz * lat;
       tz = o.z + fz * lead + fx * lat;
+      if (sp > 2.8) ty = R + Math.max(0, strideSin) * 0.022 * Math.min(1, sp / 6.5);
     }
-    const fastK = o.feintT > 0 || o.agile ? 22 : (o.knockOnT > 0 ? 11 : 14 + o.a.regate * 0.14 - (sprinting ? 1.5 : 0));
-    const k = Math.min(1, fastK * dt);
+    const fastK = o.feintT > 0 || o.agile ? 21 : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
+    const k = 1 - Math.exp(-fastK * dt);
     const nx = this.x + (tx - this.x) * k, nz = this.z + (tz - this.z) * k;
     this.vx = (nx - this.x) / dt;
     this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
-    this.y = this.y + (ty - this.y) * Math.min(1, 20 * dt);
+    this.y = this.y + (ty - this.y) * (1 - Math.exp(-20 * dt));
     this.vy = 0;
     this.spinY = 0; this.lift = 0;
   }

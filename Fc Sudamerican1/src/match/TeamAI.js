@@ -328,7 +328,7 @@ export class TeamAI {
     it.mx = dx / d; it.mz = dz / d;
     it.speed = clamp(d / arrive, 0.22, 1);
     it.sprint = (sprint || d > 14) && p.stamina > 0.12;
-    it.face = d < 1.6 ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
+    it.face = (!it.sprint && d < 5.2) ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
   }
 
   steer(p, dt) {

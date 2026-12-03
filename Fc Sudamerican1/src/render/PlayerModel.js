@@ -2,7 +2,7 @@
 // animación por código: carrera (sincronizada con la distancia recorrida para
 // que no patinen), golpeos, entradas, saltos, estiradas, caídas y celebraciones.
 
-import { clamp, smoothstep, hexToRgb } from '../core/MathUtils.js';
+import { clamp, smoothstep, lerp, angDiff, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
 import {
   unitLimb, unitSphere, unitTorso, unitBox,
@@ -120,7 +120,7 @@ export class Figures {
    * x,y,z posición; facing orientación; speed, phase (ciclo de carrera);
    * state código; prog progreso o tiempo en el estado; auxRaw dato extra.
    */
-  emit(look, x, y, z, facing, speed, phase, state, prog, auxRaw, time) {
+  emit(look, x, y, z, facing, speed, phase, state, prog, auxRaw, time, dt = 0, meta = null) {
     if (state < 0) return;
     auxRaw = Math.round(auxRaw);
     const flags = Math.floor(auxRaw / 100);
@@ -138,82 +138,107 @@ export class Figures {
     const h = look.h;
     const bw = look.build || 1;
     const A = clamp(speed / 7.5, 0, 1);
-    const walking = speed >= 0.35 && speed < 3.2;
-    const jogging = speed >= 3.2 && speed < 6.1;
-    const running = speed >= 6.1;
 
-    // --- Pose base: caminar / trotar / correr / reposo ---
-    const blend = Math.min(1, speed / 1.15);
-    const amp = (walking ? 0.32 : jogging ? 0.48 : 0.34 + 0.72 * A) * blend;
+    const fwdDot = meta ? meta.fwdDot : 1;
+    const latDot = meta ? meta.latDot : 0;
+    const turnRate = meta ? meta.turnRate : 0;
+    const accel = meta ? meta.accel : 0;
+    const seed = meta ? meta.seed : 0;
+
+    // --- Curvas biomecánicas continuas: reposo -> caminar -> trotar -> sprint ---
+    const wMove = smoothstep(0.14, 1.05, speed);
+    const wJog = smoothstep(2.05, 4.45, speed);
+    const wRun = smoothstep(4.95, 7.65, speed);
+
+    const useDir = state === 0 && !gkReady && !dribbling && !(aux >= 1 && aux <= 7);
+    const backW = useDir ? smoothstep(-0.14, -0.64, fwdDot) * wMove : 0;
+    const strafeW = useDir ? smoothstep(0.32, 0.78, Math.abs(latDot)) * (1 - smoothstep(0.5, 0.85, Math.abs(fwdDot))) * wMove : 0;
+
+    const legSpan = lerp(lerp(0.52, 0.78, wJog), 1.05, wRun) * (1 - 0.5 * strafeW) * (1 - 0.24 * backW);
+    const kneeFlex = lerp(lerp(0.50, 0.96, wJog), 1.44, wRun) * (1 - 0.34 * strafeW);
+    const armSpan = lerp(lerp(0.38, 0.68, wJog), 0.98, wRun) * (1 - 0.42 * strafeW) * (1 - 0.28 * backW);
+    const elBase = lerp(0.24, lerp(lerp(0.66, 1.18, wJog), 1.54, wRun), wMove);
+    const armElSwing = 0.24 * wMove * (0.45 + 0.55 * wRun);
+
     const s = Math.sin(phase), c = Math.cos(phase);
-    const stepLift = Math.max(0, c), stepLiftR = Math.max(0, -c);
-    const legSpan = walking ? 0.56 : jogging ? 0.78 : 1.02;
-    const kneeFlex = walking ? 0.58 : jogging ? 0.98 : 1.42;
+    const sDir = s * (1 - 1.76 * backW);
+    const cDir = c * (1 - 1.56 * backW);
+    const stepLift = Math.max(0, cDir), stepLiftR = Math.max(0, -cDir);
 
-    let thL = s * legSpan * amp, thR = -s * legSpan * amp;
-    let knL = 0.08 + kneeFlex * amp * stepLift;
-    let knR = 0.08 + kneeFlex * amp * stepLiftR;
+    let thL = sDir * legSpan * wMove, thR = -sDir * legSpan * wMove;
+    let knL = 0.08 + (kneeFlex * stepLift + 0.16 * backW * Math.max(0, -sDir) + 0.26 * strafeW) * wMove + 0.07 * (1 - wMove);
+    let knR = 0.08 + (kneeFlex * stepLiftR + 0.16 * backW * Math.max(0, sDir) + 0.26 * strafeW) * wMove + 0.07 * (1 - wMove);
     let hipLz = 0, hipRz = 0;
-    let footL = (walking ? c * 0.24 : c * 0.22 - 0.14) * amp;
-    let footR = (walking ? -c * 0.24 : -c * 0.22 - 0.14) * amp;
+    if (strafeW > 0.01) {
+      const shuf = 0.5 + 0.5 * Math.sin(phase);
+      hipLz += strafeW * (0.08 + 0.24 * shuf);
+      hipRz += strafeW * (0.08 + 0.24 * (1 - shuf));
+    }
+    let footL = (cDir * 0.22 - 0.12 * wRun) * wMove;
+    let footR = (-cDir * 0.22 - 0.12 * wRun) * wMove;
 
-    const armSpan = walking ? 0.42 : jogging ? 0.68 : 0.94;
-    let shLx = -s * armSpan * amp, shRx = s * armSpan * amp;
-    let shLz = 0.1, shRz = 0.1;
-    let elL = 0.25 + (walking ? 0.45 : jogging ? 0.95 : 1.28) * amp;
-    let elR = 0.25 + (walking ? 0.45 : jogging ? 0.95 : 1.28) * amp;
+    let shLx = -sDir * armSpan * wMove, shRx = sDir * armSpan * wMove;
+    let shLz = 0.09 + 0.08 * wRun + 0.14 * strafeW, shRz = 0.09 + 0.08 * wRun + 0.14 * strafeW;
+    let elL = elBase - sDir * armElSwing;
+    let elR = elBase + sDir * armElSwing;
 
-    let lean = walking ? 0.04 : 0.08 + 0.2 * A;
+    const accelLean = clamp(accel * 0.014, -0.09, 0.11) * wMove;
+    let lean = lerp(0.03, lerp(0.09, 0.26, wRun), wMove) * (1 - 0.55 * backW) + accelLean;
     let pitch = 0, roll = 0, torsoYaw = 0, head = 0, headYaw = 0;
-    if (A > 0.2) {
-      torsoYaw = s * (walking ? 0.05 : jogging ? 0.13 : 0.24) * A;
-      roll = s * (walking ? 0.025 : 0.048) * A;
-      head -= 0.04 * A;
+
+    if (wMove > 0.01) {
+      torsoYaw = sDir * lerp(0.045, lerp(0.12, 0.23, wRun), wMove) * wMove * (1 - 0.5 * strafeW);
+      roll = s * lerp(0.02, 0.046, wRun) * wMove + latDot * 0.09 * strafeW;
+      head -= 0.038 * wRun - 0.045 * backW;
     }
 
     let ground = true;
     let hipOff = 0, yOff = 0;
-    if (walking || jogging || running) {
-      yOff = Math.abs(Math.sin(phase * 2)) * (walking ? 0.008 : jogging ? 0.017 : 0.03) * A;
-      lean += Math.sin(phase * 2) * (walking ? 0.008 : jogging ? 0.014 : 0.022) * A;
-      if (running) {
-        shLz += 0.07 * A;
-        shRz += 0.07 * A;
-        head -= Math.abs(Math.sin(phase * 2)) * 0.02 * A;
-      } else if (walking) {
-        headYaw = Math.sin(time * 1.15 + x * 0.4 + z * 0.3) * 0.13;
-      }
-    } else {
-      const br = Math.sin(time * 1.85 + x * 0.7 + z);
-      shLx += br * 0.03; shRx -= br * 0.03;
-      lean += br * 0.008;
-      headYaw = Math.sin(time * 0.9 + x * 0.5) * 0.16;
-    }
+    const bounceAmp = lerp(0.007, lerp(0.017, 0.031, wRun), wJog);
+    yOff = Math.abs(Math.sin(phase * 2)) * bounceAmp * wMove - 0.03 * strafeW;
+    lean += Math.sin(phase * 2) * lerp(0.007, 0.02, wRun) * wMove;
+    head -= Math.abs(Math.sin(phase * 2)) * 0.018 * wRun;
+
+    // Micro-movimientos naturales en reposo o caminando despacio
+    const idleW = 1 - wMove;
+    const br = Math.sin(time * 1.85 + seed * 1.3 + x * 0.35);
+    shLx += br * 0.028 * idleW;
+    shRx -= br * 0.028 * idleW;
+    lean += br * 0.008 * idleW;
+    roll += Math.sin(time * 1.05 + seed * 2.1) * 0.018 * idleW;
+    const scanWeight = (1 - wJog) * (state === 0 ? 1 : 0);
+    headYaw = Math.sin(time * 0.95 + seed * 1.7 + x * 0.2) * 0.15 * scanWeight;
 
     // Pose cansada o con calambre
     if (tired && state === 0) {
-      if (speed < 0.45) {
-        const pant = Math.sin(time * 4.4 + x);
-        lean = 0.42 + pant * 0.035;
-        head = -0.18 + pant * 0.02;
-        shLx = 0.54; shRx = 0.54; shLz = 0.28; shRz = 0.28;
-        elL = 1.18; elR = 1.18;
-        thL = 0.14; thR = 0.08; knL = 0.3; knR = 0.24;
-      } else {
-        lean += 0.16;
-        head += 0.12;
-        roll += s * 0.06;
-        thL *= 0.84;
+      const restT = 1 - smoothstep(0.35, 1.4, speed);
+      const pant = Math.sin(time * 4.4 + seed);
+      if (restT > 0.01) {
+        lean = lerp(lean, 0.42 + pant * 0.035, restT);
+        head = lerp(head, -0.18 + pant * 0.02, restT);
+        shLx = lerp(shLx, 0.54, restT); shRx = lerp(shRx, 0.54, restT);
+        shLz = lerp(shLz, 0.28, restT); shRz = lerp(shRz, 0.28, restT);
+        elL = lerp(elL, 1.18, restT); elR = lerp(elR, 1.18, restT);
+        thL = lerp(thL, 0.14, restT); thR = lerp(thR, 0.08, restT);
+        knL = lerp(knL, 0.3, restT); knR = lerp(knR, 0.24, restT);
+      }
+      const jogT = 1 - restT;
+      if (jogT > 0.01) {
+        lean += 0.15 * jogT;
+        head += 0.11 * jogT;
+        roll += s * 0.055 * jogT;
+        thL *= 1 - 0.15 * jogT;
       }
     }
 
-    // Inclinación al girar a velocidad (banking estilo FIFA)
-    if (state === 0 && (aux === -1 || aux === -2) && !gkReady && !shield) {
-      const bank = (aux === -1 ? -0.17 : 0.17) * clamp(speed / 5.5, 0.35, 1);
-      roll += bank;
-      yOff -= 0.024 * clamp(speed / 6, 0, 1);
-      lean += 0.06;
-      shLz += 0.2; shRz += 0.2;
+    // Inclinación centrípeta continua en giros en carrera (sin saltos binarios)
+    if (state === 0 && !gkReady && !shield) {
+      const bankSignal = clamp((turnRate * Math.min(speed, 7.5)) / 18, -1, 1) * smoothstep(2.0, 5.2, speed);
+      roll += bankSignal * 0.24;
+      lean += Math.abs(bankSignal) * 0.065;
+      yOff -= Math.abs(bankSignal) * 0.025;
+      shLz += Math.abs(bankSignal) * 0.18;
+      shRz += Math.abs(bankSignal) * 0.18;
     }
 
     // Regates FIFA en carrera libre (1 recorte/amago, 2 bicicleta, 3 elástico, 4 ruleta, 5 croqueta, 6 sombrero, 7 drag-back)
@@ -363,96 +388,93 @@ export class Figures {
     switch (state) {
       case 1: { // golpeos y disparos (-2 tacón, -1 rabona, 0 pase, 1 tiro, 2 centro, 3 colocado, 4 volea/chilena, 5 potente/folha seca, 6 trivela, 7 tijera)
         const k = [0.56, 1.0, 0.94, 0.82, 1.15, 1.26, 1.06, 1.15][clamp(aux, 0, 7)] || 0.65;
-        const pc = 0.4;
         if (aux === -2) {
-          // Pase de tacón mirando de reojo hacia atrás
-          headYaw = 0.58;
-          lean = 0.24;
-          thL = 0.32; knL = 0.48; footL = 0.06;
-          if (prog < pc) {
-            const q = prog / pc;
-            thR = 0.36 * q; knR = 0.28 * q;
-          } else {
-            const q = (prog - pc) / (1 - pc);
-            const snap = Math.sin(q * Math.PI);
-            thR = 0.2 - 0.96 * snap; knR = 0.95 * snap; footR = 0.36 * snap;
-          }
-          shLx = 0.55; shRx = -0.45; shLz = 0.48; shRz = 0.48;
+          // Pase de tacón mirando de reojo hacia atrás (continuo)
+          const env = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const wind = smoothstep(0, 0.35, prog) * (1 - smoothstep(0.32, 0.56, prog));
+          const kickBack = smoothstep(0.32, 0.62, prog) * (1 - smoothstep(0.66, 1.0, prog));
+          headYaw = 0.58 * env;
+          lean = 0.24 * env;
+          thL = 0.32 * env; knL = 0.44 * env + 0.08; footL = 0.06 * env;
+          thR = 0.36 * wind - 0.88 * kickBack;
+          knR = 0.26 * wind + 0.92 * kickBack;
+          footR = 0.36 * kickBack;
+          shLx = 0.55 * env; shRx = -0.45 * env; shLz = 0.46 * env + 0.1; shRz = 0.46 * env + 0.1;
         } else if (aux === -1) {
-          // Rabona: la pierna derecha cruza por detrás del apoyo
+          // Rabona: la pierna derecha cruza suavemente por detrás del apoyo
           const swing = Math.sin(clamp(prog, 0, 1) * Math.PI);
-          lean = 0.22;
+          const whip = smoothstep(0.28, 0.56, prog);
+          lean = 0.22 * swing;
           roll = 0.28 * swing;
           torsoYaw = -0.52 * swing;
-          thL = 0.12; knL = 0.48; hipLz = 0.18;
+          thL = 0.12 * swing; knL = 0.48 * swing + 0.08; hipLz = 0.18 * swing;
           hipRz = -0.62 * swing;
-          thR = prog < pc ? -0.42 * (prog / pc) : 0.78 * (1 - (prog - pc) / (1 - pc));
-          knR = 0.78 * swing; footR = -0.26;
-          shLz = 0.85; shRz = 0.68; shLx = 0.45; shRx = -0.35;
+          thR = lerp(-0.42 * smoothstep(0, 0.36, prog), 0.72 * (1 - smoothstep(0.65, 1.0, prog)), whip);
+          knR = 0.76 * swing; footR = -0.26 * swing;
+          shLz = 0.75 * swing + 0.12; shRz = 0.62 * swing + 0.12; shLx = 0.45 * swing; shRx = -0.35 * swing;
         } else if (aux === 4) {
           const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const wUp = smoothstep(0, 0.35, prog);
+          const wKick = smoothstep(0.28, 0.58, prog);
           ground = false;
           yOff += 0.28 * air;
           roll = -0.92 * air;
           pitch = -0.48 * air;
           torsoYaw = -0.4 + prog * 1.1;
           thL = -0.35 * air; knL = 0.85 * air;
-          if (prog < pc) {
-            const q = prog / pc;
-            thR = -1.15 * q; knR = 1.25 * q; footR = -0.3;
-          } else {
-            const q = (prog - pc) / (1 - pc);
-            thR = -1.15 + q * 2.45; knR = 0.15; footR = -0.45;
-          }
-          shLx = 0.6; shRx = -0.7; shLz = 0.9; shRz = 0.75; elL = 0.5; elR = 0.5;
+          thR = lerp(-1.15 * wUp, 1.25 * (1 - smoothstep(0.7, 1.0, prog)), wKick);
+          knR = lerp(1.25 * wUp, 0.15, wKick);
+          footR = lerp(-0.3, -0.45, wKick) * air;
+          shLx = 0.6 * air; shRx = -0.7 * air; shLz = 0.8 * air + 0.1; shRz = 0.68 * air + 0.1; elL = 0.5; elR = 0.5;
         } else if (aux === 7) {
           // Tijera lateral acrobática
           const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const wUp = smoothstep(0, 0.35, prog);
+          const wKick = smoothstep(0.28, 0.58, prog);
           ground = false;
           yOff += 0.24 * air;
           roll = 0.96 * air * this.sideSign(facing);
           pitch = -0.18 * air;
           torsoYaw = -0.45 + prog * 1.25;
           thL = 0.32 * air; knL = 0.96 * air;
-          if (prog < pc) {
-            const q = prog / pc;
-            thR = -0.85 * q; knR = 1.15 * q;
-          } else {
-            const q = (prog - pc) / (1 - pc);
-            thR = -0.85 + q * 2.15; knR = 0.12; footR = -0.42;
-          }
-          shLx = 0.75; shRx = -0.6; shLz = 0.96; shRz = 0.88; elL = 0.45; elR = 0.45;
+          thR = lerp(-0.85 * wUp, 1.25 * (1 - smoothstep(0.7, 1.0, prog)), wKick);
+          knR = lerp(1.15 * wUp, 0.12, wKick);
+          footR = -0.42 * air;
+          shLx = 0.72 * air; shRx = -0.58 * air; shLz = 0.86 * air + 0.1; shRz = 0.78 * air + 0.1; elL = 0.45; elR = 0.45;
         } else {
-          if (prog < pc) {
-            const q = prog / pc;
-            thR = q < 0.6 ? -1.15 * k * Math.sin((q / 0.6) * Math.PI * 0.5) : -1.15 * k + (q - 0.6) / 0.4 * 1.52 * k;
-            knR = q < 0.6 ? 1.38 * k * (q / 0.6) : 1.38 * k * (1 - (q - 0.6) / 0.4) + 0.12;
-            footR = -0.25 * q;
-            lean = aux === 5 ? 0.02 : 0.12;
-            torsoYaw = aux === 6 ? -0.25 * q : -0.38 * k * q;
-          } else {
-            const q = (prog - pc) / (1 - pc);
-            thR = q < 0.35 ? 0.36 * k + (q / 0.35) * 0.9 * k : 1.26 * k * (1 - (q - 0.35) / 0.65);
-            knR = 0.1 + 0.34 * q;
-            footR = aux === 0 ? 0.24 : aux === 3 ? 0.26 : -0.36 * (1 - q);
-            lean = (aux === 5 ? 0.34 : -0.14 * k) * (1 - q);
-            torsoYaw = (aux === 6 ? 0.52 : 0.42 * k) * (1 - q * 0.5);
-          }
-          thL = -0.18; knL = 0.38; footL = 0.05;
-          if (aux === 0) hipRz = -0.24;
+          // Golpeos continuos C1: carga -> látigo de impacto -> acompañamiento -> recuperación natural
+          const wUp = smoothstep(0, 0.34, prog);
+          const wWhip = smoothstep(0.28, 0.54, prog);
+          const wFollow = smoothstep(0.50, 0.82, prog);
+          const wRec = smoothstep(0.76, 1.0, prog);
+          const actEnv = Math.sin(clamp(prog, 0, 1) * Math.PI);
+
+          thR = -1.14 * k * wUp * (1 - wWhip) + (1.18 * k * wWhip) * (1 - 0.65 * wRec);
+          knR = (1.36 * k * wUp * (1 - wWhip * 0.92)) + (0.12 + 0.28 * wFollow);
+          footR = lerp(-0.24 * wUp, aux === 0 ? 0.24 : aux === 3 ? 0.26 : -0.35, wWhip) * (1 - 0.55 * wRec);
+
+          const supportBend = 0.18 + 0.32 * actEnv;
+          thL = -0.18 * actEnv;
+          knL = supportBend;
+          footL = 0.06 * actEnv;
+
+          lean = (0.12 * wUp * (1 - wWhip) + (aux === 5 ? 0.32 : -0.18 * k) * wWhip) * (1 - 0.65 * wRec);
+          torsoYaw = (-0.36 * k * wUp + (aux === 6 ? 0.82 : 0.74 * k) * wWhip) * (1 - 0.45 * wRec);
+
+          if (aux === 0) hipRz = -0.24 * actEnv;
           if (aux === 2 || aux === 3) {
-            const w = Math.sin(prog * Math.PI);
-            roll = (aux === 3 ? -0.28 : -0.22) * w;
-            if (aux === 3) hipRz = -0.3 * w;
+            roll = (aux === 3 ? -0.28 : -0.22) * actEnv;
+            if (aux === 3) hipRz = -0.3 * actEnv;
           }
           if (aux === 6) {
-            const w = Math.sin(prog * Math.PI);
-            roll = 0.26 * w;
-            hipRz = 0.42 * w;
-            hipLz = 0.14;
+            roll = 0.26 * actEnv;
+            hipRz = 0.42 * actEnv;
+            hipLz = 0.14 * actEnv;
           }
-          shLx = 0.78 * k; shLz = 0.62 * k; shRx = -0.68 * k; shRz = 0.38 * k;
-          elL = 0.45; elR = 0.52;
+          shLx = 0.78 * k * actEnv; shLz = 0.56 * k * actEnv + 0.12;
+          shRx = -0.66 * k * actEnv; shRz = 0.36 * k * actEnv + 0.12;
+          elL = lerp(elL, 0.48, actEnv);
+          elR = lerp(elR, 0.54, actEnv);
         }
         break;
       }
@@ -501,10 +523,62 @@ export class Figures {
           thL = 0.1; knL = 0.75 * e + 0.1; thR = 0.28 * e; knR = 0.1 + (1 - e) * 0.3;
           shLx = -0.8 * e; shRx = -0.6 * e;
         } else if (aux >= 2) {
-          const e = 1 - smoothstep(0.3, 1, prog);
-          roll = (aux === 2 ? 1 : -1) * 1.35 * e * this.sideSign(facing);
-          hipOff = -0.52 * e;
-          shLx = 2.4 * e; shRx = 2.4 * e; knL = 0.3; knR = 0.5;
+          // Recuperación atlética del portero: impacto en el césped -> apoyo/protección -> incorporación
+          const land = 1 - smoothstep(0.08, 0.42, prog);
+          const pushUp = smoothstep(0.18, 0.56, prog) * (1 - smoothstep(0.68, 0.98, prog));
+          const stand = smoothstep(0.58, 1, prog);
+          if (aux === 4) {
+            pitch = 0.94 * land + 0.34 * pushUp;
+            roll = 0.28 * land * this.sideSign(facing);
+            hipOff = -0.58 * land - 0.32 * pushUp;
+            lean = 0.28 * pushUp + 0.1 * (1 - stand);
+            head = -0.24 * land - 0.12 * pushUp;
+            thL = 0.25 * land + 0.62 * pushUp; knL = 0.42 * land + 1.15 * pushUp + 0.12 * (1 - stand);
+            thR = -0.1 * land + 0.12 * pushUp; knR = 0.36 * land + 0.86 * pushUp + 0.12 * (1 - stand);
+            if (holds === 1) {
+              shLx = 1.35 * land + 1.12 * pushUp + 0.98 * stand; shRx = shLx;
+              shLz = 0.14; shRz = 0.14; elL = 1.28; elR = 1.28;
+            } else {
+              shLx = 1.75 * land + 1.28 * pushUp + 0.32 * stand;
+              shRx = 1.52 * land + 1.16 * pushUp + 0.32 * stand;
+              shLz = 0.28 * land + 0.2 * pushUp; shRz = 0.26 * land + 0.2 * pushUp;
+              elL = 0.85 * land + 0.38 * pushUp; elR = 0.72 * land + 0.42 * pushUp;
+            }
+          } else {
+            const sLoc = (aux === 2 ? 1 : -1) * this.sideSign(facing);
+            const isRLead = sLoc > 0;
+            roll = sLoc * (1.38 * land + 0.38 * pushUp);
+            torsoYaw = sLoc * (0.24 * land - 0.18 * pushUp);
+            hipOff = -0.56 * land - 0.30 * pushUp;
+            lean = 0.34 * pushUp + 0.14 * (1 - stand);
+            head = -0.22 * land - 0.12 * pushUp;
+            headYaw = -sLoc * 0.22 * land;
+            const leadTh = -0.12 * land + 0.22 * pushUp;
+            const leadKn = 0.34 * land + 0.94 * pushUp + 0.12 * (1 - stand);
+            const topTh = 0.26 * land + 0.68 * pushUp;
+            const topKn = 0.62 * land + 1.18 * pushUp + 0.12 * (1 - stand);
+            if (isRLead) { thR = leadTh; knR = leadKn; thL = topTh; knL = topKn; }
+            else { thL = leadTh; knL = leadKn; thR = topTh; knR = topKn; }
+            if (holds === 1) {
+              shLx = 1.65 * land + 1.08 * pushUp + 0.98 * stand; shRx = shLx;
+              shLz = 0.16; shRz = 0.16;
+              elL = 1.15 * land + 1.32 * (1 - land); elR = elL;
+            } else {
+              const leadSx = 2.05 * land + 1.18 * pushUp + 0.28 * stand;
+              const leadSz = 0.12 * land + 0.26 * pushUp;
+              const leadEl = 0.52 * land + 0.28 * pushUp;
+              const topSx = 1.95 * land + 0.92 * pushUp + 0.28 * stand;
+              const topSz = 0.18 * land + 0.42 * pushUp;
+              const topEl = 0.62 * land + 0.72 * pushUp;
+              if (isRLead) {
+                shRx = leadSx; shRz = leadSz; elR = leadEl;
+                shLx = topSx; shLz = topSz; elL = topEl;
+              } else {
+                shLx = leadSx; shLz = leadSz; elL = leadEl;
+                shRx = topSx; shRz = topSz; elR = topEl;
+              }
+            }
+          }
         } else {
           const e = smoothstep(0, 0.15, prog) * (1 - smoothstep(0.62, 1, prog));
           pitch = 1.42 * e; hipOff = -0.72 * e;
@@ -518,16 +592,29 @@ export class Figures {
         const crouch = prog < 0.14 ? (1 - prog / 0.14) : prog > 0.84 ? (prog - 0.84) / 0.16 : 0;
         const up = Math.sin(clamp((prog - 0.08) / 0.82, 0, 1) * Math.PI);
         ground = prog < 0.08 || prog > 0.9;
-        if (crouch > 0 && aux !== 2) {
+        if (aux === 1) {
+          // Salto de portero con impulso asimétrico de rodilla, manos en diamante y recepción amortiguada
+          const tk = Math.max(0, 1 - prog / 0.14);
+          const ld = smoothstep(0.82, 1, prog);
+          const cr = Math.max(tk, ld);
+          const air = smoothstep(0.08, 0.34, prog) * (1 - smoothstep(0.74, 0.96, prog));
+          yOff -= cr * 0.10;
+          lean = 0.22 * cr + 0.06 * air;
+          shLx = lerp(0.55, holds === 1 ? 2.48 : 2.92, air);
+          shRx = lerp(0.55, holds === 1 ? 2.42 : 2.86, air);
+          shLz = lerp(0.28, holds === 1 ? 0.14 : 0.22, air);
+          shRz = lerp(0.28, holds === 1 ? 0.14 : 0.22, air);
+          elL = lerp(0.82, holds === 1 ? 0.42 : 0.22, air);
+          elR = lerp(0.82, holds === 1 ? 0.48 : 0.26, air);
+          thL = 0.32 * cr + 0.38 * up; knL = 0.72 * cr + 0.84 * up + 0.1;
+          thR = 0.32 * cr - 0.06 * up; knR = 0.72 * cr + 0.42 * up + 0.1;
+          head = -0.24 * air;
+        } else if (crouch > 0 && aux !== 2) {
           yOff -= crouch * 0.11;
           knL = crouch * 0.72; knR = crouch * 0.72;
           thL = crouch * 0.36; thR = crouch * 0.36;
           lean = crouch * 0.26;
           shLx = -0.45 * crouch; shRx = -0.45 * crouch;
-        } else if (aux === 1) {
-          shLx = 3.05; shRx = 3.05; elL = 0.1; elR = 0.1;
-          thL = 0.25 * up; knL = 0.65 * up + 0.1; thR = -0.05 * up; knR = 0.45 * up + 0.1;
-          lean = 0.06;
         } else if (aux === 2) {
           pitch = 1.15 * up;
           hipOff = -0.18 * up;
@@ -550,24 +637,66 @@ export class Figures {
       }
       case 6: {
         ground = false;
-        const e = smoothstep(0, 0.28, prog);
+        const push = smoothstep(0, 0.16, prog);
+        const flight = smoothstep(0.06, 0.32, prog);
+        const brace = smoothstep(0.68, 1, prog);
         if (aux === 0) {
-          pitch = 1.18 * e;
-          hipOff = -0.56 * e;
-          shLx = 2.65 * e; shRx = 2.65 * e; shLz = 0.12; shRz = 0.12; elL = 0.35; elR = 0.35;
-          thL = -0.15; thR = 0.1; knL = 0.45; knR = 0.35;
-          lean = 0;
+          // Caída diagonal rápida a ras de suelo para embolsar
+          const sLoc = this.sideSign(facing);
+          pitch = 0.94 * flight - 0.08 * brace;
+          roll = 0.46 * flight * sLoc;
+          torsoYaw = 0.18 * flight * sLoc;
+          hipOff = -0.54 * flight;
+          head = -0.34 * flight;
+          shLx = 2.45 * flight - 0.65 * brace; shRx = 2.35 * flight - 0.65 * brace;
+          shLz = 0.18 - 0.06 * brace; shRz = 0.18 - 0.06 * brace;
+          elL = 0.42 + 0.68 * brace; elR = 0.48 + 0.68 * brace;
+          thL = -0.18 * push + 0.28 * brace; thR = 0.12 * push + 0.42 * brace;
+          knL = 0.42 * push + 0.68 * brace; knR = 0.56 * push + 0.54 * brace;
+          lean = 0.12 * (1 - flight);
         } else {
+          // Estirada lateral asimétrica con impulso de pierna, brazo guía/superior y mirada al balón
           const high = Math.abs(aux) >= 2;
-          const sign = Math.sign(aux);
-          roll = sign * (high ? 1.48 : 1.32) * e * this.sideSign(facing);
-          torsoYaw = sign * 0.22 * e;
-          hipOff = -(high ? 0.38 : 0.5) * e;
-          shLx = (high ? 3.12 : 2.95) * e; shRx = (high ? 3.12 : 2.95) * e;
-          shLz = high ? 0.06 : 0.15; shRz = high ? 0.06 : 0.15;
-          elL = 0.08; elR = 0.08;
-          thL = -0.18; thR = 0.24; knL = 0.28; knR = 0.58;
-          footL = -0.25; footR = -0.25;
+          const sLoc = Math.sign(aux) * this.sideSign(facing);
+          const isRLead = sLoc > 0;
+          roll = sLoc * ((high ? 1.46 : 1.32) * flight - 0.08 * brace);
+          pitch = (high ? -0.12 : 0.10) * flight + 0.08 * brace;
+          torsoYaw = sLoc * (0.20 * flight - 0.06 * brace);
+          hipOff = -(high ? 0.38 : 0.52) * flight;
+          head = -0.34 * flight;
+          headYaw = -sLoc * 0.28 * flight;
+          if (holds === 1) {
+            shLx = 2.68 * flight - 0.92 * brace; shRx = shLx;
+            shLz = 0.14; shRz = 0.14;
+            elL = 0.48 + 0.72 * brace; elR = elL;
+          } else {
+            const leadSx = (high ? 3.04 : 2.86) * flight - 0.45 * brace;
+            const leadSz = -0.06 * flight + 0.18 * brace;
+            const leadEl = (high ? 0.08 : 0.16) + 0.36 * brace;
+            const topSx = (high ? 2.94 : 2.82) * flight - 0.52 * brace;
+            const topSz = (high ? 0.26 : 0.22) * flight;
+            const topEl = (high ? 0.18 : 0.24) + 0.42 * brace;
+            if (isRLead) {
+              shRx = leadSx; shRz = leadSz; elR = leadEl;
+              shLx = topSx; shLz = topSz; elL = topEl;
+            } else {
+              shLx = leadSx; shLz = leadSz; elL = leadEl;
+              shRx = topSx; shRz = topSz; elR = topEl;
+            }
+          }
+          const leadTh = -0.24 * flight + 0.18 * brace;
+          const leadKn = 0.16 * flight + 0.44 * brace;
+          const leadFoot = -0.32 * flight;
+          const topTh = 0.28 * flight + 0.12 * brace;
+          const topKn = 0.58 * flight + 0.24 * brace;
+          const topFoot = -0.22 * flight;
+          if (isRLead) {
+            thR = leadTh; knR = leadKn; footR = leadFoot;
+            thL = topTh; knL = topKn; footL = topFoot;
+          } else {
+            thL = leadTh; knL = leadKn; footL = leadFoot;
+            thR = topTh; knR = topKn; footR = topFoot;
+          }
           lean = 0;
         }
         break;
@@ -740,17 +869,19 @@ export class Figures {
     if (holds === 2 && state !== 8) { shLx = 3.1; shRx = 3.1; elL = 0.6; elR = 0.6; shLz = 0.12; shRz = 0.12; }
     else if (holds === 1 && state !== 6 && state !== 4) { shLx = 0.98; shRx = 0.98; elL = 1.32; elR = 1.32; }
     if (shield && !dribbling && state === 0) {
-      // Contención defensiva (jockey FIFA): cadera baja, rodillas abiertas y pies reactivos
+      // Contención defensiva (jockey FIFA): cadera baja, pasos laterales y pies reactivos
+      const shuf = 0.5 + 0.5 * Math.sin(phase);
       yOff -= 0.05;
-      hipLz = 0.24; hipRz = 0.24;
-      knL = 0.62; knR = 0.62;
-      thL = 0.26 + s * 0.14 * blend;
-      thR = 0.26 - s * 0.14 * blend;
+      hipLz = 0.22 + strafeW * 0.16 * shuf;
+      hipRz = 0.22 + strafeW * 0.16 * (1 - shuf);
+      knL = 0.62 + strafeW * 0.1 * shuf; knR = 0.62 + strafeW * 0.1 * (1 - shuf);
+      thL = 0.26 + sDir * 0.16 * wMove * (1 - 0.45 * strafeW);
+      thR = 0.26 - sDir * 0.16 * wMove * (1 - 0.45 * strafeW);
       lean = 0.28; head = -0.14;
       shLx = 0.72; shRx = 0.72;
       shLz = 0.54; shRz = 0.54;
       elL = 1.24; elR = 1.24;
-      torsoYaw = 0; roll = s * 0.04 * blend;
+      torsoYaw = 0; roll = s * 0.04 * wMove + latDot * 0.09 * wMove;
     } else if (shield) {
       lean = -0.05; torsoYaw = 0.22; shLz = 0.98; shRz = 0.98; knL += 0.38; knR += 0.38; hipLz = 0.14; hipRz = 0.14;
     }
@@ -764,6 +895,62 @@ export class Figures {
       hipY = Math.max(fl, fr) + 0.025 * h;
     } else {
       hipY = 0.93 * h + hipOff * h;
+    }
+
+    // --- Mezcla y amortiguación esquelética por jugador (elimina cortes bruscos entre poses) ---
+    let pose = look._pose;
+    const needSnap = !pose || dt <= 0 || meta?.snap;
+    if (!pose) {
+      pose = {
+        thL, thR, knL, knR, hipLz, hipRz, footL, footR,
+        shLx, shRx, shLz, shRz, elL, elR,
+        lean, pitch, roll, torsoYaw, head, headYaw, yOff, hipY,
+        lastState: state,
+      };
+      look._pose = pose;
+    } else if (needSnap) {
+      pose.thL = thL; pose.thR = thR; pose.knL = knL; pose.knR = knR;
+      pose.hipLz = hipLz; pose.hipRz = hipRz; pose.footL = footL; pose.footR = footR;
+      pose.shLx = shLx; pose.shRx = shRx; pose.shLz = shLz; pose.shRz = shRz;
+      pose.elL = elL; pose.elR = elR;
+      pose.lean = lean; pose.pitch = pitch; pose.roll = roll; pose.torsoYaw = torsoYaw;
+      pose.head = head; pose.headYaw = headYaw; pose.yOff = yOff; pose.hipY = hipY;
+      pose.lastState = state;
+    } else {
+      const explosive = state === 1 || state === 2 || state === 3 || state === 6 || state === 8;
+      const skillOrAir = state === 5 || (state === 0 && (aux >= 1 || trapping));
+      const recovering = state === 4 && aux >= 2;
+      const leavingAction = pose.lastState !== 0 && state === 0;
+      const rate = explosive ? 27 : skillOrAir ? 21 : recovering ? 17 : leavingAction ? 14.5 : 22;
+      const hipRate = explosive ? 24 : recovering ? 18 : leavingAction ? 16 : 20;
+      const a = 1 - Math.exp(-rate * dt);
+      const ah = 1 - Math.exp(-hipRate * dt);
+
+      pose.thL += (thL - pose.thL) * a; pose.thR += (thR - pose.thR) * a;
+      pose.knL += (knL - pose.knL) * a; pose.knR += (knR - pose.knR) * a;
+      pose.hipLz += (hipLz - pose.hipLz) * a; pose.hipRz += (hipRz - pose.hipRz) * a;
+      pose.footL += (footL - pose.footL) * a; pose.footR += (footR - pose.footR) * a;
+      pose.shLx += (shLx - pose.shLx) * a; pose.shRx += (shRx - pose.shRx) * a;
+      pose.shLz += (shLz - pose.shLz) * a; pose.shRz += (shRz - pose.shRz) * a;
+      pose.elL += (elL - pose.elL) * a; pose.elR += (elR - pose.elR) * a;
+      pose.lean += (lean - pose.lean) * a;
+      pose.roll += (roll - pose.roll) * a;
+      pose.head += (head - pose.head) * a;
+      pose.headYaw += (headYaw - pose.headYaw) * a;
+      pose.yOff += (yOff - pose.yOff) * ah;
+      pose.hipY += (hipY - pose.hipY) * ah;
+      if (Math.abs(torsoYaw - pose.torsoYaw) > Math.PI) pose.torsoYaw += angDiff(pose.torsoYaw, torsoYaw) * a;
+      else pose.torsoYaw += (torsoYaw - pose.torsoYaw) * a;
+      if (Math.abs(pitch - pose.pitch) > Math.PI) pose.pitch += angDiff(pose.pitch, pitch) * a;
+      else pose.pitch += (pitch - pose.pitch) * a;
+      pose.lastState = state;
+
+      thL = pose.thL; thR = pose.thR; knL = pose.knL; knR = pose.knR;
+      hipLz = pose.hipLz; hipRz = pose.hipRz; footL = pose.footL; footR = pose.footR;
+      shLx = pose.shLx; shRx = pose.shRx; shLz = pose.shLz; shRz = pose.shRz;
+      elL = pose.elL; elR = pose.elR;
+      lean = pose.lean; pitch = pose.pitch; roll = pose.roll; torsoYaw = pose.torsoYaw;
+      head = pose.head; headYaw = pose.headYaw; yOff = pose.yOff; hipY = pose.hipY;
     }
 
     // --- Matrices ---

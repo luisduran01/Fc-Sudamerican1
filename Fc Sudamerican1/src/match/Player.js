@@ -137,21 +137,22 @@ export class Player {
     it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
   }
 
-  /** Movimiento con aceleración, frenada e inercia en los giros. */
+  /** Movimiento con aceleración, frenada, transferencia de peso e inercia natural en los giros. */
   locomote(dt, limit, hasBall) {
     const it = this.intent;
     let mx = it.mx, mz = it.mz, target = 0;
     const len = Math.hypot(mx, mz);
     let sprinting = false;
+    const currentSpeed = Math.hypot(this.vx, this.vz);
     if (len > 1e-3 && !this.fixed) {
       mx /= len; mz /= len;
       const top = this.topSpeed();
       sprinting = it.sprint && this.stamina > 0.04;
       const requested = clamp(it.speed, 0, 1);
       const sprintTarget = sprinting ? 1 : 0;
-      this.sprintBlend += (sprintTarget - this.sprintBlend) * Math.min(1, dt * (sprinting ? 8 : 10));
-      // Conducir a máxima velocidad exige más control corporal y zancada progresiva.
-      const runSpeed = top * (0.66 + 0.34 * this.sprintBlend) * (this.knockOnT > 0 ? 1.07 : 1);
+      this.sprintBlend += (sprintTarget - this.sprintBlend) * (1 - Math.exp(-(sprinting ? 7.5 : 9.5) * dt));
+      // Zancada progresiva y control corporal según velocidad y regate
+      const runSpeed = top * (0.65 + 0.35 * this.sprintBlend) * (this.knockOnT > 0 ? 1.07 : 1);
       target = runSpeed * requested * limit;
       if (hasBall) {
         const control = this.a.control / 100;
@@ -162,37 +163,52 @@ export class Player {
       if (this.agile && hasBall && !this.shielding) {
         target = Math.min(target, 4.95);
       } else if (this.shielding) {
-        target = Math.min(target, hasBall ? 2.4 : 4.65);
+        target = Math.min(target, hasBall ? 2.45 : 4.65);
       }
-      if (this.trapT > 0) target *= 0.84;
-      const currentSpeed = Math.hypot(this.vx, this.vz);
-      const alignment = currentSpeed > 0.1 ? (this.vx * mx + this.vz * mz) / currentSpeed : 1;
-      if (alignment < 0.5) target *= 0.78 + Math.max(0, alignment) * 0.22;
-      // Frenada de apoyo realista al recortar bruscamente a alta velocidad
-      if (alignment < 0.2 && currentSpeed > 4.2 && this.feintT <= 0) {
-        const plantDamp = Math.max(0.84, 1 - dt * (hasBall ? 3.2 : 2.6));
-        this.vx *= plantDamp;
-        this.vz *= plantDamp;
+      if (this.trapT > 0) target *= 0.86;
+      const alignment = currentSpeed > 0.15 ? (this.vx * mx + this.vz * mz) / currentSpeed : 1;
+      // Curva continua de apoyo al cambiar de dirección (sin saltos bruscos)
+      const alignW = Math.max(0, Math.min(1, (alignment + 0.35) / 1.05));
+      const alignCurve = alignW * alignW * (3 - 2 * alignW);
+      target *= 0.74 + alignCurve * 0.26;
+      // Transferencia suave de peso al plantar el pie en recortes a alta velocidad
+      if (alignment < 0.35 && currentSpeed > 3.6 && this.feintT <= 0) {
+        const cutStrength = Math.max(0, (0.35 - alignment) / 1.35) * Math.min(1, (currentSpeed - 3.6) / 4.2);
+        const plantRate = (hasBall ? 3.8 : 3.1) * cutStrength;
+        const damp = Math.exp(-plantRate * dt);
+        this.vx *= damp;
+        this.vz *= damp;
       }
     }
     if (len <= 1e-3 || this.fixed) {
-      this.sprintBlend += (0 - this.sprintBlend) * Math.min(1, dt * 10);
+      this.sprintBlend += (0 - this.sprintBlend) * (1 - Math.exp(-9 * dt));
     }
     const dvx = mx * target - this.vx, dvz = mz * target - this.vz;
     const dv = Math.hypot(dvx, dvz);
     if (dv > 1e-5) {
       const braking = target < 1e-3 || this.vx * dvx + this.vz * dvz < 0;
-      const currentSpeed = Math.hypot(this.vx, this.vz);
-      const alignment = currentSpeed > 0.1 ? (this.vx * mx + this.vz * mz) / currentSpeed : 1;
-      const turnBoost = (this.shielding && !hasBall) || (this.agile && hasBall) ? 1.48 : (target > 0 && alignment < 0.35 ? 1.28 : 1);
-      const sprintAccel = sprinting ? 1.1 : 1;
+      const postSpeed = Math.hypot(this.vx, this.vz);
+      const alignment = postSpeed > 0.15 ? (this.vx * mx + this.vz * mz) / postSpeed : 1;
+      const alignW = Math.max(0, Math.min(1, (alignment + 0.25) / 0.95));
+      const turnBoost = (this.shielding && !hasBall) || (this.agile && hasBall)
+        ? 1.48
+        : 1 + (1 - alignW) * 0.32;
+      const sprintAccel = sprinting ? 1.08 : 1;
       const grip = this.surface === 'nieve' ? 0.78 : this.surface === 'lluvia' ? 0.88 : 1;
       const controlBrake = hasBall ? 0.86 + (this.a.control / 100) * 0.14 : 1;
-      const sprintBrake = sprinting && alignment < 0.7 ? 0.78 : 1;
-      const a = (braking ? (14.5 + (8.5 * this.a.aceleracion) / 100) * controlBrake * sprintBrake : this.accel() * turnBoost * sprintAccel) * grip;
-      const step = Math.min(dv, a * dt);
-      this.vx += (dvx / dv) * step;
-      this.vz += (dvz / dv) * step;
+      const sprintBrake = sprinting && alignment < 0.7 ? 0.82 : 1;
+      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake : this.accel() * turnBoost * sprintAccel) * grip;
+      if (target < 1e-3 && postSpeed < 1.35) {
+        // Últimos pasos suaves de frenada para evitar detención rígida
+        const settle = Math.exp(-10.5 * dt);
+        this.vx *= settle;
+        this.vz *= settle;
+        if (Math.hypot(this.vx, this.vz) < 0.04) { this.vx = 0; this.vz = 0; }
+      } else {
+        const step = Math.min(dv, a * dt);
+        this.vx += (dvx / dv) * step;
+        this.vz += (dvz / dv) * step;
+      }
     }
     const sp = this.speed;
     this.pace = sp < 0.35 ? 'idle' : sp < 3.2 ? 'walk' : sp < 6.1 ? 'jog' : 'sprint';
@@ -201,22 +217,17 @@ export class Player {
     } else {
       this.stamina = Math.min(1, this.stamina + dt * (sp < 2 ? 0.05 : 0.026) * (1 - 0.4 * this.fatigue));
     }
-    // Orientación del cuerpo e inclinación natural en giros cerrados
+    // Giro progresivo del cuerpo según velocidad y control
     let want = null;
     if (it.face !== null) want = it.face;
-    else if (sp > 0.55) want = Math.atan2(this.vz, this.vx);
-    let turnErr = 0;
+    else if (sp > 0.45) want = Math.atan2(this.vz, this.vx);
     if (want !== null) {
-      turnErr = angDiff(this.facing, want);
-      const baseRate = this.agile && hasBall ? 17.2 : this.shielding && !hasBall ? 14.5 : (sp > 6.2 ? 8.2 : sp > 3 ? 11.4 : 15);
-      this.turnToward(want, baseRate + (this.a.control / 100) * 2.2, dt);
+      const spNorm = clamp(sp / 7.5, 0, 1);
+      const baseRate = this.agile && hasBall ? 16.5 : this.shielding && !hasBall ? 14.0 : (14.2 - 5.8 * spNorm);
+      this.turnToward(want, baseRate + (this.a.control / 100) * 2.4, dt, true);
     }
     if (this.state === 'free' && this.feintT <= 0) {
-      if (!this.shielding && sp > 3.1 && Math.abs(turnErr) > 0.18) {
-        this.aux = turnErr < 0 ? -1 : -2;
-      } else {
-        this.aux = 0;
-      }
+      this.aux = 0;
     }
     if (this.feintT > 0 && this.state === 'free') {
       const boost = this.feintT > 0.22 ? 1 + dt * 0.65 : Math.max(0.93, 1 - dt * 0.35);
@@ -225,10 +236,16 @@ export class Player {
     }
   }
 
-  turnToward(angle, rate, dt) {
+  turnToward(angle, rate, dt, smooth = false) {
     const d = angDiff(this.facing, angle);
-    const step = rate * dt;
-    this.facing += clamp(d, -step, step);
+    if (smooth) {
+      const k = 1 - Math.exp(-rate * 0.82 * dt);
+      const step = clamp(d * Math.max(k, Math.min(1, rate * dt * 0.45)), -rate * dt, rate * dt);
+      this.facing += Math.abs(d) < 0.008 ? d : step;
+    } else {
+      const step = rate * dt;
+      this.facing += clamp(d, -step, step);
+    }
   }
 
   update(dt, match) {
@@ -312,8 +329,9 @@ export class Player {
         break;
       }
       case 'down': {
-        this.vx *= Math.max(0, 1 - 6 * dt);
-        this.vz *= Math.max(0, 1 - 6 * dt);
+        const damp = Math.exp(-5.5 * dt);
+        this.vx *= damp;
+        this.vz *= damp;
         if (p >= 1) this.setState('free');
         break;
       }
@@ -329,17 +347,26 @@ export class Player {
         break;
       }
       case 'dive': {
-        // Vuela hasta el punto de contacto (pc) y después cae
-        const d = this.dive, pc = d.pc;
+        // Impulso progresivo -> arco parabólico aéreo -> caída amortiguada con deslizamiento sobre el césped
+        const d = this.dive, pc = Math.max(0.18, Math.min(0.85, d.pc));
         let k, sp;
-        if (p < pc) { k = Math.sin((p / pc) * Math.PI * 0.5); sp = 1; }
-        else { const q = Math.min(1, (p - pc) / (1 - pc)); k = Math.cos(q * Math.PI * 0.5); sp = 1 - q; }
+        if (p < pc) {
+          const u = p / pc;
+          const ramp = p < 0.14 ? (0.45 + 0.55 * Math.sin((p / 0.14) * Math.PI * 0.5)) : 1;
+          k = Math.sin(u * Math.PI * 0.5);
+          sp = ramp;
+        } else {
+          const q = Math.min(1, (p - pc) / (1 - pc));
+          k = Math.pow(Math.cos(q * Math.PI * 0.5), 0.92);
+          sp = 1 - 0.52 * q * q;
+        }
         this.vx = d.vx * sp;
         this.vz = d.vz * sp;
         this.y = d.h * k;
         if (p >= 1) {
           this.y = 0;
-          this.setState('down', 0.55, d.side > 0 ? 2 : 3);
+          const collapse = this.aux === 0 && d.h < 0.15;
+          this.setState('down', collapse ? 0.52 : 0.6, collapse ? 4 : (d.side > 0 ? 2 : 3));
         }
         break;
       }
