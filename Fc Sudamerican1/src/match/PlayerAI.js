@@ -91,6 +91,7 @@ export function decide(m, p, tai, press) {
     const open = Math.min(Act.nearestOpponentDist(team, t.x, t.z), 7) / 7;
     const gain = fieldValue(tu, tv) - myVal;
     let s = 0.42 + gain * 1.6 * tempoK + open * 0.22 - lr * 0.95 - (d > 30 ? 0.12 : 0) + press * 0.25 * (1 - lr);
+    if (gain > 0.03 && lr < 0.22 && open > 0.45) s += 0.08;
     if (t.isGK) s -= 0.25 + (press < 0.5 ? 0.4 : 0);
     if (tu - u < -5) s -= 0.08 * tac.tempo;
     if (p.ai.from === t && p.ai.holdT < 2) s -= 0.2;
@@ -178,8 +179,11 @@ export function carrierAI(m, p, tai, dt) {
       }
       case 'chip': Act.chip(m, p, {}); return;
       case 'pass': {
-        const oneTwo = p.u > -10 && prof.vision > 0.74 && act.t.u > p.u - 2 && rng.chance(0.22);
-        Act.pass(m, p, { target: act.t, power: 0.3, oneTwo });
+        const dPass = Math.hypot(act.t.x - p.x, act.t.z - p.z);
+        const pow = clamp(0.18 + dPass / 46, 0.18, 0.72);
+        const driven = dPass > 16 && p.a.pase >= 74 && Act.laneRisk(p.team, p.x, p.z, act.t.x, act.t.z, 17) > 0.24;
+        const oneTwo = p.u > -10 && prof.vision > 0.74 && act.t.u > p.u - 2 && rng.chance(0.24);
+        Act.pass(m, p, { target: act.t, power: pow, driven, oneTwo });
         ai.lastPassTo = act.t;
         return;
       }

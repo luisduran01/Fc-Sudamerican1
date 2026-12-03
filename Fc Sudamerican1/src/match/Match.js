@@ -1,7 +1,7 @@
 // El partido: máquina de estados, bucle de simulación y conexión entre
 // balón, jugadores, IA, porteros, árbitro y reglamento.
 
-import { RNG, clamp, angDiff, colorDistance } from '../core/MathUtils.js';
+import { RNG, clamp, angDiff, colorDistance, lerp } from '../core/MathUtils.js';
 import { PITCH, STATE, SET_PIECES } from '../core/Config.js';
 import { EventBus } from '../core/EventBus.js';
 import { GK_KITS } from '../data/TeamsData.js';
@@ -282,7 +282,7 @@ export class Match {
     b.inNet = 0;
     const ai = p.ai;
     ai.holdT = 0;
-    ai.decT = p.team.profile.reaction * (0.6 + this.rng.next() * 0.8);
+    ai.decT = p.team.profile.reaction * (0.45 + this.rng.next() * 0.65);
     ai.runTo = null;
     ai.dribX = p.team.dir; ai.dribZ = 0; ai.dribSprint = false;
     if (this.userTeam === p.team) this.setControlled(p);
@@ -352,29 +352,35 @@ export class Match {
     if (!best) return;
     const p = best;
     if (this.rules.onTouch(p)) return;
-    if (p.queued && ((this.user && p === this.controlled && this.user.fireQueued(p)) ||
-      (this.remoteUser && p === this.remoteControlled && this.remoteUser.fireQueued(p)))) return;
+    if (p.queued) {
+      const u = this.user && p === this.controlled ? this.user : (this.remoteUser && p === this.remoteControlled ? this.remoteUser : null);
+      if (u) {
+        this.giveBall(p, false);
+        if (u.fireQueued(p)) return;
+      }
+    }
     const rel = Math.hypot(b.vx - p.vx, b.vy, b.vz - p.vz);
     let diff = rel / (10 + p.a.control * 0.22) + Act.pressure(this, p) * 0.12 + (b.y > 0.6 ? 0.2 : 0) +
       (p.speed > 6.5 ? 0.1 : 0) + rng.next() * 0.35 * (1.3 - p.a.control / 100) + p.fatigue * 0.08;
-    if (b.passTarget === p) diff -= 0.15;
+    if (b.passTarget === p) diff -= 0.18;
     if (p.intent.sprint) diff += 0.06;
     if (p.shielding) diff -= 0.08;
     const enemyShot = b.kickType === 'shot' && b.lastKicker && b.lastKicker.team !== p.team;
     if (enemyShot) diff += 0.5;
     if (diff < 1) {
-      // Control orientado (FIFA/PES): orienta el primer toque al espacio al moverse con sprint
-      const settle = clamp(0.22 + p.a.control * 0.004 - diff * 0.08, 0.22, 0.62);
+      // Control orientado (FIFA/PES): amortiguación progresiva y primer toque al espacio
+      const settle = clamp(0.24 + p.a.control * 0.004 - diff * 0.08, 0.24, 0.64);
       const hasMove = !!(p.intent.mx || p.intent.mz);
       const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
       const receiveAngle = p.intent.face !== null ? p.intent.face
         : (isHuman && hasMove) ? Math.atan2(p.intent.mz, p.intent.mx)
-          : Math.atan2(b.vz, b.vx);
+          : (hasMove ? Math.atan2(p.intent.mz, p.intent.mx) : p.facing);
       const firstTouchKnock = isHuman && p.intent.sprint && hasMove && !enemyShot
         && (Math.abs(angDiff(Math.atan2(b.vz, b.vx), receiveAngle)) > 0.35 || Act.nearestOpponentDist(p.team, p.x, p.z) < 3.6);
-      const touchDistance = firstTouchKnock ? 0.62 : 0.26 + (1 - settle) * 0.18;
-      b.x = p.x + Math.cos(receiveAngle) * touchDistance;
-      b.z = p.z + Math.sin(receiveAngle) * touchDistance;
+      const touchDistance = firstTouchKnock ? 0.62 : 0.28 + (1 - settle) * 0.16;
+      const snap = firstTouchKnock ? 0.72 : 0.58;
+      b.x = lerp(b.x, p.x + Math.cos(receiveAngle) * touchDistance, snap);
+      b.z = lerp(b.z, p.z + Math.sin(receiveAngle) * touchDistance, snap);
       if (firstTouchKnock) {
         const pushSp = Math.min(p.topSpeed() * 0.94, 5.4 + p.a.control * 0.012);
         p.vx = Math.cos(receiveAngle) * pushSp;
@@ -384,8 +390,10 @@ export class Match {
         b.vx = p.vx * 1.12;
         b.vz = p.vz * 1.12;
       } else {
-        b.vx = p.vx * settle;
-        b.vz = p.vz * settle;
+        p.turnToward(receiveAngle, 18, 0.04, true);
+        b.vx = lerp(b.vx, p.vx * settle, 0.65);
+        b.vz = lerp(b.vz, p.vz * settle, 0.65);
+        if (rel > 6.5 && !enemyShot) p.softTouchT = 0.22;
       }
       b.vy = 0;
       if (b.y >= 0.48 && !enemyShot && !firstTouchKnock && p.state === 'free') {

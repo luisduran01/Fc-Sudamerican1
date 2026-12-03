@@ -443,36 +443,39 @@ export class Figures {
           shLx = 0.72 * air; shRx = -0.58 * air; shLz = 0.86 * air + 0.1; shRz = 0.78 * air + 0.1; elL = 0.45; elR = 0.45;
         } else {
           // Golpeos continuos C1: carga -> látigo de impacto -> acompañamiento -> recuperación natural
-          const wUp = smoothstep(0, 0.34, prog);
-          const wWhip = smoothstep(0.28, 0.54, prog);
-          const wFollow = smoothstep(0.50, 0.82, prog);
-          const wRec = smoothstep(0.76, 1.0, prog);
+          const wUp = smoothstep(0, 0.32, prog);
+          const wWhip = smoothstep(0.26, 0.52, prog);
+          const wFollow = smoothstep(0.48, 0.80, prog);
+          const wRec = smoothstep(0.72, 1.0, prog);
           const actEnv = Math.sin(clamp(prog, 0, 1) * Math.PI);
 
-          thR = -1.14 * k * wUp * (1 - wWhip) + (1.18 * k * wWhip) * (1 - 0.65 * wRec);
-          knR = (1.36 * k * wUp * (1 - wWhip * 0.92)) + (0.12 + 0.28 * wFollow);
-          footR = lerp(-0.24 * wUp, aux === 0 ? 0.24 : aux === 3 ? 0.26 : -0.35, wWhip) * (1 - 0.55 * wRec);
+          thR = -1.14 * k * wUp * (1 - wWhip) + (1.18 * k * wWhip) * (1 - 0.72 * wRec);
+          knR = (1.36 * k * wUp * (1 - wWhip * 0.92)) + (0.12 + 0.28 * wFollow * (1 - 0.5 * wRec));
+          footR = lerp(-0.22 * wUp, (aux === 0 || aux === 3) ? -0.06 : -0.35, wWhip) * (1 - 0.55 * wRec);
 
-          const supportBend = 0.18 + 0.32 * actEnv;
-          thL = -0.18 * actEnv;
+          const supportBend = 0.18 + 0.30 * actEnv;
+          thL = -0.16 * actEnv;
           knL = supportBend;
           footL = 0.06 * actEnv;
 
-          lean = (0.12 * wUp * (1 - wWhip) + (aux === 5 ? 0.32 : -0.18 * k) * wWhip) * (1 - 0.65 * wRec);
-          torsoYaw = (-0.36 * k * wUp + (aux === 6 ? 0.82 : 0.74 * k) * wWhip) * (1 - 0.45 * wRec);
+          lean = (0.12 * wUp * (1 - wWhip) + (aux === 5 ? 0.32 : aux === 0 ? 0.04 : -0.16 * k) * wWhip) * (1 - 0.68 * wRec);
+          torsoYaw = (-0.34 * k * wUp + (aux === 6 ? -0.58 : 0.72 * k) * wWhip) * (1 - 0.5 * wRec);
 
-          if (aux === 0) hipRz = -0.24 * actEnv;
+          if (aux === 0) {
+            hipRz = 0.26 * actEnv;
+            roll = -0.14 * actEnv;
+          }
           if (aux === 2 || aux === 3) {
             roll = (aux === 3 ? -0.28 : -0.22) * actEnv;
-            if (aux === 3) hipRz = -0.3 * actEnv;
+            if (aux === 3) hipRz = 0.34 * actEnv;
           }
           if (aux === 6) {
-            roll = 0.26 * actEnv;
-            hipRz = 0.42 * actEnv;
+            roll = 0.24 * actEnv;
+            hipRz = -0.36 * actEnv;
             hipLz = 0.14 * actEnv;
           }
-          shLx = 0.78 * k * actEnv; shLz = 0.56 * k * actEnv + 0.12;
-          shRx = -0.66 * k * actEnv; shRz = 0.36 * k * actEnv + 0.12;
+          shLx = 0.78 * k * actEnv; shLz = 0.54 * k * actEnv + 0.12;
+          shRx = -0.64 * k * actEnv; shRz = 0.36 * k * actEnv + 0.12;
           elL = lerp(elL, 0.48, actEnv);
           elR = lerp(elR, 0.54, actEnv);
         }

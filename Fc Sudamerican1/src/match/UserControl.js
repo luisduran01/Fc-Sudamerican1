@@ -46,7 +46,7 @@ export class UserControl {
     const b = this.m.ball;
     if (b.owner === p) return true;
     if (b.owner) return false;
-    return Math.hypot(b.x - p.x, b.z - p.z) < 1.35 && b.y < 1.1;
+    return Math.hypot(b.x - p.x, b.z - p.z) < 1.38 && b.y < 1.3;
   }
 
   update(dt) {
@@ -237,7 +237,8 @@ export class UserControl {
             this.lastLobTap = m.clock;
           }
           this.charge = {
-            type, t: 0, finesse: false, driven, dink, drivenCross,
+            type, t: 0, finesse: false, driven: type === 'pass' ? inp.down('shield') : driven,
+            dink, drivenCross,
             oneTwo: inp.down('oneTwo'),
           };
           break;
@@ -248,7 +249,10 @@ export class UserControl {
     if (c) {
       c.t += dt;
       if ((c.type === 'shoot' || c.type === 'lob') && inp.down('shield')) c.finesse = true;
-      if (c.type === 'pass' && inp.down('oneTwo')) c.oneTwo = true;
+      if (c.type === 'pass') {
+        if (inp.down('shield')) c.driven = true;
+        if (inp.down('oneTwo')) c.oneTwo = true;
+      }
       const pow = this.power;
       if (c.type === 'shoot') {
         const style = c.driven ? 'driven' : '';
@@ -257,6 +261,8 @@ export class UserControl {
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(clamp(0.76 + pow * 0.24, 0.76, 1), false, 'power')];
       } else if (c.type === 'outsideShot') {
         this.lastKind = Act.SHOT_NAMES.trivela;
+      } else if (c.type === 'pass') {
+        this.lastKind = (c.driven || pow > 0.68) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : c.dink ? 'PASE PICADO' : 'PASE';
       }
       if (inp.released(c.type) || !inp.down(c.type) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
@@ -264,6 +270,7 @@ export class UserControl {
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
         const style = c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
         const extra = {
+          driven: !!c.driven,
           dink: !!c.dink,
           drivenCross: !!c.drivenCross,
           oneTwo: !!(c.oneTwo || inp.down('oneTwo')),
@@ -274,9 +281,12 @@ export class UserControl {
       }
     }
     if (inp.pressed('through')) {
+      const lofted = inp.down('shield');
+      const oneTwo = inp.down('oneTwo');
+      this.lastKind = lofted ? 'HUECO ALTO' : oneTwo ? 'PARED HUECO' : 'AL HUECO';
       this.fire(p, 'through', 0.5, false, '', false, {
-        oneTwo: inp.down('oneTwo'),
-        lofted: inp.down('shield'),
+        oneTwo,
+        lofted,
       });
     }
     if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
@@ -304,9 +314,10 @@ export class UserControl {
     if (!this.canPlay(p)) {
       p.queued = {
         type, power, finesse, style, perfect,
+        driven: !!extra.driven,
         dink: !!extra.dink, drivenCross: !!extra.drivenCross,
         oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
-        x: mv.x, z: mv.z, t: 0.72,
+        x: mv.x, z: mv.z, t: 0.78,
       };
       if (!ball.owner && ball.y > 1.22 && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.85 && p.state === 'free') {
         p.facing = Math.atan2(ball.z - p.z, ball.x - p.x);
@@ -320,6 +331,7 @@ export class UserControl {
     const sp = m.setPiece;
     const o = {
       dirx: mv.x, dirz: mv.z, power, finesse, style, perfect,
+      driven: !!extra.driven,
       dink: !!extra.dink, drivenCross: !!extra.drivenCross,
       oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
     };
@@ -343,8 +355,8 @@ export class UserControl {
       case 'through': return Act.throughPass(m, p, o);
       case 'lob': {
         const u = p.u, v = p.v;
-        const first = m.ball.owner !== p;
-        if (u > HL - 30 && Math.abs(v) > 11) return Act.cross(m, p, { power: o.power, driven: !!(o.finesse || o.drivenCross) });
+        const first = !!o.firstTouch || m.ball.owner !== p;
+        if (u > HL - 30 && Math.abs(v) > 11) return Act.cross(m, p, { power: o.power, driven: !!(o.finesse || o.drivenCross), firstTouch: first });
         if (u < -HL + 26 && (first || Act.pressure(m, p) > 0.7)) return Act.clearBall(m, p, o);
         return Act.lob(m, p, o);
       }
@@ -366,7 +378,8 @@ export class UserControl {
     return !!this.openPlay(p, q.type, {
       dirx: has ? mv.x : q.x, dirz: has ? mv.z : q.z,
       power: q.power, finesse: q.finesse, style: q.style || '', perfect: !!q.perfect,
-      dink: !!q.dink, drivenCross: !!q.drivenCross, oneTwo: !!q.oneTwo, lofted: !!q.lofted,
+      driven: !!q.driven, dink: !!q.dink, drivenCross: !!q.drivenCross,
+      oneTwo: !!q.oneTwo, lofted: !!q.lofted, firstTouch: true,
     });
   }
 

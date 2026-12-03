@@ -44,6 +44,8 @@ export class Player {
     this.knockOnT = 0;
     this.trapT = 0;
     this.trapDur = 0;
+    this.softTouchT = 0;
+    this.quickPassFollow = false;
     this.shielding = false;
     this.agile = false;
     this.pending = null;        // golpeo pendiente de soltar
@@ -130,6 +132,8 @@ export class Player {
     this.knockOnT = 0;
     this.trapT = 0;
     this.trapDur = 0;
+    this.softTouchT = 0;
+    this.quickPassFollow = false;
   }
 
   stop() {
@@ -255,6 +259,7 @@ export class Player {
     if (this.cooldownFeint > 0) this.cooldownFeint -= dt;
     if (this.knockOnT > 0) this.knockOnT = Math.max(0, this.knockOnT - dt);
     if (this.trapT > 0) this.trapT = Math.max(0, this.trapT - dt);
+    if (this.softTouchT > 0) this.softTouchT = Math.max(0, this.softTouchT - dt);
     if (this.feintT > 0) {
       this.feintT -= dt;
       if (this.feintT <= 0) {
@@ -290,15 +295,28 @@ export class Player {
       case 'kick':
       case 'throw': {
         const keep = this.intent.face;
-        this.intent.face = this.kickAngle;
-        this.locomote(dt, this.state === 'throw' ? 0 : 0.56, hasBall);
+        const releaseDone = !this.pending;
+        const followOut = this.state === 'kick' && releaseDone && p > 0.62;
+        this.intent.face = followOut ? keep : this.kickAngle;
+        const isPassKick = this.state === 'kick' && (this.aux === 0 || this.aux === 3 || this.aux === 6);
+        const kickLimit = this.state === 'throw' ? 0 : isPassKick ? (releaseDone ? 0.92 : 0.74) : 0.6;
+        this.locomote(dt, kickLimit, hasBall);
         this.intent.face = keep;
+        if (this.y > 0 && this.aux !== 4 && this.aux !== 7) this.y = Math.max(0, this.y - 4.5 * dt);
         if (this.pending && this.stateT >= this.pending.at) {
           const fn = this.pending.fn;
           this.pending = null;
           fn();
         }
-        if (p >= 1 && this.state !== 'free') this.setState('free');
+        if (this.state === 'kick' && this.quickPassFollow && releaseDone && p > 0.66) {
+          this.y = 0;
+          this.quickPassFollow = false;
+          this.setState('free');
+        } else if (p >= 1 && this.state !== 'free') {
+          this.y = 0;
+          this.quickPassFollow = false;
+          this.setState('free');
+        }
         break;
       }
       case 'tackle': {

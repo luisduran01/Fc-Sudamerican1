@@ -297,14 +297,14 @@ export class TeamAI {
     const a0 = dir > 0 ? 0 : Math.PI;
     const cu = carrier.u;
     let best = null, bs = -1e9;
-    const angs = [-2.4, -1.6, -0.9, 0.9, 1.6, 2.4, Math.PI];
+    const angs = [-2.2, -1.4, -0.7, 0.7, 1.4, 2.2, Math.PI];
     for (let i = 0; i < angs.length; i++) {
-      for (let r = 9; r <= 14; r += 5) {
+      for (let r = 7.5; r <= 15.5; r += 4) {
         const x = carrier.x + Math.cos(a0 + angs[i]) * r, z = carrier.z + Math.sin(a0 + angs[i]) * r;
         if (Math.abs(x) > HL - 2 || Math.abs(z) > HW - 2) continue;
         const u = x * dir;
         if (u > this.offsideU - 0.5 && u > cu) continue;
-        const s = laneOpen(team, carrier.x, carrier.z, x, z) * 1.0 +
+        const s = laneOpen(team, carrier.x, carrier.z, x, z) * 1.08 +
           (Math.min(nearestOpponentDist(team, x, z), 8) / 8) * 0.6 -
           Math.hypot(u - p.ai.au, z * dir - p.ai.av) / 25 -
           Math.hypot(x - p.x, z - p.z) / 40 +
@@ -345,7 +345,9 @@ export class TeamAI {
     // 2. Va a por el balón (receptor o más cercano)
     if (this.chaser === p || this.second === p) {
       const ic = ai.icept;
-      this.goTo(p, ic.x, ic.z, true, 0.9);
+      const dIcept = Math.hypot(ic.x - p.x, ic.z - p.z);
+      const easyReceive = ball.passTarget === p && dIcept < 2.2;
+      this.goTo(p, ic.x, ic.z, !easyReceive, easyReceive ? 1.35 : 0.9);
       return;
     }
     // 3. Carrera a un pase al hueco

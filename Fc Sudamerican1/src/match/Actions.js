@@ -141,9 +141,9 @@ function rotate(v, a) {
 export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
   const hasDir = dirx !== 0 || dirz !== 0;
   if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
-  const maxAng = opts.maxAng ?? (hasDir ? 1.05 : 1.7);
-  const pref = opts.pref ?? 7 + power * 30;
-  const min = opts.min ?? 2.5, max = opts.max ?? 48;
+  const maxAng = opts.maxAng ?? (hasDir ? 1.08 : 1.75);
+  const pref = opts.pref ?? 6.5 + power * 28;
+  const min = opts.min ?? (hasDir ? 1.8 : 2.4), max = opts.max ?? 48;
   const a0 = Math.atan2(dirz, dirx);
   let best = null, bs = 1e9;
   const mates = p.team.players;
@@ -153,12 +153,16 @@ export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
     const dx = t.x - p.x, dz = t.z - p.z;
     const d = Math.hypot(dx, dz);
     if (d < min || d > max) continue;
-    const ang = Math.abs(angDiff(a0, Math.atan2(dz, dx)));
+    const angTo = Math.atan2(dz, dx);
+    const ang = Math.abs(angDiff(a0, angTo));
     if (ang > maxAng) continue;
-    let s = ang * 1.4 + Math.abs(d - pref) / 38;
-    if (t.isGK) s += 0.3;
+    const runAlong = t.vx * Math.cos(angTo) + t.vz * Math.sin(angTo);
+    let s = ang * 1.45 + Math.abs(d - pref) / 36;
+    if (t.isGK) s += 0.34;
+    if (runAlong > 2.2) s -= 0.12;
+    if (t.ai && t.ai.runMode === 'run') s -= 0.1;
     // Asistencia: entre dos opciones parecidas, mejor la que tiene la línea limpia
-    if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 16) * 0.4;
+    if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 16) * 0.42;
     if (s < bs) { bs = s; best = t; }
   }
   return best;
@@ -169,25 +173,25 @@ export function throughPlan(match, p, t, power = 0.5) {
   const dir = p.team.dir;
   const sp = t.speed;
   let rx = dir, rz = 0;
-  if (sp > 1.5) {
-    rx = (t.vx / sp) * 0.6 + dir * 0.4;
-    rz = (t.vz / sp) * 0.6;
+  if (sp > 1.4) {
+    rx = (t.vx / sp) * 0.72 + dir * 0.28;
+    rz = (t.vz / sp) * 0.72;
     const l = Math.hypot(rx, rz) || 1;
     rx /= l; rz /= l;
   }
-  const lead = 5 + power * 12 + sp * 0.9;
+  const lead = 3.8 + power * 10.5 + sp * 0.85;
   let x = t.x + rx * lead, z = t.z + rz * lead;
-  x = dir > 0 ? Math.min(x, HL - 4) : Math.max(x, -HL + 4);
-  z = clamp(z, -HW + 2.5, HW - 2.5);
+  x = dir > 0 ? Math.min(x, HL - 3.5) : Math.max(x, -HL + 3.5);
+  z = clamp(z, -HW + 2.2, HW - 2.2);
   const D = Math.hypot(x - p.x, z - p.z);
-  if (D < 6 || D > 52) return null;
+  if (D < 5.5 || D > 52) return null;
   if ((x - p.x) * dir < -4) return null;
-  const tm = Math.hypot(x - t.x, z - t.z) / (t.topSpeed() * 0.9) + 0.2;
+  const tm = Math.hypot(x - t.x, z - t.z) / (t.topSpeed() * 0.92) + 0.18;
   let td = 9;
   const opp = p.team.opponent.players;
   for (let i = 0; i < opp.length; i++) {
     const o = opp[i];
-    const k = Math.hypot(x - o.x, z - o.z) / (o.topSpeed() * 0.9) + (o.isGK ? 0.25 : 0);
+    const k = Math.hypot(x - o.x, z - o.z) / (o.topSpeed() * 0.9) + (o.isGK ? 0.28 : 0);
     if (k < td) td = k;
   }
   return { t, x, z, time: tm, adv: td - tm, D };
@@ -219,51 +223,65 @@ function passSigma(match, p, ang, base, first) {
   const pen = kickPenalty(p, ang);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressure(match, p) * 0.5) * pen.err *
-    p.team.profile.passError * (first ? 1.4 : 1) * (1 + p.fatigue * 0.25) * cap;
+    p.team.profile.passError * (first ? 1.28 : 1) * (1 + p.fatigue * 0.25) * cap;
   return { sigma: s, pow: pen.pow };
 }
 
-/** Pase raso. o: { dirx, dirz, power, target } */
+/** Pase raso. o: { dirx, dirz, power, target, driven, dink, firstTouch, oneTwo } */
 export function pass(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
-  const power = o.power ?? 0.3;
-  const first = b.owner !== p;
+  const power = clamp(o.power ?? 0.3, 0, 1);
+  const first = !!o.firstTouch || b.owner !== p;
+  const driven = !!o.driven || (power > 0.68 && !o.dink);
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
   // Si no hay nadie en la dirección marcada se amplía el abanico antes de pasar al vacío
   const t = o.target || findPassTarget(match, p, dirx, dirz, power, o.opts)
     || ((dirx || dirz) ? findPassTarget(match, p, dirx, dirz, power, { maxAng: 2.2 }) : null);
-  let tx, tz, speed;
+  let tx, tz, speed, d = 15;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
     const angleToTarget = Math.atan2(t.z - b.z, t.x - b.x);
     const runAlong = t.vx * Math.cos(angleToTarget) + t.vz * Math.sin(angleToTarget);
-    const lead = clamp(d0 / 25 + Math.max(0, runAlong) / 26, 0.08, 0.82);
-    tx = t.x + t.vx * lead;
-    tz = t.z + t.vz * lead;
-    const d = Math.hypot(tx - b.x, tz - b.z);
-    speed = clamp(rollSpeedFor(d, 4.5) * (0.96 + power * 0.22), 7, 27);
+    const vEnd = driven ? clamp(6.2 + power * 3.0, 5.8, 9.4) : clamp(2.6 + d0 * 0.08 + power * 3.2, 2.8, 7.6);
+    const estV0 = clamp(rollSpeedFor(d0, vEnd) * (driven ? 1.1 : 0.96 + power * 0.14), driven ? 12.2 : 6.8, 28.5);
+    const travelT = clamp(d0 / Math.max(8, (estV0 + vEnd) * 0.54), 0.08, 0.92);
+    const lead = t.speed > 1.4 ? travelT * (runAlong > 0 ? 0.84 : 0.58) : 0.08;
+    tx = clamp(t.x + t.vx * lead, -HL + 1.4, HL - 1.4);
+    tz = clamp(t.z + t.vz * lead, -HW + 1.4, HW - 1.4);
+    d = Math.hypot(tx - b.x, tz - b.z);
+    speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.08 : 0.95 + power * 0.14), driven ? 12.0 : 6.5, 28.5);
   } else {
     if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
     tx = b.x + dirx * 20;
     tz = b.z + dirz * 20;
-    speed = 10 + power * 14;
+    d = 20;
+    speed = driven ? 18 + power * 8 : 10 + power * 14;
   }
   let ang = Math.atan2(tz - b.z, tx - b.x);
-  const e = passSigma(match, p, ang, 0.034, first);
+  const e = passSigma(match, p, ang, driven ? 0.03 : 0.032, first);
+  const risk = t ? laneRisk(p.team, b.x, b.z, tx, tz, speed) : 0;
+  const relRaw = angDiff(p.facing, ang);
+  const relAng = Math.abs(relRaw);
+  const passSpin = (p.a.pase >= 70 && t && (risk > 0.16 || (driven && relAng > 0.25)))
+    ? Math.sign(relRaw || 1) * (0.2 + (p.a.pase / 100) * 0.18) : 0;
+  ang -= passSpin * 0.018 * Math.min(1.2, d / 16);
   ang += rng.gauss() * e.sigma;
-  speed *= Math.max(0.94, e.pow) * (1 + rng.gauss() * 0.035);
-  const passSpin = (p.a.pase >= 72 && t && laneRisk(p.team, b.x, b.z, tx, tz, speed) > 0.22)
-    ? Math.sign(angDiff(p.facing, ang) || 1) * 0.18 : 0;
+  speed *= Math.max(0.94, e.pow) * (1 + rng.gauss() * 0.03);
+
   const dink = !!o.dink;
-  const relAng = Math.abs(angDiff(p.facing, ang));
-  const backheel = !dink && !first && relAng > 2.2 && p.a.pase >= 70;
-  const rabona = !dink && !first && !backheel && relAng > 1.05 && (p.a.pase >= 80 || p.a.regate >= 82);
-  const kickAnim = dink ? 2 : backheel ? -2 : rabona ? -1 : 0;
-  const kickFace = backheel ? p.facing : rabona ? p.facing + Math.sign(angDiff(p.facing, ang)) * 0.42 : ang;
+  const backheel = !dink && !driven && !first && relAng > 2.15 && p.a.pase >= 68;
+  const rabona = !dink && !driven && !first && !backheel && relAng > 1.1 && (p.a.pase >= 80 || p.a.regate >= 82);
+  const trivela = !dink && !first && !backheel && !rabona && relAng > 0.55 && relAng <= 1.15 && p.a.pase >= 76 && risk > 0.16;
+  const curled = !dink && !backheel && !rabona && !trivela && (driven || Math.abs(passSpin) > 0.16);
+  const kickAnim = dink ? 2 : backheel ? -2 : rabona ? -1 : trivela ? 6 : curled ? 3 : 0;
+  const kickFace = backheel ? p.facing : rabona ? p.facing + Math.sign(relRaw) * 0.42 : ang;
   const vy = dink ? clamp(2.1 + (speed - 8) * 0.08, 2.0, 3.2) : 0;
-  startKick(p, kickAnim, first ? 0.06 : 0.11, 0.3, kickFace, () => {
-    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpin, dink ? 0.04 : 0, { type: 'pass', target: t })) {
+  const windup = first ? 0.045 : d < 12 ? 0.085 : 0.105;
+  const total = first ? 0.21 : d < 12 ? 0.24 : 0.29;
+  p.quickPassFollow = !!(o.oneTwo || (first && d < 14));
+  startKick(p, kickAnim, windup, total, kickFace, () => {
+    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpin, dink ? 0.05 : 0, { type: 'pass', target: t })) {
       p.team.stats.passes++;
       if (o.oneTwo && !p.isGK) {
         const gx = clamp(p.x + p.team.dir * 16, -HL + 4, HL - 4);
@@ -282,28 +300,36 @@ export function pass(match, p, o = {}) {
 export function throughPass(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
-  const power = o.power ?? 0.5;
+  const power = clamp(o.power ?? 0.5, 0, 1);
   const plan = o.plan || findThroughTarget(match, p, o.dirx || 0, o.dirz || 0, power);
   if (!plan) return pass(match, p, o);
-  const first = b.owner !== p;
+  const first = !!o.firstTouch || b.owner !== p;
   const D = Math.hypot(plan.x - b.x, plan.z - b.z);
   let ang = Math.atan2(plan.z - b.z, plan.x - b.x);
-  const e = passSigma(match, p, ang, 0.036, first);
+  const e = passSigma(match, p, ang, 0.034, first);
   const risk = laneRisk(p.team, b.x, b.z, lerp(b.x, plan.x, 0.6), lerp(b.z, plan.z, 0.6), 18);
   const blocked = !!o.lofted || (D > 17 && risk > 0.6);
-  const throughSpin = !blocked && p.a.pase >= 74 && risk > 0.25 ? Math.sign(angDiff(p.facing, ang) || 1) * 0.28 : 0;
+  const relRaw = angDiff(p.facing, ang);
+  const throughSpin = !blocked && p.a.pase >= 72 && risk > 0.18
+    ? Math.sign(relRaw || 1) * (0.24 + (p.a.pase / 100) * 0.14) : 0;
   let v;
   if (blocked) {
-    // Por arriba: balón picado a la espalda de la defensa.
-    v = aimVelocity(b.x, b.z, plan.x, plan.z, 0.48, 0, 0.2, b.y);
+    // Por arriba: balón picado con retroceso a la espalda de la defensa.
+    v = aimVelocity(b.x, b.z, plan.x, plan.z, 0.44, throughSpin * 0.55, 0.22, b.y);
     rotate(v, rng.gauss() * e.sigma);
   } else {
-    const speed = clamp(Math.max(rollSpeedForTime(D, plan.time), rollSpeedFor(D, 2.5)), 8, 26) * Math.max(0.94, e.pow);
+    const vEnd = clamp(2.6 + (1 - clamp(D / 30, 0, 1)) * 1.4 + power * 1.4, 2.4, 5.2);
+    const weighted = rollSpeedFor(D, vEnd);
+    const timed = rollSpeedForTime(D, plan.time * 1.05);
+    const speed = clamp(lerp(weighted, timed, 0.42), 8, 25.5) * Math.max(0.94, e.pow);
+    ang -= throughSpin * 0.02 * Math.min(1.2, D / 18);
     ang += rng.gauss() * e.sigma;
     v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
   }
-  startKick(p, blocked ? 2 : 0, first ? 0.06 : 0.12, 0.32, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, throughSpin, blocked ? 0.2 : 0, { type: 'through', target: plan.t })) {
+  const kickAnim = blocked ? 2 : Math.abs(throughSpin) > 0.2 ? 3 : 0;
+  p.quickPassFollow = !!o.oneTwo;
+  startKick(p, kickAnim, first ? 0.045 : 0.1, first ? 0.22 : 0.28, ang, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, throughSpin, blocked ? 0.22 : 0, { type: 'through', target: plan.t })) {
       p.team.stats.passes++;
       plan.t.ai.runTo = { x: plan.x, z: plan.z, until: match.clock + plan.time + 1.6 };
       if (o.oneTwo && !p.isGK) {

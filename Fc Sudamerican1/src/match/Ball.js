@@ -179,19 +179,22 @@ export class Ball {
       tx = o.x + fx * lead - fz * lat;
       tz = o.z + fz * lead + fx * lat;
     } else {
-      // Toques rítmicos sincronizados con la zancada + micro-bote realista y autopase en carrera
+      // Toques rítmicos sincronizados con la zancada + amortiguación en primer control
       const control = o.a.control / 100;
       const touchLead = sprinting ? 0.14 + (1 - control) * 0.17 : 0.072;
       const knockBoost = o.knockOnT > 0 ? 0.56 * (o.knockOnT / 0.38) : 0;
-      const lead = 0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost;
+      const soft = o.softTouchT > 0;
+      const lead = soft
+        ? (0.32 + sp * 0.062)
+        : (0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost);
       const latAmp = sprinting ? 0.048 : 0.092;
       const footSign = (o.data.number % 4 === 0) ? -1 : 1;
       const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.042) * Math.min(1, sp / 2.0);
       tx = o.x + fx * lead - fz * lat;
       tz = o.z + fz * lead + fx * lat;
-      if (sp > 2.8) ty = R + Math.max(0, strideSin) * 0.022 * Math.min(1, sp / 6.5);
+      if (sp > 2.8 && !soft) ty = R + Math.max(0, strideSin) * 0.022 * Math.min(1, sp / 6.5);
     }
-    const fastK = o.feintT > 0 || o.agile ? 21 : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
+    const fastK = o.feintT > 0 || o.agile ? 21 : o.softTouchT > 0 ? (10.5 + o.a.control * 0.05) : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
     const k = 1 - Math.exp(-fastK * dt);
     const nx = this.x + (tx - this.x) * k, nz = this.z + (tz - this.z) * k;
     this.vx = (nx - this.x) / dt;
