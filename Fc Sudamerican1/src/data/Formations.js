@@ -121,7 +121,7 @@ export function pickLineup(squad, formationName) {
       let best = null;
       for (const p of squad) {
         if (taken.has(p.id) || p.pos !== want) continue;
-        if (!best || p.ovr > best.ovr) best = p;
+        if (!best || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
       }
       if (best) {
         taken.add(best.id);
@@ -135,7 +135,7 @@ export function pickLineup(squad, formationName) {
     let best = null;
     for (const p of squad) {
       if (taken.has(p.id) || (p.pos === 'GK') !== (slot.role === 'GK')) continue;
-      if (!best || p.ovr > best.ovr) best = p;
+      if (!best || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
     }
     if (!best) best = squad.find((p) => !taken.has(p.id));
     taken.add(best.id);

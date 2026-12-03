@@ -310,12 +310,40 @@ function pattern(x, k, ox, oy, S) {
     default:
       break;
   }
-  // Cuello y sombreado lateral
-  x.fillStyle = k.pattern === 'solid' || k.pattern === 'sleeves' ? accent : shade(shirt, -0.35);
-  x.fillRect(ox, oy, S, S * 0.045);
+  // Micro-trama de tejido deportivo y paneles laterales transpirables
+  x.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 0; y < S; y += 4) x.fillRect(ox, oy + y, S, 1.5);
+  x.fillStyle = 'rgba(0,0,0,0.09)';
+  x.fillRect(ox, oy + S * 0.15, S * 0.045, S * 0.85);
+  x.fillRect(ox + S * 0.455, oy + S * 0.15, S * 0.09, S * 0.85);
+  x.fillRect(ox + S * 0.955, oy + S * 0.15, S * 0.045, S * 0.85);
+  // Sombreado anatómico sutil (pectorales, dorsales y pliegues de cintura)
+  const chestG = x.createRadialGradient(ox + S * 0.75, oy + S * 0.34, S * 0.04, ox + S * 0.75, oy + S * 0.36, S * 0.22);
+  chestG.addColorStop(0, 'rgba(255,255,255,0.11)');
+  chestG.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = chestG;
+  x.fillRect(ox + S * 0.5, oy + S * 0.1, S * 0.5, S * 0.5);
+  const backG = x.createRadialGradient(ox + S * 0.25, oy + S * 0.32, S * 0.05, ox + S * 0.25, oy + S * 0.36, S * 0.24);
+  backG.addColorStop(0, 'rgba(255,255,255,0.08)');
+  backG.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = backG;
+  x.fillRect(ox, oy + S * 0.1, S * 0.5, S * 0.5);
+  // Cuello en V realista con ribete y costura inferior
+  const col = k.pattern === 'solid' || k.pattern === 'sleeves' ? accent : shade(shirt, -0.32);
+  x.fillStyle = col;
+  x.fillRect(ox, oy, S, S * 0.055);
+  x.beginPath();
+  x.moveTo(ox + S * 0.68, oy + S * 0.04);
+  x.lineTo(ox + S * 0.75, oy + S * 0.125);
+  x.lineTo(ox + S * 0.82, oy + S * 0.04);
+  x.closePath();
+  x.fill();
+  x.fillStyle = 'rgba(0,0,0,0.22)';
+  x.fillRect(ox, oy + S * 0.96, S, S * 0.04);
   const g = x.createLinearGradient(0, oy, 0, oy + S);
-  g.addColorStop(0, 'rgba(255,255,255,0.10)');
-  g.addColorStop(1, 'rgba(0,0,0,0.16)');
+  g.addColorStop(0, 'rgba(255,255,255,0.09)');
+  g.addColorStop(0.5, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.20)');
   x.fillStyle = g;
   x.fillRect(ox, oy, S, S);
 }
@@ -325,7 +353,7 @@ function pattern(x, k, ox, oy, S) {
  * el dorsal grande a la espalda, el nombre y el dorsal pequeño en el pecho.
  * entries: [{ kit, number, name }]
  */
-export function kitAtlas(entries, cell = 256) {
+export function kitAtlas(entries, cell = 384) {
   const cols = 8, rows = Math.ceil(entries.length / cols);
   const c = canvas(cols * cell, rows * cell), x = c.getContext('2d');
   const rects = [];
@@ -344,34 +372,54 @@ export function kitAtlas(entries, cell = 256) {
       x.textBaseline = 'middle';
       // Espalda (u = 0.25)
       x.save();
-      x.translate(ox + S * 0.25, oy + S * 0.52);
+      x.translate(ox + S * 0.25, oy + S * 0.53);
       x.scale(squeeze, 1);
-      x.font = `800 ${S * 0.46}px ${FONT}`;
-      x.lineWidth = S * 0.035;
-      x.strokeStyle = light ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.6)';
+      x.font = `800 ${S * 0.45}px ${FONT}`;
+      x.lineWidth = S * 0.032;
+      x.strokeStyle = light ? 'rgba(0,0,0,0.62)' : 'rgba(255,255,255,0.65)';
       x.strokeText(num, 0, 0);
       x.fillStyle = e.kit.num;
       x.fillText(num, 0, 0);
       if (e.name) {
-        x.font = `700 ${S * 0.1}px ${FONT}`;
-        x.fillText(e.name.toUpperCase(), 0, -S * 0.3, S * 0.8);
+        x.font = `700 ${S * 0.095}px ${FONT}`;
+        x.lineWidth = S * 0.012;
+        x.strokeText(e.name.toUpperCase(), 0, -S * 0.29, S * 0.78);
+        x.fillText(e.name.toUpperCase(), 0, -S * 0.29, S * 0.78);
       }
       x.restore();
-      // Pecho (u = 0.75): dorsal pequeño y escudo simplificado
+      // Pecho (u = 0.75): marca técnica, dorsal pequeño, escudo y banda de patrocinio sutil
       x.save();
-      x.translate(ox + S * 0.69, oy + S * 0.3);
+      x.translate(ox + S * 0.69, oy + S * 0.28);
       x.scale(squeeze, 1);
-      x.font = `800 ${S * 0.15}px ${FONT}`;
+      x.font = `800 ${S * 0.135}px ${FONT}`;
       x.fillStyle = e.kit.num;
       x.fillText(num, 0, 0);
       x.restore();
+      // Escudo del club en el pecho izquierdo
+      x.save();
+      x.translate(ox + S * 0.815, oy + S * 0.275);
       x.fillStyle = e.kit.accent;
       x.beginPath();
-      x.ellipse(ox + S * 0.81, oy + S * 0.28, S * 0.022, S * 0.04, 0, 0, Math.PI * 2);
+      x.moveTo(0, -S * 0.038);
+      x.lineTo(S * 0.024, -S * 0.025);
+      x.lineTo(S * 0.02, S * 0.025);
+      x.lineTo(0, S * 0.044);
+      x.lineTo(-S * 0.02, S * 0.025);
+      x.lineTo(-S * 0.024, -S * 0.025);
+      x.closePath();
       x.fill();
-      x.strokeStyle = 'rgba(255,255,255,0.8)';
-      x.lineWidth = 1.5;
+      x.strokeStyle = 'rgba(255,255,255,0.88)';
+      x.lineWidth = Math.max(1.5, S * 0.006);
       x.stroke();
+      x.restore();
+      // Detalle frontal limpio tipo patrocinador deportivo
+      x.save();
+      x.translate(ox + S * 0.75, oy + S * 0.48);
+      x.scale(squeeze, 1);
+      x.font = `800 ${S * 0.075}px ${FONT}`;
+      x.fillStyle = light ? 'rgba(255,255,255,0.82)' : 'rgba(15,20,30,0.82)';
+      x.fillText('NORTEK', 0, 0, S * 0.36);
+      x.restore();
     }
     x.restore();
     // Rectángulo UV con un pequeño margen interior

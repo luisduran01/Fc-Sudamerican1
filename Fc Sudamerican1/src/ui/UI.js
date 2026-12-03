@@ -9,6 +9,7 @@ import { CAMERA_STYLES } from '../render/Camera.js';
 import { ACHIEVEMENTS } from '../core/SaveSystem.js';
 import { crestURL } from '../render/Crests.js';
 import { clamp } from '../core/MathUtils.js';
+import { renderCareerHub } from './CareerUI.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURATIONS = [2, 3, 5, 8, 10];
@@ -230,9 +231,14 @@ export class UI {
     const home = TEAMS.find((t) => t.id === last.home) || TEAMS[0];
     const away = TEAMS.find((t) => t.id === last.away) || TEAMS[1];
     const progress = this.game.save.data.progress;
+    const careerSave = this.game.save.data.career;
+    const careerDesc = careerSave
+      ? `Temp. ${careerSave.season} · Fecha ${Math.min(careerSave.dateIdx + 1, careerSave.dates?.length || 14)} · ${careerSave.clubs?.[careerSave.clubId]?.name || ''}.`
+      : 'Dirige un club: liga, copa, fichajes, cantera y finanzas.';
     const unlockedCount = Object.keys(progress.achievements || {}).length;
     const items = [
       ['play', 'JUGAR PARTIDO', 'Elige equipos, formación y dificultad y salta al césped.'],
+      ['careerMode', 'MODO CARRERA', careerDesc],
       ['quick', 'PARTIDO RÁPIDO', `${home.short} vs ${away.short} al instante con los últimos ajustes.`],
       ['cup', 'COPA SUDAMERICANA', 'Torneo eliminatorio de 8 clubes hasta levantar el trofeo.'],
       ['penalties', 'TANDA DE PENALTIS', 'Duelo directo desde los 11 metros contra la IA o 1v1 local.'],
@@ -269,6 +275,7 @@ export class UI {
       ${this.hint([['↑ ↓', 'Moverse'], ['ENTER', 'Aceptar']])}
     `, {
       play: () => { this._mainIdx = 0; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'match' }); },
+      careerMode: () => { this._mainIdx = 1; this.game.audio.ui('ok'); this.careerHub(); },
       quick: () => {
         this.game.audio.ui('ok');
         const s = this.game.save.settings;
@@ -286,11 +293,11 @@ export class UI {
           night: s.night,
         });
       },
-      cup: () => { this._mainIdx = 2; this.game.audio.ui('ok'); this.cup(); },
-      penalties: () => { this._mainIdx = 3; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'shootout' }); },
-      training: () => { this._mainIdx = 4; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'training' }); },
-      multiplayer: () => { this._mainIdx = 5; this.game.audio.ui('ok'); this.multiplayer(); },
-      career: () => { this._mainIdx = 6; this.game.audio.ui('ok'); this.career(); },
+      cup: () => { this._mainIdx = 3; this.game.audio.ui('ok'); this.cup(); },
+      penalties: () => { this._mainIdx = 4; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'shootout' }); },
+      training: () => { this._mainIdx = 5; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'training' }); },
+      multiplayer: () => { this._mainIdx = 6; this.game.audio.ui('ok'); this.multiplayer(); },
+      career: () => { this._mainIdx = 7; this.game.audio.ui('ok'); this.career(); },
       settings: () => { this._mainIdx = this.focusIdx; this.game.audio.ui('ok'); this.settings(() => this.main()); },
     });
     if (this._mainIdx) this.focus(this._mainIdx, true);
@@ -413,6 +420,11 @@ export class UI {
       reset: () => { g.save.data.tournament = null; g.save.save(); this.cup(); },
       back: () => this.main(),
     }, () => this.main());
+  }
+
+  // -------------------------------------------------------------- Modo Carrera
+  careerHub() {
+    renderCareerHub(this);
   }
 
   // ------------------------------------------------------- Logros e Historial
@@ -830,10 +842,21 @@ export class UI {
   }
 
   // ------------------------------------------------------ Formación y táctica
-  tactics(inMatch, ret) {
+  tactics(inMatch, ret, customTeam = null, onCustomSave = null) {
     const g = this.game;
     if (ret) this._tacRet = ret;
-    const leave = () => (this._tacRet ? this._tacRet() : this.pause());
+    if (customTeam !== undefined && ret) {
+      this._tacCustomTeam = customTeam;
+      this._tacCustomSave = onCustomSave;
+    }
+    const cTeam = this._tacCustomTeam || null;
+    const cSave = this._tacCustomSave || null;
+    const leave = () => {
+      this._tacCustomTeam = null;
+      this._tacCustomSave = null;
+      if (this._tacRet) this._tacRet();
+      else this.pause();
+    };
     const sel = this.state.teams;
     let team, tac;
     if (inMatch) {
@@ -841,6 +864,9 @@ export class UI {
       const tObj = g.networkMode ? g.match.teams[side] : g.match.userTeam;
       team = tObj.data;
       tac = tObj.tactics;
+    } else if (cTeam) {
+      team = cTeam;
+      tac = this.state.tactics || (this.state.tactics = this.tacticsFor(team));
     } else {
       const side = this.state.local2p ? 0 : (sel.side === null ? 0 : sel.side);
       team = TEAMS[side === 0 ? sel.home : sel.away];
@@ -852,6 +878,12 @@ export class UI {
       if (inMatch) {
         if (g.networkMode) g.network.sendTactics(tac);
         leave();
+      } else if (cSave) {
+        g.audio.ui('ok');
+        const cb = cSave;
+        this._tacCustomTeam = null;
+        this._tacCustomSave = null;
+        cb(tac);
       } else { g.audio.ui('ok'); this.matchSetup(); }
     };
     const setFormation = (f) => {
@@ -942,7 +974,7 @@ export class UI {
       },
       done,
       ...Object.fromEntries(SLIDERS.map((s) => [`sl:${s.key}`, (d) => { tac[s.key] = clamp(Math.round((tac[s.key] + Number(d) * 0.1) * 10) / 10, 0, 1); redraw(); }])),
-    }, () => { this.state.tacSelected = null; if (inMatch) leave(); else this.teams(); }, true);
+    }, () => { this.state.tacSelected = null; if (inMatch || cTeam) leave(); else this.teams(); }, true);
   }
 
   // -------------------------------------------------------- Ajustes de partido
@@ -1126,7 +1158,7 @@ export class UI {
           ${m.training ? '<button class="mi" data-nav data-act="trFk"><span class="mi-t">PRÁCTICA: TIRO LIBRE</span></button><button class="mi" data-nav data-act="trPen"><span class="mi-t">PRÁCTICA: PENALTI</span></button><button class="mi" data-nav data-act="trOpen"><span class="mi-t">PRÁCTICA: ATAQUE ABIERTO</span></button>' : ''}
           <button class="mi" data-nav data-act="controls"><span class="mi-t">CONTROLES</span></button>
           <button class="mi" data-nav data-act="settings"><span class="mi-t">AJUSTES</span></button>
-          ${(!isOnline || isHost) ? '<button class="mi" data-nav data-act="restart"><span class="mi-t">REINICIAR PARTIDO</span></button>' : ''}
+          ${((!isOnline || isHost) && !g.lastCfg?.career) ? '<button class="mi" data-nav data-act="restart"><span class="mi-t">REINICIAR PARTIDO</span></button>' : ''}
           <button class="mi" data-nav data-act="quit"><span class="mi-t">SALIR AL MENÚ</span></button>
         </nav>
       </div>
@@ -1314,10 +1346,11 @@ export class UI {
       : '';
     const soHtml = so ? `<div class="mp-notice">Tanda de penaltis: ${esc(h.short)} ${so.score[0]} - ${so.score[1]} ${esc(a.short)}</div>` : '';
     const isCup = !!(g.lastCfg && g.lastCfg.tournament);
+    const isCareer = !!(g.lastCfg && g.lastCfg.career);
 
     this.render('full', `
       <div class="report">
-        <div class="report-tag">${isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO'}</div>
+        <div class="report-tag">${isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO'}</div>
         <h1 class="verdict">${esc(verdict)}</h1>
         <div class="pause-score big">${this.scoreLine(m)}</div>
         ${soHtml}
@@ -1325,13 +1358,15 @@ export class UI {
         ${mvpHtml}
         ${this.statsTable(m)}
         <div class="report-btns">
+          ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}
           ${isCup ? '<button class="btn go big" data-nav data-default data-act="cup">VER CUADRO DE COPA ▶</button>' : ''}
-          ${(!isCup && (!isOnline || isHost)) ? '<button class="btn" data-nav data-act="again">REVANCHA</button>' : ''}
+          ${(!isCup && !isCareer && (!isOnline || isHost)) ? '<button class="btn" data-nav data-act="again">REVANCHA</button>' : ''}
           ${isHost ? '<button class="btn" data-nav data-act="lobby">VOLVER A LA SALA</button>' : ''}
-          <button class="btn ${isCup ? '' : 'go'}" data-nav ${isCup ? '' : 'data-default'} data-act="menu">VOLVER AL MENÚ</button>
+          <button class="btn ${(isCup || isCareer) ? '' : 'go'}" data-nav ${(isCup || isCareer) ? '' : 'data-default'} data-act="menu">VOLVER AL MENÚ</button>
         </div>
       </div>
     `, {
+      careerHub: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.careerHub(); },
       cup: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.cup(); },
       again: () => g.restartMatch(),
       lobby: () => g.network.returnToLobby(),

@@ -18,6 +18,7 @@ import { AudioEngine } from '../audio/Audio.js';
 import { UI } from '../ui/UI.js';
 import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
 import { Network } from './Network.js';
+import { recordPlayedMatch } from './Career.js';
 
 const QUALITY = {
   baja: { dpr: 0.8, shadows: 0, crowd: 0.5 },
@@ -858,6 +859,23 @@ export class Game {
         }
         if (this.lastCfg.tournament) {
           this.advanceTournament(d.winner ? d.winner.side : null);
+        }
+        if (this.lastCfg.career && this.save.data.career) {
+          const c = this.save.data.career;
+          const prevTitles = c.careerStats?.titles || 0;
+          const cres = recordPlayedMatch(c, m, d.winner ? d.winner.side : null);
+          if (u.score > o.score || shootoutWin) this.unlockAch('career_win');
+          if (cres?.leagueChampion) {
+            this.unlockAch('league_champ');
+            this.save.addTrophy({ name: `Liga Sudamericana (Temp. ${c.season})`, team: u.name });
+          }
+          if (cres?.cupChampion) this.unlockAch('cup_champ');
+          if (cres?.promoted) this.unlockAch('promotion_champ');
+          if (cres?.doubleChampion) this.unlockAch('double_champ');
+          if ((c.careerStats?.titles || 0) > prevTitles && !cres?.leagueChampion) {
+            this.save.addTrophy({ name: `Copa Carrera (Temp. ${c.season})`, team: u.name });
+          }
+          this.save.save();
         }
       }
       this.later(3, () => {

@@ -22,11 +22,11 @@ export class Player {
     this.x = 0; this.y = 0; this.z = 0;
     this.vx = 0; this.vz = 0;
     this.facing = team.dir > 0 ? 0 : Math.PI;
-    this.stamina = 1;
+    this.fatigue = clamp(entry.player.initialFatigue || 0, 0, 0.55);
+    this.stamina = clamp(1 - this.fatigue * 0.75, 0.45, 1);
     this.sprintBlend = 0;
     this.stride = 0;
     this.pace = 'idle';
-    this.fatigue = 0;
     this.surface = 'soleado';
     this.state = 'free';
     this.stateT = 0;

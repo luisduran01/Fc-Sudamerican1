@@ -61,7 +61,7 @@ export class MatchView {
     for (const e of benchList1) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short });
     const refOffset = entries.length;
     for (let i = 0; i < 3; i++) entries.push({ kit: REFEREE_KIT, number: '' });
-    const atlas = kitAtlas(entries, (setup.quality ?? 1) >= 1 ? 256 : 128);
+    const atlas = kitAtlas(entries, (setup.quality ?? 1) >= 1 ? 384 : 192);
     this.atlasTex = r.texture(atlas.canvas, { aniso: 4 });
     this.figures = new Figures(r, this.scene, this.atlasTex, ENTITIES + 2);
     this.looks = setup.roster.map((e, i) => makeLook(e.data, e.kit, atlas.rects[i], e.isGK, i));

@@ -14,6 +14,14 @@ export const ACHIEVEMENTS = [
   { id: 'copa_champ', name: 'CAMPEÓN DE AMÉRICA', desc: 'Conquista la Copa Sudamericana.' },
   { id: 'streak_3', name: 'RACHA GANADORA', desc: 'Encadena 3 victorias seguidas.' },
   { id: 'online_win', name: 'REINADO EN LÍNEA', desc: 'Consigue una victoria en multijugador online.' },
+  { id: 'career_win', name: 'PRIMER PASO COMO DT', desc: 'Gana tu primer partido oficial en Modo Carrera.' },
+  { id: 'league_champ', name: 'CAMPEÓN DE LIGA', desc: 'Termina 1.º en la Liga Sudamericana del Modo Carrera.' },
+  { id: 'double_champ', name: 'DOBLETE HISTÓRICO', desc: 'Gana Liga y Copa en la misma temporada de Carrera.' },
+  { id: 'big_signing', name: 'FICHAJE ESTELAR', desc: 'Ficha a un jugador de media 83 o superior en Carrera.' },
+  { id: 'youth_debut', name: 'JOYA DE LA CANTERA', desc: 'Asciende a un juvenil al primer equipo en Modo Carrera.' },
+  { id: 'cup_champ', name: 'REY DE COPAS', desc: 'Gana la Copa Sudamericana dentro del Modo Carrera.' },
+  { id: 'promotion_champ', name: 'PASAPORTE A PRIMERA', desc: 'Consigue el ascenso a Primera División en Modo Carrera.' },
+  { id: 'transfer_master', name: 'DIRECTOR DEPORTIVO', desc: 'Completa 5 fichajes o cesiones en tu Modo Carrera.' },
 ];
 
 function defaults() {

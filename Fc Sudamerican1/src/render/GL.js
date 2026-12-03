@@ -108,10 +108,12 @@ void main() {
     vec3 n = normalize(vN);
     if (!gl_FrontFacing) n = -n;
     float ndl = max(dot(n, uSun), 0.0);
+    float wrapNdl = max((dot(n, uSun) + 0.18) / 1.18, 0.0);
+    float diff = mix(ndl, wrapNdl, 0.34);
     float sh = 1.0;
     if (uFlags.w > 0.5 && uShadowOn > 0.5) sh = mix(0.42, 1.0, shadow(ndl));
     vec3 hemi = mix(uGround, uSky, n.y * 0.5 + 0.5);
-    vec3 light = hemi + uSunCol * ndl * sh;
+    vec3 light = hemi + uSunCol * diff * sh;
     vec3 v = normalize(uCam - vW);
     vec3 specSum = vec3(0.0);
     if (uSpec > 0.0) {

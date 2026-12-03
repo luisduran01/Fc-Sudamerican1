@@ -4,25 +4,41 @@
 
 import { clamp, smoothstep, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
-import { unitLimb, unitSphere, unitTorso, unitBox } from './Geo.js';
+import {
+  unitLimb, unitSphere, unitTorso, unitBox,
+  unitPelvis, unitShorts, unitThigh, unitCalf,
+  unitUpperArm, unitForearm, unitHand, unitBoot,
+  unitHead, unitHair,
+} from './Geo.js';
 
 const R = M.create(), SP = M.create(), J = M.create(), K = M.create(), T = M.create(), H = M.create();
 
-const BOOTS = [[0.08, 0.08, 0.09], [0.95, 0.95, 0.95], [0.95, 0.35, 0.1], [0.1, 0.75, 0.9], [0.9, 0.9, 0.15]];
+const BOOTS = [[0.09, 0.09, 0.11], [0.94, 0.94, 0.96], [0.95, 0.34, 0.1], [0.1, 0.74, 0.92], [0.92, 0.86, 0.14], [0.78, 0.14, 0.24]];
 
-/** Aspecto fijo de una figura (colores, estatura, celda del atlas de camisetas). */
+/** Aspecto fijo de una figura (colores, estatura, complexión, rostro y equipación). */
 export function makeLook(data, kit, rect, isGK, seed = 0) {
   const sleeveCol = kit.pattern === 'sleeves' ? kit.accent : kit.shirt;
+  const num = data.number || 0;
+  const tag = seed * 7 + num;
+  const hair = hexToRgb(data.hair || '#1b1512');
+  const skin = hexToRgb(data.skin || '#e6b38c');
+  let hairStyle = data.hairStyle ?? 0;
+  if (hairStyle === 1 && (seed + num) % 5 === 0) hairStyle = 4; // algunos jugadores totalmente rapados
+  const beard = (seed * 3 + num) % 3 === 0;
+  const build = 0.95 + ((tag % 7) * 0.018) + (isGK ? 0.035 : 0);
   return {
     h: data.height || 1,
+    build,
     sleeve: hexToRgb(sleeveCol),
     shorts: hexToRgb(kit.shorts),
     socks: hexToRgb(kit.socks),
-    skin: hexToRgb(data.skin || '#e6b38c'),
-    hair: hexToRgb(data.hair || '#1b1512'),
-    hairStyle: data.hairStyle ?? 0,
-    boots: BOOTS[(seed * 7 + (data.number || 0)) % BOOTS.length],
-    gloves: isGK ? [0.96, 0.96, 0.96] : null,
+    skin,
+    hair,
+    hairStyle,
+    beard,
+    beardCol: [hair[0] * 0.6 + skin[0] * 0.4, hair[1] * 0.6 + skin[1] * 0.4, hair[2] * 0.6 + skin[2] * 0.4],
+    boots: BOOTS[tag % BOOTS.length],
+    gloves: isGK ? [0.96, 0.96, 0.97] : null,
     longSleeve: !!isGK,
     rect,
     flag: null,
@@ -33,16 +49,51 @@ export class Figures {
   constructor(r, scene, atlasTex, capacity = 40) {
     this.limbGeo = r.geometry(unitLimb(10));
     this.sphereGeo = r.geometry(unitSphere(12, 8));
-    this.torsoGeo = r.geometry(unitTorso(18));
+    this.torsoGeo = r.geometry(unitTorso(24));
+    this.pelvisGeo = r.geometry(unitPelvis());
+    this.shortsGeo = r.geometry(unitShorts());
+    this.thighGeo = r.geometry(unitThigh());
+    this.calfGeo = r.geometry(unitCalf());
+    this.armGeo = r.geometry(unitUpperArm());
+    this.forearmGeo = r.geometry(unitForearm());
+    this.handGeo = r.geometry(unitHand(false));
+    this.gloveGeo = r.geometry(unitHand(true));
+    this.bootGeo = r.geometry(unitBoot());
+    this.headGeo = r.geometry(unitHead());
+    this.hairGeos = [0, 1, 2, 3].map((s) => r.geometry(unitHair(s)));
     this.boxGeo = r.geometry(unitBox());
-    this.limbs = r.batch(this.limbGeo, capacity * 12);
-    this.spheres = r.batch(this.sphereGeo, capacity * 13);
+
+    this.limbs = r.batch(this.limbGeo, capacity * 2);
+    this.spheres = r.batch(this.sphereGeo, capacity * 6);
     this.torsos = r.batch(this.torsoGeo, capacity);
+    this.pelvis = r.batch(this.pelvisGeo, capacity);
+    this.shorts = r.batch(this.shortsGeo, capacity * 2);
+    this.thighs = r.batch(this.thighGeo, capacity * 2);
+    this.calves = r.batch(this.calfGeo, capacity * 2);
+    this.arms = r.batch(this.armGeo, capacity * 2);
+    this.forearms = r.batch(this.forearmGeo, capacity * 2);
+    this.hands = r.batch(this.handGeo, capacity * 2);
+    this.gloves = r.batch(this.gloveGeo, 10);
+    this.boots = r.batch(this.bootGeo, capacity * 2);
+    this.heads = r.batch(this.headGeo, capacity);
+    this.hairs = this.hairGeos.map((g) => r.batch(g, capacity));
     this.boxes = r.batch(this.boxGeo, capacity * 3);
-    this.mat = { map: atlasTex, spec: 0.16 };
-    scene.add({ geo: this.limbGeo, batch: this.limbs, mat: { spec: 0.14 }, castShadow: true });
-    scene.add({ geo: this.sphereGeo, batch: this.spheres, mat: { spec: 0.18 }, castShadow: true });
+
+    this.mat = { map: atlasTex, spec: 0.15 };
     this.torsoItem = scene.add({ geo: this.torsoGeo, batch: this.torsos, mat: this.mat, castShadow: true });
+    scene.add({ geo: this.pelvisGeo, batch: this.pelvis, mat: { spec: 0.12 }, castShadow: true });
+    scene.add({ geo: this.shortsGeo, batch: this.shorts, mat: { spec: 0.12 }, castShadow: true });
+    scene.add({ geo: this.thighGeo, batch: this.thighs, mat: { spec: 0.13 }, castShadow: true });
+    scene.add({ geo: this.calfGeo, batch: this.calves, mat: { spec: 0.14 }, castShadow: true });
+    scene.add({ geo: this.armGeo, batch: this.arms, mat: { spec: 0.14 }, castShadow: true });
+    scene.add({ geo: this.forearmGeo, batch: this.forearms, mat: { spec: 0.14 }, castShadow: true });
+    scene.add({ geo: this.handGeo, batch: this.hands, mat: { spec: 0.12 }, castShadow: true });
+    scene.add({ geo: this.gloveGeo, batch: this.gloves, mat: { spec: 0.22 }, castShadow: true });
+    scene.add({ geo: this.bootGeo, batch: this.boots, mat: { spec: 0.36 }, castShadow: true });
+    scene.add({ geo: this.headGeo, batch: this.heads, mat: { spec: 0.13 }, castShadow: true });
+    for (let i = 0; i < 4; i++) scene.add({ geo: this.hairGeos[i], batch: this.hairs[i], mat: { spec: 0.08 }, castShadow: true });
+    scene.add({ geo: this.limbGeo, batch: this.limbs, mat: { spec: 0.12 }, castShadow: true });
+    scene.add({ geo: this.sphereGeo, batch: this.spheres, mat: { spec: 0.14 }, castShadow: true });
     scene.add({ geo: this.boxGeo, batch: this.boxes, mat: { spec: 0.12 }, castShadow: true });
   }
 
@@ -50,6 +101,17 @@ export class Figures {
     this.limbs.reset();
     this.spheres.reset();
     this.torsos.reset();
+    this.pelvis.reset();
+    this.shorts.reset();
+    this.thighs.reset();
+    this.calves.reset();
+    this.arms.reset();
+    this.forearms.reset();
+    this.hands.reset();
+    this.gloves.reset();
+    this.boots.reset();
+    this.heads.reset();
+    for (const h of this.hairs) h.reset();
     this.boxes.reset();
   }
 
@@ -70,6 +132,7 @@ export class Figures {
     const holds = Math.floor(rem / 10);
     const aux = (rem % 10) - 2;
     const h = look.h;
+    const bw = look.build || 1;
     const A = clamp(speed / 7.5, 0, 1);
     const walking = speed >= 0.35 && speed < 3.2;
     const jogging = speed >= 3.2 && speed < 6.1;
@@ -117,7 +180,6 @@ export class Figures {
         headYaw = Math.sin(time * 1.15 + x * 0.4 + z * 0.3) * 0.13;
       }
     } else {
-      // Respiración natural y escaneo de entorno en reposo
       const br = Math.sin(time * 1.85 + x * 0.7 + z);
       shLx += br * 0.03; shRx -= br * 0.03;
       lean += br * 0.008;
@@ -179,7 +241,6 @@ export class Figures {
         const k = [0.56, 1.0, 0.94, 0.78, 1.15, 1.22][clamp(aux, 0, 5)] || 0.65;
         const pc = 0.4;
         if (aux === 4) {
-          // Volea / tijera acrobática en el aire
           const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
           ground = false;
           yOff += 0.28 * air;
@@ -219,7 +280,7 @@ export class Figures {
         }
         break;
       }
-      case 2: // quitar de pie: aux 0 estocada frontal, aux 1 carga hombro con hombro
+      case 2:
         if (aux === 1) {
           roll = 0.36; lean = 0.24; torsoYaw = -0.38;
           thL = 0.24; thR = 0.12; knL = 0.48; knR = 0.52;
@@ -233,7 +294,7 @@ export class Figures {
           shLz = 0.85; shRz = 0.85; shLx = -0.35; shRx = -0.35;
         }
         break;
-      case 3: { // entrada deslizante
+      case 3: {
         const e = smoothstep(0, 0.2, prog);
         const settle = smoothstep(0.55, 0.95, prog);
         pitch = -1.24 * e + settle * 0.18;
@@ -248,7 +309,7 @@ export class Figures {
         roll = Math.sin(prog * Math.PI) * 0.14;
         break;
       }
-      case 4: { // en el suelo / levantándose
+      case 4: {
         ground = false;
         if (aux === 1) {
           const e = 1 - smoothstep(0.25, 1, prog);
@@ -269,7 +330,7 @@ export class Figures {
         }
         break;
       }
-      case 5: { // salto (0 cabezazo, 1 salto alto/celebración, 2 cabezazo en plancha, 3 esquiva)
+      case 5: {
         ground = false;
         const up = Math.sin(clamp(prog, 0, 1) * Math.PI);
         if (aux === 1) {
@@ -277,7 +338,6 @@ export class Figures {
           thL = 0.25 * up; knL = 0.65 * up + 0.1; thR = -0.05 * up; knR = 0.45 * up + 0.1;
           lean = 0.06;
         } else if (aux === 2) {
-          // Cabezazo en plancha hacia adelante
           pitch = 1.12 * up;
           hipOff = -0.16 * up;
           lean = 0.18 * up;
@@ -285,7 +345,6 @@ export class Figures {
           thL = -0.25 * up; thR = -0.18 * up; knL = 0.85 * up; knR = 0.72 * up;
           head = prog > 0.35 && prog < 0.68 ? -0.32 : 0.25;
         } else if (aux === 3) {
-          // Salto de valla / esquiva de entrada
           thL = 0.65 * up; knL = 1.12 * up + 0.1;
           thR = 0.48 * up; knR = 0.96 * up + 0.1;
           shLx = 0.55; shRx = 0.55; shLz = 0.75; shRz = 0.75; elL = 0.7; elR = 0.7;
@@ -298,7 +357,7 @@ export class Figures {
         }
         break;
       }
-      case 6: { // atajar: estirada del portero (0 blocaje frontal, ±1 esquina, ±2 escuadra)
+      case 6: {
         ground = false;
         const e = smoothstep(0, 0.28, prog);
         if (aux === 0) {
@@ -322,11 +381,11 @@ export class Figures {
         }
         break;
       }
-      case 7: // portero con el balón en las manos
+      case 7:
         shLx = 1.02; shRx = 1.02; elL = 1.38; elR = 1.38; shLz = -0.04; shRz = -0.04;
         headYaw = Math.sin(time * 2.2) * 0.26;
         break;
-      case 8: { // saque de banda
+      case 8: {
         if (prog < 0.48) {
           shLx = 3.25; shRx = 3.25; elL = 0.7; elR = 0.7; lean = -0.22 * (prog / 0.48);
         } else {
@@ -337,7 +396,7 @@ export class Figures {
         thL = 0.15; thR = -0.2; knL = 0.2; knR = 0.2;
         break;
       }
-      case 9: { // celebración
+      case 9: {
         if (aux === 2) {
           const j = Math.abs(Math.sin(prog * 6.5 + x));
           yOff = j * 0.24;
@@ -357,10 +416,10 @@ export class Figures {
         }
         break;
       }
-      case 10: // trastabillado
+      case 10:
         lean = 0.42; roll = Math.sin(time * 18) * 0.14; shLz = 0.85; shRz = 0.92; shLx += 0.35;
         break;
-      case 11: // gestos arbitrales
+      case 11:
         if (aux === 1) { shRx = 1.5; elR = 0.05; }
         else if (aux === 2 || aux === 3) { shRx = 2.95; elR = 0.1; card = aux; }
         else if (aux === 4) { shLx = 1.1; elL = 2.2; shRx = 1.5; elR = 0.05; }
@@ -392,60 +451,70 @@ export class Figures {
     const L = this.limbs, S = this.spheres;
     const sk = look.skin, sl = look.sleeve, sh = look.shorts, so = look.socks, bt = look.boots;
 
-    // Pelvis
-    M.translate(T, R, 0, 0.03 * h, 0);
-    M.scale(T, T, 0.185 * h, 0.14 * h, 0.14 * h);
-    S.push(T, sh[0], sh[1], sh[2]);
+    // Pelvis anatómica
+    M.translate(T, R, 0, 0.04 * h, 0);
+    M.scale(T, T, 0.182 * h * bw, 0.135 * h, 0.136 * h * bw);
+    this.pelvis.push(T, sh[0], sh[1], sh[2]);
 
-    // Tronco (con torsión axial realista)
+    // Torso atlético con torsión axial
     M.rotateX(SP, R, lean);
     if (torsoYaw) M.rotateY(SP, SP, torsoYaw);
     M.translate(T, SP, 0, 0.03 * h, 0);
-    M.scale(T, T, 0.228 * h, 0.52 * h, 0.148 * h);
+    M.scale(T, T, 0.228 * h * bw, 0.525 * h, 0.148 * h * bw);
     const rc = look.rect;
     this.torsos.push(T, 1, 1, 1, 1, rc[0], rc[1], rc[2], rc[3]);
 
-    // Cuello y cabeza
-    M.translate(T, SP, 0, 0.63 * h, 0);
-    M.scale(T, T, 0.046 * h, 0.09 * h, 0.046 * h);
+    // Cuello, cabeza esculpida con rostro, barba opcional y peinado 3D
+    M.translate(T, SP, 0, 0.625 * h, -0.005 * h);
+    M.scale(T, T, 0.046 * h * bw, 0.092 * h, 0.048 * h);
     L.push(T, sk[0], sk[1], sk[2]);
-    M.translate(H, SP, 0, 0.715 * h, 0.012 * h);
+
+    M.translate(H, SP, 0, 0.72 * h, 0.014 * h);
     if (headYaw) M.rotateY(H, H, headYaw);
     if (head) M.rotateX(H, H, head);
-    M.scale(T, H, 0.098 * h, 0.12 * h, 0.106 * h);
-    S.push(T, sk[0], sk[1], sk[2]);
-    if (look.hairStyle !== 1) {
-      const big = look.hairStyle === 2 ? 1.1 : 1;
-      M.translate(T, H, 0, 0.032 * h, -0.016 * h);
-      M.scale(T, T, 0.103 * h * big, 0.1 * h * big, 0.108 * h * big);
-      S.push(T, look.hair[0], look.hair[1], look.hair[2]);
+    M.scale(T, H, 0.098 * h, 0.122 * h, 0.108 * h);
+    this.heads.push(T, sk[0], sk[1], sk[2]);
+    if (look.beard) {
+      M.translate(T, H, 0, -0.058 * h, 0.028 * h);
+      M.scale(T, T, 0.08 * h, 0.06 * h, 0.082 * h);
+      S.push(T, look.beardCol[0], look.beardCol[1], look.beardCol[2]);
+    }
+    if (look.hairStyle < 4) {
+      const hs = clamp(look.hairStyle, 0, 3);
+      M.scale(T, H, 0.098 * h, 0.122 * h, 0.108 * h);
+      this.hairs[hs].push(T, look.hair[0], look.hair[1], look.hair[2]);
     }
 
-    // Brazos (side = +1 izquierdo, -1 derecho)
+    // Brazos esculpidos (side = +1 izquierdo, -1 derecho)
     for (let side = 1; side >= -1; side -= 2) {
       const sx = side > 0 ? shLx : shRx, sz = side > 0 ? shLz : shRz, el = side > 0 ? elL : elR;
-      M.translate(J, SP, side * 0.214 * h, 0.52 * h, 0);
+      M.translate(J, SP, side * 0.214 * h * bw, 0.52 * h, 0);
       M.rotateZ(J, J, side * sz);
       M.rotateX(J, J, -sx);
-      M.scale(T, J, 0.068 * h, 0.068 * h, 0.068 * h);
+      M.scale(T, J, 0.068 * h * bw, 0.068 * h * bw, 0.068 * h * bw);
       S.push(T, sl[0], sl[1], sl[2]);
-      M.scale(T, J, 0.054 * h, 0.27 * h, 0.054 * h);
-      L.push(T, sl[0], sl[1], sl[2]);
-      // Brazalete de capitán en el brazo izquierdo
+      M.scale(T, J, 0.056 * h * bw, 0.272 * h, 0.056 * h * bw);
+      this.arms.push(T, sl[0], sl[1], sl[2]);
       if (side > 0 && captain) {
         M.translate(T, J, 0, -0.17 * h, 0);
-        M.scale(T, T, 0.118 * h, 0.055 * h, 0.118 * h);
+        M.scale(T, T, 0.118 * h * bw, 0.052 * h, 0.118 * h * bw);
         this.boxes.push(T, 1, 0.84, 0.12);
       }
       M.translate(K, J, 0, -0.27 * h, 0);
       M.rotateX(K, K, -el);
-      M.scale(T, K, 0.047 * h, 0.25 * h, 0.047 * h);
-      if (look.longSleeve) L.push(T, sl[0], sl[1], sl[2]);
-      else L.push(T, sk[0], sk[1], sk[2]);
-      M.translate(T, K, 0, -0.27 * h, 0);
+      M.scale(T, K, 0.048 * h * bw, 0.252 * h, 0.048 * h * bw);
+      if (look.longSleeve) this.forearms.push(T, sl[0], sl[1], sl[2]);
+      else this.forearms.push(T, sk[0], sk[1], sk[2]);
+
+      M.translate(T, K, 0, -0.242 * h, 0);
       const g = look.gloves;
-      if (g) { M.scale(T, T, 0.06 * h, 0.068 * h, 0.052 * h); S.push(T, g[0], g[1], g[2]); }
-      else { M.scale(T, T, 0.04 * h, 0.046 * h, 0.036 * h); S.push(T, sk[0], sk[1], sk[2]); }
+      if (g) {
+        M.scale(T, T, 0.056 * h, 0.095 * h, 0.052 * h);
+        this.gloves.push(T, g[0], g[1], g[2]);
+      } else {
+        M.scale(T, T, 0.042 * h, 0.08 * h, 0.04 * h);
+        this.hands.push(T, sk[0], sk[1], sk[2]);
+      }
       if (side < 0 && (card || look.flag)) {
         M.translate(T, K, 0, -0.36 * h, 0);
         if (card) {
@@ -459,30 +528,30 @@ export class Figures {
       }
     }
 
-    // Piernas con rodilla articulada y rotación de tobillo en las botas
+    // Piernas anatómicas: pantalón corto, muslo, rodilla, gemelo, media y bota con tacos
     for (let side = 1; side >= -1; side -= 2) {
       const th = side > 0 ? thL : thR;
       const kn = side > 0 ? knL : knR;
       const hz = side > 0 ? hipLz : hipRz;
       const fp = side > 0 ? footL : footR;
-      M.translate(J, R, side * 0.094 * h, 0, 0);
+      M.translate(J, R, side * 0.094 * h * bw, 0, 0);
       if (hz) M.rotateZ(J, J, side * hz);
       M.rotateX(J, J, -th);
-      M.scale(T, J, 0.104 * h, 0.21 * h, 0.105 * h);
-      L.push(T, sh[0], sh[1], sh[2]);
-      M.scale(T, J, 0.085 * h, thighL, 0.087 * h);
-      L.push(T, sk[0], sk[1], sk[2]);
+      M.scale(T, J, 0.104 * h * bw, 0.218 * h, 0.106 * h * bw);
+      this.shorts.push(T, sh[0], sh[1], sh[2]);
+      M.scale(T, J, 0.086 * h * bw, thighL, 0.088 * h * bw);
+      this.thighs.push(T, sk[0], sk[1], sk[2]);
       M.translate(K, J, 0, -thighL, 0);
-      M.scale(T, K, 0.068 * h, 0.066 * h, 0.068 * h);
+      M.scale(T, K, 0.068 * h * bw, 0.066 * h, 0.068 * h * bw);
       S.push(T, sk[0], sk[1], sk[2]);
       M.rotateX(K, K, kn);
-      M.scale(T, K, 0.065 * h, 0.42 * h, 0.067 * h);
-      L.push(T, so[0], so[1], so[2]);
-      M.translate(T, K, 0, -0.422 * h, 0);
+      M.scale(T, K, 0.066 * h * bw, 0.422 * h, 0.068 * h * bw);
+      this.calves.push(T, so[0], so[1], so[2]);
+      M.translate(T, K, 0, -0.425 * h, 0);
       if (fp) M.rotateX(T, T, fp);
-      M.translate(T, T, 0, -0.005 * h, 0.052 * h);
-      M.scale(T, T, 0.052 * h, 0.042 * h, 0.118 * h);
-      S.push(T, bt[0], bt[1], bt[2]);
+      M.translate(T, T, 0, 0.002 * h, 0.045 * h);
+      M.scale(T, T, 0.052 * h, 0.062 * h, 0.125 * h);
+      this.boots.push(T, bt[0], bt[1], bt[2]);
     }
   }
 
