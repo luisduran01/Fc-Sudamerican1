@@ -136,7 +136,13 @@ export class UI {
       return;
     }
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' && e.target.type !== 'range') return;
+    if (tag === 'INPUT' && e.target.type !== 'range') {
+      if (e.code === 'Enter' && e.target.hasAttribute('data-mp-code')) {
+        e.preventDefault();
+        this.run('join-code');
+      }
+      return;
+    }
     const list = this.navs();
     const cur = list[this.focusIdx];
     const k = e.code;
@@ -474,9 +480,8 @@ export class UI {
     const g = this.game;
     const net = g.network;
     const mpState = this.state.mp || (this.state.mp = { playerName: 'Jugador', roomName: 'Copa Sudamericana', code: '' });
-    const rooms = net.rooms || [];
 
-    const roomListHtml = rooms.length
+    const renderRoomsListHtml = (rooms) => (rooms && rooms.length
       ? rooms.map((r) => {
         const h = TEAMS.find((t) => t.id === r.homeId) || TEAMS[0];
         const a = TEAMS.find((t) => t.id === r.awayId) || TEAMS[1];
@@ -485,11 +490,20 @@ export class UI {
           <button class="btn go" data-nav data-act="join-id" data-arg="${esc(r.id)}">UNIRSE</button>
         </div>`;
       }).join('')
-      : '<p class="mute sm">No hay salas abiertas en este momento. Crea una y comparte el código de 6 dígitos.</p>';
+      : '<p class="mute sm">No hay salas abiertas en este momento. Crea una y comparte el código de 6 dígitos.</p>');
+
+    const rooms = net.rooms || [];
+    const statusText = net.connected
+      ? `SERVIDOR EN LÍNEA${net.pingMs ? ` · ${net.pingMs} ms` : ''}`
+      : (net.status || 'Conectando…').toUpperCase();
 
     this.render('multiplayer', `
-      <header class="head"><span class="head-step">1v1</span><h1>MULTIJUGADOR</h1></header>
-      ${errorMsg ? `<div class="mp-error">${esc(errorMsg)}</div>` : ''}
+      <header class="head">
+        <span class="head-step">1v1</span>
+        <h1>MULTIJUGADOR</h1>
+        <span class="mp-net-status${net.connected ? ' ok' : ''}">${esc(statusText)}</span>
+      </header>
+      <div class="mp-error" data-mp-error${errorMsg ? '' : ' hidden'}>${esc(errorMsg)}</div>
       <div class="mp-grid">
         <section class="mp-card mp-local">
           <div class="modal-tag">MISMO TECLADO</div>
@@ -508,10 +522,10 @@ export class UI {
           <p>Partidas autoritativas en el servidor: cero desincronización, salas en directo y soporte completo de eventos y repeticiones.</p>
           <div class="mp-fields">
             <label class="sm">TU NOMBRE
-              <input data-mp-player type="text" maxlength="18" value="${esc(mpState.playerName)}" autocomplete="off">
+              <input data-mp-player data-input="mpPlayer" type="text" maxlength="18" value="${esc(mpState.playerName)}" autocomplete="off">
             </label>
             <label class="sm">NOMBRE DE LA SALA
-              <input data-mp-room type="text" maxlength="24" value="${esc(mpState.roomName)}" autocomplete="off">
+              <input data-mp-room data-input="mpRoom" type="text" maxlength="24" value="${esc(mpState.roomName)}" autocomplete="off">
             </label>
           </div>
           <div class="mp-actions-row">
@@ -519,58 +533,110 @@ export class UI {
             <button class="btn" data-nav data-act="refresh">ACTUALIZAR SALAS</button>
           </div>
           <div class="mp-join-bar">
-            <input data-mp-code type="text" inputmode="numeric" maxlength="6" placeholder="Código de 6 dígitos (ej. 428731)" value="${esc(mpState.code)}" autocomplete="off">
-            <button class="btn" data-nav data-act="join-code">UNIRSE POR CÓDIGO</button>
+            <input data-mp-code data-input="mpCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Código de 6 dígitos (ej. 428731)" value="${esc(mpState.code)}" autocomplete="off" spellcheck="false">
+            <button class="btn go" data-nav data-act="join-code">UNIRSE POR CÓDIGO</button>
           </div>
           <div class="mp-rooms-wrap">
             <div class="mp-rooms-head"><span>SALAS ABIERTAS (${rooms.length})</span></div>
-            <div class="mp-rooms-list">${roomListHtml}</div>
+            <div class="mp-rooms-list">${renderRoomsListHtml(rooms)}</div>
           </div>
         </section>
       </div>
       <div class="foot">
         <button class="btn" data-nav data-act="back">VOLVER AL MENÚ</button>
       </div>
-      ${this.hint([['ENTER', 'Elegir'], ['ESC', 'Volver']])}
+      ${this.hint([['ENTER', 'Elegir / Unirse'], ['ESC', 'Volver']])}
     `, {
       back: () => this.main(),
       local2p: () => { g.audio.ui('ok'); this.teams({ local2p: true }); },
+      mpPlayer: (val) => {
+        mpState.playerName = String(val || '').slice(0, 18);
+      },
+      mpRoom: (val) => {
+        mpState.roomName = String(val || '').slice(0, 24);
+      },
+      mpCode: (val, el) => {
+        const clean = String(val || '').replace(/\D/g, '').slice(0, 6);
+        mpState.code = clean;
+        if (el && el.value !== clean) el.value = clean;
+        const errEl = this.root.querySelector('[data-mp-error]');
+        if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+      },
       refresh: async () => {
-        try { await net.listRooms(); } catch (e) { this.multiplayer(e.message); }
+        try { await net.listRooms(); } catch (e) { setMpError(e.message); }
       },
       host: async () => {
-        const pn = this.root.querySelector('[data-mp-player]')?.value || 'Anfitrión';
-        const rn = this.root.querySelector('[data-mp-room]')?.value || 'Partida amistosa';
+        const pn = (this.root.querySelector('[data-mp-player]')?.value || mpState.playerName || 'Anfitrión').trim() || 'Anfitrión';
+        const rn = (this.root.querySelector('[data-mp-room]')?.value || mpState.roomName || 'Partida amistosa').trim() || 'Partida amistosa';
         mpState.playerName = pn; mpState.roomName = rn;
+        setMpError('');
         try {
           await net.createRoom(rn, pn);
-        } catch (e) { this.multiplayer(e.message); }
+        } catch (e) { setMpError(e.message); }
       },
       'join-code': async () => {
-        const pn = this.root.querySelector('[data-mp-player]')?.value || 'Invitado';
-        const code = (this.root.querySelector('[data-mp-code]')?.value || '').trim();
+        const pn = (this.root.querySelector('[data-mp-player]')?.value || mpState.playerName || 'Invitado').trim() || 'Invitado';
+        const rawCode = this.root.querySelector('[data-mp-code]')?.value ?? mpState.code ?? '';
+        const code = String(rawCode).replace(/\D/g, '').slice(0, 6);
         mpState.playerName = pn; mpState.code = code;
-        if (!/^\d{6}$/.test(code)) { this.multiplayer('Introduce un código válido de 6 dígitos.'); return; }
+        const codeInput = this.root.querySelector('[data-mp-code]');
+        if (codeInput && codeInput.value !== code) codeInput.value = code;
+        if (!/^\d{6}$/.test(code)) {
+          setMpError('Introduce un código válido de 6 dígitos.');
+          if (codeInput) codeInput.focus();
+          return;
+        }
+        setMpError('');
         try {
           await net.joinRoom(code, pn);
-        } catch (e) { this.multiplayer(e.message); }
+        } catch (e) { setMpError(e.message); }
       },
       'join-id': async (id) => {
-        const pn = this.root.querySelector('[data-mp-player]')?.value || 'Invitado';
+        const pn = (this.root.querySelector('[data-mp-player]')?.value || mpState.playerName || 'Invitado').trim() || 'Invitado';
         mpState.playerName = pn;
+        setMpError('');
         try {
           await net.joinRoom(id, pn);
-        } catch (e) { this.multiplayer(e.message); }
+        } catch (e) { setMpError(e.message); }
       },
     }, () => this.main(), true);
 
+    const setMpError = (msg) => {
+      if (this.screen !== 'multiplayer') return;
+      const errEl = this.root.querySelector('[data-mp-error]');
+      if (!errEl) return;
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+    };
+
+    const updateRoomsDOM = () => {
+      if (this.screen !== 'multiplayer') return;
+      const list = net.rooms || [];
+      const head = this.root.querySelector('.mp-rooms-head span');
+      const box = this.root.querySelector('.mp-rooms-list');
+      if (head) head.textContent = `SALAS ABIERTAS (${list.length})`;
+      if (box) box.innerHTML = renderRoomsListHtml(list);
+    };
+
+    const updateStatusDOM = () => {
+      if (this.screen !== 'multiplayer') return;
+      const stEl = this.root.querySelector('.mp-net-status');
+      if (!stEl) return;
+      stEl.classList.toggle('ok', !!net.connected);
+      stEl.textContent = net.connected
+        ? `SERVIDOR EN LÍNEA${net.pingMs ? ` · ${net.pingMs} ms` : ''}`
+        : (net.status || 'DESCONECTADO').toUpperCase();
+    };
+
     this._unsubNet = net.onMessage((msg) => {
-      if (msg.type === 'rooms:list' && this.screen === 'multiplayer') this.multiplayer();
-      else if ((msg.type === 'room:created' || msg.type === 'room:joined') && this.screen === 'multiplayer') this.multiplayerLobby();
-      else if (msg.type === 'room:error' && this.screen === 'multiplayer') this.multiplayer(msg.message);
+      if (this.screen !== 'multiplayer') return;
+      if (msg.type === 'rooms:list') updateRoomsDOM();
+      else if (msg.type === 'network:status') updateStatusDOM();
+      else if (msg.type === 'room:created' || msg.type === 'room:joined') this.multiplayerLobby();
+      else if (msg.type === 'room:error') setMpError(msg.message);
     });
 
-    net.listRooms().catch(() => {});
+    net.listRooms().then(() => updateStatusDOM()).catch((e) => setMpError(e.message));
   }
 
   multiplayerLobby(copied = false) {
@@ -597,7 +663,7 @@ export class UI {
         <h1>SALA: ${esc(room.name)}</h1>
         <div class="lobby-code-box">
           <span>CÓDIGO</span>
-          <b>${esc(room.id)}</b>
+          <b class="lobby-code-val">${esc(room.id)}</b>
           <button class="btn" data-act="copy">${copied ? 'COPIADO ✓' : 'COPIAR'}</button>
         </div>
       </header>
@@ -684,7 +750,25 @@ export class UI {
       ${this.hint([['ESC', 'Salir de la sala']])}
     `, {
       copy: async () => {
-        try { await navigator.clipboard.writeText(room.id); } catch { /* noop */ }
+        let ok = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(room.id);
+            ok = true;
+          }
+        } catch { /* fallback below */ }
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = room.id;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch { /* noop */ }
+        }
         this.multiplayerLobby(true);
       },
       home: (d) => cycTeam('homeId', d),
@@ -1109,7 +1193,7 @@ export class UI {
       return code.replace('Key', '').replace('Arrow', '').replace('Left', ' L').replace('Right', ' R');
     };
     const col = (title, rows, editable = true) => `<div class="col"><h3>${title}</h3><table class="keys">${rows.map(([key, label]) => {
-      const action = editable ? ({ 'W A S D': 'up', SHIFT: 'sprint', ESPACIO: 'pass', 'ALT o V': 'through', R: 'lob', E: 'shoot', C: 'shield', X: 'feint', Z: 'skill', F: 'chip', Q: 'switch', T: 'gkRush', TAB: 'camNext', ESC: 'pause' })[key] : null;
+      const action = editable ? ({ 'W A S D': 'up', SHIFT: 'sprint', ESPACIO: 'pass', 'ALT o V': 'through', R: 'lob', E: 'shoot', J: 'jump', C: 'shield', X: 'feint', Z: 'skill', F: 'chip', Q: 'switch', T: 'gkRush', TAB: 'camNext', ESC: 'pause' })[key] : null;
       return `<tr><td>${action ? `<button class="key-edit" data-nav data-act="rebind" data-arg="${action}"><kbd>${bindingLabel(action)}</kbd></button>` : `<kbd>${key}</kbd>`}</td><td>${label}</td></tr>`;
     }).join('')}</table></div>`;
     this.render('controls', `

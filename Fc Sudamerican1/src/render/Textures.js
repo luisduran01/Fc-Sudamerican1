@@ -197,15 +197,53 @@ function drawPitch(size, mode = 'dry') {
 }
 
 export function netTexture() {
-  const c = canvas(64, 64), x = c.getContext('2d');
-  x.clearRect(0, 0, 64, 64);
-  x.strokeStyle = 'rgba(255,255,255,0.85)';
-  x.lineWidth = 3;
-  x.beginPath();
-  x.moveTo(0, 1.5); x.lineTo(64, 1.5);
-  x.moveTo(1.5, 0); x.lineTo(1.5, 64);
-  x.stroke();
-  return c;
+  return cached('net-hex-128', () => {
+    const S = 128;
+    const c = canvas(S, S), x = c.getContext('2d');
+    x.clearRect(0, 0, S, S);
+    const drawCell = (ox, oy, w, h) => {
+      const m = w * 0.24;
+      x.beginPath();
+      x.moveTo(ox + m, oy);
+      x.lineTo(ox + w - m, oy);
+      x.lineTo(ox + w, oy + h * 0.5);
+      x.lineTo(ox + w - m, oy + h);
+      x.lineTo(ox + m, oy + h);
+      x.lineTo(ox, oy + h * 0.5);
+      x.closePath();
+      x.stroke();
+    };
+    const rows = 2, cols = 2, cw = S / cols, ch = S / rows;
+    // Sombra suave del trenzado para dar volumen
+    x.strokeStyle = 'rgba(20, 26, 34, 0.28)';
+    x.lineWidth = 5.5;
+    x.lineJoin = 'round';
+    for (let r = -1; r <= rows; r++) {
+      for (let col = -1; col <= cols; col++) {
+        drawCell(col * cw + (r & 1 ? cw * 0.5 : 0), r * ch * 0.5, cw, ch);
+      }
+    }
+    // Cordón principal de nailon blanco
+    x.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    x.lineWidth = 3.1;
+    for (let r = -1; r <= rows; r++) {
+      for (let col = -1; col <= cols; col++) {
+        drawCell(col * cw + (r & 1 ? cw * 0.5 : 0), r * ch * 0.5, cw, ch);
+      }
+    }
+    // Nudos sutiles en intersecciones
+    x.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    for (let r = 0; r <= rows * 2; r++) {
+      for (let col = 0; col <= cols; col++) {
+        const kx = (col * cw + (r & 1 ? cw * 0.5 : 0)) % S;
+        const ky = (r * ch * 0.5) % S;
+        x.beginPath();
+        x.arc(kx, ky, 2.3, 0, Math.PI * 2);
+        x.fill();
+      }
+    }
+    return c;
+  });
 }
 
 export function seatsTexture() {
@@ -404,40 +442,51 @@ function pattern(x, k, ox, oy, S) {
     default:
       break;
   }
-  // Micro-trama de tejido deportivo y paneles laterales transpirables
-  x.fillStyle = 'rgba(255,255,255,0.035)';
-  for (let y = 0; y < S; y += 4) x.fillRect(ox, oy + y, S, 1.5);
-  x.fillStyle = 'rgba(0,0,0,0.09)';
-  x.fillRect(ox, oy + S * 0.15, S * 0.045, S * 0.85);
-  x.fillRect(ox + S * 0.455, oy + S * 0.15, S * 0.09, S * 0.85);
-  x.fillRect(ox + S * 0.955, oy + S * 0.15, S * 0.045, S * 0.85);
+  // Micro-trama de tejido deportivo, ribetes de hombro y paneles transpirables
+  x.fillStyle = 'rgba(255,255,255,0.038)';
+  for (let y = 0; y < S; y += 4) x.fillRect(ox, oy + y, S, 1.4);
+  x.fillStyle = 'rgba(0,0,0,0.10)';
+  x.fillRect(ox, oy + S * 0.14, S * 0.042, S * 0.86);
+  x.fillRect(ox + S * 0.458, oy + S * 0.14, S * 0.084, S * 0.86);
+  x.fillRect(ox + S * 0.958, oy + S * 0.14, S * 0.042, S * 0.86);
+  // Ribetes finos en hombros y sisas
+  x.fillStyle = accent;
+  x.fillRect(ox, oy + S * 0.055, S * 0.025, S * 0.16);
+  x.fillRect(ox + S * 0.48, oy + S * 0.055, S * 0.04, S * 0.16);
+  x.fillRect(ox + S * 0.975, oy + S * 0.055, S * 0.025, S * 0.16);
   // Sombreado anatómico sutil (pectorales, dorsales y pliegues de cintura)
   const chestG = x.createRadialGradient(ox + S * 0.75, oy + S * 0.34, S * 0.04, ox + S * 0.75, oy + S * 0.36, S * 0.22);
-  chestG.addColorStop(0, 'rgba(255,255,255,0.11)');
+  chestG.addColorStop(0, 'rgba(255,255,255,0.12)');
   chestG.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = chestG;
   x.fillRect(ox + S * 0.5, oy + S * 0.1, S * 0.5, S * 0.5);
   const backG = x.createRadialGradient(ox + S * 0.25, oy + S * 0.32, S * 0.05, ox + S * 0.25, oy + S * 0.36, S * 0.24);
-  backG.addColorStop(0, 'rgba(255,255,255,0.08)');
+  backG.addColorStop(0, 'rgba(255,255,255,0.09)');
   backG.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = backG;
   x.fillRect(ox, oy + S * 0.1, S * 0.5, S * 0.5);
-  // Cuello en V realista con ribete y costura inferior
-  const col = k.pattern === 'solid' || k.pattern === 'sleeves' ? accent : shade(shirt, -0.32);
+  // Cuello en V realista con doble ribete
+  const col = k.pattern === 'solid' || k.pattern === 'sleeves' ? accent : shade(shirt, -0.34);
   x.fillStyle = col;
-  x.fillRect(ox, oy, S, S * 0.055);
+  x.fillRect(ox, oy, S, S * 0.058);
   x.beginPath();
-  x.moveTo(ox + S * 0.68, oy + S * 0.04);
-  x.lineTo(ox + S * 0.75, oy + S * 0.125);
-  x.lineTo(ox + S * 0.82, oy + S * 0.04);
+  x.moveTo(ox + S * 0.675, oy + S * 0.04);
+  x.lineTo(ox + S * 0.75, oy + S * 0.132);
+  x.lineTo(ox + S * 0.825, oy + S * 0.04);
   x.closePath();
   x.fill();
-  x.fillStyle = 'rgba(0,0,0,0.22)';
+  x.strokeStyle = 'rgba(255,255,255,0.35)';
+  x.lineWidth = Math.max(1, S * 0.004);
+  x.stroke();
+  // Etiqueta tejida en el bajo de la camiseta
+  x.fillStyle = 'rgba(255,255,255,0.22)';
+  x.fillRect(ox + S * 0.85, oy + S * 0.92, S * 0.045, S * 0.028);
+  x.fillStyle = 'rgba(0,0,0,0.24)';
   x.fillRect(ox, oy + S * 0.96, S, S * 0.04);
   const g = x.createLinearGradient(0, oy, 0, oy + S);
   g.addColorStop(0, 'rgba(255,255,255,0.09)');
   g.addColorStop(0.5, 'rgba(0,0,0,0)');
-  g.addColorStop(1, 'rgba(0,0,0,0.20)');
+  g.addColorStop(1, 'rgba(0,0,0,0.22)');
   x.fillStyle = g;
   x.fillRect(ox, oy, S, S);
 }
@@ -445,7 +494,7 @@ function pattern(x, k, ox, oy, S) {
 /**
  * Atlas de camisetas: una celda por jugador con el dibujo de la equipación,
  * el dorsal grande a la espalda, el nombre y el dorsal pequeño en el pecho.
- * entries: [{ kit, number, name }]
+ * entries: [{ kit, number, name, team? }]
  */
 export function kitAtlas(entries, cell = 384) {
   const cols = 8, rows = Math.ceil(entries.length / cols);
@@ -481,37 +530,45 @@ export function kitAtlas(entries, cell = 384) {
         x.fillText(e.name.toUpperCase(), 0, -S * 0.29, S * 0.78);
       }
       x.restore();
-      // Pecho (u = 0.75): marca técnica, dorsal pequeño, escudo y banda de patrocinio sutil
+      // Pecho (u = 0.75): marca técnica, dorsal pequeño, escudo oficial y patrocinador
       x.save();
-      x.translate(ox + S * 0.69, oy + S * 0.28);
+      x.translate(ox + S * 0.68, oy + S * 0.28);
       x.scale(squeeze, 1);
-      x.font = `800 ${S * 0.135}px ${FONT}`;
+      x.font = `800 ${S * 0.13}px ${FONT}`;
       x.fillStyle = e.kit.num;
       x.fillText(num, 0, 0);
       x.restore();
       // Escudo del club en el pecho izquierdo
-      x.save();
-      x.translate(ox + S * 0.815, oy + S * 0.275);
-      x.fillStyle = e.kit.accent;
-      x.beginPath();
-      x.moveTo(0, -S * 0.038);
-      x.lineTo(S * 0.024, -S * 0.025);
-      x.lineTo(S * 0.02, S * 0.025);
-      x.lineTo(0, S * 0.044);
-      x.lineTo(-S * 0.02, S * 0.025);
-      x.lineTo(-S * 0.024, -S * 0.025);
-      x.closePath();
-      x.fill();
-      x.strokeStyle = 'rgba(255,255,255,0.88)';
-      x.lineWidth = Math.max(1.5, S * 0.006);
-      x.stroke();
-      x.restore();
+      if (e.team) {
+        x.save();
+        x.translate(ox + S * 0.82, oy + S * 0.275);
+        x.scale(squeeze * 1.15, 1);
+        drawCrest(x, e.team, 0, 0, S * 0.115);
+        x.restore();
+      } else {
+        x.save();
+        x.translate(ox + S * 0.815, oy + S * 0.275);
+        x.fillStyle = e.kit.accent;
+        x.beginPath();
+        x.moveTo(0, -S * 0.038);
+        x.lineTo(S * 0.024, -S * 0.025);
+        x.lineTo(S * 0.02, S * 0.025);
+        x.lineTo(0, S * 0.044);
+        x.lineTo(-S * 0.02, S * 0.025);
+        x.lineTo(-S * 0.024, -S * 0.025);
+        x.closePath();
+        x.fill();
+        x.strokeStyle = 'rgba(255,255,255,0.88)';
+        x.lineWidth = Math.max(1.5, S * 0.006);
+        x.stroke();
+        x.restore();
+      }
       // Detalle frontal limpio tipo patrocinador deportivo
       x.save();
-      x.translate(ox + S * 0.75, oy + S * 0.48);
+      x.translate(ox + S * 0.75, oy + S * 0.485);
       x.scale(squeeze, 1);
       x.font = `800 ${S * 0.075}px ${FONT}`;
-      x.fillStyle = light ? 'rgba(255,255,255,0.82)' : 'rgba(15,20,30,0.82)';
+      x.fillStyle = light ? 'rgba(255,255,255,0.84)' : 'rgba(15,20,30,0.84)';
       x.fillText('NORTEK', 0, 0, S * 0.36);
       x.restore();
     }

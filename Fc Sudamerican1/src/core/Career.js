@@ -49,6 +49,66 @@ export const SCOUT_MISSIONS = [
   { id: 'expiring', name: 'Oportunidades de Contrato', cost: 0.45, desc: 'Detecta 8 futbolistas en su último año de contrato o libres.' },
 ];
 
+export const TACTICAL_VISIONS = [
+  { id: 'gegenpress', name: 'Gegenpressing', desc: 'Presión tras pérdida, ritmo alto y transiciones agresivas.', preferred: ['sweeper', 'stopper', 'wingback', 'box2box', 'destroyer', 'inside', 'poacher'] },
+  { id: 'tikitaka', name: 'Tiki-Taka', desc: 'Posesión asociativa, circulación limpia y amplitud interior.', preferred: ['sweeper', 'ballplay', 'wingback', 'deepplay', 'playmaker', 'false9', 'inside'] },
+  { id: 'counter', name: 'Contraataque Rápido', desc: 'Bloque medio compacto y rupturas verticales al espacio.', preferred: ['trad', 'stopper', 'destroyer', 'box2box', 'winger', 'poacher'] },
+  { id: 'wings', name: 'Juego por Bandas', desc: 'Desbordes profundos, centros tensos y presencia aérea en el área.', preferred: ['trad', 'wingback', 'box2box', 'winger', 'target'] },
+  { id: 'catenaccio', name: 'Catenaccio Moderno', desc: 'Seguridad defensiva, duelos físicos y máxima eficacia en áreas.', preferred: ['trad', 'stopper', 'ballplay', 'destroyer', 'deepplay', 'target', 'poacher'] },
+];
+
+export const PLAYER_ROLES = {
+  GK: [
+    { id: 'sweeper', name: 'Portero Líbero' },
+    { id: 'trad', name: 'Arquero Clásico' },
+  ],
+  DEF: [
+    { id: 'ballplay', name: 'Central con Salida' },
+    { id: 'stopper', name: 'Marcador Férreo' },
+    { id: 'wingback', name: 'Carrilero Profundo' },
+  ],
+  MID: [
+    { id: 'deepplay', name: 'Organizador' },
+    { id: 'box2box', name: 'Todoterreno' },
+    { id: 'destroyer', name: 'Pivote Contención' },
+    { id: 'playmaker', name: 'Enganche Clásico' },
+  ],
+  ATT: [
+    { id: 'poacher', name: 'Cazagoles' },
+    { id: 'false9', name: 'Falso 9' },
+    { id: 'winger', name: 'Extremo Puro' },
+    { id: 'inside', name: 'Delantero Interior' },
+    { id: 'target', name: 'Referente de Área' },
+  ],
+};
+
+export const LIVE_INSTRUCTIONS = [
+  { id: 'balanced', name: 'EQUILIBRIO', attMod: 0, possMod: 0, fatMod: 0, desc: 'Plan táctico base sin desgaste extra.' },
+  { id: 'press', name: 'PRESIÓN ALTA', attMod: 0.9, possMod: 3, fatMod: 0.05, desc: '+Recuperación arriba y ritmo ofensivo.' },
+  { id: 'counter', name: 'CONTRAGOLPE', attMod: 0.5, possMod: -4, fatMod: -0.02, desc: 'Cede balón y golpea con transiciones.' },
+  { id: 'control', name: 'TIKI-TAKA', attMod: 0.2, possMod: 6, fatMod: -0.01, desc: '+Posesión y control del mediocampo.' },
+];
+
+export function getRolesForPos(pos) {
+  const line = LINE_OF[pos] || 'MID';
+  return PLAYER_ROLES[line] || PLAYER_ROLES.MID;
+}
+
+export function computeReleaseClause(ovr, value) {
+  return Math.round(clamp(value * (ovr >= 82 ? 1.28 : 1.18), 0.4, 90) * 10) / 10;
+}
+
+function defaultRoleForPos(pos) {
+  if (pos === 'GK') return 'trad';
+  if (pos === 'LB' || pos === 'RB' || pos === 'LWB' || pos === 'RWB') return 'wingback';
+  if (pos === 'CB') return 'stopper';
+  if (pos === 'CDM') return 'destroyer';
+  if (pos === 'CAM') return 'playmaker';
+  if (pos === 'CM') return 'box2box';
+  if (pos === 'LW' || pos === 'RW' || pos === 'LM' || pos === 'RM') return 'winger';
+  return 'poacher';
+}
+
 const OVR_WEIGHTS = {
   CB: { defensa: 0.36, fisico: 0.16, fuerza: 0.16, ritmo: 0.1, pase: 0.1, control: 0.06, resistencia: 0.06 },
   FB: { defensa: 0.26, ritmo: 0.2, resistencia: 0.14, pase: 0.14, regate: 0.1, control: 0.08, aceleracion: 0.08 },
@@ -115,6 +175,7 @@ function enrichPlayer(raw, clubId, rng) {
     height: raw.height,
     clubId,
     value: calcMarketValue(raw.ovr, raw.age, pot),
+    clause: computeReleaseClause(raw.ovr, calcMarketValue(raw.ovr, raw.age, pot)),
     wage: calcWeeklyWage(raw.ovr, raw.age),
     contract: rng.int(1, 4),
     morale: rng.int(70, 86),
@@ -126,6 +187,7 @@ function enrichPlayer(raw, clubId, rng) {
     listed: false,
     onLoanFrom: null,
     lineupPref: 'auto', // 'auto' | 'starter' | 'bench'
+    roleFocus: defaultRoleForPos(raw.pos),
     devPlan: raw.pos === 'GK' ? 'defense' : (LINE_OF[raw.pos] === 'ATT' ? 'attack' : LINE_OF[raw.pos] === 'DEF' ? 'defense' : 'balanced'),
     stats: { apps: 0, goals: 0, assists: 0, cleanSheets: 0, yellow: 0, red: 0, mvp: 0 },
   };
@@ -365,6 +427,12 @@ export function normalizeCareer(career) {
   if (!Array.isArray(career.loansOut)) career.loansOut = [];
   if (!Array.isArray(career.h2h)) career.h2h = [];
   if (!career.userDivision) career.userDivision = 1;
+  if (!career.tacticalVision || !TACTICAL_VISIONS.some((v) => v.id === career.tacticalVision)) career.tacticalVision = 'gegenpress';
+  if (typeof career.managerPrestige !== 'number') {
+    const myOvr = career.clubs?.[career.clubId]?.ovr || 74;
+    career.managerPrestige = Math.round(clamp(1.6 + (myOvr - 68) * 0.11 + (career.careerStats?.titles || 0) * 0.4, 1.0, 5.0) * 10) / 10;
+  }
+  if (!career.youthTournKey) career.youthTournKey = '';
   if (typeof career.matchBonusActive !== 'boolean') career.matchBonusActive = false;
   if (!career.careerStats) career.careerStats = { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, titles: 0, bestSign: null, topMatch: null, transfersDone: 0, biggestWin: null };
   if (typeof career.careerStats.transfersDone !== 'number') career.careerStats.transfersDone = 0;
@@ -380,7 +448,13 @@ export function normalizeCareer(career) {
   for (const cid in career.clubs) {
     for (const p of career.clubs[cid].squad) {
       if (p.onLoanFrom === undefined) p.onLoanFrom = null;
+      if (!p.roleFocus) p.roleFocus = defaultRoleForPos(p.pos);
+      if (typeof p.clause !== 'number') p.clause = computeReleaseClause(p.ovr, p.value || calcMarketValue(p.ovr, p.age, p.pot));
     }
+  }
+  for (const p of (career.freeAgents || [])) {
+    if (!p.roleFocus) p.roleFocus = defaultRoleForPos(p.pos);
+    if (typeof p.clause !== 'number') p.clause = computeReleaseClause(p.ovr, p.value || 1);
   }
   return career;
 }
@@ -462,6 +536,9 @@ export function createCareer({ clubId, managerName = 'DT Sudamericano', difficul
     boardConfidence: 74,
     facilities: { training: 1, academy: 1, stadium: 1, medical: 1 },
     staff: { fitness: 1, coach: 1, chiefScout: 1, director: 1 },
+    tacticalVision: chosen.style?.press > 0.65 ? 'gegenpress' : chosen.style?.direct > 0.6 ? 'counter' : 'tikitaka',
+    managerPrestige: Math.round(clamp(1.6 + (myClub.ovr - 68) * 0.11, 1.0, 4.6) * 10) / 10,
+    youthTournKey: '',
     tactics: { ...chosen.style, customSlots: {} },
     expectation: boardExpectation(myClub, activeDivIds.map((id) => clubs[id]), userDiv),
     inbox: [],
@@ -771,12 +848,19 @@ export function careerTeamData(career, clubId) {
     available = [...available, ...missing];
   }
 
+  const tacFit = isUser ? computeTacticalFit(career) : null;
+  const iqBonus = tacFit && tacFit.pct >= 84 ? 1 : 0;
+
   const squadForMatch = available.map((p) => {
     const bonusBoost = isUser && career.matchBonusActive ? 1 : 0;
     const formBonus = isUser ? (p.form || 0) + bonusBoost : 0;
     const attrs = { ...p.attrs };
     if (formBonus !== 0) {
       for (const k of ATTR_KEYS) attrs[k] = clamp(attrs[k] + formBonus, 30, 99);
+    }
+    if (iqBonus > 0) {
+      attrs.pase = clamp(attrs.pase + 1, 30, 99);
+      attrs.control = clamp(attrs.control + 1, 30, 99);
     }
     let pickScore = p.ovr + (p.fitness - 1) * 14;
     if (isUser) {
@@ -913,6 +997,66 @@ export function setPlayerPlan(career, playerId, planId) {
   return true;
 }
 
+export function setTacticalVision(career, visionId) {
+  normalizeCareer(career);
+  const vis = TACTICAL_VISIONS.find((v) => v.id === visionId);
+  if (!vis) return { ok: false, msg: 'Visión táctica no válida.' };
+  career.tacticalVision = vis.id;
+  const fit = computeTacticalFit(career);
+  return { ok: true, msg: `Visión FC IQ cambiada a ${vis.name} (Acoplamiento ${fit.pct}%).` };
+}
+
+export function setPlayerRole(career, playerId, roleId) {
+  normalizeCareer(career);
+  const club = career.clubs[career.clubId];
+  const p = club.squad.find((x) => x.id === playerId);
+  if (!p) return false;
+  const roles = getRolesForPos(p.pos);
+  if (!roles.some((r) => r.id === roleId)) return false;
+  p.roleFocus = roleId;
+  return true;
+}
+
+export function computeTacticalFit(career) {
+  normalizeCareer(career);
+  const club = career.clubs[career.clubId];
+  const vision = TACTICAL_VISIONS.find((v) => v.id === career.tacticalVision) || TACTICAL_VISIONS[0];
+  const core = club.squad.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 14);
+  let matching = 0;
+  for (const p of core) {
+    if (vision.preferred.includes(p.roleFocus || defaultRoleForPos(p.pos))) matching++;
+  }
+  const ratio = core.length ? matching / core.length : 0.6;
+  const pct = Math.round(clamp(56 + ratio * 43, 55, 99));
+  const label = pct >= 88 ? 'ÉLITE' : pct >= 76 ? 'ÓPTIMO' : pct >= 66 ? 'EN PROGRESO' : 'BAJO';
+  return { pct, matching, total: core.length, label, vision };
+}
+
+export function calcSquadChemistry(career) {
+  normalizeCareer(career);
+  const club = career.clubs[career.clubId];
+  const fit = computeTacticalFit(career);
+  const avgMorale = club.squad.reduce((s, p) => s + (p.morale || 75), 0) / Math.max(1, club.squad.length);
+  return Math.round(clamp(fit.pct * 0.62 + avgMorale * 0.38, 45, 99));
+}
+
+export function getAvailableJobs(career) {
+  normalizeCareer(career);
+  const prestige = career.managerPrestige || 2.0;
+  const maxTargetOvr = Math.round(clamp(68 + prestige * 4.2, 72, 92));
+  const list = Object.values(career.clubs)
+    .filter((c) => c.id !== career.clubId && c.ovr <= maxTargetOvr)
+    .sort((a, b) => b.ovr - a.ovr);
+  return list.slice(0, 4).map((c) => ({
+    clubId: c.id,
+    name: c.name,
+    short: c.short,
+    country: c.country,
+    ovr: c.ovr,
+    division: career.leagueIds.includes(c.id) ? 1 : 2,
+  }));
+}
+
 export function setClubCaptain(career, playerId) {
   const club = career.clubs[career.clubId];
   const p = club.squad.find((x) => x.id === playerId);
@@ -1022,6 +1166,7 @@ export function renewContract(career, playerId, addYears = 2) {
   career.budget = Math.round((career.budget - bonus) * 10) / 10;
   p.wage = newWage;
   p.contract = Math.min(5, p.contract + addYears);
+  p.clause = computeReleaseClause(p.ovr, p.value);
   p.morale = clamp(p.morale + 10, 40, 100);
   career.ledger.unshift({ season: career.season, dateIdx: career.dateIdx + 1, label: `Renovación ${p.short}`, amount: -bonus });
   return { ok: true, msg: `${p.short} renovó hasta +${p.contract} años ($${newWage}K/sem).` };
@@ -1074,7 +1219,35 @@ export function trainYouthPlayer(career, youthId) {
   if (y.pos === 'GK') y.attrs.porteria = Math.min(95, (y.attrs.porteria || y.ovr) + 1);
   y.ovr = Math.min(y.pot, computePlayerOvr(y));
   y.value = calcMarketValue(y.ovr, y.age, y.pot);
+  y.clause = computeReleaseClause(y.ovr, y.value);
   return { ok: true, msg: `${y.short} mejoró en la cantera (${y.ovr} MED).` };
+}
+
+export function runYouthTournament(career) {
+  normalizeCareer(career);
+  if (career.seasonDone) return { ok: false, msg: 'La temporada finalizó.' };
+  if (!career.youth.length) return { ok: false, msg: 'No tienes canteranos en la Academia para competir.' };
+  const key = `${career.season}-${career.dateIdx}`;
+  if (career.youthTournKey === key) return { ok: false, msg: 'Ya disputaste la Copa Juvenil Sub-18 en esta jornada.' };
+  career.youthTournKey = key;
+  const rng = new RNG((career.seed ^ (career.dateIdx * 2311) ^ career.youth.length) >>> 0);
+  const scored = [];
+  for (const y of career.youth) {
+    const boosts = y.pos === 'GK' ? ['porteria', 'defensa'] : ['pase', 'control', 'tiro', 'regate'];
+    const k = rng.pick(boosts);
+    if (y.attrs[k] < 95) y.attrs[k] = Math.min(95, y.attrs[k] + rng.int(1, 2));
+    const oldOvr = y.ovr;
+    y.ovr = Math.min(y.pot, computePlayerOvr(y));
+    y.value = calcMarketValue(y.ovr, y.age, y.pot);
+    y.clause = computeReleaseClause(y.ovr, y.value);
+    scored.push(`${y.short}${y.ovr > oldOvr ? ` (+${y.ovr - oldOvr} MED)` : ''}`);
+  }
+  const wins = rng.int(1, 3);
+  const prize = wins === 3 ? 0.35 : 0.15;
+  career.budget = Math.round((career.budget + prize) * 10) / 10;
+  career.ledger.unshift({ season: career.season, dateIdx: career.dateIdx + 1, label: 'Copa Juvenil Sub-18', amount: prize });
+  addInbox(career, 'Copa Juvenil Sub-18 disputada', `Tus canteranos sumaron ${wins} victorias en el torneo Sub-18 (+$${prize.toFixed(2)}M). Destacaron: ${scored.slice(0, 3).join(', ')}.`, 'success');
+  return { ok: true, msg: `Copa Juvenil Sub-18: ${wins}/3 victorias (+$${prize.toFixed(2)}M) y progreso para tus canteranos.` };
 }
 
 export function promoteYouthPlayer(career, youthId) {
@@ -1089,6 +1262,8 @@ export function promoteYouthPlayer(career, youthId) {
   y.number = num;
   y.clubId = club.id;
   y.contract = 3;
+  if (!y.roleFocus) y.roleFocus = defaultRoleForPos(y.pos);
+  y.clause = computeReleaseClause(y.ovr, y.value);
   club.squad.push(y);
   recalcClubRatings(club);
   addInbox(career, `Debut de canterano: ${y.name}`, `${y.name} (#${y.number}, ${y.pos}) ascendió al primer equipo con ${y.ovr} MED y ${y.pot} de potencial.`, 'success');
@@ -1295,7 +1470,7 @@ export function attemptTransfer(career, targetId, offerMode = 'fair', swapPlayer
   const asking = Math.round(target.value * (target.ovr >= 83 ? 1.15 : 1.05) * dirDisc * contractMult * 10) / 10;
   let cashOffer = asking;
   if (offerMode === 'bargain') cashOffer = Math.round(target.value * 0.88 * dirDisc * contractMult * 10) / 10;
-  else if (offerMode === 'release') cashOffer = Math.round(target.value * 1.22 * dirDisc * 10) / 10;
+  else if (offerMode === 'release') cashOffer = Math.round((target.clause || target.value * 1.22) * dirDisc * 10) / 10;
   else if (offerMode === 'swap') cashOffer = Math.max(0, Math.round((asking - swapCredit) * 10) / 10);
 
   if (career.budget < cashOffer) {
@@ -1593,6 +1768,7 @@ function processClubAfterDate(career, rng, { isUserHome, userGF, userGA, userSho
   }
 
   career.boardConfidence = clamp(career.boardConfidence + (win ? 4 : draw ? 0 : -4) + (userGF - userGA), 15, 100);
+  career.managerPrestige = Math.round(clamp((career.managerPrestige || 2.0) + (win ? 0.08 : draw ? 0.01 : -0.05), 1.0, 5.0) * 10) / 10;
   career.matchBonusActive = false;
 
   // Ofertas entrantes
@@ -1772,7 +1948,7 @@ export function simulateUserMatch(career) {
 }
 
 // =========================================================================
-// SIMULADOR TÁCTICO EN VIVO (MINUTO A MINUTO DESDE EL BANQUILLO)
+// SIMULADOR VISUAL 2D FC IQ (MINUTO A MINUTO CON CAMBIOS Y ÓRDENES)
 // =========================================================================
 export function createLiveSimSession(career) {
   normalizeCareer(career);
@@ -1780,6 +1956,17 @@ export function createLiveSimSession(career) {
   if (!fixture) return null;
   const home = career.clubs[fixture.homeId];
   const away = career.clubs[fixture.awayId];
+  const userClub = career.clubs[career.clubId];
+  const avail = userClub.squad
+    .filter((p) => p.injured <= 0 && p.suspended <= 0)
+    .sort((a, b) => {
+      const pa = a.lineupPref === 'starter' ? 30 : a.lineupPref === 'bench' ? -30 : 0;
+      const pb = b.lineupPref === 'starter' ? 30 : b.lineupPref === 'bench' ? -30 : 0;
+      return (b.ovr + pb) - (a.ovr + pa);
+    });
+  const starters = avail.slice(0, 11);
+  const bench = avail.slice(11, 18);
+
   return {
     fixture,
     homeName: home.name,
@@ -1792,11 +1979,20 @@ export function createLiveSimSession(career) {
     sb: 0,
     pen: null,
     mentality: clamp(career.tactics.mentality || 0, -2, 2),
+    instruction: 'balanced',
+    ballZone: 50,
+    ballLane: 50,
+    momentum: 0,
     possH: 50,
     shotsH: 0,
     shotsA: 0,
     xgH: 0,
     xgA: 0,
+    liveSubsLeft: 5,
+    liveSubBoost: 0,
+    subsMade: [],
+    onPitchIds: starters.map((p) => p.id),
+    benchIds: bench.map((p) => p.id),
     events: [{ min: 0, text: `Inicio del encuentro: ${home.short} vs ${away.short}.`, kind: 'info' }],
     scorersH: [],
     scorersA: [],
@@ -1806,16 +2002,51 @@ export function createLiveSimSession(career) {
   };
 }
 
+export function setLiveInstruction(session, instrId) {
+  if (!session || !LIVE_INSTRUCTIONS.some((i) => i.id === instrId)) return false;
+  session.instruction = instrId;
+  return true;
+}
+
+export function makeLiveSub(career, session, outId, benchId) {
+  if (!session || session.done) return { ok: false, msg: 'El partido ya terminó.' };
+  if (session.liveSubsLeft <= 0) return { ok: false, msg: 'Agotaste las 5 sustituciones.' };
+  const userClub = career.clubs[career.clubId];
+  const outIdx = session.onPitchIds.indexOf(outId);
+  const inIdx = session.benchIds.indexOf(benchId);
+  if (outIdx < 0 || inIdx < 0) return { ok: false, msg: 'Selección de cambio inválida.' };
+  const pOut = userClub.squad.find((x) => x.id === outId);
+  const pIn = userClub.squad.find((x) => x.id === benchId);
+  if (!pOut || !pIn) return { ok: false, msg: 'Jugador no encontrado.' };
+  if (pOut.pos === 'GK' && pIn.pos !== 'GK') return { ok: false, msg: 'Solo otro portero puede reemplazar al arquero.' };
+
+  session.onPitchIds[outIdx] = benchId;
+  session.benchIds.splice(inIdx, 1);
+  session.liveSubsLeft--;
+  session.liveSubBoost = clamp((session.liveSubBoost || 0) + 0.7, 0, 3.2);
+  session.subsMade.push({ outId, inId: benchId, min: session.minute });
+  session.events.unshift({ min: session.minute, text: `Cambio en ${userClub.short}: entra ${pIn.short} (#${pIn.number}) por ${pOut.short}.`, kind: 'info' });
+  return { ok: true, msg: `${pIn.short} ingresó por ${pOut.short}.` };
+}
+
 export function stepLiveSimMinute(career, session, stepCount = 1) {
   if (!session || session.done) return session;
   const f = session.fixture;
   const home = career.clubs[f.homeId];
   const away = career.clubs[f.awayId];
   const userIsHome = f.isHome;
+  const instr = LIVE_INSTRUCTIONS.find((i) => i.id === session.instruction) || LIVE_INSTRUCTIONS[0];
+  const tacFit = computeTacticalFit(career);
+  const iqBoost = (tacFit.pct - 72) * 0.04;
   const rng = new RNG((career.seed ^ ((career.dateIdx + 1) * 8191) ^ (session.minute * 131 + session.mentality + 9)) >>> 0);
 
   const pickActor = (club, attBias = true) => {
-    const avail = club.squad.filter((p) => p.pos !== 'GK' && p.injured <= 0 && p.suspended <= 0);
+    const isUser = club.id === career.clubId;
+    let avail = club.squad.filter((p) => p.pos !== 'GK' && p.injured <= 0 && p.suspended <= 0);
+    if (isUser && session.onPitchIds?.length) {
+      const onP = avail.filter((p) => session.onPitchIds.includes(p.id));
+      if (onP.length) avail = onP;
+    }
     if (!avail.length) return club.squad[0];
     if (!attBias) return rng.pick(avail);
     const att = avail.filter((p) => LINE_OF[p.pos] === 'ATT' || LINE_OF[p.pos] === 'MID');
@@ -1828,13 +2059,20 @@ export function stepLiveSimMinute(career, session, stepCount = 1) {
     const diffBias = { facil: 3.5, normal: 0, dificil: -2, experto: -3.5, imposible: -5.5 }[career.difficulty] || 0;
     const bonus = career.matchBonusActive ? 1.8 : 0;
     const uMent = session.mentality; // -2..+2
-    const hBonus = userIsHome ? (diffBias + bonus + uMent * 1.4) : (-uMent * 0.9);
-    const aBonus = !userIsHome ? (diffBias + bonus + uMent * 1.4) : (-uMent * 0.9);
+    const uBoost = diffBias + bonus + iqBoost + (session.liveSubBoost || 0) + instr.attMod + uMent * 1.4;
+    const hBonus = userIsHome ? uBoost : (-uMent * 0.9);
+    const aBonus = !userIsHome ? uBoost : (-uMent * 0.9);
     const hStr = home.ovr + 2.0 + hBonus;
     const aStr = away.ovr + aBonus;
 
-    const possShift = clamp((hStr - aStr) * 0.85, -14, 14);
-    session.possH = Math.round(clamp(50 + possShift + rng.range(-3, 3), 32, 68));
+    const possShift = clamp((hStr - aStr) * 0.85 + (userIsHome ? instr.possMod : -instr.possMod) * 0.45, -18, 18);
+    session.possH = Math.round(clamp(50 + possShift + rng.range(-3, 3), 30, 70));
+
+    // Movimiento táctico en cancha 2D (Visual Sim)
+    const dirBias = ((session.possH - 50) * 0.72) + rng.range(-24, 24);
+    session.ballZone = Math.round(clamp(50 + dirBias, 10, 90));
+    session.ballLane = Math.round(clamp((session.ballLane || 50) * 0.55 + rng.range(16, 84) * 0.45, 16, 84));
+    session.momentum = clamp((session.momentum || 0) * 0.82 + (session.ballZone - 50) * 0.014, -1, 1);
 
     const attRateH = clamp(0.068 + (hStr - aStr) * 0.004 + (userIsHome ? uMent * 0.011 : 0), 0.025, 0.16);
     const attRateA = clamp(0.062 + (aStr - hStr) * 0.004 + (!userIsHome ? uMent * 0.011 : 0), 0.025, 0.16);
@@ -1842,11 +2080,13 @@ export function stepLiveSimMinute(career, session, stepCount = 1) {
     // Ataque Local
     if (rng.chance(attRateH)) {
       session.shotsH++;
+      session.ballZone = Math.round(rng.range(74, 92));
       const xg = rng.range(0.06, 0.36);
       session.xgH = Math.round((session.xgH + xg) * 100) / 100;
       const shooter = pickActor(home, true);
       if (rng.chance(clamp(0.18 + (hStr - aStr) * 0.011, 0.09, 0.34))) {
         session.sa++;
+        session.momentum = clamp(session.momentum + 0.5, -1, 1);
         const mate = pickActor(home, false);
         session.scorersH.push({ player: shooter, assister: mate && mate.id !== shooter.id && rng.chance(0.7) ? mate : null });
         session.events.unshift({ min: m, text: `¡GOL DE ${home.short}! ${shooter.short} define tras gran jugada.`, kind: 'goal' });
@@ -1858,11 +2098,13 @@ export function stepLiveSimMinute(career, session, stepCount = 1) {
     // Ataque Visitante
     if (rng.chance(attRateA)) {
       session.shotsA++;
+      session.ballZone = Math.round(rng.range(8, 26));
       const xg = rng.range(0.06, 0.36);
       session.xgA = Math.round((session.xgA + xg) * 100) / 100;
       const shooter = pickActor(away, true);
       if (rng.chance(clamp(0.17 + (aStr - hStr) * 0.011, 0.09, 0.34))) {
         session.sb++;
+        session.momentum = clamp(session.momentum - 0.5, -1, 1);
         const mate = pickActor(away, false);
         session.scorersA.push({ player: shooter, assister: mate && mate.id !== shooter.id && rng.chance(0.7) ? mate : null });
         session.events.unshift({ min: m, text: `¡GOL DE ${away.short}! ${shooter.short} marca para el visitante.`, kind: 'goal' });
@@ -1920,8 +2162,14 @@ export function commitLiveSimResult(career, session) {
   const home = career.clubs[f.homeId];
   const away = career.clubs[f.awayId];
   const userClub = career.clubs[career.clubId];
+  const instr = LIVE_INSTRUCTIONS.find((i) => i.id === session.instruction) || LIVE_INSTRUCTIONS[0];
 
-  for (const p of [...home.squad.slice(0, 11), ...away.squad.slice(0, 11)]) p.stats.apps++;
+  const userUsed = new Set(session.onPitchIds || []);
+  for (const sm of (session.subsMade || [])) userUsed.add(sm.outId);
+  const userStarterPool = userUsed.size ? userClub.squad.filter((p) => userUsed.has(p.id)) : userClub.squad.slice(0, 11);
+  const oppClub = f.isHome ? away : home;
+
+  for (const p of [...userStarterPool, ...oppClub.squad.slice(0, 11)]) p.stats.apps++;
   for (const g of session.scorersH) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
   for (const g of session.scorersA) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
   if (session.sb === 0) { const gk = home.squad.find((x) => x.pos === 'GK'); if (gk) gk.stats.cleanSheets++; }
@@ -1934,9 +2182,13 @@ export function commitLiveSimResult(career, session) {
       : (session.pen ? (session.pen[0] > session.pen[1] ? home.id : away.id) : null);
 
   const userCards = Object.values(session.userCardsMap);
-  const playedStats = userClub.squad.slice(0, 11).map((p) => ({ id: p.id, fatigue: session.maxMin > 90 ? 0.44 : 0.34 }));
+  const baseFat = (session.maxMin > 90 ? 0.44 : 0.34) + (instr.fatMod || 0);
+  const playedStats = userStarterPool.map((p) => ({
+    id: p.id,
+    fatigue: session.subsMade?.some((sm) => sm.inId === p.id) ? baseFat * 0.55 : baseFat,
+  }));
   const mvpScorer = (f.isHome ? session.scorersH[0]?.player : session.scorersA[0]?.player);
-  const mvpName = mvpScorer ? mvpScorer.name : userClub.squad.slice(0, 11).sort((a, b) => b.ovr - a.ovr)[0]?.name || null;
+  const mvpName = mvpScorer ? mvpScorer.name : userStarterPool.sort((a, b) => b.ovr - a.ovr)[0]?.name || null;
 
   finalizeCareerMatchResult(career, f, { sa: session.sa, sb: session.sb, pen: session.pen, winnerId }, userCards, playedStats, mvpName);
   return career.lastMatchReport;
@@ -2090,6 +2342,8 @@ function finishSeason(career) {
 
   const metGoal = userRank <= career.expectation.targetPos;
   career.boardConfidence = clamp(career.boardConfidence + (metGoal ? 16 : -14), 20, 100);
+  const prestigeDelta = (wonLeague ? 0.65 : wonSecond || promoted ? 0.4 : metGoal ? 0.2 : -0.25) + (champCup === career.clubId ? 0.45 : 0);
+  career.managerPrestige = Math.round(clamp((career.managerPrestige || 2.0) + prestigeDelta, 1.0, 5.0) * 10) / 10;
 
   const goldenBoot = getScorersLeaderboard(career).goals[0];
   career.history.unshift({
@@ -2104,13 +2358,11 @@ function finishSeason(career) {
     topScorer: goldenBoot ? `${goldenBoot.player.short} (${goldenBoot.player.stats.goals})` : '—',
   });
 
-  // Ofertas de otros clubes si rindió bien
+  // Ofertas de otros clubes según prestigio FC 2027
   const jobOffers = [];
-  if (userRank <= 5 || champCup === career.clubId || promoted) {
-    const candidates = TEAMS.filter((t) => t.id !== career.clubId).sort((a, b) => Math.abs(b.ovr - (myClub.ovr + 4)) - Math.abs(a.ovr - (myClub.ovr + 4)));
-    for (let i = 0; i < 3 && i < candidates.length; i++) {
-      const c = career.clubs[candidates[i].id];
-      jobOffers.push({ clubId: c.id, name: c.name, short: c.short, country: c.country, ovr: c.ovr });
+  if (userRank <= 6 || champCup === career.clubId || promoted || (career.managerPrestige || 2) >= 2.8) {
+    for (const j of getAvailableJobs(career).slice(0, 3)) {
+      jobOffers.push(j);
     }
   }
 
@@ -2257,6 +2509,7 @@ export function startNextSeason(career, newClubId = null) {
         }
       }
       p.value = calcMarketValue(p.ovr, p.age, p.pot);
+      p.clause = computeReleaseClause(p.ovr, p.value);
       p.wage = calcWeeklyWage(p.ovr, p.age);
       kept.push(p);
     }

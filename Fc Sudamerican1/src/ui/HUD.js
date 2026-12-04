@@ -12,14 +12,14 @@ const SET_PIECE_HELP = {
   KICKOFF: 'ESPACIO: sacar de centro',
   THROW_IN: 'ESPACIO: saque corto · R: saque largo · WASD: apuntar',
   GOAL_KICK: 'ESPACIO: en corto · R: en largo · WASD: apuntar',
-  CORNER: 'R: centro (mantén: 1.er palo → penalti → 2.º palo) · ESPACIO: en corto',
-  FREE_KICK: 'E: tiro · R: centro / balón largo · ESPACIO: pase · WASD: apuntar',
+  CORNER: 'R: centro (1.er palo → penalti → 2.º palo) · Q+R: cerrado · R×2: tenso · ESPACIO: corto',
+  FREE_KICK: 'E: tiro (corto = por debajo) · Q+E: efecto · G: folha seca · B: trivela · R: centro · ESPACIO: corto · WASD: apuntar',
   PENALTY: 'W / S: lado · E: disparar (mantén = más alto y fuerte)',
   SHOOTOUT: 'W / S: elegir lado · E: disparar / estirarse (portero)',
 };
 
-const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase (×2 picado) · CTRL pared 1-2 · H desmarque · ALT/V hueco · R centro · E tiro · G potente · B trivela · X/Z regates · 5 plan táctico · TAB cámara';
-const QUICK_HELP_2P = 'J1: WASD + ESPACIO pase · E tiro · R centro · Q cambiar | J2: FLECHAS + K pase · L tiro · I centro · U cambiar';
+const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase (×2 picado) · R centro · E tiro · J saltar · G potente · B trivela · X/Z regates · 5 táctica · TAB cámara';
+const QUICK_HELP_2P = 'J1: WASD + ESPACIO pase · E tiro · R centro · J saltar · Q cambiar | J2: FLECHAS + K pase · L tiro · I centro · N saltar · U cambiar';
 
 export const ONLINE_EMOTES = ['¡Buen gol!', '¡Casi!', '¡Parada!', '¡Buen partido!'];
 
@@ -32,7 +32,7 @@ export class HUD {
         <div class="sb-team h"><img class="sb-crest" alt=""><span class="sb-name"></span></div>
         <div class="sb-score"><b class="sb-h">0</b><i>:</i><b class="sb-a">0</b></div>
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
-        <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-half">1ª</em></div>
+        <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-added" hidden></em><em class="sb-half">1ª</em></div>
       </div>
       <div class="mom-bar" hidden><span class="mom-h"></span><i class="mom-fill"></i><span class="mom-a"></span></div>
       <div class="net-pill" hidden><i></i><span>ONLINE</span></div>
@@ -99,7 +99,7 @@ export class HUD {
     this.el = {
       crestH: q('.sb-team.h .sb-crest'), crestA: q('.sb-team.a .sb-crest'),
       nameH: q('.sb-team.h .sb-name'), nameA: q('.sb-team.a .sb-name'),
-      scoreH: q('.sb-h'), scoreA: q('.sb-a'), time: q('.sb-time'), half: q('.sb-half'),
+      scoreH: q('.sb-h'), scoreA: q('.sb-a'), time: q('.sb-time'), added: q('.sb-added'), half: q('.sb-half'),
       momBar: q('.mom-bar'), momFill: q('.mom-fill'),
       netPill: q('.net-pill'), netText: q('.net-pill span'),
       tacPill: q('.tac-pill'), shotPill: q('.shot-pill'),
@@ -304,7 +304,16 @@ export class HUD {
     if (L.half !== halfTxt) { L.half = halfTxt; e.half.textContent = halfTxt; }
     const hl = m.currentHalfLen ? m.currentHalfLen() : m.halfLen;
     const extra = m.state === 'PLAYING' && m.time >= hl;
-    if (L.extra !== extra) { L.extra = extra; e.time.classList.toggle('extra', extra); }
+    if (L.extra !== extra) {
+      L.extra = extra;
+      e.time.classList.toggle('extra', extra);
+      e.added.hidden = !extra;
+    }
+    if (extra) {
+      const am = m.addedMinutes ? m.addedMinutes() : (m.addedMin || 1);
+      const aTxt = `+${am}'`;
+      if (L.addedTxt !== aTxt) { L.addedTxt = aTxt; e.added.textContent = aTxt; }
+    }
 
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) e.banner.hidden = true;
     if (this.goalT > 0 && (this.goalT -= dt) <= 0) e.goal.hidden = true;

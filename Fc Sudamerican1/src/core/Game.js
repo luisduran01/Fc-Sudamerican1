@@ -69,6 +69,7 @@ export class Game {
     this.crowdT = 0;
     this.introT = 0;
     this.trailGoldT = 0;
+    this.onlineSpray = null;
     this.halftimeBehind = false;
     this.replayAngleIdx = 0;
     this.replaySpeedIdx = Math.max(0, REPLAY_SPEEDS.indexOf(Number(this.save.settings.replaySpeed) || 0.75));
@@ -202,6 +203,7 @@ export class Game {
     this.onlineMeta = null;
     this.onlineMvp = null;
     this.trailGoldT = 0;
+    this.onlineSpray = null;
     this.halftimeBehind = false;
     this.disposeInput2();
     this.input.setSplitMode(false);
@@ -313,6 +315,7 @@ export class Game {
     this.networkMode = this.network.role || 'host';
     this.onlineMvp = null;
     this.trailGoldT = 0;
+    this.onlineSpray = null;
     this.halftimeBehind = false;
     this.onlineMeta = { ch0: null, ch1: null, pt0: -1, pt1: -1 };
     this.renderer.releaseAll();
@@ -390,6 +393,7 @@ export class Game {
     m.clock = s.clock;
     m.time = s.time;
     m.half = s.half;
+    if (s.addedMin) m.addedMin = s.addedMin;
     m.state = s.state;
     m.stateT = s.stateT || 0;
     m.momentum = s.momentum ?? m.momentum;
@@ -426,7 +430,13 @@ export class Game {
       team: m.teams[s.sp.side],
       taker: s.sp.taker >= 0 ? m.roster[s.sp.taker] : null,
       intro: !!s.sp.intro,
+      direct: !!s.sp.direct,
+      bx: s.sp.bx,
+      bz: s.sp.bz,
     } : null;
+    if (s.state === STATE.PLAYING && (view.director.mode === 'freekick' || view.director.mode === 'corner')) {
+      view.director.setMode('tv', {}, false);
+    }
 
     this.onlineMeta = {
       ch0: s.ch0,
@@ -478,13 +488,18 @@ export class Game {
         break;
       case 'feint': a.feint(d.kind); break;
       case 'bounce': a.bounce(d.v); break;
-      case 'net': a.net(); break;
+      case 'net':
+        a.net();
+        this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
+        break;
       case 'post':
         a.post(d.speed);
+        this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
         if (d.speed > 6) {
           a.ooh(0.9);
           this.view.excite(0.5, 0.5, 0.6);
           this.view.director.shake(0.32, 0.25);
+          if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
         }
         break;
       case 'whistle': a.whistle(d.kind); break;
@@ -510,12 +525,27 @@ export class Game {
         }
         break;
       case 'save': if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } break;
+      case 'gkPunch':
+        a.block();
+        a.ooh(0.35);
+        hud.toast('¡DESPEJE DE PUÑOS!', 'tac', 1.8);
+        break;
+      case 'goalLineSave':
+        a.ooh(0.85);
+        this.view.excite(0.45, 0.45, 0.65);
+        this.view.director.shake(0.24, 0.2);
+        hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
+        break;
+      case 'addedTime':
+        hud.toast(`TIEMPO AÑADIDO: +${d.minutes} MIN`, 'tac', 3.0);
+        break;
       case 'goal': {
         const home = d.side === 0;
         const mySide = this.networkMode === 'guest' ? 1 : 0;
         const mine = d.side === mySide;
         if (mine && !d.own) this.unlockAch('first_goal');
         if (m.shotsLog.length) m.shotsLog[m.shotsLog.length - 1].goal = true;
+        this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
         a.cheer(mine ? 1 : 0.45, mine ? 6 : 3.5);
         a.drumPattern(mine ? 1 : 0.7);
         a.chantPattern(mine ? 1 : 0.7);
@@ -587,7 +617,8 @@ export class Game {
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
         break;
       case 'foul': {
-        hud.banner(d.penalty ? '¡PENALTI!' : 'FALTA', `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty ? 'alert' : '');
+        const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+        hud.banner(title, `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
         const mySide = this.networkMode === 'guest' ? 1 : 0;
         if (d.offenderSide !== mySide) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
         break;
@@ -600,15 +631,35 @@ export class Game {
       case 'offside':
         hud.banner('FUERA DE JUEGO', d.playerShort, 1.8);
         break;
-      case 'setPiece':
+      case 'setPiece': {
         this.cut();
         this.view.hasPrev = false;
-        this.view.director.setMode('tv', d.type === 'PENALTY' ? { zoom: -7 } : d.type === 'CORNER' ? { zk: 0.46, zoom: 4.5 } : {}, true);
+        const spTeam = m.teams[d.side];
+        const bx = d.bx ?? m.ball.x, bz = d.bz ?? m.ball.z;
+        if (d.type === 'FREE_KICK' && d.direct) {
+          this.view.director.setMode('freekick', { bx, bz, dir: spTeam.dir }, true);
+          this.onlineSpray = this.makeSprayFromPos(spTeam.dir, bx, bz, false);
+        } else if (d.type === 'CORNER') {
+          this.view.director.setMode('corner', { bx, bz }, true);
+          this.onlineSpray = null;
+        } else if (d.type === 'PENALTY') {
+          this.view.director.setMode('tv', { zoom: -7 }, true);
+          this.onlineSpray = this.makeSprayFromPos(spTeam.dir, bx, bz, true);
+        } else {
+          this.view.director.setMode('tv', {}, true);
+          this.onlineSpray = null;
+        }
         if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', d.teamName, 2.2, 'alert'); }
         this.updateScoreboard();
         break;
+      }
       case 'restart':
-        this.view.director.params = {};
+        if (this.onlineSpray) this.onlineSpray.fade = true;
+        if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner') {
+          this.view.director.setMode('tv', {}, false);
+        } else {
+          this.view.director.params = {};
+        }
         break;
       case 'halfTime': {
         const mySide = this.networkMode === 'guest' ? 1 : 0;
@@ -788,13 +839,18 @@ export class Game {
     });
     m.on('feint', (d) => a.feint(d.kind));
     m.on('bounce', (d) => a.bounce(d.v));
-    m.on('net', () => a.net());
+    m.on('net', (d) => {
+      a.net();
+      this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
+    });
     m.on('post', (d) => {
       a.post(d.speed);
+      this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
       if (d.speed > 6) {
         a.ooh(0.9);
         this.view.excite(0.5, 0.5, 0.6);
         this.view.director.shake(0.32, 0.25);
+        if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
       }
     });
     m.on('whistle', (d) => a.whistle(d.kind));
@@ -819,9 +875,24 @@ export class Game {
       }
     });
     m.on('save', (d) => { if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } });
+    m.on('gkPunch', () => {
+      a.block();
+      a.ooh(0.35);
+      hud.toast('¡DESPEJE DE PUÑOS!', 'tac', 1.8);
+    });
+    m.on('goalLineSave', () => {
+      a.ooh(0.85);
+      this.view.excite(0.45, 0.45, 0.65);
+      this.view.director.shake(0.24, 0.2);
+      hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
+    });
+    m.on('addedTime', (d) => {
+      hud.toast(`TIEMPO AÑADIDO: +${d.minutes} MIN`, 'tac', 3.0);
+    });
     m.on('goal', (d) => {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
+      this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
       a.cheer(home ? 1 : 0.45, home ? 6 : 3.5);
       a.drumPattern(home ? 1 : 0.7);
       a.chantPattern(home ? 1 : 0.7);
@@ -875,7 +946,8 @@ export class Game {
       hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
     });
     m.on('foul', (d) => {
-      hud.banner(d.penalty ? '¡PENALTI!' : 'FALTA', `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty ? 'alert' : '');
+      const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+      hud.banner(title, `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
       if (!homeIs(d.offender.team)) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
     });
     m.on('card', (d) => {
@@ -887,11 +959,26 @@ export class Game {
     m.on('setPiece', (d) => {
       this.cut();
       this.view.hasPrev = false;
-      this.view.director.setMode('tv', d.type === 'PENALTY' ? { zoom: -7 } : d.type === 'CORNER' ? { zk: 0.46, zoom: 4.5 } : {}, true);
-      if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', d.team.name, 2.2, 'alert'); }
+      if (d.type === 'FREE_KICK' && d.direct) {
+        this.view.director.setMode('freekick', { bx: d.bx, bz: d.bz, dir: d.team.dir }, true);
+      } else if (d.type === 'CORNER') {
+        this.view.director.setMode('corner', { bx: d.bx, bz: d.bz }, true);
+      } else if (d.type === 'PENALTY') {
+        this.view.director.setMode('tv', { zoom: -7 }, true);
+        a.heartbeat();
+        hud.banner('PENALTI', d.team.name, 2.2, 'alert');
+      } else {
+        this.view.director.setMode('tv', {}, true);
+      }
       this.updateScoreboard();
     });
-    m.on('restart', () => { this.view.director.params = {}; });
+    m.on('restart', () => {
+      if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner') {
+        this.view.director.setMode('tv', {}, false);
+      } else {
+        this.view.director.params = {};
+      }
+    });
     m.on('halfTime', (d) => {
       if (d.half === 1 && m.userTeam && m.userTeam.score < m.userTeam.opponent.score) this.halftimeBehind = true;
       hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5);
@@ -1118,22 +1205,76 @@ export class Game {
     this.view.draw(1, dt, this.time, { hideMarks: true });
   }
 
-  buildSprayOverlay(m) {
-    if (m.state !== STATE.FREE_KICK && m.state !== STATE.PENALTY) return null;
-    const sp = m.setPiece;
-    const bx = m.ball.x, bz = m.ball.z;
-    if (m.state === STATE.PENALTY || !sp) return { x: bx, z: bz };
-    const gx = sp.team.dir * PITCH.HL;
+  makeSprayFromPos(dir, bx, bz, isPenalty) {
+    if (isPenalty) return { x: bx, z: bz, alpha: 1, fade: false };
+    const gx = dir * PITCH.HL;
     const dGoal = Math.hypot(gx - bx, bz);
-    if (dGoal > 32) return { x: bx, z: bz };
-    const ang = Math.atan2(-bz, gx - bx);
+    if (dGoal > 40) return { x: bx, z: bz, alpha: 1, fade: false };
+    const ang = Math.atan2(-bz * 0.85, gx - bx);
     return {
       x: bx, z: bz,
       wallX: bx + Math.cos(ang) * 9.15,
       wallZ: bz + Math.sin(ang) * 9.15,
       wallAngle: ang,
-      wallLen: 3.2,
+      wallLen: dGoal < 25 ? 2.6 : 2.0,
+      alpha: 1, fade: false,
     };
+  }
+
+  buildSprayOverlay(m) {
+    if (this.networkMode) return this.onlineSpray;
+    return m.sprayInfo || null;
+  }
+
+  buildSetPieceArc(m, p, chargePower, chargeType) {
+    const sp = m.setPiece;
+    if (!sp || (m.state !== STATE.FREE_KICK && m.state !== STATE.CORNER)) return null;
+    const bx = m.ball.x, bz = m.ball.z;
+    const ang = p.facing;
+    const fx = Math.cos(ang), fz = Math.sin(ang);
+    const nx = -fz, nz = fx;
+    const isFinesse = this.input.down('finesse');
+    const isPower = this.input.down('powerShot');
+    const isOutside = this.input.down('outsideShot');
+    const pow = chargePower ?? 0.5;
+    let dist = 16, curve = 0, maxH = 2.2, dip = 0.25;
+    if (m.state === STATE.CORNER) {
+      dist = pow < 0.35 ? 11.5 : pow < 0.72 ? 16.5 : 22.0;
+      const sideSign = sp.team.dir * Math.sign(bz || 1);
+      curve = isFinesse ? -2.4 * sideSign : 0.9 * sideSign;
+      maxH = 2.8 + pow * 1.1;
+      dip = 0.2;
+    } else {
+      const gx = sp.team.dir * PITCH.HL;
+      const dGoal = Math.hypot(gx - bx, bz);
+      if (!sp.direct && dGoal >= 31) return null;
+      dist = Math.min(31, Math.max(12, dGoal + 1.2));
+      const underWall = chargeType === 'shoot' && pow < 0.25 && !isFinesse && !isPower && !isOutside;
+      if (underWall) {
+        curve = 0; maxH = 0.22; dip = 0.05;
+      } else {
+        const s = Math.sign(bz || 1);
+        curve = isOutside ? -1.9 * s : isPower ? 0.25 * s : isFinesse ? 2.1 * s : 1.0 * s;
+        maxH = 1.65 + pow * 1.55;
+        dip = isPower ? 0.55 : 0.32;
+      }
+    }
+    const pts = [];
+    const n = 12;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      const along = dist * u;
+      const lat = curve * u * u;
+      const h = Math.max(0.025, 0.14 + Math.sin(u * Math.PI) * maxH - u * u * dip);
+      pts.push({
+        x: bx + fx * along + nx * lat,
+        y: h,
+        z: bz + fz * along + nz * lat,
+        s: 0.34 + (1 - u) * 0.2,
+        a: (1 - u * 0.42) * 0.85,
+      });
+    }
+    return pts;
   }
 
   frameMatch(dt) {
@@ -1197,6 +1338,9 @@ export class Game {
           const ang = taking || !(mv.x || mv.z) ? p.facing : Math.atan2(mv.z, mv.x);
           const aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: user ? user.power : 0 };
           if (isP2) overlay.aim2 = aim; else overlay.aim = aim;
+          if (!isP2 && taking && !overlay.arc) {
+            overlay.arc = this.buildSetPieceArc(m, p, user ? user.power : null, user && user.charge ? user.charge.type : null);
+          }
         }
         if (m.ball.owner === p && m.state === STATE.PLAYING && !m.ball.held) {
           const mv = inp.move;
@@ -1230,6 +1374,10 @@ export class Game {
     if (this.replay) {
       this.frameReplay(dt);
     } else {
+      if (this.onlineSpray && this.onlineSpray.fade) {
+        this.onlineSpray.alpha = Math.max(0, (this.onlineSpray.alpha ?? 1) - dt / 8.5);
+        if (this.onlineSpray.alpha <= 0) this.onlineSpray = null;
+      }
       this.audio.crowdTick(dt, m.state === STATE.PLAYING);
       this.crowdT -= dt;
       if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
@@ -1260,6 +1408,7 @@ export class Game {
             const mv = this.input.move;
             const ang = taking || !(mv.x || mv.z) ? myPlayer.facing : Math.atan2(mv.z, mv.x);
             overlay.aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: myCharge ? myCharge.power : 0 };
+            if (taking) overlay.arc = this.buildSetPieceArc(m, myPlayer, myCharge ? myCharge.power : null, myCharge ? myCharge.type : null);
           }
           if (myTarget >= 0) overlay.target = myTarget;
         }

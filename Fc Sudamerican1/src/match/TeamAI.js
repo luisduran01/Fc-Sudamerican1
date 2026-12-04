@@ -51,12 +51,14 @@ export class TeamAI {
     this.teammatePress = false; // el usuario pide presión de un compañero
     this.offsideTrapT = 0;
     this.teamPressT = 0;
+    this.trapCd = 6;
   }
 
   update(dt) {
     const m = this.m, team = this.team, opp = team.opponent, ball = m.ball;
     if (this.offsideTrapT > 0) this.offsideTrapT = Math.max(0, this.offsideTrapT - dt);
     if (this.teamPressT > 0) this.teamPressT = Math.max(0, this.teamPressT - dt);
+    if (this.trapCd > 0) this.trapCd = Math.max(0, this.trapCd - dt);
     const poss = m.possession;
     const mine = poss === team, theirs = poss === opp;
     if (poss !== this.lastPoss) {
@@ -69,6 +71,14 @@ export class TeamAI {
     const target = mine ? 1 : theirs ? 0 : ball.x * team.dir > 0 ? 0.6 : 0.35;
     this.attackness += clamp(target - this.attackness, -dt * 1.6, dt * 1.6);
     this.computeShape();
+    if (!mine && theirs && m.live && this.trapCd <= 0 && team.tactics.line > 0.56 && team.tactics.pressing > 0.52
+      && ball.owner && ball.owner.team === opp && ball.owner.speed < 3.6 && this.ballU > -18 && this.ballU < 10
+      && (!m.userTeam || m.userTeam !== team)) {
+      if (m.rng.next() < 0.22 * dt) {
+        this.offsideTrapT = 2.4;
+        this.trapCd = 16;
+      }
+    }
     this.assignRoles(dt);
     const ps = team.players;
     for (let i = 0; i < ps.length; i++) {

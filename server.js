@@ -229,9 +229,15 @@ function startMatchInRoom(r) {
     own: !!d.own,
     score: d.score,
   }));
+  m.on('addedTime', (d) => q('addedTime', { minutes: d.minutes, half: d.half }));
+  m.on('gkPunch', (d) => q('gkPunch', { speed: d.speed }));
+  m.on('goalLineSave', (d) => q('goalLineSave', { gk: !!d.gk }));
   m.on('out', (d) => q('out', { kind: d.kind, teamName: d.team.name }));
   m.on('foul', (d) => q('foul', {
     penalty: !!d.penalty,
+    tactical: !!d.tactical,
+    nearBox: !!d.nearBox,
+    hard: !!d.hard,
     offenderShort: d.offender.data.short,
     offenderTeamShort: d.offender.team.short,
     offenderSide: d.offender.team.side,
@@ -243,7 +249,15 @@ function startMatchInRoom(r) {
     card: d.card,
   }));
   m.on('offside', (d) => q('offside', { playerShort: d.player.data.short }));
-  m.on('setPiece', (d) => q('setPiece', { type: d.type, teamName: d.team.name, side: d.team.side }));
+  m.on('setPiece', (d) => q('setPiece', {
+    type: d.type,
+    teamName: d.team.name,
+    side: d.team.side,
+    direct: !!d.direct,
+    indirect: !!d.indirect,
+    bx: d.bx,
+    bz: d.bz,
+  }));
   m.on('restart', (d) => q('restart', { type: d.type }));
   m.on('halfTime', (d) => q('halfTime', { half: d.half, extraTime: !!d.extraTime }));
   m.on('fullTime', (d) => q('fullTime', {
@@ -319,6 +333,7 @@ function startMatchInRoom(r) {
         clock: Math.round(m.clock * 1000) / 1000,
         time: Math.round(m.time * 1000) / 1000,
         half: m.half,
+        addedMin: m.addedMinutes(),
         state: m.state,
         stateT: Math.round(m.stateT * 100) / 100,
         score: [m.teams[0].score, m.teams[1].score],
@@ -331,7 +346,7 @@ function startMatchInRoom(r) {
         pt1,
         ch0: m.user && m.user.charge ? { type: m.user.charge.type, power: Math.round(m.user.power * 100) / 100, kind: m.user.lastKind, perfect: !!m.user.inSweetSpot } : null,
         ch1: m.remoteUser && m.remoteUser.charge ? { type: m.remoteUser.charge.type, power: Math.round(m.remoteUser.power * 100) / 100, kind: m.remoteUser.lastKind, perfect: !!m.remoteUser.inSweetSpot } : null,
-        sp: m.setPiece ? { type: m.setPiece.type, side: m.setPiece.team.side, taker: idx(m.setPiece.taker), intro: !!m.setPiece.intro } : null,
+        sp: m.setPiece ? { type: m.setPiece.type, side: m.setPiece.team.side, taker: idx(m.setPiece.taker), intro: !!m.setPiece.intro, direct: !!m.setPiece.direct, bx: m.setPiece.bx, bz: m.setPiece.bz } : null,
         momentum: Math.round(m.momentum * 1000) / 1000,
         adv: !!m.advantage,
         shootout: m.shootout ? {
@@ -441,10 +456,18 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'room:join') {
-      const id = String(msg.roomId || '').trim();
+      const id = String(msg.roomId || '').replace(/\D/g, '').slice(0, 6);
+      if (!/^\d{6}$/.test(id)) {
+        send(ws, { type: 'room:error', message: 'Introduce un código válido de 6 dígitos.' });
+        return;
+      }
       const room = rooms.get(id);
       if (!room) {
         send(ws, { type: 'room:error', message: 'Sala no encontrada. Comprueba el código de 6 dígitos.' });
+        return;
+      }
+      if (room.host && room.host.ws === ws) {
+        send(ws, { type: 'room:error', message: 'Ya eres el anfitrión de esta sala.' });
         return;
       }
       if (room.guest) {

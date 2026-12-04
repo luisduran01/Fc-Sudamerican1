@@ -52,10 +52,36 @@ export class GoalkeeperAI {
 
     const gx = -HL * dir;
     const sp = m.setPiece;
-    if (sp && sp.type === 'PENALTY' && sp.team !== team) {
-      it.mx = 0; it.mz = 0; it.speed = 0;
-      it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
-      return;
+    if (sp && sp.team !== team) {
+      if (sp.type === 'PENALTY') {
+        it.mx = 0; it.mz = 0; it.speed = 0;
+        it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
+        return;
+      }
+      if (sp.type === 'FREE_KICK' && sp.direct) {
+        const farZ = -Math.sign(ball.z || 1) * clamp(GOAL_HW * 0.44, 1.0, 1.75);
+        const tx = gx + dir * 1.1;
+        const dx = tx - p.x, dz = farZ - p.z, d = Math.hypot(dx, dz);
+        if (d > 0.25) {
+          it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 1.5, 0.25, 0.8); it.sprint = false;
+        } else {
+          it.mx = 0; it.mz = 0; it.speed = 0;
+        }
+        it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
+        return;
+      }
+      if (sp.type === 'CORNER') {
+        const cz = Math.sign(ball.z || 1) * 0.65;
+        const tx = gx + dir * 1.35;
+        const dx = tx - p.x, dz = cz - p.z, d = Math.hypot(dx, dz);
+        if (d > 0.25) {
+          it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 1.5, 0.25, 0.7); it.sprint = false;
+        } else {
+          it.mx = 0; it.mz = 0; it.speed = 0;
+        }
+        it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
+        return;
+      }
     }
     if (sp && sp.team === team && sp.taker === p) return;
 
@@ -164,6 +190,26 @@ export class GoalkeeperAI {
           const db = Math.hypot(ball.x - p.x, ball.z - p.z);
           if (db < 1.15 && ball.y < 2.45 && this.inBox(ball.x, ball.z)) {
             const backpass = ball.lastKicker && ball.lastKicker.team === team && ball.kickType === 'pass';
+            const contestedCross = !backpass && (ball.kickType === 'cross' || ball.kickType === 'lob') && ball.y > 1.35
+              && Act.nearestOpponentDist(team, ball.x, ball.z) < 2.6;
+            if (contestedCross) {
+              const outSide = Math.abs(ball.z) > 1.2 ? Math.sign(ball.z) : (m.rng.chance(0.5) ? 1 : -1);
+              const punchAng = Math.atan2(outSide * (0.72 + m.rng.next() * 0.28), dir * (0.65 + m.rng.next() * 0.25));
+              const sp = 14.5 + (p.a.porteria || 70) * 0.06;
+              ball.vx = Math.cos(punchAng) * sp;
+              ball.vz = Math.sin(punchAng) * sp;
+              ball.vy = 3.8 + m.rng.next() * 1.4;
+              ball.spinY = 0; ball.lift = 0;
+              ball.lastTouch = p; ball.lastKicker = p;
+              ball.kickType = 'clear'; ball.passTarget = null; ball.offside = null; ball.shot = null; ball.predTick = -1;
+              p.facing = punchAng;
+              p.jumpH = 0.46;
+              p.setState('jump', 0.48, 1);
+              p.cooldownControl = 0.35;
+              this.saveCd = 0.35;
+              m.emit('gkPunch', { gk: p, speed: sp });
+              return;
+            }
             m.giveBall(p, false);
             ball.held = !backpass;
             m.emit('gkClaim', { gk: p });
@@ -309,11 +355,13 @@ export class GoalkeeperAI {
       m.emit('touch', { player: p, block: true, speed: sp, gk: true });
       return;
     }
+    const onLine = !!(shot && shot.team !== this.team && shot.onTarget && Math.abs(p.x) > HL - 1.65);
     if (shot && shot.team !== this.team) this.team.stats.saves++;
     if (rng.chance(pc)) {
       m.giveBall(p, false);
       ball.held = true;
       m.emit('save', { gk: p, shooter, catch: true, xg: shot ? shot.xg : 0, speed: sp });
+      if (onLine) m.emit('goalLineSave', { player: p, team: this.team, gk: true });
     } else {
       const side = p.state === 'dive' ? p.dive.side : (ball.z >= p.z ? 1 : -1);
       const back = -dir; // hacia nuestra portería
@@ -372,6 +420,7 @@ export class GoalkeeperAI {
       ball.predTick = -1;
       p.cooldownControl = 0.3;
       m.emit('save', { gk: p, shooter, catch: false, xg: shot ? shot.xg : 0, speed: sp });
+      if (onLine) m.emit('goalLineSave', { player: p, team: this.team, gk: true });
     }
   }
 

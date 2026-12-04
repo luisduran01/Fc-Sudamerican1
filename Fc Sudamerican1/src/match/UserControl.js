@@ -95,10 +95,11 @@ export class UserControl {
     if (taking) {
       p.stop();
       if (!this.idle) {
-        p.turnToward(Math.atan2(mv.z, mv.x), 4, dt);
+        p.turnToward(Math.atan2(mv.z, mv.x), 3.6, dt);
         if (!ball.held) {
-          p.x = sp.bx - Math.cos(p.facing) * 0.42;
-          p.z = sp.bz - Math.sin(p.facing) * 0.42;
+          const standDist = (sp.type === 'CORNER' || sp.direct) ? 0.92 : sp.type === 'PENALTY' ? 0.78 : 0.45;
+          p.x = sp.bx - Math.cos(p.facing) * standDist;
+          p.z = sp.bz - Math.sin(p.facing) * standDist;
         }
       }
     } else if (!this.idle) {
@@ -147,6 +148,11 @@ export class UserControl {
       } else {
         this.lastSprintTap = m.clock;
       }
+    }
+
+    // Salto manual explícito (J / N) en cualquier momento sin balón
+    if (st === STATE.PLAYING && !has && !taking && inp.pressed('jump')) {
+      this.tryManualJump(p, mv.x, mv.z);
     }
 
     // Salida manual del portero al pulsar gkRush mientras se defiende
@@ -254,7 +260,17 @@ export class UserControl {
         if (inp.down('oneTwo')) c.oneTwo = true;
       }
       const pow = this.power;
-      if (c.type === 'shoot') {
+      const sp = m.setPiece;
+      if (taking && sp && sp.type === 'CORNER' && (c.type === 'lob' || c.type === 'shoot')) {
+        const zLbl = pow < 0.35 ? '1.ER PALO' : pow < 0.72 ? 'PENALTI' : '2.º PALO';
+        const mod = c.drivenCross ? ' TENSO' : c.finesse ? ' CERRADO' : '';
+        this.lastKind = `CÓRNER ${zLbl}${mod}`;
+      } else if (taking && sp && sp.type === 'FREE_KICK' && sp.direct && (c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot')) {
+        if (c.type === 'outsideShot') this.lastKind = 'TRIVELA';
+        else if (c.type === 'powerShot' || pow >= 0.76) this.lastKind = 'FOLHA SECA';
+        else if (pow < 0.25 && !c.finesse) this.lastKind = 'POR DEBAJO BARRERA';
+        else this.lastKind = c.finesse ? 'LIBRE CON EFECTO' : 'TIRO LIBRE';
+      } else if (c.type === 'shoot') {
         const style = c.driven ? 'driven' : '';
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
       } else if (c.type === 'powerShot') {
@@ -294,19 +310,46 @@ export class UserControl {
     if (inp.pressed('skill') && !taking) Act.skillMove(m, p, mv.x, mv.z);
   }
 
+  tryManualJump(p, dirX, dirZ) {
+    const m = this.m, b = m.ball;
+    if (!p || p.state !== 'free' || b.owner === p) return false;
+    const hasDir = Math.hypot(dirX || 0, dirZ || 0) > 0.15;
+    const face = hasDir ? Math.atan2(dirZ, dirX) : (!b.owner ? Math.atan2(b.z - p.z, b.x - p.x) : p.facing);
+    p.facing = face;
+    p.intent.face = face;
+    p.jumpH = clamp(0.42 + p.a.fisico * 0.0044, 0.44, 0.82);
+    const diving = !b.owner && p.speed > 3.8 && b.y > 0.9 && b.y < 2.18 && Math.hypot(b.x - p.x, b.z - p.z) < 4.2;
+    if (diving) {
+      p.vx += Math.cos(face) * 1.15;
+      p.vz += Math.sin(face) * 1.15;
+    }
+    p.manualJump = true;
+    p.setState('jump', diving ? 0.56 : 0.62, diving ? 2 : 0);
+    return true;
+  }
+
   defenseInput(p) {
     const m = this.m, inp = this.input, mv = inp.move, b = m.ball;
     this.charge = null;
+    const dBall = Math.hypot(b.x - p.x, b.z - p.z);
+    const aerial = !b.owner && b.y > 1.22 && dBall < 4.8;
+
+    if (inp.pressed('lob')) {
+      p.queued = { type: 'lob', power: 0.68, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
+      if (!b.owner && (b.y > 1.05 || b.vy > 1.2) && dBall < 5.5) this.tryManualJump(p, mv.x, mv.z);
+    }
+    if (aerial) {
+      if (inp.pressed('pass')) {
+        p.queued = { type: 'pass', power: 0.55, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
+        this.tryManualJump(p, mv.x, mv.z);
+      } else if (inp.pressed('shoot')) {
+        p.queued = { type: 'lob', power: 0.82, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
+        this.tryManualJump(p, mv.x, mv.z);
+      }
+      return;
+    }
     if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield') });
     else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z);
-    if (inp.pressed('lob')) {
-      p.queued = { type: 'lob', power: 0.65, finesse: false, x: mv.x, z: mv.z, t: 0.9 };
-      if (!b.owner && b.y > 1.22 && Math.hypot(b.x - p.x, b.z - p.z) < 2.85 && p.state === 'free') {
-        p.facing = Math.atan2(b.z - p.z, b.x - p.x);
-        p.jumpH = clamp(0.4 + p.a.fisico * 0.0042, 0.44, 0.78);
-        p.setState('jump', 0.58, p.speed > 4.0 && b.y < 2.15 ? 2 : 0);
-      }
-    }
   }
 
   fire(p, type, power, finesse, style = '', perfect = false, extra = {}) {
@@ -317,13 +360,11 @@ export class UserControl {
         driven: !!extra.driven,
         dink: !!extra.dink, drivenCross: !!extra.drivenCross,
         oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
-        x: mv.x, z: mv.z, t: 0.78,
+        x: mv.x, z: mv.z, t: 0.96,
       };
-      if (!ball.owner && ball.y > 1.22 && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.85 && p.state === 'free') {
-        p.facing = Math.atan2(ball.z - p.z, ball.x - p.x);
-        p.jumpH = clamp(0.38 + p.a.fisico * 0.0042, 0.42, 0.78);
-        const diving = p.speed > 4.0 && ball.y < 2.15;
-        p.setState('jump', 0.58, diving ? 2 : 0);
+      const dBall = Math.hypot(ball.x - p.x, ball.z - p.z);
+      if (!ball.owner && (ball.y > 1.15 || ball.vy > 1.4) && dBall < 4.5 && p.state === 'free') {
+        this.tryManualJump(p, mv.x, mv.z);
       }
       return;
     }
@@ -391,17 +432,26 @@ export class UserControl {
         Act.throwIn(m, p, { dirx: o.dirx, dirz: o.dirz, long: type === 'lob' || type === 'shoot' });
         break;
       case 'PENALTY': {
-        if (type !== 'shoot' && type !== 'chip') return;
+        if (type !== 'shoot' && type !== 'chip' && type !== 'powerShot' && type !== 'outsideShot') return;
         const z = Math.abs(o.dirz) > 0.3 ? Math.sign(o.dirz) * (2.1 + o.power * 1.1) : (m.rng.next() - 0.5) * 1.6;
         Act.shoot(m, p, { power: clamp(0.35 + o.power * 0.5, 0, 0.9), aimZ: z, aimY: 0.2 + o.power * 2.0, sigmaMul: 0.75 + o.power * 0.6 });
         break;
       }
       case 'CORNER':
-        if (type === 'pass' || type === 'through') Act.pass(m, p, o);
-        else {
+        if (type === 'pass' || type === 'through') {
+          Act.pass(m, p, sp.shortMate && !(o.dirx || o.dirz) ? { ...o, target: sp.shortMate, power: 0.26 } : o);
+        } else {
           const side = Math.sign(p.z * dir);
-          const inswing = o.dirx * dir > 0.3;
-          Act.cross(m, p, { power: o.power, curl: (inswing ? 1 : -1) * side * 0.42 });
+          const inswing = !!(o.finesse || o.dirx * dir > 0.22);
+          const olympic = !!(o.finesse && o.dirx * dir > 0.7 && o.power > 0.62);
+          const zone = o.power < 0.35 ? 'near' : o.power < 0.72 ? 'spot' : 'far';
+          Act.cross(m, p, {
+            zone,
+            power: o.power,
+            driven: !!(o.drivenCross || o.driven),
+            olympic,
+            curl: (inswing ? 1 : -1) * side * (olympic ? 0.92 : 0.64),
+          });
         }
         break;
       case 'GOAL_KICK':
@@ -413,19 +463,71 @@ export class UserControl {
         break;
       default: {
         // FREE_KICK
-        if (type === 'pass') Act.pass(m, p, o);
-        else if (type === 'through') Act.throughPass(m, p, o);
-        else if (type === 'lob') {
-          if (p.u > HL - 36 && Math.abs(p.v) > 10) Act.cross(m, p, { power: o.power });
+        if (type === 'pass') {
+          Act.pass(m, p, sp.decoy && !(o.dirx || o.dirz) ? { ...o, target: sp.decoy, power: 0.22 } : o);
+        } else if (type === 'through') {
+          Act.throughPass(m, p, o);
+        } else if (type === 'lob') {
+          if (p.u > HL - 38 && Math.abs(p.v) > 9) Act.cross(m, p, { power: o.power, driven: !!o.drivenCross });
           else Act.lob(m, p, o);
         } else {
           const gk = p.team.opponent.gk;
-          const z = Math.abs(o.dirz) > 0.3 ? Math.sign(o.dirz) * 2.9 : (gk && gk.z > 0 ? -2.7 : 2.7);
-          Act.shoot(m, p, {
-            power: 0.3 + o.power * 0.35, aimZ: z, aimY: 1.2 + o.power * 1.3,
-            curl: o.finesse ? -Math.sign(z) * dir * 0.5 : -Math.sign(z) * dir * 0.2, sigmaMul: 0.9,
-          });
-          m.rules.wallJump(p.team.opponent);
+          const gx = HL * dir;
+          const dxG = gx - m.ball.x;
+          let z;
+          if (Math.abs(o.dirz) > 0.22) {
+            z = Math.sign(o.dirz) * (2.5 + o.power * 0.75);
+          } else if (Math.cos(p.facing) * dir > 0.35) {
+            const projZ = m.ball.z + Math.tan(p.facing) * dxG;
+            z = clamp(projZ, -3.25, 3.25);
+          } else {
+            z = gk && gk.z > 0 ? -2.75 : 2.75;
+          }
+          const underWall = sp.direct && type === 'shoot' && o.power < 0.25 && !o.finesse;
+          if (underWall) {
+            Act.shoot(m, p, {
+              power: 0.44,
+              aimZ: clamp(z * 0.92, -3.05, 3.05),
+              aimY: 0.16,
+              underWall: true,
+              sigmaMul: 0.85,
+            });
+            m.rules.wallJump(p.team.opponent, true);
+          } else if (type === 'powerShot' || (type === 'shoot' && o.power >= 0.78 && !o.finesse)) {
+            Act.shoot(m, p, {
+              power: clamp(0.76 + o.power * 0.2, 0.76, 0.96),
+              aimZ: z,
+              aimY: 1.5 + o.power * 0.75,
+              style: 'power',
+              overWall: sp.direct,
+              sigmaMul: 0.86,
+            });
+            if (sp.direct) m.rules.wallJump(p.team.opponent, true);
+          } else if (type === 'outsideShot') {
+            Act.shoot(m, p, {
+              power: clamp(0.45 + o.power * 0.4, 0.45, 0.85),
+              aimZ: z,
+              aimY: 1.35 + o.power * 0.85,
+              style: 'outside',
+              dirz: o.dirz,
+              overWall: sp.direct,
+              sigmaMul: 0.85,
+            });
+            if (sp.direct) m.rules.wallJump(p.team.opponent, true);
+          } else {
+            const curveSign = -Math.sign(z || 1) * dir;
+            Act.shoot(m, p, {
+              power: clamp(0.38 + o.power * 0.32, 0.38, 0.74),
+              aimZ: z,
+              aimY: 1.38 + o.power * 0.9,
+              finesse: true,
+              curl: curveSign * (o.finesse ? 1.08 : 0.78),
+              lift: -0.26,
+              overWall: sp.direct,
+              sigmaMul: 0.82,
+            });
+            if (sp.direct) m.rules.wallJump(p.team.opponent, true);
+          }
         }
       }
     }

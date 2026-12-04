@@ -385,34 +385,72 @@ export function cross(match, p, o = {}) {
   const first = b.owner !== p;
   const side = b.z * dir >= 0 ? 1 : -1;
   const zone = o.zone || (power < 0.34 ? 'near' : power < 0.67 ? 'spot' : 'far');
+  const byline = p.u > HL - 11.5 && Math.abs(p.v) > 8.5;
+  if (byline && !match.setPiece && (o.driven || zone === 'spot' || power < 0.48)) {
+    let cutMate = null, cs = -1e9;
+    for (const t of p.team.players) {
+      if (t === p || t.isGK) continue;
+      if (t.u > HL - 19 && t.u < HL - 5.5 && Math.abs(t.v) < 9.5) {
+        const open = Math.min(nearestOpponentDist(p.team, t.x, t.z), 6);
+        const lr = laneRisk(p.team, b.x, b.z, t.x, t.z, 19);
+        const sc = open * 0.35 - lr * 1.4 - Math.abs(t.v) * 0.08;
+        if (sc > cs) { cs = sc; cutMate = t; }
+      }
+    }
+    if (cutMate && cs > -0.45) {
+      const tx = clamp(cutMate.x + cutMate.vx * 0.42, -HL + 1.4, HL - 1.4);
+      const tz = clamp(cutMate.z + cutMate.vz * 0.42, -HW + 1.4, HW - 1.4);
+      const dCut = Math.hypot(tx - b.x, tz - b.z);
+      const spCut = clamp(rollSpeedFor(dCut, 3.8) * 1.06, 13.5, 23);
+      const eCut = passSigma(match, p, Math.atan2(tz - b.z, tx - b.x), 0.032, first);
+      const angCut = Math.atan2(tz - b.z, tx - b.x) + rng.gauss() * eCut.sigma;
+      startKick(p, 3, first ? 0.055 : 0.1, 0.28, angCut, () => {
+        if (release(match, p, Math.cos(angCut) * spCut, 0.32, Math.sin(angCut) * spCut, -side * 0.25, 0, { type: 'cross', target: cutMate })) {
+          p.team.stats.passes++;
+        }
+      });
+      return true;
+    }
+  }
   let tu, tv, angle;
-  if (zone === 'near') { tu = HL - 6; tv = side * 3.4; angle = 0.4; }
-  else if (zone === 'far') { tu = HL - 6.5; tv = -side * 4.8; angle = 0.56; }
-  else { tu = HL - 11; tv = -side * 0.3; angle = 0.5; }
+  if (o.olympic) {
+    tu = HL - 0.6; tv = -side * 1.4; angle = 0.42;
+  } else if (zone === 'near') { tu = HL - 5.5; tv = side * 3.3; angle = o.driven ? 0.24 : 0.38; }
+  else if (zone === 'far') { tu = HL - 6.2; tv = -side * 4.8; angle = o.driven ? 0.34 : 0.56; }
+  else { tu = HL - 10.6; tv = -side * 0.25; angle = o.driven ? 0.28 : 0.48; }
   let tx = tu * dir, tz = tv * dir;
-  // Si hay un compañero atacando esa zona, se le busca a él.
-  let mate = null, md = 9;
+  // Si hay un compañero atacando esa zona, se le busca anticipando su carrera.
+  let mate = null, md = 10.5;
   for (const t of p.team.players) {
     if (t === p || t.isGK) continue;
     const d = Math.hypot(t.x - tx, t.z - tz);
     if (d < md) { md = d; mate = t; }
   }
-  if (mate) {
-    tx = lerp(tx, mate.x + mate.vx * 0.7, 0.6);
-    tz = lerp(tz, mate.z + mate.vz * 0.7, 0.6);
+  if (mate && !o.olympic) {
+    const runTarget = mate.ai && mate.ai.setRun;
+    const leadX = runTarget ? lerp(mate.x + mate.vx * 0.75, runTarget.tx, 0.55) : mate.x + mate.vx * 0.72;
+    const leadZ = runTarget ? lerp(mate.z + mate.vz * 0.75, runTarget.tz, 0.55) : mate.z + mate.vz * 0.72;
+    tx = lerp(tx, leadX, 0.65);
+    tz = lerp(tz, leadZ, 0.65);
   }
-  const curl = o.curl !== undefined ? o.curl : -side * (0.56 + (p.a.pase / 100) * 0.28);
+  const tech = 0.75 + (p.a.pase / 100) * 0.35;
+  const curl = o.curl !== undefined ? o.curl * tech : -side * (0.58 + (p.a.pase / 100) * 0.3);
   const drivenCross = !!o.driven;
   if (drivenCross) angle = Math.min(angle, 0.28);
-  const v = aimVelocity(b.x, b.z, tx, tz, angle, curl, drivenCross ? -0.05 : 0.05, b.y, drivenCross ? 1.05 : 1.75);
-  const e = passSigma(match, p, v.yaw, 0.046, first);
+  const lift = drivenCross ? -0.08 : o.olympic ? -0.14 : 0.04;
+  const targetH = drivenCross ? 1.12 : o.olympic ? 1.65 : 1.82;
+  const v = aimVelocity(b.x, b.z, tx, tz, angle, curl, lift, b.y, targetH);
+  const e = passSigma(match, p, v.yaw, 0.042, first);
   rotate(v, rng.gauss() * e.sigma);
-  const k = e.pow * (1 + rng.gauss() * 0.04);
+  const k = e.pow * (1 + rng.gauss() * 0.035);
   v.vx *= k; v.vy *= k; v.vz *= k;
-  const rabona = !first && Math.abs(angDiff(p.facing, v.yaw)) > 1.05 && (p.a.pase >= 82 || p.a.regate >= 82);
+  const isCorner = match.setPiece && match.setPiece.type === 'CORNER' && match.setPiece.taker === p;
+  if (isCorner) p.fixed = false;
+  const rabona = !isCorner && !first && Math.abs(angDiff(p.facing, v.yaw)) > 1.05 && (p.a.pase >= 82 || p.a.regate >= 82);
   const kickFace = rabona ? p.facing + Math.sign(angDiff(p.facing, v.yaw)) * 0.45 : v.yaw;
-  startKick(p, rabona ? -1 : 2, first ? 0.08 : 0.16, 0.38, kickFace, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, curl, drivenCross ? -0.05 : 0.05, { type: 'cross', target: mate })) p.team.stats.passes++;
+  const wind = isCorner ? 0.2 : first ? 0.08 : 0.16;
+  startKick(p, rabona ? -1 : 2, wind, isCorner ? 0.44 : 0.38, kickFace, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, curl, lift, { type: 'cross', target: mate })) p.team.stats.passes++;
   });
   return true;
 }
@@ -426,6 +464,7 @@ export const SHOT_NAMES = {
   power: 'POTENTE', knuckle: 'FOLHA SECA', chip: 'VASELINA',
   outside: 'EXTERIOR', trivela: 'TRIVELA', driven: 'RASO POTENTE',
   volley: 'VOLEA', bicycle: 'CHILENA', scissor: 'TIJERA', header: 'CABEZA',
+  underwall: 'POR DEBAJO', freekick: 'TIRO LIBRE',
 };
 
 export function shotKind(power, finesse, style = '') {
@@ -439,7 +478,7 @@ export function shotKind(power, finesse, style = '') {
   return 'power';
 }
 
-/** Disparo. o: { dirz, power, finesse, aimZ, aimY, style, perfect } */
+/** Disparo. o: { dirz, power, finesse, aimZ, aimY, style, perfect, overWall, underWall } */
 export function shoot(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
@@ -449,6 +488,7 @@ export function shoot(match, p, o = {}) {
   const gk = p.team.opponent.gk;
   const finesse = !!o.finesse;
   const style = o.style || '';
+  const isFK = !!(match.setPiece && match.setPiece.type === 'FREE_KICK' && match.setPiece.taker === p);
   let zT;
   if (o.aimZ !== undefined) zT = o.aimZ;
   else if (Math.abs(o.dirz || 0) > 0.35) zT = Math.sign(o.dirz) * 2.95;
@@ -468,39 +508,45 @@ export function shoot(match, p, o = {}) {
   else if (power < 0.3) yT = 0.16;
   else if (power < 0.65) yT = 0.32 + ((power - 0.3) / 0.35) * 1.18;
   else yT = 1.45 + ((power - 0.65) / 0.35) * 1.2;
-  if (style === 'driven') yT = 0.14 + power * 0.22;
+  if (style === 'driven' || o.underWall) yT = 0.14 + power * 0.16;
 
   const tech = 0.76 + (p.a.tiro / 100) * 0.36;
   let spin = rng.gauss() * 0.06;
   let lift = 0;
-  if (finesse) {
-    speed *= 0.89;
-    spin = -Math.sign(zT || 1) * dir * 0.9 * tech;
-    lift = -0.18;
+  if (o.underWall) {
+    speed = Math.max(speed, 19.5 * pen.pow);
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * 0.25 * tech);
+    lift = -0.06;
+  } else if (finesse) {
+    speed *= o.overWall ? 0.94 : 0.89;
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * (o.overWall ? 1.05 : 0.9) * tech);
+    lift = o.lift ?? (o.overWall ? -0.26 : -0.18);
   } else if (style === 'outside') {
     const curveSide = Math.abs(o.dirz || 0) > 0.25 ? Math.sign(o.dirz) : (zT >= 0 ? 1 : -1);
-    spin = curveSide * dir * 1.04 * tech;
+    spin = o.curl ?? (curveSide * dir * 1.08 * tech);
     speed *= 0.98;
-    lift = -0.15;
+    lift = o.lift ?? (o.overWall ? -0.22 : -0.15);
   } else if (style === 'power') {
     speed *= 1.14;
     spin *= 0.25;
-    lift = -0.28; // efecto folha seca: sube tenso y cae en picado
+    lift = o.lift ?? (o.overWall ? -0.34 : -0.28); // efecto folha seca: sube tenso y cae en picado
   } else if (style === 'driven') {
     speed *= 1.16;
     spin *= 0.28;
     lift = -0.08;
-  } else if (o.curl) {
-    spin = o.curl;
-    lift = o.lift ?? -0.14;
+  } else if (o.curl !== undefined || o.overWall) {
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * 0.82 * tech);
+    lift = o.lift ?? (o.overWall ? -0.26 : -0.14);
   }
   const perfect = !!o.perfect;
   if (perfect) speed *= 1.12;
+  if (isFK) p.fixed = false;
   const sol = solveShot(D, speed, yT, spin, b.y, lift);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   let sigma = 0.062 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.6) * pen.err *
     (1 + Math.max(0, power - 0.82) * 2.8) * p.team.profile.shotError * (first ? 1.32 : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
+  if (isFK) sigma *= 0.68;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
   const elev = sol.elev + rng.gauss() * sigma * 0.52;
@@ -509,9 +555,11 @@ export function shoot(match, p, o = {}) {
   const volley = first && b.y > 0.45;
   const bicycle = first && b.y > 0.92 && Math.abs(angDiff(p.facing, ang)) > 1.25;
   const scissor = !bicycle && first && b.y >= 0.58 && b.y <= 1.28 && Math.abs(angDiff(p.facing, ang)) >= 0.72;
-  const kind = bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
-  const kickAnim = bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : style === 'outside' ? 6 : finesse ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
-  startKick(p, kickAnim, first ? 0.065 : 0.17, kickAnim === 4 || kickAnim === 7 ? 0.46 : 0.42, ang, () => {
+  const kind = o.underWall ? 'underwall' : bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
+  const kickAnim = o.underWall ? 1 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  const wind = isFK ? 0.21 : first ? 0.065 : 0.17;
+  const total = isFK ? 0.46 : (kickAnim === 4 || kickAnim === 7 ? 0.46 : 0.42);
+  startKick(p, kickAnim, wind, total, ang, () => {
     release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, lift, {
       type: 'shot', shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, time: match.clock },
     });
@@ -569,8 +617,11 @@ export function clearBall(match, p, o = {}) {
   const speed = 23 + rng.next() * 5;
   const elev = 0.62 + rng.gauss() * 0.06;
   const first = b.owner !== p;
+  const onOwnLine = b.x * dir < -HL + 1.8 && Math.abs(b.z) < PITCH.GOAL_HW + 0.55 && b.lastKicker && b.lastKicker.team !== p.team;
   startKick(p, 2, first ? 0.05 : 0.1, 0.34, ang, () => {
-    release(match, p, Math.cos(ang) * Math.cos(elev) * speed, Math.sin(elev) * speed, Math.sin(ang) * Math.cos(elev) * speed, 0, 0.1, { type: 'clear' });
+    if (release(match, p, Math.cos(ang) * Math.cos(elev) * speed, Math.sin(elev) * speed, Math.sin(ang) * Math.cos(elev) * speed, 0, 0.1, { type: 'clear' }) && onOwnLine) {
+      match.emit('goalLineSave', { player: p, team: p.team, gk: false });
+    }
   });
   return true;
 }
@@ -580,42 +631,61 @@ export function header(match, p, mode, opts = {}) {
   const b = match.ball, rng = match.rng;
   const dir = p.team.dir, gx = HL * dir;
   const pow = clamp(opts.power ?? 0.5, 0, 1);
+  const tq = clamp(opts.timingQuality ?? 0.9, 0.55, 1.05);
   const diving = p.state === 'jump' && p.aux === 2;
+  const hasDir = Math.hypot(opts.dirx || 0, opts.dirz || 0) > 0.15;
   let vx, vy, vz, target = null, meta;
   if (mode === 'shot') {
     const gk = p.team.opponent.gk;
-    const zT = Math.abs(opts.dirz || 0) > 0.25
-      ? Math.sign(opts.dirz) * 2.85
-      : (gk && gk.z > 0 ? -1 : 1) * (1.0 + rng.next() * 1.85);
+    const zT = Math.abs(opts.dirz || 0) > 0.15
+      ? clamp((opts.dirz || 0) * 3.1, -3.15, 3.15)
+      : (gk && gk.z > 0 ? -1 : 1) * (1.2 + rng.next() * 1.65);
     const D = Math.hypot(gx - b.x, zT - b.z);
     const contested = nearestOpponentDist(p.team, p.x, p.z) < 1.3;
-    const speed = (11.2 + p.a.fisico * 0.06 + pow * 2.2) * (diving ? 1.12 : 1) * (contested ? 0.9 : 1);
-    const targetY = pow > 0.62 ? 0.22 : 0.66; // cabezazo picado al césped o colocado
+    const speed = (11.8 + p.a.fisico * 0.065 + pow * 2.8) * (diving ? 1.12 : 1) * (contested ? 0.91 : 1) * (0.82 + 0.18 * tq);
+    const targetY = pow > 0.52 ? 0.18 : 0.72; // cabezazo picado al césped o colocado
     const sol = solveShot(D, speed, targetY, 0, b.y);
-    const sigma = 0.13 * (1.7 - p.a.tiro / 160 - p.a.fisico / 250) * p.team.profile.shotError * (contested ? 1.45 : 1);
+    const sigma = 0.065 * (1.55 - p.a.tiro / 180 - p.a.fisico / 260) * p.team.profile.shotError * (contested ? 1.4 : 1) * (1.45 - 0.45 * tq);
     const ang = Math.atan2(zT - b.z, gx - b.x) + rng.gauss() * sigma;
-    const elev = sol.elev + rng.gauss() * sigma * 0.55;
+    const elev = sol.elev + rng.gauss() * sigma * 0.45;
     vx = Math.cos(ang) * Math.cos(elev) * speed; vy = Math.sin(elev) * speed; vz = Math.sin(ang) * Math.cos(elev) * speed;
+    p.facing = Math.atan2(vz, vx);
     const q = shotQuality(match, p);
     meta = { type: 'shot', header: true, shot: { team: p.team, shooter: p, xg: q.xg * 0.65, dist: q.d, kind: 'header', time: match.clock } };
   } else if (mode === 'pass') {
-    const dx = opts.dirx || dir, dz = opts.dirz || 0;
-    target = findPassTarget(match, p, dx, dz, pow, { min: 3, max: 22, pref: 9 + pow * 6, maxAng: 2.2 });
-    let ang, sp = 9.5 + pow * 3;
+    const dx = hasDir ? opts.dirx : (opts.exactDir ? Math.cos(p.facing) : dir);
+    const dz = hasDir ? opts.dirz : (opts.exactDir ? Math.sin(p.facing) : 0);
+    const cone = opts.exactDir && hasDir ? 0.68 : 1.25;
+    target = findPassTarget(match, p, dx, dz, pow, { min: 2.5, max: 20, pref: 8 + pow * 7, maxAng: cone });
+    let ang, sp = (9.5 + pow * 3.4) * (0.86 + 0.14 * tq);
     if (target) {
       ang = Math.atan2(target.z - b.z, target.x - b.x);
-      sp = clamp(Math.hypot(target.x - b.x, target.z - b.z) * 0.9 + 3.2, 7, 15);
-    } else ang = (opts.dirx || opts.dirz) ? Math.atan2(dz, dx) : Math.atan2(rng.gauss() * 0.4, dir);
-    ang += rng.gauss() * 0.11;
-    vx = Math.cos(ang) * sp; vz = Math.sin(ang) * sp; vy = 1.25;
+      sp = clamp(Math.hypot(target.x - b.x, target.z - b.z) * 0.88 + 3.0, 7, 15.5);
+    } else if (hasDir || opts.exactDir) {
+      ang = Math.atan2(dz, dx);
+    } else {
+      ang = Math.atan2(p.dirZ * 0.4, dir);
+    }
+    ang += rng.gauss() * ((opts.exactDir ? 0.042 : 0.062) / tq);
+    vx = Math.cos(ang) * sp; vz = Math.sin(ang) * sp; vy = 1.15;
+    p.facing = ang;
     meta = { type: 'header', target };
   } else {
     let ang;
-    if (opts.dirx || opts.dirz) ang = Math.atan2(opts.dirz, Math.abs(opts.dirx) > 0.1 ? opts.dirx : dir * 0.6);
-    else ang = Math.atan2((Math.abs(b.z) > 4 ? Math.sign(b.z) : rng.gauss()) * 0.6, dir);
-    ang += rng.gauss() * 0.18;
-    const sp = 12.5 + p.a.fisico * 0.05;
-    vx = Math.cos(ang) * sp * 0.82; vz = Math.sin(ang) * sp * 0.82; vy = sp * 0.55;
+    if (hasDir) {
+      ang = Math.atan2(opts.dirz, opts.dirx);
+      if (p.u < -HL + 10 && Math.cos(ang) * dir < -0.55) {
+        const wing = Math.abs(opts.dirz) > 0.2 ? Math.sign(opts.dirz) : (p.z >= 0 ? 1 : -1);
+        ang = Math.atan2(wing * 0.92, dir * 0.35);
+      }
+      ang += rng.gauss() * (0.055 / tq);
+    } else {
+      const sideSign = Math.abs(b.z) > 2 ? Math.sign(b.z) : (p.z >= 0 ? 1 : -1);
+      ang = Math.atan2(sideSign * 0.62, dir) + rng.gauss() * 0.085;
+    }
+    const sp = (12.8 + p.a.fisico * 0.055) * (0.85 + 0.15 * tq);
+    vx = Math.cos(ang) * sp * 0.84; vz = Math.sin(ang) * sp * 0.84; vy = sp * 0.48;
+    p.facing = ang;
     meta = { type: 'clear', header: true };
   }
   b.owner = null;

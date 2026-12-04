@@ -234,28 +234,31 @@ function loftProfile(rings, seg = 14, capTop = true, capBot = true) {
  * Torso anatómico de camiseta deportiva (y=0 cintura a y=1 cuello).
  * u=0 costado izq, u=0.25 espalda, u=0.5 costado der, u=0.75 pecho.
  */
-export function unitTorso(seg = 24) {
+export function unitTorso(seg = 26) {
   const b = new MeshBuilder();
   const rings = [
-    [0.0, 0.78, 0.82, 0.0, 0.92],
-    [0.16, 0.76, 0.81, 0.01, 0.96],
-    [0.38, 0.85, 0.88, 0.02, 1.0],
-    [0.62, 0.99, 0.98, 0.04, 1.0],
-    [0.82, 1.03, 0.87, 0.02, 1.0],
-    [0.93, 0.8, 0.7, -0.01, 0.97],
-    [1.0, 0.48, 0.45, -0.01, 0.92],
+    [0.0, 0.77, 0.81, 0.0, 0.91],
+    [0.14, 0.74, 0.78, 0.01, 0.95],
+    [0.34, 0.82, 0.86, 0.02, 0.99],
+    [0.58, 0.99, 0.96, 0.04, 1.0],
+    [0.78, 1.08, 0.89, 0.025, 1.0],
+    [0.88, 0.98, 0.78, 0.005, 0.98],
+    [0.95, 0.68, 0.62, -0.01, 0.95],
+    [1.0, 0.45, 0.43, -0.01, 0.90],
   ];
   const base = b.n;
   for (let j = 0; j < rings.length; j++) {
     const [y, rx, rz, zOff, sh] = rings[j];
-    const isChest = y > 0.45 && y < 0.9;
+    const isChest = y > 0.42 && y < 0.89;
+    const isWaist = y > 0.08 && y < 0.4;
     b.color(sh, sh, sh, 1);
     for (let k = 0; k <= seg; k++) {
       const a = (k / seg) * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
-      // Relieve sutil de pectorales (+Z) y dorsales (-Z)
-      const pec = isChest ? 1 + 0.035 * Math.pow(Math.abs(ca), 1.4) - (sa < -0.5 ? 0.03 * Math.cos(ca * 2) : 0) : 1;
-      const x = ca * rx * pec, z = -sa * rz * pec + zOff;
+      // Relieve anatómico de pectorales, trapecio, dorsales y cintura atlética
+      const pec = isChest ? 1 + 0.042 * Math.pow(Math.abs(ca), 1.35) - (sa < -0.45 ? 0.032 * Math.cos(ca * 2) : 0) : 1;
+      const crease = isWaist ? 1 - 0.015 * Math.sin(a * 4) : 1;
+      const x = ca * rx * pec * crease, z = -sa * rz * pec * crease + zOff;
       b.vert(x, y, z, ca, 0.08, -sa, k / seg, y);
     }
   }
@@ -266,7 +269,7 @@ export function unitTorso(seg = 24) {
       b.i.push(a, a + 1, a + w + 1, a, a + w + 1, a + w);
     }
   }
-  b.color(0.75, 0.75, 0.75, 1);
+  b.color(0.72, 0.72, 0.74, 1);
   const top = b.vert(0, 1.02, 0, 0, 1, 0, 0.02, 0.99);
   const tb = base + (rings.length - 1) * w;
   for (let k = 0; k < seg; k++) b.i.push(top, tb + k + 1, tb + k);
@@ -279,7 +282,7 @@ export function unitPelvis() {
     [-0.85, 0.76, 0.72, 0, 0.88],
     [-0.35, 0.98, 0.96, 0.01, 0.96],
     [0.25, 1.02, 0.98, 0.02, 1.0],
-    [0.72, 0.94, 0.92, 0.01, 0.9],
+    [0.72, 0.95, 0.93, 0.01, 0.9],
     [0.95, 0.84, 0.84, 0, 0.82],
   ], 14, true, true);
 }
@@ -290,7 +293,7 @@ export function unitShorts() {
     [0, 1.02, 1.02, 0, 0.94],
     [-0.35, 1.06, 1.06, 0.02, 1.0],
     [-0.78, 1.04, 1.04, 0.02, 0.98],
-    [-0.95, 1.07, 1.07, 0.02, 0.9],
+    [-0.95, 1.08, 1.08, 0.02, 0.9],
     [-1.0, 0.9, 0.9, 0, 0.8],
   ], 12, true, true);
 }
@@ -299,32 +302,32 @@ export function unitShorts() {
 export function unitThigh() {
   return loftProfile([
     [0, 1.02, 1.02, 0, 0.92],
-    [-0.3, 1.12, 1.18, 0.06, 1.0],
-    [-0.65, 0.95, 1.0, 0.04, 0.98],
-    [-1.0, 0.78, 0.82, 0, 0.92],
+    [-0.28, 1.14, 1.2, 0.06, 1.0],
+    [-0.64, 0.94, 0.99, 0.04, 0.98],
+    [-1.0, 0.77, 0.81, 0, 0.92],
   ], 12, true, true);
 }
 
-/** Gemelo y media deportiva con doblez superior y tobillo estilizado. */
+/** Gemelo y media deportiva con doblez superior, relieve de espinillera y tobillo estilizado. */
 export function unitCalf() {
   return loftProfile([
-    [0, 0.95, 0.95, 0, 0.84],
-    [-0.08, 1.02, 1.02, 0, 1.0],
-    [-0.28, 1.08, 1.24, -0.14, 1.0],
-    [-0.58, 0.84, 0.94, -0.06, 0.97],
-    [-0.86, 0.64, 0.7, 0, 0.94],
-    [-1.0, 0.62, 0.68, 0, 0.88],
-  ], 12, true, true);
+    [0, 0.96, 0.96, 0, 0.84],
+    [-0.07, 1.05, 1.05, 0, 1.0],
+    [-0.27, 1.08, 1.25, -0.13, 1.0, (_ca, sa) => (sa > 0.35 ? 1.05 : 1.0)],
+    [-0.56, 0.84, 0.96, -0.05, 0.97, (_ca, sa) => (sa > 0.35 ? 1.06 : 1.0)],
+    [-0.84, 0.62, 0.69, 0, 0.94],
+    [-1.0, 0.60, 0.66, 0, 0.88],
+  ], 14, true, true);
 }
 
 /** Brazo superior con deltoides y bíceps (y=0 a y=-1). */
 export function unitUpperArm() {
   return loftProfile([
-    [0, 1.0, 1.0, 0, 0.95],
-    [-0.22, 1.14, 1.12, 0, 1.0],
+    [0, 1.02, 1.02, 0, 0.95],
+    [-0.22, 1.16, 1.14, 0, 1.0],
     [-0.52, 0.98, 1.02, 0.03, 0.99],
-    [-0.86, 0.83, 0.85, 0, 0.95],
-    [-1.0, 0.78, 0.8, 0, 0.92],
+    [-0.85, 0.82, 0.84, 0, 0.95],
+    [-1.0, 0.76, 0.78, 0, 0.92],
   ], 10, true, true);
 }
 
@@ -332,9 +335,9 @@ export function unitUpperArm() {
 export function unitForearm() {
   return loftProfile([
     [0, 0.92, 0.92, 0, 0.94],
-    [-0.24, 1.04, 1.02, 0.02, 1.0],
-    [-0.62, 0.82, 0.8, 0, 0.97],
-    [-1.0, 0.64, 0.56, 0, 0.92],
+    [-0.24, 1.05, 1.02, 0.02, 1.0],
+    [-0.62, 0.8, 0.78, 0, 0.97],
+    [-1.0, 0.62, 0.54, 0, 0.92],
   ], 10, true, true);
 }
 
@@ -342,7 +345,7 @@ export function unitForearm() {
 export function unitHand(glove = false) {
   const b = new MeshBuilder();
   if (glove) {
-    b.color(0.18, 0.2, 0.24, 0);
+    b.color(0.16, 0.18, 0.22, 0);
     b.cylinder(0, -0.12, 0, 0.96, 0.36, 10, 0.98, true);
     b.color(1, 1, 1, 1);
     b.sphere(0, -0.52, 0.04, 0.98, 0.64, 0.62, 10, 6);
@@ -358,44 +361,45 @@ export function unitHand(glove = false) {
   return b.data();
 }
 
-/** Bota de fútbol 3D con puntera perfilada, lengüeta y suela con tacos. */
+/** Bota de fútbol moderna aerodinámica con refuerzo de talón, collarín, franjas y tacos. */
 export function unitBoot() {
   const b = new MeshBuilder();
-  // Cuerpo superior de la bota (teñido con look.boots)
+  // Empeine, talón y puntera perfilada (teñidos con look.boots)
   b.color(1, 1, 1, 1);
-  b.sphere(0, 0.14, -0.34, 0.88, 0.92, 0.54, 10, 6); // talón
-  b.sphere(0, 0.04, 0.12, 0.9, 0.72, 0.68, 10, 6);   // empeine
-  b.sphere(0, -0.06, 0.54, 0.76, 0.48, 0.46, 10, 6); // puntera
-  // Cuello del tobillo y cordones / franja lateral sutil
-  b.color(0.95, 0.95, 0.97, 0);
-  b.box(0, 0.46, 0.12, 0.42, 0.14, 0.42);
-  b.box(0.86, 0.12, -0.02, 0.08, 0.16, 0.46);
-  b.box(-0.86, 0.12, -0.02, 0.08, 0.16, 0.46);
-  // Suela y tacos oscuros (a = 0)
-  b.color(0.08, 0.09, 0.11, 0);
-  b.box(0, -0.46, 0.1, 1.48, 0.2, 1.82);
-  for (const sx of [-0.5, 0.5]) {
-    for (const sz of [-0.52, -0.1, 0.42, 0.76]) {
-      b.cylinder(sx, -0.74, sz, 0.15, 0.24, 6, 0.18, true);
+  b.sphere(0, 0.16, -0.35, 0.84, 0.92, 0.52, 12, 6); // contrafuerte del talón
+  b.sphere(0, 0.04, 0.14, 0.86, 0.66, 0.68, 12, 6);  // empeine ceñido
+  b.sphere(0, -0.1, 0.56, 0.72, 0.4, 0.44, 12, 6);   // puntera baja de golpeo
+  // Collarín elástico, cordones y franja lateral
+  b.color(0.95, 0.96, 0.98, 0);
+  b.cylinder(0, 0.32, -0.22, 0.62, 0.22, 10, 0.58, false);
+  b.box(0, 0.34, 0.16, 0.32, 0.1, 0.42);
+  b.box(0.84, 0.08, -0.02, 0.07, 0.13, 0.48);
+  b.box(-0.84, 0.08, -0.02, 0.07, 0.13, 0.48);
+  // Suela cromada oscura y tacos perfilados (a = 0)
+  b.color(0.08, 0.09, 0.12, 0);
+  b.box(0, -0.44, 0.12, 1.42, 0.16, 1.82);
+  for (const sx of [-0.48, 0.48]) {
+    for (const sz of [-0.52, -0.1, 0.44, 0.78]) {
+      b.cylinder(sx, -0.72, sz, 0.13, 0.24, 6, 0.17, true);
     }
   }
   return b.data();
 }
 
-/** Cabeza humana anatómica con mandíbula, orejas, nariz, cejas, ojos y labios. */
+/** Cabeza humana anatómica con mandíbula definida, pómulos, orejas, nariz, cejas, ojos y labios. */
 export function unitHead() {
   const b = new MeshBuilder();
   const rings = [
-    [-0.98, 0.42, 0.46, 0.14, 0.85],
-    [-0.78, 0.68, 0.76, 0.12, 0.9],
-    [-0.45, 0.86, 0.92, 0.08, 0.97],
-    [-0.08, 0.96, 0.98, 0.03, 1.0],
+    [-0.98, 0.38, 0.44, 0.15, 0.84],
+    [-0.76, 0.64, 0.76, 0.13, 0.90],
+    [-0.44, 0.85, 0.92, 0.08, 0.97],
+    [-0.1, 0.96, 0.98, 0.03, 1.0],
     [0.24, 0.95, 1.0, -0.02, 1.0],
     [0.58, 0.86, 0.94, -0.06, 0.98],
     [0.86, 0.6, 0.7, -0.08, 0.94],
-    [1.0, 0.24, 0.3, -0.06, 0.9],
+    [1.0, 0.24, 0.3, -0.06, 0.90],
   ];
-  const base = b.n, seg = 16;
+  const base = b.n, seg = 18;
   for (let j = 0; j < rings.length; j++) {
     const [y, rx, rz, zOff, sh] = rings[j];
     const [y0, r0] = rings[Math.max(0, j - 1)];
@@ -405,8 +409,8 @@ export function unitHead() {
     for (let k = 0; k <= seg; k++) {
       const a = (k / seg) * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
-      // Ligero relieve de arco ciliar y pómulos al frente (+Z)
-      const jaw = y < -0.2 && sa > 0.3 ? 1 - 0.08 * sa : 1;
+      // Mandíbula más perfilada abajo y ligero relieve en pómulos (+Z)
+      const jaw = y < -0.2 ? (sa > 0.28 ? 1 - 0.1 * sa : 1) : (y < 0.15 && Math.abs(ca) > 0.55 && sa > 0.1 ? 1.03 : 1);
       const x = ca * rx * jaw, z = sa * rz + zOff;
       const nl = Math.hypot(ca, ny * 0.4, sa) || 1;
       b.vert(x, y, z, ca / nl, (ny * 0.4) / nl, sa / nl, k / seg, y * 0.5 + 0.5);
@@ -419,60 +423,67 @@ export function unitHead() {
       b.i.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
     }
   }
-  // Orejas
-  b.color(0.95, 0.92, 0.92, 1);
-  b.sphere(-0.95, -0.06, -0.06, 0.16, 0.24, 0.14, 6, 5);
-  b.sphere(0.95, -0.06, -0.06, 0.16, 0.24, 0.14, 6, 5);
-  // Nariz y sombreado nasal
-  b.color(0.96, 0.93, 0.93, 1);
-  b.sphere(0, -0.14, 0.98, 0.16, 0.22, 0.18, 8, 5);
-  // Cuencas oculares sutiles + esclerótica + iris + cejas
+  // Orejas anatómicas
+  b.color(0.94, 0.9, 0.9, 1);
+  b.sphere(-0.96, -0.06, -0.05, 0.15, 0.24, 0.13, 6, 5);
+  b.sphere(0.96, -0.06, -0.05, 0.15, 0.24, 0.13, 6, 5);
+  // Tabique nasal y punta de la nariz
+  b.color(0.97, 0.94, 0.94, 1);
+  b.sphere(0, -0.02, 0.96, 0.11, 0.16, 0.13, 6, 4);
+  b.sphere(0, -0.18, 0.99, 0.15, 0.16, 0.17, 8, 5);
+  // Cuencas oculares sutiles + esclerótica + iris + cejas arqueadas
   for (const s of [-1, 1]) {
     b.color(0.84, 0.8, 0.8, 1);
-    b.sphere(s * 0.34, 0.06, 0.87, 0.17, 0.12, 0.1, 6, 4);
-    b.color(0.96, 0.96, 0.97, 0);
-    b.sphere(s * 0.34, 0.06, 0.92, 0.115, 0.075, 0.07, 6, 4);
-    b.color(0.14, 0.11, 0.09, 0);
-    b.sphere(s * 0.34, 0.06, 0.965, 0.06, 0.062, 0.045, 6, 4);
-    b.color(0.15, 0.11, 0.09, 0);
-    b.box(s * 0.34, 0.21, 0.94, 0.24, 0.05, 0.08);
+    b.sphere(s * 0.34, 0.06, 0.87, 0.17, 0.115, 0.1, 6, 4);
+    b.color(0.97, 0.97, 0.98, 0);
+    b.sphere(s * 0.34, 0.06, 0.925, 0.112, 0.072, 0.068, 6, 4);
+    b.color(0.12, 0.10, 0.08, 0);
+    b.sphere(s * 0.34, 0.06, 0.97, 0.058, 0.06, 0.042, 6, 4);
+    b.color(0.14, 0.10, 0.08, 0);
+    b.box(s * 0.34, 0.21, 0.945, 0.25, 0.048, 0.075);
   }
-  // Boca natural discreta
-  b.color(0.68, 0.45, 0.42, 0.55);
-  b.box(0, -0.52, 0.89, 0.28, 0.055, 0.08);
+  // Boca natural discreta con ligero sombreado de barbilla
+  b.color(0.68, 0.44, 0.41, 0.55);
+  b.box(0, -0.52, 0.895, 0.27, 0.05, 0.075);
   return b.data();
 }
 
 /**
- * Peinados 3D variados ajustados a unitHead:
+ * Peinados 3D variados con degradado en sienes/nuca ajustados a unitHead:
  * 0 = degradado moderno con tupé, 1 = rapado ceñido, 2 = rizado/afro, 3 = media melena con cinta.
  */
 export function unitHair(style = 0) {
   const b = new MeshBuilder();
-  b.color(1, 1, 1, 1);
   if (style === 1) {
-    // Rapado muy corto con línea de nacimiento definida
-    b.sphere(0, 0.32, -0.12, 0.98, 0.72, 0.96, 12, 7);
-    b.sphere(0, 0.18, -0.34, 0.94, 0.62, 0.78, 10, 5);
+    // Rapado ceñido con degradado suave en los costados
+    b.color(1, 1, 1, 1);
+    b.sphere(0, 0.34, -0.1, 0.98, 0.72, 0.96, 14, 7);
+    b.color(0.82, 0.82, 0.84, 1);
+    b.sphere(0, 0.18, -0.34, 0.94, 0.62, 0.78, 12, 5);
   } else if (style === 2) {
-    // Rizado / afro con volumen esculpido
-    b.sphere(0, 0.42, -0.1, 1.12, 0.82, 1.08, 12, 7);
-    b.sphere(0, 0.66, 0.18, 0.94, 0.58, 0.86, 10, 6);
-    b.sphere(-0.56, 0.5, -0.12, 0.65, 0.64, 0.78, 8, 5);
-    b.sphere(0.56, 0.5, -0.12, 0.65, 0.64, 0.78, 8, 5);
-    b.sphere(0, 0.22, -0.42, 0.96, 0.66, 0.76, 10, 5);
+    // Rizado / afro con volumen esculpido y patillas definidas
+    b.color(1, 1, 1, 1);
+    b.sphere(0, 0.44, -0.08, 1.12, 0.82, 1.08, 14, 7);
+    b.sphere(0, 0.68, 0.18, 0.95, 0.58, 0.86, 10, 6);
+    b.sphere(-0.56, 0.52, -0.12, 0.64, 0.62, 0.78, 8, 5);
+    b.sphere(0.56, 0.52, -0.12, 0.64, 0.62, 0.78, 8, 5);
+    b.color(0.86, 0.86, 0.88, 1);
+    b.sphere(0, 0.2, -0.44, 0.94, 0.64, 0.74, 10, 5);
   } else if (style === 3) {
-    // Media melena hacia atrás con cinta deportiva
-    b.sphere(0, 0.42, -0.18, 1.04, 0.74, 1.02, 12, 7);
-    b.sphere(0, 0.08, -0.62, 0.86, 0.56, 0.62, 10, 6);
-    b.sphere(0, -0.24, -0.92, 0.46, 0.38, 0.36, 8, 5);
+    // Media melena hacia atrás con moño deportivo y cinta
+    b.color(1, 1, 1, 1);
+    b.sphere(0, 0.42, -0.18, 1.04, 0.74, 1.02, 14, 7);
+    b.sphere(0, 0.1, -0.64, 0.84, 0.54, 0.6, 10, 6);
+    b.sphere(0, -0.22, -0.94, 0.46, 0.38, 0.36, 8, 5);
     b.color(0.95, 0.95, 0.97, 0);
-    b.cylinder(0, 0.34, -0.02, 1.03, 0.14, 14, 1.02, false);
+    b.cylinder(0, 0.34, -0.02, 1.03, 0.13, 16, 1.02, false);
   } else {
     // Degradado deportivo moderno con volumen arriba y nuca perfilada
-    b.sphere(0, 0.44, -0.1, 1.0, 0.7, 0.96, 12, 7);
-    b.sphere(0, 0.68, 0.28, 0.76, 0.46, 0.72, 10, 6);
-    b.sphere(0, 0.16, -0.38, 0.94, 0.56, 0.72, 10, 5);
+    b.color(1, 1, 1, 1);
+    b.sphere(0, 0.46, -0.08, 1.01, 0.7, 0.97, 14, 7);
+    b.sphere(0, 0.7, 0.28, 0.78, 0.46, 0.74, 10, 6);
+    b.color(0.8, 0.8, 0.82, 1);
+    b.sphere(0, 0.16, -0.4, 0.93, 0.54, 0.7, 10, 5);
   }
   return b.data();
 }

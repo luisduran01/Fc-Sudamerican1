@@ -146,25 +146,63 @@ export function buildStadium(r, scene, opts) {
   ring(-L_FRONT_X, BZ, L_FRONT_X, L_FRONT_Z); ring(-L_FRONT_X, -L_FRONT_Z, L_FRONT_X, -BZ);
   ring(BX, -BZ, L_FRONT_X, BZ); ring(-L_FRONT_X, -BZ, -BX, BZ);
 
-  // Porterías, refuerzos traseros, tensores, banderines y cámaras de retransmisión
-  b.color('#f4f4f4');
+  // Porterías de estadio moderno: postes con casquillos, codos superiores en D,
+  // marco lastrado al césped, tensores traseros con poleas y ganchos de red
   for (const s of [-1, 1]) {
     const gx = s * HL;
-    for (const k of [-1, 1]) b.tube([gx, 0, k * GOAL_HW], [gx, GOAL_H + 0.06, k * GOAL_HW], 0.06, 10);
-    b.tube([gx, GOAL_H, -GOAL_HW - 0.06], [gx, GOAL_H, GOAL_HW + 0.06], 0.06, 10);
-    b.color('#c9ccd2');
+    const bx = gx + s * GOAL_D;
+    // Postes y larguero blancos reglamentarios con codos redondeados
+    b.color('#f7f8fa');
     for (const k of [-1, 1]) {
-      b.tube([gx, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, GOAL_H, k * GOAL_HW], 0.028, 6);
-      b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * GOAL_D, 0, k * GOAL_HW], 0.028, 6);
-      b.tube([gx, 0.04, k * GOAL_HW], [gx + s * GOAL_D, 0.04, k * GOAL_HW], 0.024, 6);
-      // Postes tensores traseros de estadio profesional
-      b.color('#454c57');
-      b.tube([gx + s * (GOAL_D + 1.15), 0, k * (GOAL_HW + 0.35)], [gx + s * (GOAL_D + 1.15), GOAL_H + 0.45, k * (GOAL_HW + 0.35)], 0.032, 6);
-      b.tube([gx + s * GOAL_D, GOAL_H, k * GOAL_HW], [gx + s * (GOAL_D + 1.15), GOAL_H + 0.45, k * (GOAL_HW + 0.35)], 0.014, 5);
-      b.color('#c9ccd2');
+      b.tube([gx, 0.08, k * GOAL_HW], [gx, GOAL_H, k * GOAL_HW], 0.064, 12);
+      b.sphere(gx, GOAL_H, k * GOAL_HW, 0.068, 0.068, 0.068, 10, 8);
+      // Casquillo inferior anclado al césped
+      b.color('#1d222b');
+      b.cylinder(gx, 0, k * GOAL_HW, 0.072, 0.14, 10, 0.070, false);
+      b.color('#f7f8fa');
     }
-    b.tube([gx + s * GOAL_D, GOAL_H, -GOAL_HW], [gx + s * GOAL_D, GOAL_H, GOAL_HW], 0.028, 6);
-    b.tube([gx + s * GOAL_D, 0.04, -GOAL_HW], [gx + s * GOAL_D, 0.04, GOAL_HW], 0.024, 6);
+    b.tube([gx, GOAL_H, -GOAL_HW], [gx, GOAL_H, GOAL_HW], 0.064, 12);
+
+    // Soportes europeos en D, marco inferior acolchado y tirantes de tensión
+    for (const k of [-1, 1]) {
+      b.color('#dfe3ea');
+      // Codo superior curvado en D hacia el tirante trasero
+      b.tube([gx, GOAL_H - 0.02, k * GOAL_HW], [gx + s * 0.42, GOAL_H + 0.06, k * GOAL_HW], 0.032, 8);
+      b.tube([gx + s * 0.42, GOAL_H + 0.06, k * GOAL_HW], [bx, GOAL_H + 0.02, k * GOAL_HW], 0.03, 8);
+      b.tube([bx, GOAL_H + 0.02, k * GOAL_HW], [bx, 0.06, k * GOAL_HW], 0.028, 8);
+      // Marco inferior lastrado sobre el césped con patines oscuros
+      b.color('#cfd4dc');
+      b.tube([gx + s * 0.05, 0.045, k * GOAL_HW], [bx, 0.045, k * GOAL_HW], 0.026, 8);
+      b.color('#1b1f27');
+      b.box(gx + s * 0.25, 0.045, k * GOAL_HW, 0.16, 0.075, 0.09);
+      b.box(bx, 0.045, k * GOAL_HW, 0.16, 0.075, 0.09);
+
+      // Postes tensores traseros altos con polea y cable tensor superior
+      b.color('#2a303b');
+      const px = gx + s * (GOAL_D + 1.35), pz = k * (GOAL_HW + 0.42);
+      b.tube([px, 0, pz], [px, GOAL_H + 0.56, pz], 0.036, 8);
+      b.sphere(px, GOAL_H + 0.56, pz, 0.05, 0.05, 0.05, 8, 6);
+      b.color('#161920');
+      b.cylinder(px, 0, pz, 0.068, 0.14, 8, 0.062, false);
+      b.color('#d8dde6');
+      b.tube([bx, GOAL_H + 0.02, k * GOAL_HW], [px, GOAL_H + 0.54, pz], 0.014, 5);
+      // Anillas de sujeción de la red en los postes verticales
+      b.color('#1e232c');
+      for (let hy = 0.35; hy < GOAL_H - 0.1; hy += 0.45) {
+        b.box(gx + s * 0.065, hy, k * GOAL_HW, 0.028, 0.035, 0.035);
+      }
+    }
+    // Barra trasera superior e inferior lastrada
+    b.color('#dfe3ea');
+    b.tube([bx, GOAL_H + 0.02, -GOAL_HW], [bx, GOAL_H + 0.02, GOAL_HW], 0.028, 8);
+    b.color('#cfd4dc');
+    b.tube([bx, 0.045, -GOAL_HW], [bx, 0.045, GOAL_HW], 0.026, 8);
+    b.color('#1b1f27');
+    b.box(bx, 0.045, 0, 0.11, 0.07, 0.24);
+    for (let hz = -GOAL_HW + 0.55; hz <= GOAL_HW - 0.55; hz += 0.6) {
+      b.box(gx + s * 0.065, GOAL_H - 0.04, hz, 0.03, 0.035, 0.03);
+    }
+    b.color('#f7f8fa');
     // Cámaras TV detrás de portería
     for (const cz of [-8.5, 8.5]) {
       const cx = gx + s * (GOAL_D + 2.5);
@@ -408,12 +446,18 @@ export function buildStadium(r, scene, opts) {
   out.near.push(scene.add({ geo: nearSeats.build(r), mat: { map: seatTex } }));
   scene.add({ geo: lampMesh.build(r), mat: { unlit: true, emissive: night ? 0.6 : 0, noShadow: true } });
 
-  // Sombra de las porterías sobre el césped: los postes sí proyectan
+  // Sombra de las porterías sobre el césped: postes, larguero y tirantes proyectan
   const gb = new MeshBuilder();
   for (const s of [-1, 1]) {
-    const gx = s * HL;
-    for (const k of [-1, 1]) gb.tube([gx, 0, k * GOAL_HW], [gx, GOAL_H, k * GOAL_HW], 0.07, 6);
-    gb.tube([gx, GOAL_H, -GOAL_HW], [gx, GOAL_H, GOAL_HW], 0.07, 6);
+    const gx = s * HL, bx = gx + s * GOAL_D;
+    for (const k of [-1, 1]) {
+      gb.tube([gx, 0, k * GOAL_HW], [gx, GOAL_H, k * GOAL_HW], 0.072, 6);
+      gb.tube([gx, GOAL_H, k * GOAL_HW], [bx, GOAL_H, k * GOAL_HW], 0.036, 5);
+      gb.tube([bx, GOAL_H, k * GOAL_HW], [bx, 0, k * GOAL_HW], 0.036, 5);
+      gb.tube([gx + s * (GOAL_D + 1.35), 0, k * (GOAL_HW + 0.42)], [gx + s * (GOAL_D + 1.35), GOAL_H + 0.56, k * (GOAL_HW + 0.42)], 0.04, 5);
+    }
+    gb.tube([gx, GOAL_H, -GOAL_HW], [gx, GOAL_H, GOAL_HW], 0.072, 6);
+    gb.tube([bx, GOAL_H, -GOAL_HW], [bx, GOAL_H, GOAL_HW], 0.036, 5);
   }
   scene.add({ geo: gb.build(r), mat: { alpha: 0, blend: 'alpha' }, castShadow: true });
 
@@ -450,18 +494,76 @@ export function buildStadium(r, scene, opts) {
   out.crowdCount = crowd.length + crowdNear.length;
 
   // ------------------------------------------------------------------ Redes
-  const nb = new MeshBuilder();
-  nb.color(1, 1, 1);
-  const cell = 0.13;
-  for (const s of [-1, 1]) {
-    const gx = s * HL, bx = gx + s * GOAL_D;
+  // Se construye una malla subdividida con caída natural (catenaria) en coordenadas
+  // locales respecto a la línea de gol (x=0), instanciada para cada portería para
+  // permitir deformación elástica al impactar el balón.
+  const buildNetGeo = (s) => {
+    const nb = new MeshBuilder();
+    nb.color(1, 1, 1);
+    const cell = 0.22;
+    const dx = s * GOAL_D;
+    const nx = 8, ny = 6, nz = 10;
+    const grid = (cols, rows, fn) => {
+      const idx = [];
+      for (let j = 0; j <= rows; j++) {
+        const v = j / rows;
+        const row = [];
+        for (let i = 0; i <= cols; i++) {
+          const u = i / cols;
+          const p = fn(u, v);
+          row.push(nb.vert(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
+        }
+        idx.push(row);
+      }
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const a = idx[j][i], b0 = idx[j][i + 1], c = idx[j + 1][i + 1], d = idx[j + 1][i];
+          nb.i.push(a, b0, c, a, c, d);
+        }
+      }
+    };
     const ru = (GOAL_HW * 2) / cell, rv = GOAL_H / cell, rd = GOAL_D / cell;
-    nb.quad([bx, 0, -GOAL_HW], [bx, 0, GOAL_HW], [bx, GOAL_H, GOAL_HW], [bx, GOAL_H, -GOAL_HW], [0, 0, ru, rv]);
-    nb.quad([gx, GOAL_H, -GOAL_HW], [gx, GOAL_H, GOAL_HW], [bx, GOAL_H, GOAL_HW], [bx, GOAL_H, -GOAL_HW], [0, 0, ru, rd]);
-    for (const k of [-1, 1]) nb.quad([gx, 0, k * GOAL_HW], [bx, 0, k * GOAL_HW], [bx, GOAL_H, k * GOAL_HW], [gx, GOAL_H, k * GOAL_HW], [0, 0, rd, rv]);
-  }
+    // Paño trasero con caída suave hacia atrás en la parte media
+    grid(nz, ny, (u, v) => {
+      const z = -GOAL_HW + u * GOAL_HW * 2;
+      const y = v * GOAL_H;
+      const sag = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.14;
+      const topPinch = v * 0.02;
+      return [dx + s * (sag + topPinch), y, z, -s, 0, 0, u * ru, v * rv];
+    });
+    // Techo de la red con ligera catenaria entre larguero y tirante trasero
+    grid(nz, nx, (u, v) => {
+      const z = -GOAL_HW + u * GOAL_HW * 2;
+      const x = v * dx;
+      const drop = Math.sin(v * Math.PI) * (0.04 + 0.045 * Math.sin(u * Math.PI));
+      return [x, GOAL_H - drop, z, 0, 1, 0, u * ru, v * rd];
+    });
+    // Paños laterales con tensión natural en el centro
+    for (const k of [-1, 1]) {
+      grid(nx, ny, (u, v) => {
+        const x = u * dx;
+        const y = v * GOAL_H;
+        const bulge = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.07;
+        return [x, y, k * (GOAL_HW + bulge), 0, 0, k, u * rd, v * rv];
+      });
+    }
+    return nb.build(r);
+  };
   const netTex = r.texture(netTexture(), { repeat: true, aniso: 4 });
-  scene.add({ geo: nb.build(r), mat: { map: netTex, blend: 'alpha', doubleSided: true, noShadow: true, unlit: true, alpha: night ? 0.75 : 0.85 } });
+  const netMat = { map: netTex, blend: 'alpha', doubleSided: true, noShadow: true, unlit: true, alpha: night ? 0.8 : 0.88 };
+  const netGeoW = buildNetGeo(-1), netGeoE = buildNetGeo(1);
+  const netBatchW = r.batch(netGeoW, 1, true), netBatchE = r.batch(netGeoE, 1, true);
+  const netM = M.create();
+  M.fromTranslation(netM, -HL, 0, 0);
+  netBatchW.push(netM, 1, 1, 1, 1);
+  M.fromTranslation(netM, HL, 0, 0);
+  netBatchE.push(netM, 1, 1, 1, 1);
+  scene.add({ geo: netGeoW, batch: netBatchW, mat: netMat });
+  scene.add({ geo: netGeoE, batch: netBatchE, mat: netMat });
+  out.goalNets = {
+    west: { batch: netBatchW, baseX: -HL, sign: -1 },
+    east: { batch: netBatchE, baseX: HL, sign: 1 },
+  };
 
   // ------------------------------------------------- Resplandor de los focos
   if (night) {

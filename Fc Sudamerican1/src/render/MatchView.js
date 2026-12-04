@@ -23,11 +23,13 @@ export function viewSetup(match, weather, quality) {
   const roster = match.roster.map((p) => ({
     data: p.data,
     kit: p.isGK ? p.team.gkKit : p.team.kit,
+    team: p.team.data,
     isGK: p.isGK,
   }));
   const bench = match.teams.map((t) => (t.initialBench || t.bench || []).map((b) => ({
     data: b,
     kit: b.role === 'GK' ? t.gkKit : t.kit,
+    team: t.data,
     isGK: b.role === 'GK',
   })));
   return {
@@ -52,13 +54,13 @@ export class MatchView {
     });
 
     // Camisetas: 22 titulares + suplentes + árbitro + 2 asistentes
-    const entries = setup.roster.map((e) => ({ kit: e.kit, number: e.data.number, name: e.data.short }));
+    const entries = setup.roster.map((e) => ({ kit: e.kit, number: e.data.number, name: e.data.short, team: e.team }));
     const benchOffsets = [entries.length, 0];
     const benchList0 = (setup.bench && setup.bench[0]) || [];
-    for (const e of benchList0) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short });
+    for (const e of benchList0) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short, team: e.team });
     benchOffsets[1] = entries.length;
     const benchList1 = (setup.bench && setup.bench[1]) || [];
-    for (const e of benchList1) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short });
+    for (const e of benchList1) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short, team: e.team });
     const refOffset = entries.length;
     for (let i = 0; i < 3; i++) entries.push({ kit: REFEREE_KIT, number: '' });
     const atlas = kitAtlas(entries, (setup.quality ?? 1) >= 1 ? 384 : 192);
@@ -100,7 +102,7 @@ export class MatchView {
     this.quadGeo = r.geometry(groundQuad());
     this.blobs = r.batch(this.quadGeo, ENTITIES + 4);
     this.scene.add({ geo: this.quadGeo, batch: this.blobs, mat: { map: r.texture(blobTexture()), blend: 'alpha', unlit: true, noShadow: true, offset: true } });
-    this.marks = r.batch(this.quadGeo, 24);
+    this.marks = r.batch(this.quadGeo, 96);
     this.markTex = r.texture(markersTexture());
     this.scene.add({ geo: this.quadGeo, batch: this.marks, mat: { map: this.markTex, blend: 'alpha', unlit: true, noShadow: true, offset: true } });
     this.billGeo = r.geometry(billboardQuad());
@@ -121,6 +123,24 @@ export class MatchView {
       home: hexToRgb(setup.home.home.shirt),
       mark: [1, 0.86, 0.2],
     };
+    this.netWave = {
+      west: { amp: 0, t: 0, zHit: 0 },
+      east: { amp: 0, t: 0, zHit: 0 },
+    };
+  }
+
+  triggerNetRipple(x, speed = 16, z = 0) {
+    const side = x < 0 ? 'west' : 'east';
+    const w = this.netWave[side];
+    w.amp = Math.max(w.amp * 0.4, clamp((speed || 14) / 20, 0.28, 1.05));
+    w.t = 0;
+    w.zHit = clamp((z || 0) / 3.66, -1, 1);
+    if (this.setup.weather === 'lluvia') this.spawnFX(x, 1.2, z, 10, 'turf');
+  }
+
+  triggerPostHit(x, y, z, speed = 14) {
+    if (speed > 4) this.spawnFX(x, y, z, 9, 'spark');
+    this.triggerNetRipple(x, speed * 0.45, z);
   }
 
   applySub(slotIndex, side, benchLookIdx) {
@@ -208,6 +228,7 @@ export class MatchView {
     const night = this.env.night;
     const blobA = night ? 0.85 : 0.5;
 
+    const bx0 = f[0], by0 = f[1], bz0 = f[2];
     const a = this.prev, b = this.cur;
     for (let e = 0, k = HEADER; e < ENTITIES; e++, k += STRIDE) {
       const st = f[k + 6];
@@ -240,12 +261,22 @@ export class MatchView {
         kin.accel += (rawAccel - kin.accel) * kTurn;
         kin.x = x; kin.z = z; kin.facing = facing; kin.prevSp = sp;
       }
+      const bdx = bx0 - x, bdz = bz0 - z;
+      const ballDist = Math.hypot(bdx, bdz);
+      const ballYaw = ballDist > 0.15 ? angDiff(facing, Math.atan2(bdz, bdx)) : 0;
+      const ballPitch = Math.atan2((by0 - (y + 1.5)), Math.max(0.5, ballDist));
+      const cutForce = sp > 2.2 ? clamp((1 - kin.fwd) * 0.65 + Math.abs(kin.turn) * 0.09, 0, 1.2) : 0;
+
       fig.emit(this.looks[e], x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
         snap: relocated,
         fwdDot: kin.fwd,
         latDot: kin.lat,
         turnRate: kin.turn,
         accel: kin.accel,
+        ballYaw,
+        ballPitch,
+        ballDist,
+        cutForce,
         seed: e,
       });
       M.fromTranslation(T, x, 0.012, z);
@@ -317,14 +348,24 @@ export class MatchView {
     // Spray evanescente de libre / penalti sobre el césped
     if (overlay.spray) {
       const sp = overlay.spray;
-      M.fromTranslation(T, sp.x, 0.016, sp.z);
-      M.scale(T, T, 0.95, 1, 0.95);
-      this.marks.push(T, 0.95, 0.98, 1, 0.65, 0.5, 0, 0.25, 1);
-      if (sp.wallX !== undefined) {
-        M.fromTranslation(T, sp.wallX, 0.016, sp.wallZ);
-        M.rotateY(T, T, -sp.wallAngle);
-        M.scale(T, T, 0.4, 1, sp.wallLen || 3.2);
-        this.marks.push(T, 0.95, 0.98, 1, 0.55, 0.5, 0, 0.25, 1);
+      const aSp = clamp(sp.alpha ?? 1, 0, 1);
+      if (aSp > 0.02) {
+        M.fromTranslation(T, sp.x, 0.016, sp.z);
+        M.scale(T, T, 0.92, 1, 0.92);
+        this.marks.push(T, 0.96, 0.98, 1, 0.65 * aSp, 0.5, 0, 0.25, 1);
+        if (sp.wallX !== undefined) {
+          const wLen = sp.wallLen || 3.2;
+          const wAng = sp.wallAngle || 0;
+          const pxDir = -Math.sin(wAng);
+          const pzDir = Math.cos(wAng);
+          const dots = 7;
+          for (let i = 0; i < dots; i++) {
+            const off = ((i / (dots - 1)) - 0.5) * wLen;
+            M.fromTranslation(T, sp.wallX + pxDir * off, 0.016, sp.wallZ + pzDir * off);
+            M.scale(T, T, 0.44, 1, 0.44);
+            this.marks.push(T, 0.96, 0.98, 1, 0.55 * aSp, 0.5, 0, 0.25, 1);
+          }
+        }
       }
     }
 
@@ -332,6 +373,16 @@ export class MatchView {
     if (!overlay.hideMarks) {
       const mc = this.colors.mark;
       const mc2 = [0.22, 0.74, 0.97];
+      if (Array.isArray(overlay.arc)) {
+        const arcPts = overlay.arc;
+        for (let i = 0; i < arcPts.length && i < 14; i++) {
+          const pt = arcPts[i];
+          const sc = pt.s || 0.45;
+          M.fromTranslation(T, pt.x, Math.max(0.022, pt.y || 0.022), pt.z);
+          M.scale(T, T, sc, 1, sc);
+          this.marks.push(T, mc[0], mc[1], mc[2], pt.a ?? 0.78, 0.5, 0, 0.25, 1);
+        }
+      }
       const drawControlled = (idx, color) => {
         if (idx === undefined || idx < 0) return;
         const k = HEADER + idx * STRIDE;
@@ -376,6 +427,7 @@ export class MatchView {
     this.director.update(dt, this.focus);
     const nearVisible = this.cam.pos[2] < 47;
     for (const it of this.stadium.near) it.visible = nearVisible;
+    this.updateGoalNets(dt);
     updateGlow(this.stadium, this.cam);
 
     // Ambiente
@@ -439,24 +491,46 @@ export class MatchView {
     return o;
   }
 
+  updateGoalNets(dt) {
+    const nets = this.stadium && this.stadium.goalNets;
+    if (!nets || !dt || dt <= 0) return;
+    for (const key of ['west', 'east']) {
+      const w = this.netWave[key], net = nets[key];
+      if (!net || w.amp <= 0.002) continue;
+      w.t += dt;
+      w.amp *= Math.exp(-3.3 * dt);
+      if (w.amp <= 0.002) w.amp = 0;
+      const osc = Math.sin(w.t * 21) * w.amp;
+      const sx = 1 + Math.max(-0.08, osc * 0.24);
+      const sy = 1 - Math.abs(osc) * 0.032;
+      const sz = 1 + osc * 0.03;
+      M.fromTranslation(T, net.baseX, 0, w.zHit * osc * 0.05);
+      M.scale(T, T, sx, sy, sz);
+      net.batch.reset();
+      net.batch.push(T, 1, 1, 1, 1);
+    }
+  }
+
   spawnFX(x, y, z, count, kind) {
     const w = this.setup.weather;
     for (let i = 0; i < count; i++) {
       const p = this.fx[this.fxHead];
       this.fxHead = (this.fxHead + 1) % this.fx.length;
       const a = Math.random() * Math.PI * 2;
-      const sp = 0.9 + Math.random() * 2.8;
+      const sp = kind === 'spark' ? 2.2 + Math.random() * 3.8 : 0.9 + Math.random() * 2.8;
       p.x = x + (Math.random() - 0.5) * 0.22;
       p.y = y;
       p.z = z + (Math.random() - 0.5) * 0.22;
       p.vx = Math.cos(a) * sp;
-      p.vy = 1.1 + Math.random() * 2.4;
+      p.vy = (kind === 'spark' ? 1.8 : 1.1) + Math.random() * 2.4;
       p.vz = Math.sin(a) * sp;
-      p.max = 0.28 + Math.random() * 0.26;
+      p.max = kind === 'spark' ? 0.22 + Math.random() * 0.16 : 0.28 + Math.random() * 0.26;
       p.life = p.max;
-      p.s = kind === 'gold' ? 0.065 : 0.04 + Math.random() * 0.035;
+      p.s = kind === 'gold' ? 0.065 : kind === 'spark' ? 0.048 : 0.04 + Math.random() * 0.035;
       if (kind === 'gold') {
         p.r = 1; p.g = 0.85; p.b = 0.24;
+      } else if (kind === 'spark') {
+        p.r = 0.96; p.g = 0.98; p.b = 1.0;
       } else if (w === 'lluvia') {
         p.r = 0.72; p.g = 0.86; p.b = 0.96;
       } else if (w === 'nieve') {

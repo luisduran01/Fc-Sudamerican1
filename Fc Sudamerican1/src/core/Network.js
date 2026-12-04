@@ -36,19 +36,47 @@ export class Network {
 
   async connect() {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) return;
+    if (this.ws && this.ws.readyState >= WebSocket.CLOSING) {
+      this.ws = null;
+      this.connected = false;
+    }
     if (this._pendingConnect) return this._pendingConnect;
 
+    this.status = 'Conectando al servidor…';
+    this.emit({ type: 'network:status', status: this.status, connected: false });
+
     this._pendingConnect = new Promise((resolve, reject) => {
-      const ws = new WebSocket(this.wsUrl());
+      let ws;
+      try {
+        ws = new WebSocket(this.wsUrl());
+      } catch {
+        this.status = 'Error de conexión';
+        this._pendingConnect = null;
+        this.emit({ type: 'network:status', status: this.status, connected: false });
+        reject(new Error('No se pudo abrir la conexión WebSocket.'));
+        return;
+      }
       this.ws = ws;
       let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          this._pendingConnect = null;
+          this.status = 'Tiempo de espera agotado';
+          this.emit({ type: 'network:status', status: this.status, connected: false });
+          try { ws.close(); } catch { /* noop */ }
+          reject(new Error('El servidor no respondió a tiempo. Inténtalo de nuevo.'));
+        }
+      }, 6500);
 
       ws.onopen = () => {
+        clearTimeout(timer);
         this.connected = true;
         this.status = 'Conectado al servidor';
         this.startPing();
         settled = true;
         this._pendingConnect = null;
+        this.emit({ type: 'network:status', status: this.status, connected: true });
         resolve();
       };
 
@@ -63,7 +91,9 @@ export class Network {
       };
 
       ws.onerror = () => {
+        clearTimeout(timer);
         this.status = 'Error de conexión';
+        this.emit({ type: 'network:status', status: this.status, connected: false });
         if (!settled) {
           settled = true;
           this._pendingConnect = null;
@@ -72,15 +102,19 @@ export class Network {
       };
 
       ws.onclose = () => {
+        clearTimeout(timer);
         this.connected = false;
         this.stopPing();
-        this.ws = null;
+        if (this.ws === ws) this.ws = null;
         this._pendingConnect = null;
         if (this.role) {
           this.room = null;
           this.role = null;
           this.status = 'Desconectado del servidor';
           this.emit({ type: 'network:disconnected' });
+        } else {
+          this.status = 'Desconectado';
+          this.emit({ type: 'network:status', status: this.status, connected: false });
         }
       };
     });
@@ -147,8 +181,9 @@ export class Network {
   }
 
   async joinRoom(roomId, playerName) {
+    const cleanId = String(roomId || '').replace(/\D/g, '').slice(0, 6);
     await this.connect();
-    this.send({ type: 'room:join', roomId, playerName });
+    this.send({ type: 'room:join', roomId: cleanId, playerName });
   }
 
   updateConfig(config) {

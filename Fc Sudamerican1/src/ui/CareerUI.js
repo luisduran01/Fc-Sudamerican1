@@ -9,6 +9,9 @@ import { DIFFICULTIES, DIFFICULTY_ORDER, MENTALITIES } from '../match/Tactics.js
 import { crestURL } from '../render/Crests.js';
 import {
   TRAINING_FOCUSES, DEV_PLANS, FACILITY_DEFS, STAFF_DEFS, SPONSORS, SCOUT_MISSIONS,
+  TACTICAL_VISIONS, LIVE_INSTRUCTIONS, getRolesForPos, setTacticalVision, setPlayerRole,
+  computeTacticalFit, calcSquadChemistry, getAvailableJobs, runYouthTournament,
+  setLiveInstruction, makeLiveSub,
   normalizeCareer, createCareer, getCurrentDateInfo, sortedStandings, getRoundFixtures,
   getMatchPreview, getScorersLeaderboard, getSeasonBestXI, careerTeamData, selectSponsor,
   runTraining, setPlayerPlan, setClubCaptain, cycleLineupPref, togglePlayerListed,
@@ -178,6 +181,9 @@ export function renderCareerHub(ui) {
   const myRank = Math.max(1, standings.findIndex((r) => r.id === career.clubId) + 1);
   const myRow = standings[myRank - 1] || { pts: 0, form: [] };
   const wageBill = myClub.squad.reduce((s, p) => s + p.wage, 0);
+  const tacFit = computeTacticalFit(career);
+  const chemistry = calcSquadChemistry(career);
+  const prestige = (career.managerPrestige || 2.0).toFixed(1);
   const notice = cs.careerNotice || '';
   const confirmReset = !!cs.careerConfirmReset;
 
@@ -248,10 +254,18 @@ export function renderCareerHub(ui) {
       const ls = cs.liveSim;
       const mentObj = MENTALITIES.find((m) => m.id === ls.mentality) || MENTALITIES[2];
       const pct = Math.round((ls.minute / ls.maxMin) * 100);
+      const bx = Math.round(Math.max(10, Math.min(90, ls.ballZone || 50)) * 2.2);
+      const by = Math.round(Math.max(14, Math.min(86, ls.ballLane || 50)) * 1.1);
+      const momPct = Math.round(Math.max(-1, Math.min(1, ls.momentum || 0)) * 50 + 50);
+      const startersOn = (ls.onPitchIds || []).map((id) => myClub.squad.find((p) => p.id === id)).filter(Boolean);
+      const benchAvail = (ls.benchIds || []).map((id) => myClub.squad.find((p) => p.id === id)).filter(Boolean);
+      const defaultOut = startersOn.filter((p) => p.pos !== 'GK').slice().sort((a, b) => a.ovr - b.ovr)[0] || startersOn[0];
+      const pickOutId = cs.liveSubOutId && startersOn.some((p) => p.id === cs.liveSubOutId) ? cs.liveSubOutId : defaultOut?.id;
+
       mainCard = `
         <div class="cr-card cr-livesim">
           <div class="cr-card-top">
-            <div class="cr-kicker">DIRECCIÓN EN VIVO DESDE EL BANQUILLO · ${esc(ls.fixture.label)}</div>
+            <div class="cr-kicker">SIMULADOR VISUAL 2D FC IQ · ${esc(ls.fixture.label)}</div>
             <span class="cr-status-text">${ls.done ? 'FINALIZADO' : `${ls.minute}' / ${ls.maxMin}'`}</span>
           </div>
           <div class="cr-live-score">
@@ -260,6 +274,23 @@ export function renderCareerHub(ui) {
             <b>${esc(ls.awayName)}</b>
           </div>
           <div class="cr-live-prog"><i style="width:${pct}%"></i></div>
+          <div class="cr-pitch-2d">
+            <svg class="cr-pitch-svg" viewBox="0 0 220 110" aria-label="Cancha táctica 2D">
+              <rect x="2" y="2" width="216" height="106" rx="4" fill="#0d3528" stroke="rgba(222,239,236,0.35)" stroke-width="1.5"/>
+              <line x1="110" y1="2" x2="110" y2="108" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <circle cx="110" cy="55" r="14" fill="none" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <rect x="2" y="24" width="26" height="62" fill="none" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <rect x="192" y="24" width="26" height="62" fill="none" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <rect x="2" y="38" width="10" height="34" fill="none" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <rect x="208" y="38" width="10" height="34" fill="none" stroke="rgba(222,239,236,0.28)" stroke-width="1"/>
+              <circle cx="${bx}" cy="${by}" r="11" fill="rgba(83,223,192,0.18)"/>
+              <circle cx="${bx}" cy="${by}" r="4.2" fill="#f7fffe" stroke="#0b1a24" stroke-width="1.2"/>
+            </svg>
+            <div class="cr-momentum-wrap">
+              <span>MOMENTUM (${esc(ls.homeShort)} ${momPct}% · ${esc(ls.awayShort)} ${100 - momPct}%)</span>
+              <div class="cr-momentum-bar"><i style="width:${momPct}%"></i></div>
+            </div>
+          </div>
           <div class="cr-kpi-row">
             <div><span>POSESIÓN</span><b>${ls.possH}% - ${100 - ls.possH}%</b></div>
             <div><span>REMATES</span><b>${ls.shotsH} - ${ls.shotsA}</b></div>
@@ -271,6 +302,21 @@ export function renderCareerHub(ui) {
               <div class="cr-seg">
                 ${MENTALITIES.map((m) => `<button class="chip${ls.mentality === m.id ? ' on' : ''}" data-act="liveMent" data-arg="${m.id}">${esc(m.name)}</button>`).join('')}
               </div>
+              <div class="cr-seg">
+                ${LIVE_INSTRUCTIONS.map((ins) => `<button class="chip${ls.instruction === ins.id ? ' on' : ''}" title="${esc(ins.desc)}" data-act="liveInstr" data-arg="${ins.id}">${esc(ins.name)}</button>`).join('')}
+              </div>
+              ${benchAvail.length && ls.liveSubsLeft > 0 ? `
+                <div class="cr-live-subs">
+                  <div class="cr-kicker">BANQUILLO (${ls.liveSubsLeft} CAMBIOS) · SALE:</div>
+                  <div class="cr-seg">
+                    ${startersOn.filter((p) => p.pos !== 'GK').slice(0, 6).map((p) => `<button class="chip${pickOutId === p.id ? ' on' : ''}" data-act="livePickOut" data-arg="${esc(p.id)}">${esc(p.short)} (${p.ovr})</button>`).join('')}
+                  </div>
+                  <div class="cr-kicker">ENTRA POR ${esc(startersOn.find((p) => p.id === pickOutId)?.short || '')}:</div>
+                  <div class="cr-seg">
+                    ${benchAvail.slice(0, 5).map((b) => `<button class="chip" data-act="liveMakeSub" data-arg="${esc(b.id)}">+ ${esc(b.short)} (${POS_LABEL[b.pos] || b.pos} ${b.ovr})</button>`).join('')}
+                  </div>
+                </div>
+              ` : ''}
               <div class="cr-actions-row">
                 <button class="btn" data-nav data-act="liveSpeed" data-arg="1">VELOCIDAD 1x</button>
                 <button class="btn" data-nav data-act="liveSpeed" data-arg="4">VELOCIDAD 4x</button>
@@ -305,6 +351,13 @@ export function renderCareerHub(ui) {
       if (!ls.done && !cs.liveSimTimer) ensureLiveTimer(cs.liveSimSpeed || 1);
 
       acts.liveMent = (m) => { ls.mentality = Number(m); renderCareerHub(ui); };
+      acts.liveInstr = (id) => { setLiveInstruction(ls, id); renderCareerHub(ui); };
+      acts.livePickOut = (id) => { cs.liveSubOutId = id; renderCareerHub(ui); };
+      acts.liveMakeSub = (inId) => {
+        const res = makeLiveSub(career, ls, pickOutId, inId);
+        if (res.ok) g.audio.ui('ok');
+        renderCareerHub(ui);
+      };
       acts.liveSpeed = (spd) => { ensureLiveTimer(Number(spd) || 1); renderCareerHub(ui); };
       acts.liveFinish = () => {
         stopLiveSimTimer(cs);
@@ -494,11 +547,11 @@ export function renderCareerHub(ui) {
         <div class="cr-col-main">
           ${mainCard}
           <div class="cr-card cr-board-box">
-            <div class="cr-kicker">SITUACIÓN DE LA TEMPORADA · ${career.userDivision === 2 ? 'SEGUNDA DIVISIÓN' : 'PRIMERA DIVISIÓN'}</div>
+            <div class="cr-kicker">SITUACIÓN DE LA TEMPORADA · FC IQ (${esc(tacFit.vision.name.toUpperCase())})</div>
             <div class="cr-kpi-row">
               <div><span>POSICIÓN</span><b>${myRank}.º · ${myRow.pts} PTS</b></div>
               <div><span>OBJETIVO</span><b>${esc(career.expectation.label)}</b></div>
-              <div><span>DIRECTIVA</span><b>${career.boardConfidence}%</b></div>
+              <div><span>QUÍMICA FC IQ</span><b>${chemistry}% (${tacFit.label})</b></div>
               <div><span>RACHA</span><b>${myRow.form.length ? myRow.form.join(' ') : '—'}</b></div>
             </div>
             ${lastMatchHtml}
@@ -558,8 +611,23 @@ export function renderCareerHub(ui) {
     const selP = filtered.find((p) => p.id === selId) || filtered[0];
     const capId = career.tactics.captainId;
     const windowOpen = isTransferWindowOpen(career);
+    const selRoles = selP ? getRolesForPos(selP.pos) : [];
+    const selRoleObj = selRoles.find((r) => r.id === selP?.roleFocus) || selRoles[0];
+    const selRoleFits = selP && tacFit.vision.preferred.includes(selP.roleFocus || selRoleObj?.id);
 
     bodyHtml = `
+      <div class="cr-iq-bar cr-card">
+        <div class="cr-card-top">
+          <div>
+            <div class="cr-kicker">VISIÓN TÁCTICA FC IQ · ACOPLAMIENTO ${tacFit.pct}% (${tacFit.label})</div>
+            <p class="mute sm">${esc(tacFit.vision.desc)} (${tacFit.matching}/${tacFit.total} roles afines en núcleo)</p>
+          </div>
+          <div class="cr-seg">
+            ${TACTICAL_VISIONS.map((v) => `<button class="chip${career.tacticalVision === v.id ? ' on' : ''}" data-act="setVision" data-arg="${esc(v.id)}">${esc(v.name)}</button>`).join('')}
+          </div>
+        </div>
+      </div>
+
       <div class="cr-split-layout">
         <div class="cr-card cr-table-card">
           <div class="cr-card-top">
@@ -613,13 +681,17 @@ export function renderCareerHub(ui) {
             <div class="cr-kpi-row">
               <div><span>MEDIA</span><b>${selP.ovr}</b></div>
               <div><span>POTENCIAL</span><b>${selP.pot}</b></div>
-              <div><span>VALOR</span><b>$${selP.value.toFixed(1)}M</b></div>
+              <div><span>VALOR / CLÁUS.</span><b>$${selP.value.toFixed(1)}M / $${(selP.clause || selP.value * 1.2).toFixed(1)}M</b></div>
               <div><span>TEMP.</span><b>${selP.stats.goals}G · ${selP.stats.assists}A</b></div>
             </div>
             <div class="cr-attrs-grid">
               ${ATTR_KEYS.map((k) => `<div><span>${ATTR_LABELS[k]}</span><b>${selP.attrs[k]}</b></div>`).join('')}
             </div>
             <div class="cr-player-actions">
+              <div class="row" data-nav data-adj="role">
+                <span class="row-l">ROL FC IQ ${selRoleFits ? '✓' : ''}</span>
+                <span class="row-v"><button class="arrow sm" data-act="role" data-arg="-1">◀</button><b>${esc(selRoleObj?.name || 'Estándar')}</b><button class="arrow sm" data-act="role" data-arg="1">▶</button></span>
+              </div>
               <div class="row" data-nav data-adj="pref">
                 <span class="row-l">ROL EN ONCE</span>
                 <span class="row-v"><button class="arrow sm" data-act="pref">◀</button><b>${selP.lineupPref === 'starter' ? 'TITULAR FIJO' : selP.lineupPref === 'bench' ? 'DESCANSO / BANC.' : 'AUTOMÁTICO'}</b><button class="arrow sm" data-act="pref">▶</button></span>
@@ -664,6 +736,18 @@ export function renderCareerHub(ui) {
     acts.makeCap = () => {
       const res = setClubCaptain(career, selP.id);
       saveAndRedraw(res.msg);
+    };
+    acts.setVision = (vid) => {
+      const res = setTacticalVision(career, vid);
+      if (res.ok) g.audio.ui('ok');
+      saveAndRedraw(res.msg);
+    };
+    acts.role = (d) => {
+      if (!selP || !selRoles.length) return;
+      const i = Math.max(0, selRoles.findIndex((r) => r.id === selP.roleFocus));
+      const next = selRoles[(i + (Number(d) || 1) + selRoles.length) % selRoles.length];
+      setPlayerRole(career, selP.id, next.id);
+      saveAndRedraw(`Rol FC IQ de ${selP.short}: ${next.name}.`);
     };
     acts.plan = (d) => {
       const i = Math.max(0, DEV_PLANS.findIndex((x) => x.id === selP.devPlan));
@@ -833,18 +917,20 @@ export function renderCareerHub(ui) {
           const swapP = swapCandidates.find((x) => x.id === swapId);
           const contractMult = tp.contract <= 1 ? 0.85 : 1.0;
           const fairEst = (tp.value * (tp.ovr >= 83 ? 1.15 : 1.05) * dirDisc * contractMult).toFixed(1);
+          const clauseEst = ((tp.clause || tp.value * 1.22) * dirDisc).toFixed(1);
           const loanEst = Math.max(0.2, Math.min(2.2, tp.value * 0.16)).toFixed(1);
+          const tpFit = tacFit.vision.preferred.includes(tp.roleFocus);
           return `
           <div class="cr-card cr-detail-card">
             <div class="cr-card-top">
-              <div class="cr-kicker">${esc(selT.clubName)} · ${POS_LABEL[tp.pos] || tp.pos} · ${tp.age} AÑOS</div>
+              <div class="cr-kicker">${esc(selT.clubName)} · ${POS_LABEL[tp.pos] || tp.pos} · ${tp.age} AÑOS · ${tpFit ? 'AFÍN FC IQ ✓' : 'ROL ALTERNATIVO'}</div>
               <button class="chip${starred ? ' on' : ''}" data-act="star" data-arg="${esc(tp.id)}">${starred ? '★ EN PRESELECCIÓN' : '☆ SEGUIR'}</button>
             </div>
             <h2>${esc(tp.name)}</h2>
             <div class="cr-kpi-row">
               <div><span>MEDIA</span><b>${tp.ovr}</b></div>
               <div><span>POTENCIAL</span><b>${tp.pot}</b></div>
-              <div><span>VALOR</span><b>$${tp.value.toFixed(1)}M</b></div>
+              <div><span>VALOR / CLÁUS.</span><b>$${tp.value.toFixed(1)}M / $${(tp.clause || tp.value * 1.2).toFixed(1)}M</b></div>
               <div><span>SALARIO</span><b>$${tp.wage}K/s</b></div>
             </div>
             <div class="cr-attrs-grid">
@@ -857,7 +943,7 @@ export function renderCareerHub(ui) {
                 <div class="cr-actions-row">
                   <button class="btn go" data-nav data-act="buy" data-arg="fair" ${!windowOpen ? 'disabled' : ''}>OFERTA ESTÁNDAR (~$${fairEst}M)</button>
                   <button class="btn" data-nav data-act="buy" data-arg="bargain" ${!windowOpen ? 'disabled' : ''}>REGATEAR ($${(tp.value * 0.88 * dirDisc * contractMult).toFixed(1)}M)</button>
-                  <button class="btn" data-nav data-act="buy" data-arg="release" ${!windowOpen ? 'disabled' : ''}>CLÁUSULA ($${(tp.value * 1.22 * dirDisc).toFixed(1)}M)</button>
+                  <button class="btn" data-nav data-act="buy" data-arg="release" ${!windowOpen ? 'disabled' : ''}>CLÁUSULA ($${clauseEst}M)</button>
                   <button class="btn" data-nav data-act="loanIn" ${!windowOpen ? 'disabled' : ''}>PEDIR CESIÓN ($${loanEst}M)</button>
                 </div>
                 ${swapCandidates.length ? `
@@ -939,6 +1025,7 @@ export function renderCareerHub(ui) {
   if (tab === 'academy') {
     const scoutDiscount = 1 - ((career.staff.chiefScout || 1) - 1) * 0.2;
     const scoutCost = (0.45 * scoutDiscount).toFixed(2);
+    const tournDone = career.youthTournKey === `${career.season}-${career.dateIdx}`;
     bodyHtml = `
       <div class="cr-card">
         <div class="cr-card-top">
@@ -946,7 +1033,10 @@ export function renderCareerHub(ui) {
             <div class="cr-kicker">ACADEMIA DE JUVENILES · NIVEL ${career.facilities.academy}/3 · JEFE DE OJEADORES NV.${career.staff.chiefScout}/3</div>
             <h2>PROMESAS DEL CLUB (${career.youth.length}/6)</h2>
           </div>
-          <button class="btn go" data-nav data-act="scoutYouth">BUSCAR PROMESA SUB-18 ($${scoutCost}M)</button>
+          <div class="cr-actions-row">
+            <button class="btn" data-nav data-act="youthTourn" ${tournDone || !career.youth.length || career.seasonDone ? 'disabled' : ''}>${tournDone ? 'COPA SUB-18 JUGADA ✓' : 'COPA JUVENIL SUB-18'}</button>
+            <button class="btn go" data-nav data-act="scoutYouth">BUSCAR PROMESA SUB-18 ($${scoutCost}M)</button>
+          </div>
         </div>
         <div class="cr-youth-grid">
           ${career.youth.length ? career.youth.map((y) => `
@@ -969,6 +1059,11 @@ export function renderCareerHub(ui) {
         </div>
       </div>
     `;
+    acts.youthTourn = () => {
+      const res = runYouthTournament(career);
+      if (res.ok) g.audio.ui('ok');
+      saveAndRedraw(res.msg);
+    };
     acts.scoutYouth = () => {
       const res = runYouthScout(career);
       saveAndRedraw(res.msg);
@@ -1193,12 +1288,18 @@ export function renderCareerHub(ui) {
         </section>
 
         <section class="cr-card">
-          <div class="cr-kicker">LEGADO DEL DT Y FINANZAS</div>
+          <div class="cr-kicker">LEGADO DEL DT, PRESTIGIO Y FINANZAS</div>
           <div class="cr-kpi-row">
             <div><span>PARTIDOS</span><b>${career.careerStats.played} (${winRate}% V)</b></div>
-            <div><span>GOLES</span><b>${career.careerStats.gf} : ${career.careerStats.ga}</b></div>
+            <div><span>PRESTIGIO DT</span><b>${prestige} / 5.0 ★</b></div>
+            <div><span>QUÍMICA</span><b>${chemistry}% FC IQ</b></div>
             <div><span>TÍTULOS</span><b>${career.careerStats.titles}</b></div>
-            <div><span>MAYOR GOLEADA</span><b>${career.careerStats.biggestWin ? `${career.careerStats.biggestWin.score} vs ${esc(career.careerStats.biggestWin.oppName)}` : '—'}</b></div>
+          </div>
+          <h4>RADAR DE BANQUILLOS (SEGÚN TU PRESTIGIO)</h4>
+          <div class="cr-prestige">
+            ${getAvailableJobs(career).map((j) => `
+              <div class="hist-row"><b>${esc(j.name)} (${j.division === 1 ? '1.ª' : '2.ª'} Div)</b><span>${j.ovr} MED · Interés activo</span></div>
+            `).join('') || '<p class="mute sm">Suma victorias para atraer clubes mayores al cierre de temporada.</p>'}
           </div>
           <h4>ÚLTIMOS MOVIMIENTOS</h4>
           <div class="cr-scroll">
@@ -1242,6 +1343,8 @@ export function renderCareerHub(ui) {
       </div>
       <div class="cr-top-metrics">
         <div><span>MEDIA</span><b>${myClub.ovr}</b></div>
+        <div><span>QUÍMICA FC IQ</span><b>${chemistry}%</b></div>
+        <div><span>PRESTIGIO</span><b>${prestige}★</b></div>
         <div><span>LIGA</span><b>${myRank}.º</b></div>
         <div><span>PRESUPUESTO</span><b>$${career.budget.toFixed(1)}M</b></div>
         <div><span>SALARIOS</span><b>$${wageBill}/${career.wageCap}K</b></div>

@@ -17,6 +17,7 @@ export const DEFAULT_KEYMAP = {
   KeyZ: 'skill',
   KeyQ: 'switch',
   KeyH: 'callRun',
+  KeyJ: 'jump',
   ControlLeft: 'oneTwo', ControlRight: 'oneTwo',
   KeyT: 'gkRush',
   Tab: 'camNext',
@@ -48,6 +49,7 @@ export const P1_KEYMAP = {
   KeyZ: 'skill',
   KeyQ: 'switch',
   KeyH: 'callRun',
+  KeyJ: 'jump',
   ControlLeft: 'oneTwo',
   KeyT: 'gkRush',
   Tab: 'camNext',
@@ -74,6 +76,7 @@ export const P2_KEYMAP = {
   Period: 'chip',
   Slash: 'powerShot',
   Semicolon: 'outsideShot',
+  KeyN: 'jump',
   BracketLeft: 'oneTwo',
   BracketRight: 'callRun',
   Backslash: 'tacticPreset',
@@ -103,7 +106,8 @@ export const CONTROLS_HELP = {
   defensa: [
     ['Q', 'Cambiar de jugador (prioriza último hombre)'],
     ['ESPACIO / C + ESPACIO', 'Entrada / Carga de hombro física'],
-    ['E', 'Entrada deslizante'],
+    ['E', 'Entrada deslizante / Cabezazo'],
+    ['J', 'Salto manual / Disputa aérea'],
     ['R', 'Despeje / Salto de cabeza'],
     ['C', 'Contención (jockey defensivo)'],
     ['ALT o V', 'Presión de un compañero'],
@@ -116,9 +120,10 @@ export const CONTROLS_HELP = {
   p2: [
     ['FLECHAS', 'Moverse'],
     ['SHIFT DER.', 'Sprint'],
-    ['K', 'Pase / Entrada'],
-    ['L', 'Disparo / Entrada deslizante'],
-    ['I', 'Pase elevado / Centro / Despeje'],
+    ['K', 'Pase / Entrada / Cabeza'],
+    ['L', 'Disparo / Deslizante / Cabezazo'],
+    ['I', 'Pase elevado / Centro / Despeje aéreo'],
+    ['N', 'Salto manual / Disputa aérea'],
     ['O', 'Pase al hueco / Presión compañero'],
     ['U', 'Cambiar de jugador'],
     ['Y', 'Salida manual del portero'],
@@ -204,10 +209,11 @@ export class Input {
   }
 
   onKey(e, down) {
+    const t = e.target;
+    const tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return;
     const a = this.keymap[e.code];
     if (!a) return;
-    const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     e.preventDefault();
     if (down) {
       if (!this.keys.has(a)) {
@@ -225,6 +231,8 @@ export class Input {
 
   onMouse(e, down) {
     if (e.button !== 0 && e.button !== 2) return;
+    const t = e.target;
+    if (t && t.closest && t.closest('input, textarea, select, label, button, #ui:not([hidden])')) return;
     const code = e.button === 0 ? 'MouseLeft' : 'MouseRight';
     this.onKey({
       code,

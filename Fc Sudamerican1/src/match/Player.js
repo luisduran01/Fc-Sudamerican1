@@ -59,6 +59,7 @@ export class Player {
     this.holdHigh = false;
     this.dive = null;
     this.jumpH = 0;
+    this.manualJump = false;
     this.crampT = 0;
     this.crampCd = 0;
     this.benchLookIdx = -1;
@@ -113,6 +114,7 @@ export class Player {
     this.stateDur = dur;
     this.aux = aux;
     if (state !== 'kick' && state !== 'throw') this.pending = null;
+    if (state !== 'jump') this.manualJump = false;
   }
 
   place(x, z, facing) {
@@ -165,11 +167,12 @@ export class Player {
         if (sprinting) target *= 0.94 + control * 0.06;
       }
       if (this.agile && hasBall && !this.shielding) {
-        target = Math.min(target, 4.95);
+        target = Math.min(target, 5.1);
       } else if (this.shielding) {
-        target = Math.min(target, hasBall ? 2.45 : 4.65);
+        target = Math.min(target, hasBall ? 2.55 : 4.85);
       }
-      if (this.trapT > 0) target *= 0.86;
+      if (this.trapT > 0) target *= 0.88;
+      else if (this.softTouchT > 0 && sprinting && hasBall) target *= 1.04;
       const alignment = currentSpeed > 0.15 ? (this.vx * mx + this.vz * mz) / currentSpeed : 1;
       // Curva continua de apoyo al cambiar de dirección (sin saltos bruscos)
       const alignW = Math.max(0, Math.min(1, (alignment + 0.35) / 1.05));
@@ -195,9 +198,9 @@ export class Player {
       const alignment = postSpeed > 0.15 ? (this.vx * mx + this.vz * mz) / postSpeed : 1;
       const alignW = Math.max(0, Math.min(1, (alignment + 0.25) / 0.95));
       const turnBoost = (this.shielding && !hasBall) || (this.agile && hasBall)
-        ? 1.48
-        : 1 + (1 - alignW) * 0.32;
-      const sprintAccel = sprinting ? 1.08 : 1;
+        ? 1.56
+        : 1 + (1 - alignW) * 0.35;
+      const sprintAccel = sprinting ? 1.10 : 1;
       const grip = this.surface === 'nieve' ? 0.78 : this.surface === 'lluvia' ? 0.88 : 1;
       const controlBrake = hasBall ? 0.86 + (this.a.control / 100) * 0.14 : 1;
       const sprintBrake = sprinting && alignment < 0.7 ? 0.82 : 1;
@@ -300,6 +303,13 @@ export class Player {
         this.intent.face = followOut ? keep : this.kickAngle;
         const isPassKick = this.state === 'kick' && (this.aux === 0 || this.aux === 3 || this.aux === 6);
         const kickLimit = this.state === 'throw' ? 0 : isPassKick ? (releaseDone ? 0.92 : 0.74) : 0.6;
+        if (this.state === 'kick' && this.pending && match.setPiece && match.setPiece.taker === this) {
+          const dx = match.ball.x - this.x, dz = match.ball.z - this.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.36) {
+            this.intent.mx = dx / d; this.intent.mz = dz / d; this.intent.speed = 0.65; this.intent.sprint = false;
+          }
+        }
         this.locomote(dt, kickLimit, hasBall);
         this.intent.face = keep;
         if (this.y > 0 && this.aux !== 4 && this.aux !== 7) this.y = Math.max(0, this.y - 4.5 * dt);
@@ -355,11 +365,14 @@ export class Player {
       }
       case 'jump': {
         this.y = 4 * this.jumpH * p * (1 - p);
-        const drag = this.aux === 2 ? 0.9 : 1.35;
+        const drag = this.aux === 2 ? 0.88 : 1.3;
         this.vx *= Math.max(0, 1 - drag * dt);
         this.vz *= Math.max(0, 1 - drag * dt);
+        if (this.intent.face !== null) this.turnToward(this.intent.face, 4.8, dt);
+        else if (this.intent.mx || this.intent.mz) this.turnToward(Math.atan2(this.intent.mz, this.intent.mx), 3.6, dt);
         if (p >= 1) {
           this.y = 0;
+          this.manualJump = false;
           this.setState('free');
         }
         break;

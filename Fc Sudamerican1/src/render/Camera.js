@@ -109,6 +109,34 @@ export class CameraDirector {
         rate = 5.5;
         break;
       }
+      case 'freekick': {
+        const dir = p.dir || (p.bx >= 0 ? 1 : -1);
+        const bx = p.bx ?? fx, bz = p.bz ?? fz;
+        const gx = dir * HL, gz = 0;
+        const ang = Math.atan2(gz - bz, gx - bx);
+        const sideSign = bz >= 0 ? -1 : 1;
+        px = clamp(bx - Math.cos(ang) * 7.4 - Math.sin(ang) * 1.15 * sideSign, -HL - 6, HL + 6);
+        pz = clamp(bz - Math.sin(ang) * 7.4 + Math.cos(ang) * 1.15 * sideSign, -HW - 5.5, HW + 5.5);
+        py = 2.45;
+        tx = gx; ty = 1.3; tz = clamp(-bz * 0.15, -2.5, 2.5);
+        fov = 34;
+        rate = 5;
+        break;
+      }
+      case 'corner': {
+        const bx = p.bx ?? fx, bz = p.bz ?? fz;
+        const sx = Math.sign(bx || 1);
+        const sz = Math.sign(bz || 1);
+        px = sx * (HL + 4.8);
+        py = 6.4;
+        pz = sz * (HW + 4.6);
+        tx = sx * (HL - 8.5);
+        ty = 1.35;
+        tz = 0;
+        fov = 36;
+        rate = 4.6;
+        break;
+      }
       default: {
         // Retransmisión: lateral elevada que acompaña al balón
         const s = this.style;

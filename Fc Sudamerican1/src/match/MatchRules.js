@@ -104,6 +104,7 @@ export class MatchRules {
     m.referee.flag(x);
     m.referee.signal(GESTURE.whistle, 1.4);
     m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
+    m.addStoppage(0.35);
     if (p.state === 'free') p.setState('gesture', 1.25, -2);
     m.emit('offside', { player: p, team: p.team });
     m.emit('whistle', { kind: 'short' });
@@ -169,17 +170,19 @@ export class MatchRules {
       if (d.x * dir < victim.x * dir - 1) coverers++;
     }
     const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall;
+    const tactical = !lastMan && !info.noBall && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025;
     const pY = 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger;
     const pR = (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0);
     const r = rng.next();
     let card = null;
     if (r < pR) card = 'red';
-    else if (r < pR + pY) card = 'yellow';
+    else if (r < pR + pY || tactical) card = 'yellow';
     if (card === 'yellow' && offender.yellow >= 1) card = 'second';
     const u = x * dir;
     const penalty = u < -HL + BOX_D && Math.abs(z) < BOX_HW;
     const b = m.ball;
+    const hard = !!(info.slide || info.behind || (info.relativeSpeed || 0) > 5.5);
 
     // Ley de la ventaja si el equipo agredido mantiene o domina claramente el balón
     if (!penalty && card !== 'red' && card !== 'second' && !m.advantage) {
@@ -196,25 +199,33 @@ export class MatchRules {
       const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.2 && minMate + 1.1 < minOpp);
       if (keepsBall) {
         victim.setState('stun', 0.45, 0);
-        m.advantage = { offender, victim, card, penalty: false, x, z, t: 2.8, team: victim.team };
+        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: 2.8, team: victim.team };
         m.emit('advantage', { team: victim.team, offender, victim });
         return;
       }
     }
 
-    this.applyFoulStop(offender, victim, card, penalty, x, z, team);
+    this.applyFoulStop(offender, victim, card, penalty, x, z, team, tactical, hard);
   }
 
   triggerAdvantageFoul(adv) {
     if (!adv || this.m.state !== STATE.PLAYING) return;
-    this.applyFoulStop(adv.offender, adv.victim, adv.card, false, adv.x, adv.z, adv.offender.team);
+    this.applyFoulStop(adv.offender, adv.victim, adv.card, false, adv.x, adv.z, adv.offender.team, !!adv.tactical, !!adv.hard);
   }
 
-  applyFoulStop(offender, victim, card, penalty, x, z, team) {
+  applyFoulStop(offender, victim, card, penalty, x, z, team, tactical = false, hard = false) {
     const m = this.m;
     team.stats.fouls++;
-    victim.setState('down', 1.6, 0);
-    if (offender.state === 'free') offender.setState('gesture', 1.35, -2);
+    victim.setState('down', hard ? 1.95 : 1.45, 0);
+    if (offender.state === 'free') offender.setState('gesture', card ? 1.75 : 1.35, -2);
+    // Un compañero cercano al infractor protesta brevemente si es tarjeta o penalti
+    if (card || penalty) {
+      const protester = this.nearestOutfield(team, x, z, (q) => q !== offender && q.state === 'free');
+      if (protester && Math.hypot(protester.x - x, protester.z - z) < 14) {
+        protester.facing = Math.atan2(z - protester.z, x - protester.x);
+        protester.setState('gesture', 1.45, -2);
+      }
+    }
     if (card === 'yellow') {
       offender.yellow++;
       team.stats.yellow++;
@@ -231,16 +242,23 @@ export class MatchRules {
     b.held = false;
     b.passTarget = null;
     b.offside = null;
-    b.vx *= 0.3; b.vz *= 0.3;
+    b.vx *= 0.25; b.vz *= 0.25;
     m.advantage = null;
-    m.refSpot = { x: x + (dir > 0 ? 2 : -2), z: z + 2 };
-    m.foulInfo = { offender, victim, card, penalty, x, z };
+    const rx = clamp(x + (dir > 0 ? 2.4 : -2.4), -HL + 3, HL - 3);
+    const rz = clamp(z + (z > 0 ? -2.2 : 2.2), -HW + 3, HW - 3);
+    m.refSpot = { x: rx, z: rz, lookX: offender.x, lookZ: offender.z };
+    const atkDir = victim.team.dir;
+    const dGoal = Math.hypot(HL * atkDir - x, z);
+    const nearBox = !penalty && dGoal < 25 && Math.abs(z) < 20 && dGoal > 13;
+    m.foulInfo = { offender, victim, card, penalty, tactical, hard, nearBox, x, z };
     const next = penalty
       ? { type: 'PENALTY', team: victim.team }
       : { type: 'FREE_KICK', team: victim.team, x, z };
-    m.deadBall(STATE.FOUL, card ? 3.2 : 2.1, next);
+    m.deadBall(STATE.FOUL, card ? 3.2 : (hard ? 2.3 : 1.95), next);
+    m.addStoppage(card ? 1.25 : 0.65);
+    if (Math.abs(z) > HW - 6) m.referee.flag(x);
     m.emit('whistle', { kind: 'long' });
-    m.emit('foul', { offender, victim, card, penalty, team });
+    m.emit('foul', { offender, victim, card, penalty, tactical: tactical && !penalty, nearBox, hard, team });
   }
 
   /** A mitad de la pausa por falta: el árbitro enseña la tarjeta. */
@@ -248,7 +266,15 @@ export class MatchRules {
     const m = this.m, f = m.foulInfo;
     if (!f || !f.card || f.shown) return;
     f.shown = true;
-    m.referee.signal(f.card === 'yellow' ? GESTURE.yellow : GESTURE.red, 1.8);
+    const dx = f.offender.x - m.referee.ref.x, dz = f.offender.z - m.referee.ref.z;
+    const d = Math.hypot(dx, dz) || 1;
+    m.refSpot = {
+      x: clamp(f.offender.x - (dx / d) * 2.2, -HL + 3, HL - 3),
+      z: clamp(f.offender.z - (dz / d) * 2.2, -HW + 3, HW - 3),
+      lookX: f.offender.x,
+      lookZ: f.offender.z,
+    };
+    m.referee.signal(f.card === 'yellow' ? GESTURE.yellow : GESTURE.red, 1.85);
     m.emit('card', { player: f.offender, card: f.card, team: f.offender.team });
   }
 
@@ -336,9 +362,16 @@ export class MatchRules {
     const team = next.team, dir = team.dir;
     const type = next.type;
     ball.reset(ball.x, ball.z);
-    for (const T of m.teams) for (const p of T.players) { p.fixed = false; p.holdHigh = false; }
+    for (const T of m.teams) for (const p of T.players) {
+      p.fixed = false; p.holdHigh = false; p.ai.wall = false; p.ai.setRun = null;
+    }
     let taker = null, minDist = CIRCLE_R, bx = next.x, bz = next.z, face = 0;
-    const sp = { type, team, taker: null, minDist, t: 0, delay: 1.6 + rng.next() * 0.8, direct: false };
+    const sp = {
+      type, team, taker: null, decoy: null, shortMate: null, runners: [],
+      minDist, t: 0, delay: 1.6 + rng.next() * 0.8, direct: false, indirect: !!next.indirect,
+      wall: [],
+    };
+    m.refSpot = null;
 
     if (type === 'KICKOFF') {
       bx = 0; bz = 0;
@@ -385,35 +418,111 @@ export class MatchRules {
       bx = s * (HL - 0.45); bz = k * (HW - 0.45);
       this.placeCorner(team, bx, bz, sp);
       taker = sp.taker;
-      face = Math.atan2(-k, -s * 0.2);
-      taker.place(s * (HL + 0.25), k * (HW + 0.45), face);
-      sp.delay = 2 + rng.next();
+      face = Math.atan2(-k * 0.92, -s * 0.28);
+      taker.place(s * (HL + 0.32), k * (HW + 0.65), face);
+      m.refSpot = { x: s * (HL - 14), z: k * (HW - 11), lookX: bx, lookZ: bz };
+      sp.delay = 2.0 + rng.next() * 0.7;
     } else if (type === 'PENALTY') {
       bx = (HL - PEN_SPOT) * dir; bz = 0;
       this.placePenalty(team, bx, sp);
       taker = sp.taker;
       face = dir > 0 ? 0 : Math.PI;
-      taker.place(bx - dir * 0.6, 0, face);
+      taker.place(bx - dir * 0.85, 0, face);
+      m.refSpot = { x: bx - dir * 4.5, z: 7.5, lookX: bx, lookZ: 0 };
+      m.sprayInfo = { x: bx, z: 0, alpha: 1, fade: false };
       sp.delay = 2.2 + rng.next() * 0.6;
       sp.direct = true;
     } else {
       // FREE_KICK
       const dGoal = Math.hypot(HL * dir - bx, bz);
-      const direct = !next.indirect && dGoal < 30 && Math.abs(bz) < 22 && dGoal > 13;
-      this.placeGeneric(team, bx, bz, CIRCLE_R + 0.2, { attack: bx * dir > 0 ? 0.85 : 0.6, defend: 0.1 });
+      const wideCross = !next.indirect && dGoal >= 26 && dGoal < 40 && Math.abs(bz) > 11 && bx * dir > 8;
+      const direct = !next.indirect && dGoal < 31 && Math.abs(bz) < 22 && dGoal > 13;
+      this.placeGeneric(team, bx, bz, CIRCLE_R + 0.2, { attack: bx * dir > 0 ? 0.88 : 0.6, defend: 0.1 });
       sp.direct = direct;
       if (direct) {
         const desig = team.tactics.fkTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.fkTakerId);
         taker = desig || team.best((p) => p.a.tiro * 0.6 + p.a.pase * 0.4);
-        this.buildWall(team.opponent, bx, bz, dGoal < 22 ? 4 : 3);
-      } else if (bx * dir < -HL + 30) {
-        taker = this.nearestOutfield(team, bx, bz, (p) => LINE_OF[p.role] === 'DEF') || this.nearestOutfield(team, bx, bz);
+        const wallCount = dGoal < 20.5 && Math.abs(bz) < 11 ? 5 : dGoal < 24.5 ? 4 : dGoal < 29 ? 3 : 2;
+        const wallInfo = this.buildWall(team.opponent, bx, bz, wallCount);
+        sp.wall = wallInfo.players;
+        m.sprayInfo = {
+          x: bx, z: bz,
+          wallX: wallInfo.cx, wallZ: wallInfo.cz,
+          wallAngle: wallInfo.ang, wallLen: wallInfo.len,
+          alpha: 1, fade: false,
+        };
+        // Segundo lanzador / amago al lado opuesto para descolocar al portero o tocar en corto
+        const decoy = this.nearestOutfield(team, bx, bz, (p) => p !== taker && p.role !== 'CB');
+        face = Math.atan2(-bz * 0.88, HL * dir - bx);
+        if (decoy) {
+          const perpSide = bz >= 0 ? -1 : 1;
+          const dx = clamp(bx - Math.cos(face) * 1.15 - Math.sin(face) * 1.25 * perpSide, -HL + 1.5, HL - 1.5);
+          const dz = clamp(bz - Math.sin(face) * 1.15 + Math.cos(face) * 1.25 * perpSide, -HW + 1.5, HW - 1.5);
+          decoy.place(dx, dz, face);
+          sp.decoy = decoy;
+        }
+        // Atacantes al borde del área listos para atacar el rechace
+        const rushSpots = [
+          [HL - BOX_D - 0.9, -4.8], [HL - BOX_D - 0.8, 0.4], [HL - BOX_D - 1.1, 4.9], [HL - BOX_D - 2.6, -8.5],
+        ];
+        let rs = 0;
+        for (const p of team.players) {
+          if (p.isGK || p === taker || p === decoy || LINE_OF[p.role] === 'DEF') continue;
+          if (rs >= rushSpots.length) break;
+          const spSpot = rushSpots[rs++];
+          const rx = spSpot[0] * dir, rz = spSpot[1] * dir;
+          if (Math.hypot(rx - bx, rz - bz) > 4.2) {
+            p.place(rx, rz, Math.atan2(-rz, HL * dir - rx));
+            p.ai.setRun = { tx: (HL - 6.5) * dir, tz: clamp(rz * 0.72, -5.5, 5.5) };
+            sp.runners.push(p);
+          }
+        }
+        // Portero rival perfilado hacia el palo largo
+        const defDir = team.opponent.dir;
+        const farZ = -Math.sign(bz || 1) * clamp(GOAL_HW * 0.44, 1.0, 1.75);
+        team.opponent.gk.place((-HL + 1.1) * defDir, farZ, Math.atan2(bz - farZ, bx - (-HL * defDir)));
+        // Árbitro vigilando la barrera en diagonal sin estorbar la línea de tiro
+        const sideSign = bz >= 0 ? -1 : 1;
+        m.refSpot = {
+          x: clamp(bx + Math.cos(face) * 4.5 - Math.sin(face) * 6.8 * sideSign, -HL + 3, HL - 3),
+          z: clamp(bz + Math.sin(face) * 4.5 + Math.cos(face) * 6.8 * sideSign, -HW + 3, HW - 3),
+          lookX: wallInfo.cx,
+          lookZ: wallInfo.cz,
+        };
       } else {
-        taker = bx * dir > 10 ? team.best((p) => p.a.pase) : this.nearestOutfield(team, bx, bz);
+        if (wideCross) {
+          const wallInfo = this.buildWall(team.opponent, bx, bz, 2);
+          sp.wall = wallInfo.players;
+          m.sprayInfo = {
+            x: bx, z: bz,
+            wallX: wallInfo.cx, wallZ: wallInfo.cz,
+            wallAngle: wallInfo.ang, wallLen: wallInfo.len,
+            alpha: 1, fade: false,
+          };
+          taker = team.best((p) => p.a.pase);
+          // Rematadores preparados en la frontal para falta lateral colgada
+          const crossSpots = [[HL - 11.5, -3.6], [HL - 12.2, 0.2], [HL - 11.2, 4.1], [HL - 17.5, -1.5]];
+          let cs = 0;
+          for (const p of team.players) {
+            if (p.isGK || p === taker || p.role === 'RB' || p.role === 'LB') continue;
+            if (cs >= crossSpots.length) break;
+            const spot = crossSpots[cs++];
+            const ux = spot[0] * dir, vz = spot[1] * dir;
+            p.place(clamp(ux - dir * 3.5, -HL + 4, HL - 4), vz, Math.atan2(bz - vz, bx - ux));
+            p.ai.setRun = { tx: ux + dir * 3.5, tz: vz * 0.85 };
+            sp.runners.push(p);
+          }
+        } else if (bx * dir < -HL + 30) {
+          taker = this.nearestOutfield(team, bx, bz, (p) => LINE_OF[p.role] === 'DEF') || this.nearestOutfield(team, bx, bz);
+        } else {
+          taker = bx * dir > 10 ? team.best((p) => p.a.pase) : this.nearestOutfield(team, bx, bz);
+        }
+        if (!wideCross) m.sprayInfo = null;
+        face = Math.atan2(-bz * 0.25, HL * dir - bx);
       }
-      face = Math.atan2(-bz * (direct ? 1 : 0.2), HL * dir - bx);
-      taker.place(bx - Math.cos(face) * 0.6, bz - Math.sin(face) * 0.6, face);
-      sp.delay = direct ? 2.4 + rng.next() : 1.5 + rng.next() * 0.8;
+      const runBack = direct ? 0.96 : 0.6;
+      taker.place(bx - Math.cos(face) * runBack, bz - Math.sin(face) * runBack, face);
+      sp.delay = direct ? 2.4 + rng.next() * 0.8 : 1.45 + rng.next() * 0.7;
     }
 
     sp.taker = taker;
@@ -427,9 +536,15 @@ export class MatchRules {
       ball.held = true;
       taker.holdHigh = true;
     } else {
-      // El balón queda delante del pie del lanzador
-      taker.x = bx - Math.cos(face) * 0.42;
-      taker.z = bz - Math.sin(face) * 0.42;
+      const standDist = (type === 'CORNER' || sp.direct) ? 0.92 : type === 'PENALTY' ? 0.78 : 0.45;
+      taker.x = clamp(bx - Math.cos(face) * standDist, -HL - 1.2, HL + 1.2);
+      taker.z = clamp(bz - Math.sin(face) * standDist, -HW - 1.2, HW + 1.2);
+      // En tiros libres directos, ligera angulación lateral estilo lanzador profesional
+      if (sp.direct && type === 'FREE_KICK') {
+        const lefty = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
+        taker.x = clamp(taker.x - Math.sin(face) * 0.28 * lefty, -HL + 0.5, HL - 0.5);
+        taker.z = clamp(taker.z + Math.cos(face) * 0.28 * lefty, -HW + 0.5, HW - 0.5);
+      }
     }
     return sp;
   }
@@ -437,25 +552,36 @@ export class MatchRules {
   buildWall(defTeam, bx, bz, n) {
     const dir = defTeam.dir; // su portería está en -HL*dir
     const gx = -HL * dir;
-    // La barrera tapa el palo corto
-    const nearZ = Math.sign(bz || 1) * (GOAL_HW - 1.2);
+    // La barrera tapa el palo corto con precisión angular
+    const nearZ = Math.sign(bz || 1) * (GOAL_HW - 0.95);
     let wx = gx - bx, wz = nearZ - bz;
     const l = Math.hypot(wx, wz) || 1;
     wx /= l; wz /= l;
     const cx = bx + wx * CIRCLE_R, cz = bz + wz * CIRCLE_R;
     const px = -wz, pz = wx;
     const cands = defTeam.players.filter((p) => !p.isGK)
-      .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)).slice(0, n);
+      .sort((a, b) => (Math.hypot(a.x - cx, a.z - cz) - (a.role === 'ST' ? 2.5 : 0)) - (Math.hypot(b.x - cx, b.z - cz) - (b.role === 'ST' ? 2.5 : 0)))
+      .slice(0, n);
     cands.forEach((p, i) => {
-      const o = (i - (n - 1) / 2) * 0.62;
-      p.place(cx + px * o, cz + pz * o, Math.atan2(-wz, -wx));
+      const o = (i - (n - 1) / 2) * 0.58;
+      p.place(clamp(cx + px * o, -HL + 0.8, HL - 0.8), clamp(cz + pz * o, -HW + 0.8, HW - 0.8), Math.atan2(-wz, -wx));
       p.ai.wall = true;
     });
+    return {
+      players: cands,
+      cx, cz,
+      ang: Math.atan2(wz, wx),
+      len: Math.max(1.4, (cands.length - 1) * 0.58 + 0.75),
+    };
   }
 
-  wallJump(defTeam) {
+  wallJump(defTeam, shouldJump = true) {
+    if (!shouldJump) return;
     for (const q of defTeam.players) {
-      if (q.ai.wall && q.state === 'free') { q.jumpH = 0.4; q.setState('jump', 0.6, 0); }
+      if (q.ai.wall && q.state === 'free') {
+        q.jumpH = 0.38 + this.m.rng.next() * 0.1;
+        q.setState('jump', 0.54 + this.m.rng.next() * 0.1, 0);
+      }
     }
   }
 
@@ -465,44 +591,75 @@ export class MatchRules {
     const taker = team.best((p) => p.a.pase + (LINE_OF[p.role] === 'DEF' ? -15 : 0));
     sp.taker = taker;
     const rest = team.players.filter((p) => !p.isGK && p !== taker);
-    const aerial = (p) => p.a.fisico + p.a.fuerza + (p.role === 'CB' || p.role === 'ST' ? 12 : 0);
-    rest.sort((a, b) => aerial(b) - aerial(a));
-    const box = [[HL - 5, kv * 3.5], [HL - 6, -kv * 4.6], [HL - 11, 0], [HL - 7.5, kv * 0.6], [HL - 17, -kv * 3]];
+
+    // Compañero para saque en corto cerca del vértice del área / cuadrante
+    const shortCand = rest.slice().sort((a, b) => (a.a.regate + a.a.pase) - (b.a.regate + b.a.pase)).pop();
+    if (shortCand) {
+      const sx = bx - Math.sign(bx) * 8.2;
+      const sz = bz - Math.sign(bz) * 4.8;
+      shortCand.place(sx, sz, Math.atan2(bz - sz, bx - sx));
+      sp.shortMate = shortCand;
+    }
+
+    const pool = rest.filter((p) => p !== shortCand);
+    const aerial = (p) => p.a.fisico + p.a.fuerza + (p.role === 'CB' || p.role === 'ST' ? 14 : 0);
+    pool.sort((a, b) => aerial(b) - aerial(a));
+
+    // Posición de partida escalonada + desmarque coordinado al 1er palo, punto penalti, 2º palo y frontal
+    const cornerRoutines = [
+      { start: [HL - 12.2, kv * 4.8], end: [HL - 5.2, kv * 3.1] },     // 1er palo (arranque desde atrás)
+      { start: [HL - 15.2, 0.2], end: [HL - 10.2, 0.0] },             // Punto de penalti
+      { start: [HL - 14.2, -kv * 6.4], end: [HL - 5.8, -kv * 4.7] },  // 2º palo
+      { start: [HL - 11.5, -kv * 2.2], end: [HL - 6.8, -kv * 1.0] },  // Zona intermedia
+      { start: [HL - 19.5, -kv * 2.5], end: [HL - 17.2, -kv * 1.4] }, // Frontal para rechace / volea
+    ];
     const attackers = [];
     let i = 0;
-    for (; i < box.length && i < rest.length; i++) {
-      const p = rest[i];
-      p.place(box[i][0] * dir, box[i][1] * dir, Math.atan2(bz - box[i][1] * dir, bx - box[i][0] * dir));
+    for (; i < cornerRoutines.length && i < pool.length; i++) {
+      const p = pool[i];
+      const rt = cornerRoutines[i];
+      const sx = rt.start[0] * dir, sz = rt.start[1] * dir;
+      const ex = rt.end[0] * dir, ez = rt.end[1] * dir;
+      p.place(sx, sz, Math.atan2(bz - sz, bx - sx));
+      p.ai.setRun = { tx: ex, tz: ez };
+      sp.runners.push(p);
       attackers.push(p);
     }
-    const others = rest.slice(i).sort((a, b) => b.a.ritmo - a.a.ritmo);
-    const spots = [[-2, 9], [-4, -10], [HL - 6, kv * (HW - 10)], [HL - 22, kv * 4]];
+    const others = pool.slice(i).sort((a, b) => b.a.ritmo - a.a.ritmo);
+    const spots = [[-1, 9], [-3, -10], [HL - 24, kv * 4], [HL - 27, -kv * 6]];
     others.forEach((p, k) => {
-      const s = spots[k] || [HL - 26, -kv * 8];
+      const s = spots[k] || [-4, -kv * 8];
       p.place(s[0] * dir, s[1] * dir, Math.atan2(bz - s[1] * dir, bx - s[0] * dir));
     });
-    team.gk.place((-HL + 14) * dir, 0, dir > 0 ? 0 : Math.PI);
+    team.gk.place((-HL + 15) * dir, 0, dir > 0 ? 0 : Math.PI);
 
-    // Defensa
+    // Organización defensiva: palo corto, zona aérea, marcaje individual y vigilancia de saque en corto
     const odir = opp.dir, gx = -HL * odir;
-    opp.gk.place(gx + odir * 0.9, Math.sign(bz) * 0.8, Math.atan2(bz, bx - gx));
+    opp.gk.place(gx + odir * 1.35, Math.sign(bz) * 0.65, Math.atan2(bz - Math.sign(bz) * 0.65, bx - (gx + odir * 1.35)));
     const defs = opp.players.filter((p) => !p.isGK).sort((a, b) => (b.a.defensa + b.a.fuerza) - (a.a.defensa + a.a.fuerza));
     let k = 0;
+    const zones = [
+      [gx + odir * 0.75, Math.sign(bz) * (GOAL_HW - 0.45)],           // palo corto
+      [gx + odir * 5.2, Math.sign(bz) * 1.2],                         // zona área pequeña
+      [bx + Math.sign(-bx) * 9.6, bz - Math.sign(bz) * 6.4],          // vigila saque en corto (respetando 9.15m)
+    ];
+    for (let z = 0; z < zones.length && k < defs.length; z++, k++) {
+      defs[k].place(zones[z][0], zones[z][1], Math.atan2(bz - zones[z][1], bx - zones[z][0]));
+    }
     for (const a of attackers) {
       const d = defs[k++];
       if (!d) break;
       let gdx = gx - a.x, gdz = -a.z;
       const gl = Math.hypot(gdx, gdz) || 1;
-      d.place(a.x + (gdx / gl) * 0.9, a.z + (gdz / gl) * 0.9, Math.atan2(bz - a.z, bx - a.x));
+      d.place(a.x + (gdx / gl) * 1.05, a.z + (gdz / gl) * 1.05, Math.atan2(bz - a.z, bx - a.x));
+      if (a.ai.setRun) {
+        d.ai.setRun = { tx: a.ai.setRun.tx + (gdx / gl) * 0.9, tz: a.ai.setRun.tz + (gdz / gl) * 0.9, mark: a };
+        sp.runners.push(d);
+      }
     }
-    const extra = [
-      [gx + odir * 0.6, Math.sign(bz) * (GOAL_HW - 0.4)],            // palo corto
-      [gx + odir * 5.5, 0],                                           // área pequeña
-      [bx + Math.sign(-bx) * 8.5, bz - Math.sign(bz) * 6],            // vigila el saque en corto
-      [gx + odir * 42, Math.sign(bz) * 8], [gx + odir * 48, -Math.sign(bz) * 10], // descolgados
-    ];
+    const counters = [[gx + odir * 42, Math.sign(bz) * 8], [gx + odir * 48, -Math.sign(bz) * 10]];
     for (let e = 0; k < defs.length; k++, e++) {
-      const s = extra[e] || [gx + odir * 20, 0];
+      const s = counters[e] || [gx + odir * 20, 0];
       defs[k].place(s[0], s[1], Math.atan2(bz - s[1], bx - s[0]));
     }
     m.ais[team.side].attackness = 0.9;
@@ -556,13 +713,14 @@ export class MatchRules {
         m.gks[team.side].distribute(true);
         break;
       case 'CORNER': {
-        if (rng.chance(0.14)) {
-          const t = this.nearestOutfield(team, p.x, p.z, (q) => q !== p);
-          Act.pass(m, p, { target: t, power: 0.3 });
+        if (sp.shortMate && rng.chance(0.16)) {
+          Act.pass(m, p, { target: sp.shortMate, power: 0.28 });
         } else {
           const zone = rng.pick(['near', 'spot', 'spot', 'far']);
           const side = Math.sign(p.z * dir);
-          Act.cross(m, p, { zone, curl: (rng.chance(0.5) ? 1 : -1) * side * 0.4 });
+          const inswing = rng.chance(0.62);
+          const driven = zone === 'near' && rng.chance(0.35);
+          Act.cross(m, p, { zone, driven, curl: (inswing ? 1 : -1) * side * 0.62 });
         }
         break;
       }
@@ -576,10 +734,32 @@ export class MatchRules {
         const b = m.ball;
         if (sp.direct) {
           const gk = team.opponent.gk;
-          const z = (gk.z > 0 ? -1 : 1) * (2.4 + rng.next() * 0.8);
-          Act.shoot(m, p, { power: 0.36 + rng.next() * 0.12, aimZ: z, aimY: 1.5 + rng.next() * 0.7, curl: -Math.sign(z) * dir * 0.35, sigmaMul: 0.9 });
-          this.wallJump(team.opponent);
-        } else if (b.x * dir > HL - 34 && Math.abs(b.z) > 12) {
+          if (sp.decoy && rng.chance(0.12)) {
+            Act.pass(m, p, { target: sp.decoy, power: 0.22 });
+          } else {
+            const z = (gk.z > 0 ? -1 : 1) * (2.35 + rng.next() * 0.85);
+            const lowSneak = rng.chance(0.15) && Math.hypot(HL * dir - b.x, b.z) < 23;
+            const knuckle = !lowSneak && p.a.tiro >= 82 && rng.chance(0.32);
+            if (lowSneak) {
+              Act.shoot(m, p, { power: 0.42, aimZ: z * 0.85, aimY: 0.16, underWall: true, sigmaMul: 0.8 });
+              this.wallJump(team.opponent, true);
+            } else if (knuckle) {
+              Act.shoot(m, p, { power: 0.82, aimZ: z, aimY: 1.7 + rng.next() * 0.5, style: 'power', overWall: true, sigmaMul: 0.85 });
+              this.wallJump(team.opponent, true);
+            } else {
+              Act.shoot(m, p, {
+                power: 0.44 + rng.next() * 0.16,
+                aimZ: z,
+                aimY: 1.55 + rng.next() * 0.65,
+                curl: -Math.sign(z) * dir * 0.72,
+                lift: -0.26,
+                overWall: true,
+                sigmaMul: 0.82,
+              });
+              this.wallJump(team.opponent, true);
+            }
+          }
+        } else if (b.x * dir > HL - 36 && Math.abs(b.z) > 10) {
           Act.cross(m, p, { zone: rng.pick(['near', 'spot', 'far']) });
         } else {
           const act = decide(m, p, m.ais[team.side], 0);

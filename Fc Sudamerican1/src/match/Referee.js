@@ -96,7 +96,11 @@ export class Referee {
     }
     if (m.refSpot) { tx = m.refSpot.x; tz = m.refSpot.z; }
     r.tx = tx; r.tz = tz;
-    r.look = Math.atan2(b.z - r.z, b.x - r.x);
+    if (m.refSpot && m.refSpot.lookX !== undefined) {
+      r.look = Math.atan2(m.refSpot.lookZ - r.z, m.refSpot.lookX - r.x);
+    } else {
+      r.look = Math.atan2(b.z - r.z, b.x - r.x);
+    }
     r.update(dt);
 
     // Asistentes: a la altura del penúltimo defensor de su mitad

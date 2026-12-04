@@ -44,6 +44,7 @@ body {
 .fatal { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 0.8em 1em; background: var(--red); color: #fff; font-size: 1.1em; z-index: 9; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+input, textarea, select { user-select: text; -webkit-user-select: text; pointer-events: auto; cursor: text; }
 h1, h2, h3, p { margin: 0; }
 kbd {
   font: 700 0.8em var(--ui);
@@ -557,6 +558,16 @@ kbd {
   opacity: 1;
 }
 .sb-time.extra { color: #ffffff; text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 2px; }
+.sb-added {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  font: 800 0.72em/1 var(--ui);
+  font-style: normal;
+  padding: 0.18em 0.34em;
+  border-radius: 0.2em;
+  letter-spacing: 0.02em;
+}
 
 .banner-in, .goal-who, .help, .card-pop { border-radius: 0.4em; }
 .banner-in { background: rgba(9, 9, 11, 0.94); border: 1px solid rgba(255, 255, 255, 0.2); border-bottom: 0.26em solid #ffffff; transform: none; }
@@ -916,9 +927,15 @@ kbd {
   border: 1px solid var(--line); border-radius: 0.35em; padding: 0.48em 0.7em;
 }
 .mp-fields input:focus, .mp-join-bar input:focus { outline: 2px solid var(--turf); border-color: var(--turf); }
+.mp-join-bar input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; letter-spacing: 0.16em; text-align: center; font-weight: 800; }
+.mp-net-status {
+  margin-left: auto; padding: 0.25em 0.7em; border-radius: 0.35em;
+  background: rgba(16, 35, 48, 0.85); border: 1px solid var(--line);
+  font: 700 0.78em var(--ui); letter-spacing: 0.12em; color: var(--mute); font-variant-numeric: tabular-nums;
+}
+.mp-net-status.ok { border-color: rgba(83, 223, 192, 0.6); color: #53dfc0; }
 .mp-actions-row { display: flex; gap: 0.7em; flex-wrap: wrap; }
 .mp-join-bar { display: flex; gap: 0.7em; align-items: stretch; }
-.mp-join-bar input { flex: 1; min-width: 0; }
 .mp-rooms-wrap {
   display: flex; flex-direction: column; gap: 0.5em; padding: 0.8em;
   background: rgba(7, 19, 29, 0.65); border: 1px solid var(--line); border-radius: 0.45em;
@@ -939,7 +956,7 @@ kbd {
   background: rgba(16, 35, 48, 0.9); border: 1px solid var(--turf); border-radius: 0.45em; padding: 0.35em 0.75em;
 }
 .lobby-code-box span { font-size: 0.78em; letter-spacing: 0.15em; color: var(--mute); }
-.lobby-code-box b { font: 800 1.5em var(--display); letter-spacing: 0.12em; color: var(--turf); }
+.lobby-code-box b { font: 800 1.5em var(--display); letter-spacing: 0.12em; color: var(--turf); user-select: text; -webkit-user-select: text; font-variant-numeric: tabular-nums; }
 .lobby-players {
   display: grid; grid-template-columns: 1fr auto 1fr; gap: 1em; align-items: center; max-width: 78em;
 }
@@ -1291,6 +1308,23 @@ kbd {
 }
 .cr-xi-row span { font: 700 0.78em var(--ui); letter-spacing: 0.12em; color: var(--turf); }
 .cr-xi-row b { font-size: 0.92em; color: var(--chalk); }
+
+.cr-pitch-2d {
+  display: grid; gap: 0.45em; padding: 0.65em 0.75em; border-radius: 0.45em;
+  background: rgba(7, 19, 29, 0.65); border: 1px solid var(--line);
+}
+.cr-pitch-svg { width: 100%; max-height: 11.5em; display: block; }
+.cr-momentum-wrap { display: grid; gap: 0.25em; font-variant-numeric: tabular-nums; }
+.cr-momentum-wrap span { font: 700 0.72em var(--ui); letter-spacing: 0.1em; color: var(--mute); }
+.cr-momentum-bar { height: 0.38em; border-radius: 1em; background: rgba(255, 77, 103, 0.35); overflow: hidden; }
+.cr-momentum-bar i { display: block; height: 100%; background: var(--turf); transition: width 0.2s ease; }
+
+.cr-live-subs {
+  display: flex; flex-direction: column; gap: 0.4em; padding: 0.65em 0.75em;
+  border-radius: 0.45em; background: rgba(7, 19, 29, 0.62); border: 1px solid var(--line);
+}
+.cr-iq-bar .cr-card-top { align-items: center; }
+.cr-prestige { display: flex; flex-direction: column; gap: 0.35em; }
 
 @media (max-width: 58em) {
   .cr-setup-grid, .cr-office-grid, .cr-split-layout, .cr-fin-grid { grid-template-columns: 1fr; }

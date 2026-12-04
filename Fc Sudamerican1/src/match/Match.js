@@ -92,6 +92,9 @@ export class Match {
     this.clock = 0;            // tiempo total de simulación
     this.time = 0;             // tiempo de juego en la parte actual
     this.half = 1;
+    this.stoppageSec = 0;
+    this.addedMin = 1;
+    this.addedAnnounced = false;
     this.nextPhase = null;
     this.momentum = 0;         // -1 visitante .. +1 local
     this.advantage = null;
@@ -103,6 +106,7 @@ export class Match {
     this.goalInfo = null;
     this.foulInfo = null;
     this.refSpot = null;
+    this.sprayInfo = null;
     this.lastShooter = null;
     this.chanceFlag = null;
     this.replayRequest = null;
@@ -131,7 +135,20 @@ export class Match {
     });
     this.bus.on('goal', (d) => {
       if (d.team) this.shiftMomentum(d.team.side, 0.34);
+      this.addStoppage(1.5);
     });
+    this.bus.on('cramp', () => this.addStoppage(0.9));
+  }
+
+  addStoppage(sec) {
+    if (this.training || this.state === STATE.SHOOTOUT) return;
+    this.stoppageSec = clamp(this.stoppageSec + sec, 0, 8);
+  }
+
+  addedMinutes() {
+    if (this.addedMin && this.external && this.stoppageSec === 0) return this.addedMin;
+    const scale = this.half >= 3 ? 0.45 : 0.68;
+    return clamp(Math.round(Math.max(1, this.stoppageSec * scale)), 1, 5);
   }
 
   emit(type, data) {
@@ -321,8 +338,8 @@ export class Match {
       if (o.state === 'down' || o.state === 'slide' || o.sentOff) { b.owner = null; b.held = false; }
       return;
     }
-    if (b.frozen || b.y > 1.45) return;
-    let best = null, bd = 0.9;
+    if (b.frozen || b.y > 1.56) return;
+    let best = null, bd = b.y > 1.25 ? 0.74 : 0.9;
     const all = this.active;
     // Cortar un balón rápido del rival es más difícil que recibir uno propio:
     // hay que estar de verdad en la trayectoria, y hace falta un instante para reaccionar.
@@ -333,6 +350,7 @@ export class Match {
       const p = all[i];
       if (p.cooldownControl > 0) continue;
       if (p.state !== 'free' && p.state !== 'jump') continue;
+      if (p.state === 'jump' && b.y > 1.08) continue;
       if (p.isGK && this.gks[p.team.side].inBox(p.x, p.z)) continue;
       let d = Math.hypot(b.x - (p.x + p.dirX * 0.3), b.z - (p.z + p.dirZ * 0.3));
       if (kteam && p.team !== kteam && bsp > 7) {
@@ -420,17 +438,20 @@ export class Match {
       p.tackleResolved = true;
       p.setState('tackle', 0.28, 2);
       this.emit('block', { player: p, speed: rel });
+      if (Math.abs(b.x) > HL - 1.85 && Math.abs(b.z) < PITCH.GOAL_HW + 0.55 && b.y < PITCH.GOAL_H + 0.3) {
+        this.emit('goalLineSave', { player: p, team: p.team, gk: false });
+      }
     }
     if (b.passTarget && b.passTarget.team !== p.team) b.passTarget = null;
     this.emit('touch', { player: p, block: enemyShot, speed: rel });
   }
 
-  /** Juego aéreo: saltos y cabezazos disputados. */
+  /** Juego aéreo: saltos disputados (IA), saltos manuales (usuario) y cabezazos dirigidos. */
   updateAerial() {
     const b = this.ball;
     if (b.owner || b.frozen) return;
     const all = this.active;
-    const check = this.tick % 3 === 0 && b.y > 0.7;
+    const check = this.tick % 3 === 0 && b.y > 0.8;
     const pred = check ? b.predict(this.tick) : null;
     let win = null, runnerUp = null, ws = -1e9, rs = -1e9;
     for (let i = 0; i < all.length; i++) {
@@ -438,25 +459,44 @@ export class Match {
       if (p.cooldownControl > 0) continue;
       if (p.isGK && this.gks[p.team.side].inBox(p.x, p.z)) continue;
       if (p.state !== 'free' && p.state !== 'jump') continue;
+      const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
+      const u = p === this.controlled ? this.user : p === this.remoteControlled ? this.remoteUser : null;
+      const jumping = p.state === 'jump';
+      const hasIntent = !!(p.queued || (u && u.charge));
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       const head = 1.78 * (p.data.height || 1) + p.y;
-      if (d < 0.84 && b.y >= 1.32 && b.y <= head + 0.28 && b.vy < 4.5) {
-        const timing = p.state === 'jump' ? 16 + p.jumpH * 14 : Math.max(0, 5 - Math.abs(b.y - 1.85));
-        const facing = Math.max(0, p.dirX * b.vx + p.dirZ * b.vz) * 0.35;
+      const maxReach = jumping ? head + 0.34 : head + 0.04;
+      const minH = jumping ? 1.32 : 1.58;
+      const reachDist = jumping ? (p.speed > 3.2 ? 0.96 : 0.88) : 0.76;
+
+      if (d < reachDist && b.y >= minH && b.y <= maxReach && b.vy < 4.5) {
+        // El jugador humano NO cabecea balones automáticamente si no saltó ni pulsó una acción aérea.
+        if (isHuman && !jumping && !hasIntent) continue;
+
+        const jp = jumping && p.stateDur > 0 ? p.stateT / p.stateDur : 0.5;
+        const jumpBonus = jumping
+          ? (18 + p.jumpH * 15 - Math.abs(jp - 0.5) * 8)
+          : Math.max(0, 4 - Math.abs(b.y - head) * 6);
+        const facing = Math.max(0, p.dirX * b.vx + p.dirZ * b.vz) * 0.25;
         const heightBonus = ((p.data.height || 1) - 1) * 45;
-        const s = (p.a.fisico + p.a.fuerza) * 0.5 + timing + facing + heightBonus + this.rng.next() * 24 - d * 28;
+        const manualBonus = isHuman && jumping ? 5 : 0;
+        const s = (p.a.fisico + p.a.fuerza) * 0.5 + jumpBonus + facing + heightBonus + manualBonus + this.rng.next() * 14 - d * 26;
         if (s > ws) {
           rs = ws; runnerUp = win;
           ws = s; win = p;
         } else if (s > rs) {
           rs = s; runnerUp = p;
         }
-      } else if (pred && p.state === 'free') {
+      } else if (pred && p.state === 'free' && !isHuman) {
+        // Solo la IA salta por iniciativa propia a disputar balones altos
         const y3 = pred.y[3], y4 = pred.y[4];
-        const near3 = y3 > 1.55 && y3 < 2.85 && Math.hypot(pred.x[3] - p.x, pred.z[3] - p.z) < 1.35;
-        const near4 = y4 > 1.65 && y4 < 2.85 && Math.hypot(pred.x[4] - p.x, pred.z[4] - p.z) < 1.25;
+        const near3 = y3 > 1.70 && y3 < 2.9 && Math.hypot(pred.x[3] - p.x, pred.z[3] - p.z) < 1.35;
+        const near4 = y4 > 1.74 && y4 < 2.9 && Math.hypot(pred.x[4] - p.x, pred.z[4] - p.z) < 1.25;
         if (near3 || near4) {
           const targetY = near3 ? y3 : y4;
+          const jumpX = near3 ? pred.x[3] : pred.x[4];
+          const jumpZ = near3 ? pred.z[3] : pred.z[4];
+          p.facing = Math.atan2(jumpZ - p.z, jumpX - p.x);
           p.jumpH = clamp(0.38 + p.a.fisico * 0.0042, 0.42, 0.78);
           const diving = p.speed > 4.0 && targetY < 2.1;
           p.setState('jump', 0.62, diving ? 2 : 0);
@@ -465,13 +505,38 @@ export class Match {
     }
     if (!win) return;
     if (this.rules.onTouch(win)) return;
-    let mode, opts = {};
-    if (win.queued && (win === this.controlled || win === this.remoteControlled)) {
+    const isHumanWin = (this.user && win === this.controlled) || (this.remoteUser && win === this.remoteControlled);
+    const winUser = win === this.controlled ? this.user : win === this.remoteControlled ? this.remoteUser : null;
+    const jp = win.state === 'jump' && win.stateDur > 0 ? win.stateT / win.stateDur : 0.5;
+    const headBase = 1.78 * (win.data.height || 1) + win.y;
+    const timingQuality = win.state === 'jump'
+      ? clamp(1.06 - Math.abs(jp - 0.5) * 0.9 - Math.abs(b.y - headBase) * 0.45, 0.55, 1.05)
+      : 0.78;
+    const liveMv = winUser ? winUser.input.move : null;
+    const hasLiveDir = !!(liveMv && (liveMv.x || liveMv.z));
+    let mode, opts = { timingQuality };
+
+    if (win.queued && isHumanWin) {
       const q = win.queued;
       mode = q.type === 'shot' || q.type === 'powerShot' || q.type === 'outsideShot' || q.type === 'chip' ? 'shot'
         : q.type === 'lob' ? 'clear' : 'pass';
-      opts = { dirx: q.x, dirz: q.z, power: q.power };
+      const dx = hasLiveDir ? liveMv.x : q.x;
+      const dz = hasLiveDir ? liveMv.z : q.z;
+      opts = { dirx: dx, dirz: dz, power: q.power, exactDir: !!(dx || dz), timingQuality };
       win.queued = null;
+    } else if (winUser && winUser.charge && isHumanWin) {
+      const ch = winUser.charge;
+      mode = ch.type === 'shoot' || ch.type === 'powerShot' || ch.type === 'outsideShot' || ch.type === 'chip' ? 'shot'
+        : ch.type === 'lob' ? 'clear' : 'pass';
+      const dx = hasLiveDir ? liveMv.x : 0;
+      const dz = hasLiveDir ? liveMv.z : 0;
+      opts = { dirx: dx, dirz: dz, power: winUser.power, exactDir: !!(dx || dz), timingQuality };
+      winUser.charge = null;
+    } else if (isHumanWin) {
+      const dx = hasLiveDir ? liveMv.x : Math.cos(win.facing);
+      const dz = hasLiveDir ? liveMv.z : Math.sin(win.facing);
+      mode = win.u < -HL + 28 ? 'clear' : 'pass';
+      opts = { dirx: dx, dirz: dz, power: 0.36, exactDir: true, timingQuality };
     } else {
       const u = win.u;
       mode = u > HL - 21 && Math.abs(win.v) < 16 ? 'shot' : u < -HL + 30 ? 'clear' : 'pass';
@@ -534,6 +599,7 @@ export class Match {
     this.next = next;
     this.deadDur = dur;
     this.setState(state);
+    if (state === STATE.BALL_OUT) this.addStoppage(0.24);
     if (this.chanceFlag && this.clock - this.chanceFlag.time < 8 && state === STATE.BALL_OUT) {
       this.replayRequest = { reason: 'chance' };
     }
@@ -545,11 +611,14 @@ export class Match {
     for (const p of this.active) p.ai.wall = false;
     this.setPiece = this.rules.setup(next);
     this.setState(next.type);
-    this.refSpot = null;
     const sp = this.setPiece;
     if (this.userTeam) this.setControlled(this.userTeam === sp.team ? sp.taker : null);
     if (this.remoteTeam) this.setRemoteControlled(this.remoteTeam === sp.team ? sp.taker : null);
-    this.emit('setPiece', { type: sp.type, team: sp.team, taker: sp.taker });
+    this.emit('setPiece', {
+      type: sp.type, team: sp.team, taker: sp.taker,
+      direct: !!sp.direct, indirect: !!sp.indirect,
+      bx: sp.bx, bz: sp.bz,
+    });
   }
 
   setPieceTaken(p, meta) {
@@ -557,6 +626,16 @@ export class Match {
     if (!sp) return;
     this.setPiece = null;
     sp.taker.fixed = false;
+    if (this.sprayInfo) this.sprayInfo.fade = true;
+    for (const q of this.active) q.ai.wall = false;
+    if (sp.runners && sp.runners.length) {
+      for (const r of sp.runners) {
+        if (r.ai.setRun) {
+          r.ai.runTo = { x: r.ai.setRun.tx, z: r.ai.setRun.tz, until: this.clock + 2.4 };
+          r.ai.setRun = null;
+        }
+      }
+    }
     this.setState(STATE.PLAYING);
     if (sp.type === 'PENALTY') {
       const defending = sp.team.opponent;
@@ -799,6 +878,9 @@ export class Match {
     else if (this.half === 2) this.half = 3;
     else if (this.half === 3) this.half = 4;
     this.time = 0;
+    this.stoppageSec = 0;
+    this.addedMin = 1;
+    this.addedAnnounced = false;
     const isET = this.half >= 3;
     for (const t of this.teams) {
       t.dir = -t.dir;
@@ -1194,14 +1276,31 @@ export class Match {
     this.updatePossession(dt);
 
     const sp = this.setPiece;
+    if (this.sprayInfo && this.sprayInfo.fade) {
+      this.sprayInfo.alpha -= dt / 8.5;
+      if (this.sprayInfo.alpha <= 0) this.sprayInfo = null;
+    }
     if (st === STATE.GOAL) {
       this.updateCelebration(dt);
     } else if (sp) {
-      // Esperando el saque: todos quietos mirando al balón
+      // Esperando el saque: la mayoría vigila el balón; en córners los rematadores inician desmarques escalonados
+      const runnerSet = sp.type === 'CORNER' && sp.t > 0.65 && sp.runners && sp.runners.length ? new Set(sp.runners) : null;
       for (const p of this.active) {
         if (p === sp.taker || p === this.controlled || p === this.remoteControlled) continue;
+        if (runnerSet && runnerSet.has(p) && p.ai.setRun) {
+          const rx = p.ai.setRun.tx - p.x, rz = p.ai.setRun.tz - p.z;
+          const rd = Math.hypot(rx, rz);
+          if (rd > 0.45) {
+            p.intent.mx = rx / rd;
+            p.intent.mz = rz / rd;
+            p.intent.speed = clamp(rd / 2.2, 0.35, 0.78);
+            p.intent.sprint = false;
+            p.intent.face = Math.atan2(b.z - p.z, b.x - p.x);
+            continue;
+          }
+        }
         p.stop();
-        if (!p.isGK) p.intent.face = Math.atan2(b.z - p.z, b.x - p.x);
+        if (!p.isGK && !p.ai.wall) p.intent.face = Math.atan2(b.z - p.z, b.x - p.x);
       }
       this.gks[0].update(dt);
       this.gks[1].update(dt);
@@ -1244,8 +1343,17 @@ export class Match {
         this.time += dt;
         const hl = this.currentHalfLen();
         if (this.time >= hl) {
-          const danger = Math.abs(b.x) > HL - 30;
-          if (!danger || this.time >= hl + 6) this.endHalf();
+          if (!this.addedAnnounced) {
+            this.addedAnnounced = true;
+            this.stoppageSec = Math.max(this.stoppageSec, 1.5);
+            this.addedMin = this.addedMinutes();
+            this.emit('addedTime', { minutes: this.addedMin, half: this.half });
+          }
+          const addedEnd = hl + Math.max(1.5, this.stoppageSec);
+          const lastAttack = Math.abs(b.x) > HL - 28 || b.kickType === 'shot' || !!b.inNet || !!this.advantage;
+          if (this.time >= addedEnd && (!lastAttack || this.time >= addedEnd + 4.5)) {
+            this.endHalf();
+          }
         }
       }
     } else if (this.setPiece && this.state !== STATE.GOAL) {
@@ -1326,7 +1434,8 @@ export class Match {
       const dribbling = b.owner === p && !b.held && p.state === 'free';
       const flags = (p.shielding ? 100 : 0) + (tired ? 200 : 0) + (gkReady ? 400 : 0) +
         (captain ? 800 : 0) + (dribbling ? 1600 : 0) + (p.trapT > 0 ? 3200 : 0) +
-        (p.agile ? 6400 : 0) + (p.knockOnT > 0 ? 12800 : 0);
+        (p.agile ? 6400 : 0) + (p.knockOnT > 0 ? 12800 : 0) + (p.softTouchT > 0 ? 25600 : 0) +
+        (p.ai.wall ? 51200 : 0);
       arr[k + 8] = p.aux + 2 + holds * 10 + flags;
     }
     const offs = [this.referee.ref, this.referee.lines[0], this.referee.lines[1]];
