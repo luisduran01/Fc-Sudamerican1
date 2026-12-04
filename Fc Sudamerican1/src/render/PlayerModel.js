@@ -919,6 +919,11 @@ export class Figures {
         else if (aux === 2 || aux === 3) { shRx = 2.95; elR = 0.1; card = aux; }
         else if (aux === 4) { shLx = 1.1; elL = 2.2; shRx = 1.5; elR = 0.05; }
         else if (aux === 5) { shRx = 3.0; elR = 0.05; flagUp = true; }
+        else if (aux === 6) {
+          // Ventaja: dos brazos extendidos hacia delante indicando continuidad del juego
+          shLx = 1.48; shRx = 1.48; shLz = 0.22; shRz = 0.22;
+          elL = 0.08; elR = 0.08; lean = 0.08;
+        }
         break;
       default:
         break;

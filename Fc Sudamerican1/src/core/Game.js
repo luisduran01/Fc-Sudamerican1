@@ -21,9 +21,9 @@ import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
 
 const QUALITY = {
-  baja: { dpr: 0.8, shadows: 0, crowd: 0.5 },
-  media: { dpr: 1, shadows: 1024, crowd: 1 },
-  alta: { dpr: 1.5, shadows: 2048, crowd: 1 },
+  baja:  { dpr: 0.75, shadows: 0,    shadowTaps: 1, crowd: 0.35, pitchSize: 1024, atlasSize: 192, fxScale: 0.35 },
+  media: { dpr: 1.0,  shadows: 1024, shadowTaps: 4, crowd: 0.65, pitchSize: 2048, atlasSize: 256, fxScale: 0.7  },
+  alta:  { dpr: 1.5,  shadows: 2048, shadowTaps: 9, crowd: 1.0,  pitchSize: 4096, atlasSize: 384, fxScale: 1.0  },
 };
 
 const REPLAY_SPEEDS = [0.35, 0.75, 1.0];
@@ -42,7 +42,12 @@ export class Game {
     this.input = new Input(this.save.settings.controls || {});
     this.input2 = null;
     this.audio = new AudioEngine();
-    this.renderer = new Renderer(this.canvas, { shadowSize: 2048 });
+    const qInit = QUALITY[this.save.settings.quality] || QUALITY.alta;
+    this.renderer = new Renderer(this.canvas, {
+      shadowSize: qInit.shadows,
+      shadowTaps: qInit.shadowTaps,
+      antialias: this.save.settings.quality !== 'baja',
+    });
     this.ui = new UI(els.ui, this);
     this.hud = new HUD(els.hud);
     this.network = new Network(this);
@@ -146,6 +151,7 @@ export class Game {
     if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
     const q = this.quality;
     if (this.renderer.shadowSize !== q.shadows) this.renderer.setShadowSize(q.shadows);
+    this.renderer.setShadowTaps(q.shadowTaps);
     this.resize();
   }
 
@@ -215,8 +221,9 @@ export class Game {
   buildMenuScene() {
     const last = this.save.data.last;
     const home = getTeam(last.home), away = getTeam(last.away);
+    const q = this.quality;
     this.renderer.releaseAll();
-    this.view = new MatchView(this.renderer, menuSetup(home, away, true, this.quality.crowd));
+    this.view = new MatchView(this.renderer, menuSetup(home, away, true, q.crowd, q));
     this.view.director.setMode('menu');
     this.menuScene = new MenuScene();
     this.view.excite(0.03, 0.03);
@@ -273,7 +280,8 @@ export class Game {
       match.remoteUser = this.user2;
     }
 
-    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality.crowd));
+    const q = this.quality;
+    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), q.crowd, q));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -291,8 +299,9 @@ export class Game {
     this.input.enabled = true;
     if (this.input2) { this.input2.reset(); this.input2.enabled = true; }
     this.audio.music(null);
+    this.audio.setStadiumScale(cfg.tournament || cfg.stadiumWeather === 'noche' ? 1.12 : 0.96);
     this.audio.crowdStart();
-    this.audio.crowdSet(0.4);
+    this.audio.crowdSet(0.4, 0.1);
     this.updateScoreboard();
     this.cut();
     const [h, a] = match.teams;
@@ -360,7 +369,8 @@ export class Game {
     this.match = match;
     this.user = null;
     this.user2 = null;
-    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality.crowd));
+    const q = this.quality;
+    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', q.crowd, q));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -377,8 +387,9 @@ export class Game {
     this.input.reset();
     this.input.enabled = true;
     this.audio.music(null);
+    this.audio.setStadiumScale(cfg.stadiumWeather === 'noche' ? 1.12 : 0.98);
     this.audio.crowdStart();
-    this.audio.crowdSet(0.4);
+    this.audio.crowdSet(0.4, 0.1);
     this.updateScoreboard();
     this.cut();
     const roleLabel = this.networkMode === 'host' ? 'LOCAL (ANFITRIÓN)' : 'VISITANTE (INVITADO)';
@@ -446,7 +457,7 @@ export class Game {
     };
 
     if (Array.isArray(s.frame)) {
-      view.pushFrame(s.frame);
+      view.pushOnlineFrame(s.frame, s.tick || 0, s.serverTime || 0, performance.now());
       m.ball.x = s.frame[0]; m.ball.y = s.frame[1]; m.ball.z = s.frame[2];
       const rep = m.replay;
       for (let dup = 0; dup < 2; dup++) {
@@ -455,6 +466,9 @@ export class Game {
         if (rep.count < rep.cap) rep.count++;
       }
       this.onlineSnapAt = performance.now();
+    }
+    if (Array.isArray(s.wear) && s.wear.length) {
+      for (let i = 0; i < s.wear.length; i++) m.wearEvents.push(s.wear[i]);
     }
 
     if (prevState === STATE.INTRO && s.state !== STATE.INTRO) {
@@ -481,19 +495,20 @@ export class Game {
   handleOnlineEvent(type, d) {
     const m = this.match, a = this.audio, hud = this.hud;
     if (!m) return;
+    const pos = { x: m.ball.x, z: m.ball.z };
     switch (type) {
       case 'kick':
-        a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw', { type: d.type, kind: d.kind, spin: d.spin });
+        a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw', { type: d.type, kind: d.kind, spin: d.spin, pos });
         if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
         break;
       case 'feint': a.feint(d.kind); break;
-      case 'bounce': a.bounce(d.v); break;
+      case 'bounce': a.bounce(d.v, pos); break;
       case 'net':
-        a.net();
+        a.net(pos);
         this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
         break;
       case 'post':
-        a.post(d.speed);
+        a.post(d.speed, pos);
         this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
         if (d.speed > 6) {
           a.ooh(0.9);
@@ -502,22 +517,23 @@ export class Game {
           if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
         }
         break;
-      case 'whistle': a.whistle(d.kind); break;
-      case 'tackleStart': a.tackle(d.slide); break;
-      case 'shoulder': a.shoulderBump(); break;
-      case 'trap': a.trap(); break;
+      case 'whistle': a.whistle(d.kind, pos); break;
+      case 'tackleStart': a.tackle(d.slide, pos); break;
+      case 'shoulder': a.shoulderBump(pos); break;
+      case 'trap': a.trap(pos); break;
       case 'block':
-        a.block();
+        a.block(pos);
         if (d.speed > 17) {
           a.ooh(0.45);
           this.view.excite(0.25, 0.25, 0.35);
         }
         break;
-      case 'touch': if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); break;
+      case 'touch': if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true, { pos }); break;
       case 'shot':
         m.shotsLog.push(d);
         hud.shotTelemetry(d);
         if (d.perfect) this.trailGoldT = 1.4;
+        if (d.speedKmh > 106 || d.kind === 'power') this.view.director.shake(0.11, 0.12);
         if (d.xg > 0.25) {
           a.cheer(0.2, 1.4);
           a.clapPattern();
@@ -829,22 +845,24 @@ export class Game {
   bindMatch(m) {
     const a = this.audio, hud = this.hud;
     const homeIs = (team) => team === m.teams[0];
+    const ballPos = () => ({ x: m.ball.x, z: m.ball.z });
     m.on('kick', (d) => {
       a.kick(d.speed / 28, d.type === 'pass' || d.type === 'throw', {
         type: d.type,
         kind: m.ball.shot && m.ball.shot.kind,
         spin: Math.abs(m.ball.spinY || 0),
+        pos: ballPos(),
       });
       if (d.perfect) { a.perfectShot(); this.unlockAch('perfect_shot'); }
     });
     m.on('feint', (d) => a.feint(d.kind));
-    m.on('bounce', (d) => a.bounce(d.v));
+    m.on('bounce', (d) => a.bounce(d.v, ballPos()));
     m.on('net', (d) => {
-      a.net();
+      a.net(ballPos());
       this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
     });
     m.on('post', (d) => {
-      a.post(d.speed);
+      a.post(d.speed, ballPos());
       this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
       if (d.speed > 6) {
         a.ooh(0.9);
@@ -853,21 +871,22 @@ export class Game {
         if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
       }
     });
-    m.on('whistle', (d) => a.whistle(d.kind));
-    m.on('tackleStart', (d) => a.tackle(d.slide));
-    m.on('tackle', (d) => { if (d.shoulder) a.shoulderBump(); });
-    m.on('trap', () => a.trap());
+    m.on('whistle', (d) => a.whistle(d.kind, ballPos()));
+    m.on('tackleStart', (d) => a.tackle(d.slide, ballPos()));
+    m.on('tackle', (d) => { if (d.shoulder) a.shoulderBump(ballPos()); });
+    m.on('trap', () => a.trap(ballPos()));
     m.on('block', (d) => {
-      a.block();
+      a.block(ballPos());
       if (d.speed > 17) {
         a.ooh(0.45);
         this.view.excite(0.25, 0.25, 0.35);
       }
     });
-    m.on('touch', (d) => { if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true); });
+    m.on('touch', (d) => { if (d.speed > 8) a.kick(Math.min(0.5, d.speed / 40), true, { pos: ballPos() }); });
     m.on('shot', (d) => {
       hud.shotTelemetry(d);
       if (d.perfect) this.trailGoldT = 1.4;
+      if (d.speedKmh > 106 || d.kind === 'power') this.view.director.shake(0.11, 0.12);
       if (d.xg > 0.25) {
         a.cheer(0.2, 1.4);
         a.clapPattern();
@@ -1178,9 +1197,9 @@ export class Game {
 
   governor(dt) {
     if (this.mode !== 'match' || this.paused || document.hidden) { this.slowT = 0; return; }
-    this.slowT = dt > 0.036 ? (this.slowT || 0) + dt : Math.max(0, (this.slowT || 0) - dt * 2);
-    if (this.slowT > 3.5) {
-      this.slowT = -6;
+    this.slowT = dt > 0.032 ? (this.slowT || 0) + dt : Math.max(0, (this.slowT || 0) - dt * 2);
+    if (this.slowT > 2.4) {
+      this.slowT = -5;
       const q = this.save.settings.quality;
       const next = q === 'alta' ? 'media' : q === 'media' ? 'baja' : null;
       if (next) {
@@ -1304,6 +1323,7 @@ export class Game {
           n++;
           if (m.replayRequest) break;
         }
+        view.syncWear(m);
         if (n === 4) this.acc = 0;
         alpha = this.acc / SIM_DT;
         if (m.replayRequest) {
@@ -1315,9 +1335,11 @@ export class Game {
         this.audio.crowdTick(dt, m.state === STATE.PLAYING);
         this.crowdT -= dt;
         if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
-          this.crowdT = 0.6;
-          const danger = Math.max(0, (Math.abs(m.ball.x) - 25) / 27);
-          this.audio.crowdSet(0.35 + danger * 0.35);
+          this.crowdT = 0.55;
+          const danger = Math.max(0, (Math.abs(m.ball.x) - 24) / 28);
+          const lateClose = m.minute() >= 75 && Math.abs(m.teams[0].score - m.teams[1].score) <= 1 ? 0.32 : 0;
+          const tension = Math.min(1, danger * 0.72 + lateClose);
+          this.audio.crowdSet(0.35 + danger * 0.36, tension);
         }
       }
 
@@ -1378,15 +1400,18 @@ export class Game {
         this.onlineSpray.alpha = Math.max(0, (this.onlineSpray.alpha ?? 1) - dt / 8.5);
         if (this.onlineSpray.alpha <= 0) this.onlineSpray = null;
       }
+      view.syncWear(m);
       this.audio.crowdTick(dt, m.state === STATE.PLAYING);
       this.crowdT -= dt;
       if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
-        this.crowdT = 0.6;
-        const danger = Math.max(0, (Math.abs(m.ball.x) - 25) / 27);
-        this.audio.crowdSet(0.35 + danger * 0.35);
+        this.crowdT = 0.55;
+        const danger = Math.max(0, (Math.abs(m.ball.x) - 24) / 28);
+        const lateClose = m.minute() >= 75 && Math.abs(m.teams[0].score - m.teams[1].score) <= 1 ? 0.32 : 0;
+        const tension = Math.min(1, danger * 0.72 + lateClose);
+        this.audio.crowdSet(0.35 + danger * 0.36, tension);
       }
 
-      const alpha = Math.min(1, (performance.now() - this.onlineSnapAt) / 33.3);
+      const alpha = view.sampleOnlineState(performance.now());
       const isGuest = this.networkMode === 'guest';
       const meta = this.onlineMeta || {};
       const myPlayer = isGuest ? m.remoteControlled : m.controlled;

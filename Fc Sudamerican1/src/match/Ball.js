@@ -2,7 +2,7 @@
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
 import { BALL, PITCH } from '../core/Config.js';
-import { stepBall, collideGoal } from './Physics.js';
+import { stepBallSubsteps, predictTrajectory } from './Physics.js';
 
 const R = BALL.R;
 const PRED_N = 40;
@@ -34,6 +34,7 @@ export class Ball {
     this.passTarget = null;     // destinatario previsto
     this.shot = null;           // datos del tiro en curso
     this.offside = null;        // jugadores en fuera de juego en el momento del pase
+    this.touchBounceT = 0;      // tiempo restante de rebote físico tras recepción
     this.predTick = -1;
   }
 
@@ -48,6 +49,11 @@ export class Ball {
   /** Paso de simulación. match recibe los avisos de bote / poste / red. */
   update(dt, match) {
     if (this.owner) {
+      if (this.touchBounceT > 0 && !this.held) {
+        this.touchBounceT = Math.max(0, this.touchBounceT - dt);
+        this.stepFreePhysics(dt, match);
+        return;
+      }
       this.followOwner(dt);
       return;
     }
@@ -55,26 +61,16 @@ export class Ball {
       this.vx = this.vy = this.vz = 0;
       return;
     }
-    const n = 4, h = dt / n;
-    const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
-    for (let i = 0; i < n; i++) {
-      const px = this.x, py = this.y, pz = this.z;
-      const bounce = stepBall(this, h, this.surface);
-      if (bounce > 2.2) match.onBallBounce(bounce);
-      const g = collideGoal(this, px, py, pz);
-      if (g) match.onBallFrame(g, this.hit);
-      // Vallas publicitarias
-      if (Math.abs(this.x) > limX && this.y < 1.1 && !this.inNet) {
-        this.x = Math.sign(this.x) * limX;
-        this.vx *= -0.42;
-        this.vz *= 0.92;
-      }
-      if (Math.abs(this.z) > limZ && this.y < 1.1) {
-        this.z = Math.sign(this.z) * limZ;
-        this.vz *= -0.42;
-        this.vx *= 0.92;
-      }
-    }
+    this.stepFreePhysics(dt, match);
+  }
+
+  stepFreePhysics(dt, match) {
+    const limX = PITCH.HL + PITCH.MARGIN_X - 0.6;
+    const limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
+    const env = match && match.ballEnvAt ? match.ballEnvAt(this.x, this.z) : null;
+    const res = stepBallSubsteps(this, 4, dt, this.surface, limX, limZ, env);
+    if (res.maxBounce > 2.2) match.onBallBounce(res.maxBounce);
+    if (res.goalEv) match.onBallFrame(res.goalEv, res.hit);
   }
 
   /** Conducción: el balón persigue un punto por delante del pie del jugador. */
@@ -184,9 +180,10 @@ export class Ball {
       const touchLead = sprinting ? 0.14 + (1 - control) * 0.17 : 0.072;
       const knockBoost = o.knockOnT > 0 ? 0.56 * (o.knockOnT / 0.38) : 0;
       const soft = o.softTouchT > 0;
-      const lead = soft
+      const imbLead = o.imbalanceT > 0 ? Math.min(0.28, o.imbalanceT * 0.65) : 0;
+      const lead = (soft
         ? (0.32 + sp * 0.062)
-        : (0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost);
+        : (0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost)) + imbLead;
       const latAmp = sprinting ? 0.048 : 0.092;
       const footSign = (o.data.number % 4 === 0) ? -1 : 1;
       const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.042) * Math.min(1, sp / 2.0);
@@ -194,7 +191,8 @@ export class Ball {
       tz = o.z + fz * lead + fx * lat;
       if (sp > 2.8 && !soft) ty = R + Math.max(0, strideSin) * 0.022 * Math.min(1, sp / 6.5);
     }
-    const fastK = o.feintT > 0 || o.agile ? 21 : o.softTouchT > 0 ? (10.5 + o.a.control * 0.05) : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
+    const baseFastK = o.feintT > 0 || o.agile ? 21 : o.softTouchT > 0 ? (10.5 + o.a.control * 0.05) : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
+    const fastK = o.imbalanceT > 0 ? baseFastK * 0.78 : baseFastK;
     const k = 1 - Math.exp(-fastK * dt);
     const nx = this.x + (tx - this.x) * k, nz = this.z + (tz - this.z) * k;
     this.vx = (nx - this.x) / dt;
@@ -210,12 +208,7 @@ export class Ball {
     const p = this.pred;
     if (this.predTick === tick) return p;
     this.predTick = tick;
-    const s = { x: this.x, y: this.y, z: this.z, vx: this.vx, vy: this.vy, vz: this.vz, spinY: this.spinY, lift: this.lift };
-    const sub = 5, h = PRED_DT / sub;
-    for (let i = 0; i < PRED_N; i++) {
-      p.x[i] = s.x; p.y[i] = s.y; p.z[i] = s.z;
-      for (let k = 0; k < sub; k++) stepBall(s, h);
-    }
+    predictTrajectory(this, PRED_N, PRED_DT, 5, p.x, p.y, p.z);
     return p;
   }
 }

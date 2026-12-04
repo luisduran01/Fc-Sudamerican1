@@ -18,9 +18,18 @@ export const BALL = {
   BOUNCE_FRICTION: 0.72,
   ROLL_A: 1.25,       // frenada constante al rodar
   ROLL_K: 0.115,      // frenada proporcional a la velocidad
-  MAGNUS: 0.45,       // efecto lateral realista (rosca / trivela / centros)
-  LIFT: 0.25,         // sustentación o caída por topspin
-  SPIN_DECAY: 0.46,
+  MAGNUS: 0.62,       // efecto lateral continuo proporcional al spin y la velocidad
+  LIFT: 0.27,         // sustentación o caída por topspin/backspin
+  SPIN_DECAY: 0.44,
+  ROLL_CURL: 0.085,   // curva residual al rodar con efecto
+  BOUNCE_SPIN_TRANSFER: 0.24, // transferencia lateral del spin al botar
+};
+
+export const TURF = {
+  NX: 42,
+  NZ: 28,
+  CELL_W: 105 / 42,
+  CELL_D: 68 / 28,
 };
 
 export const SIM_DT = 1 / 60;

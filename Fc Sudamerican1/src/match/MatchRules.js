@@ -169,11 +169,11 @@ export class MatchRules {
       if (d.isGK || d === offender) continue;
       if (d.x * dir < victim.x * dir - 1) coverers++;
     }
-    const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall;
-    const tactical = !lastMan && !info.noBall && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
+    const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall && !info.handball;
+    const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025;
-    const pY = 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger;
-    const pR = (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0);
+    const pY = info.handball ? 0.14 : 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger;
+    const pR = info.handball ? 0 : (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0);
     const r = rng.next();
     let card = null;
     if (r < pR) card = 'red';
@@ -182,10 +182,10 @@ export class MatchRules {
     const u = x * dir;
     const penalty = u < -HL + BOX_D && Math.abs(z) < BOX_HW;
     const b = m.ball;
-    const hard = !!(info.slide || info.behind || (info.relativeSpeed || 0) > 5.5);
+    const hard = !info.handball && !!(info.slide || info.behind || (info.relativeSpeed || 0) > 5.5);
 
-    // Ley de la ventaja si el equipo agredido mantiene o domina claramente el balón
-    if (!penalty && card !== 'red' && card !== 'second' && !m.advantage) {
+    // Ley de la ventaja si el equipo agredido mantiene o domina claramente el balón en jugada prometedora
+    if (!penalty && !info.handball && card !== 'red' && card !== 'second' && !m.advantage) {
       let minMate = 99, minOpp = 99;
       for (const q of victim.team.players) {
         if (q === victim || q.isGK) continue;
@@ -196,10 +196,11 @@ export class MatchRules {
         const d = Math.hypot(o.x - b.x, o.z - b.z);
         if (d < minOpp) minOpp = d;
       }
-      const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.2 && minMate + 1.1 < minOpp);
+      const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.5 && minMate + 0.95 < minOpp);
       if (keepsBall) {
         victim.setState('stun', 0.45, 0);
-        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: 2.8, team: victim.team };
+        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: 3.1, team: victim.team };
+        m.referee.signal(GESTURE.advantage, 2.0);
         m.emit('advantage', { team: victim.team, offender, victim });
         return;
       }

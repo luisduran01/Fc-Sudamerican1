@@ -119,6 +119,7 @@ export class HUD {
       touchPad: q('.touch-pad'), touchStick: q('.touch-stick'), touchKnob: q('.touch-knob'),
     };
     this.rctx = this.el.radar.getContext('2d');
+    this.radarBg = null;
     this.bannerT = 0;
     this.goalT = 0;
     this.toastT = 0;
@@ -334,10 +335,12 @@ export class HUD {
     if (e.momBar.hidden === showMom) e.momBar.hidden = !showMom;
     if (showMom) {
       const mom = Math.max(-1, Math.min(1, m.momentum || 0));
-      const w = Math.abs(mom) * 50;
-      e.momFill.style.width = `${w}%`;
-      e.momFill.style.left = mom >= 0 ? `${50 - w}%` : '50%';
-      e.momFill.style.background = mom >= 0 ? this.colors[0] : this.colors[1];
+      const w = Math.round(Math.abs(mom) * 500) / 10;
+      const left = mom >= 0 ? 50 - w : 50;
+      const bg = mom >= 0 ? this.colors[0] : this.colors[1];
+      if (L.momW !== w) { L.momW = w; e.momFill.style.width = `${w}%`; }
+      if (L.momL !== left) { L.momL = left; e.momFill.style.left = `${left}%`; }
+      if (L.momBg !== bg) { L.momBg = bg; e.momFill.style.background = bg; }
     }
 
     // Repetición metadata
@@ -480,18 +483,25 @@ export class HUD {
   drawRadar(m, onlineRole, isLocal2P) {
     const c = this.rctx, W = 260, H = 170;
     const X = (x) => 10 + ((x + HL) / (HL * 2)) * (W - 20), Y = (z) => 8 + ((z + HW) / (HW * 2)) * (H - 16);
-    c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(8,14,24,0.55)';
-    c.fillRect(0, 0, W, H);
-    c.strokeStyle = 'rgba(255,255,255,0.45)';
-    c.lineWidth = 1;
-    c.strokeRect(X(-HL), Y(-HW), X(HL) - X(-HL), Y(HW) - Y(-HW));
-    c.beginPath(); c.moveTo(X(0), Y(-HW)); c.lineTo(X(0), Y(HW)); c.stroke();
-    c.beginPath(); c.arc(X(0), Y(0), 14, 0, Math.PI * 2); c.stroke();
-    for (const k of [-1, 1]) {
-      const bw = (16.5 / (HL * 2)) * (W - 20);
-      c.strokeRect(k > 0 ? X(HL) - bw : X(-HL), Y(-20.16), bw, Y(20.16) - Y(-20.16));
+    if (!this.radarBg) {
+      const bg = document.createElement('canvas');
+      bg.width = W; bg.height = H;
+      const gx = bg.getContext('2d');
+      gx.fillStyle = 'rgba(8,14,24,0.55)';
+      gx.fillRect(0, 0, W, H);
+      gx.strokeStyle = 'rgba(255,255,255,0.45)';
+      gx.lineWidth = 1;
+      gx.strokeRect(X(-HL), Y(-HW), X(HL) - X(-HL), Y(HW) - Y(-HW));
+      gx.beginPath(); gx.moveTo(X(0), Y(-HW)); gx.lineTo(X(0), Y(HW)); gx.stroke();
+      gx.beginPath(); gx.arc(X(0), Y(0), 14, 0, Math.PI * 2); gx.stroke();
+      for (const k of [-1, 1]) {
+        const bw = (16.5 / (HL * 2)) * (W - 20);
+        gx.strokeRect(k > 0 ? X(HL) - bw : X(-HL), Y(-20.16), bw, Y(20.16) - Y(-20.16));
+      }
+      this.radarBg = bg;
     }
+    c.clearRect(0, 0, W, H);
+    c.drawImage(this.radarBg, 0, 0);
     const p1Focus = onlineRole === 'guest' ? null : m.controlled;
     const p2Focus = (onlineRole === 'guest' || onlineRole === 'host' || isLocal2P) ? m.remoteControlled : null;
     for (let t = 0; t < 2; t++) {

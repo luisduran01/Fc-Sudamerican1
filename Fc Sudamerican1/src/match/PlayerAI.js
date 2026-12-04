@@ -66,7 +66,8 @@ export function decide(m, p, tai, press) {
   // Tiro
   if (dGoal < 33) {
     const q = Act.shotQuality(m, p);
-    let s = q.xg * 3.2 - 0.15 + (dGoal < 11 ? 0.35 : 0) - (dGoal > 24 ? 0.25 : 0);
+    const mp = Act.matchPressure(m, p);
+    let s = q.xg * 3.2 - 0.15 + (dGoal < 11 ? 0.35 : 0) - (dGoal > 24 ? 0.25 : 0) - mp.nerv * 0.22;
     if (q.blockers > 1) s -= 0.2;
     consider(s, { type: 'shot', q });
     // Vaselina si el portero ha salido mucho
@@ -146,7 +147,7 @@ export function decide(m, p, tai, press) {
   const dr = bestDribble(m, p, press);
   let ds = 0.38 + dr.space * 0.03 + (p.a.regate - 75) * 0.004 + dr.cos * 0.1 - press * 0.18 - tac.tempo * 0.06;
   if (u < -HL + 30) ds -= 0.1;
-  consider(ds, { type: 'dribble', dx: dr.dx, dz: dr.dz, sprint: dr.space > 7 && dr.cos > 0.3, feint: press > 0.7 && dr.space > 3 });
+  consider(ds, { type: 'dribble', dx: dr.dx, dz: dr.dz, sprint: dr.space > 7 && dr.cos > 0.3 && p.stamina > 0.28, feint: press > 0.7 && dr.space > 3 });
 
   return best;
 }
@@ -209,7 +210,7 @@ export function carrierAI(m, p, tai, dt) {
   }
   it.mx = ai.dribX; it.mz = ai.dribZ;
   it.speed = 1;
-  it.sprint = ai.dribSprint && p.stamina > 0.25;
+  it.sprint = ai.dribSprint && p.stamina > 0.26;
   it.face = null;
 }
 

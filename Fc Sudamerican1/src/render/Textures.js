@@ -21,6 +21,22 @@ function canvas(w, h) {
   return c;
 }
 
+function grassGrainCanvas() {
+  return cached('grass-grain-128', () => {
+    const S = 128, c = canvas(S, S), x = c.getContext('2d');
+    const rng = new RNG(98765);
+    for (let i = 0; i < 900; i++) {
+      const px = rng.next() * S, py = rng.next() * S;
+      const tone = rng.next();
+      if (tone < 0.44) x.fillStyle = 'rgba(170,225,130,0.046)';
+      else if (tone < 0.88) x.fillStyle = 'rgba(4,22,8,0.095)';
+      else x.fillStyle = 'rgba(115,140,70,0.035)';
+      x.fillRect(px, py, 1.3 + rng.next() * 2.0, 1.0 + rng.next() * 1.1);
+    }
+    return c;
+  });
+}
+
 /** Césped segado a franjas con todas las líneas reglamentarias y adaptación climática. */
 export function pitchTexture(size = 4096, weather = 'soleado') {
   const mode = weather === 'lluvia' ? 'rain' : weather === 'nieve' ? 'snow' : 'dry';
@@ -73,28 +89,25 @@ function drawPitch(size, mode = 'dry') {
 
   // Variación orgánica del césped (parches sutiles de humedad y clorofila)
   const rng = new RNG(12345);
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 120; i++) {
     const px = rng.next() * W, py = rng.next() * H;
-    const rx = (2.2 + rng.next() * 5.8) * s;
+    const rx = (2.4 + rng.next() * 5.8) * s;
     const g = x.createRadialGradient(px, py, 0, px, py, rx);
     if (rng.chance(0.52)) {
-      g.addColorStop(0, mode === 'snow' ? 'rgba(140,185,155,0.05)' : 'rgba(135,195,90,0.048)');
+      g.addColorStop(0, mode === 'snow' ? 'rgba(140,185,155,0.055)' : 'rgba(135,195,90,0.052)');
     } else {
-      g.addColorStop(0, 'rgba(6,28,12,0.065)');
+      g.addColorStop(0, 'rgba(6,28,12,0.07)');
     }
     g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g;
     x.fillRect(px - rx, py - rx, rx * 2, rx * 2);
   }
 
-  // Micro-textura densa de briznas de hierba
-  for (let i = 0; i < 120000; i++) {
-    const px = rng.next() * W, py = rng.next() * H;
-    const tone = rng.next();
-    if (tone < 0.44) x.fillStyle = 'rgba(170,225,130,0.042)';
-    else if (tone < 0.88) x.fillStyle = 'rgba(4,22,8,0.095)';
-    else x.fillStyle = 'rgba(115,140,70,0.032)';
-    x.fillRect(px, py, 1.4 + rng.next() * 2.4, 1.1 + rng.next() * 1.1);
+  // Micro-textura en mosaico cacheada (evita decenas de miles de fillRect)
+  const grainPat = x.createPattern(grassGrainCanvas(), 'repeat');
+  if (grainPat) {
+    x.fillStyle = grainPat;
+    x.fillRect(turfX0, turfZ0, turfW, turfH);
   }
   x.restore();
 
@@ -104,10 +117,10 @@ function drawPitch(size, mode = 'dry') {
   x.strokeRect(turfX0, turfZ0, turfW, turfH);
 
   if (mode === 'snow') {
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 140; i++) {
       const px = rng.next() * W;
       const edge = rng.chance(0.68) ? (rng.chance(0.5) ? rng.next() * H * 0.14 : H - rng.next() * H * 0.14) : rng.next() * H;
-      const r = (0.35 + rng.next() * 1.8) * s;
+      const r = (0.45 + rng.next() * 1.9) * s;
       const g = x.createRadialGradient(px, edge, 0, px, edge, r);
       g.addColorStop(0, 'rgba(235,244,255,0.22)');
       g.addColorStop(1, 'rgba(235,244,255,0)');

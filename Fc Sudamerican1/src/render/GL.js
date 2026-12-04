@@ -80,6 +80,7 @@ uniform float uSpec;
 uniform float uAlpha;
 uniform float uShadowOn;
 uniform float uShadowSize;
+uniform float uShadowTaps;
 uniform vec3 uLamp[4];
 uniform vec3 uLampCol;
 out vec4 o;
@@ -87,8 +88,19 @@ float shadow(float ndl) {
   vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
   float b = clamp(0.0014 * (1.0 - ndl) + 0.0007, 0.0007, 0.0022);
+  if (uShadowTaps < 2.0) {
+    return texture(uShadow, vec3(p.xy, p.z - b));
+  }
   float t = 1.0 / max(uShadowSize, 512.0);
   float s = 0.0;
+  if (uShadowTaps < 6.0) {
+    float o1 = t * 0.55;
+    s += texture(uShadow, vec3(p.xy + vec2(-o1, -o1), p.z - b));
+    s += texture(uShadow, vec3(p.xy + vec2( o1, -o1), p.z - b));
+    s += texture(uShadow, vec3(p.xy + vec2(-o1,  o1), p.z - b));
+    s += texture(uShadow, vec3(p.xy + vec2( o1,  o1), p.z - b));
+    return s * 0.25;
+  }
   for (int x = -1; x <= 1; x++) {
     for (int y = -1; y <= 1; y++) {
       s += texture(uShadow, vec3(p.xy + vec2(float(x), float(y)) * t * 0.85, p.z - b));
@@ -120,16 +132,18 @@ void main() {
       vec3 hSun = normalize(uSun + v);
       specSum += uSunCol * pow(max(dot(n, hSun), 0.0), 44.0) * uSpec * sh;
     }
-    for (int i = 0; i < 4; i++) {
-      vec3 dL = uLamp[i] - vW;
-      float d2 = dot(dL, dL);
-      vec3 l = dL * inversesqrt(max(d2, 1.0));
-      float att = 1.0 / (1.0 + 0.000085 * d2);
-      float nll = max(dot(n, l), 0.0);
-      light += uLampCol * nll * att * 1.28;
-      if (uSpec > 0.0) {
-        vec3 hL = normalize(l + v);
-        specSum += uLampCol * pow(max(dot(n, hL), 0.0), 36.0) * uSpec * att * 0.85;
+    if (dot(uLampCol, uLampCol) > 0.0001) {
+      for (int i = 0; i < 4; i++) {
+        vec3 dL = uLamp[i] - vW;
+        float d2 = dot(dL, dL);
+        vec3 l = dL * inversesqrt(max(d2, 1.0));
+        float att = 1.0 / (1.0 + 0.000085 * d2);
+        float nll = max(dot(n, l), 0.0);
+        light += uLampCol * nll * att * 1.28;
+        if (uSpec > 0.0) {
+          vec3 hL = normalize(l + v);
+          specSum += uLampCol * pow(max(dot(n, hL), 0.0), 36.0) * uSpec * att * 0.85;
+        }
       }
     }
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.4);
@@ -332,6 +346,7 @@ export class Renderer {
     this.white = this.texture(this.solidCanvas('#ffffff'));
     this.track.texs.length = 0; // la textura blanca es permanente
     this.shadowSize = 0;
+    this.shadowTaps = opts.shadowTaps ?? 9;
     this.setShadowSize(opts.shadowSize ?? 2048);
     this.lightVP = M.create();
     this.tmpA = M.create();
@@ -351,6 +366,10 @@ export class Renderer {
     x.fillStyle = color;
     x.fillRect(0, 0, 2, 2);
     return c;
+  }
+
+  setShadowTaps(taps) {
+    this.shadowTaps = taps || 9;
   }
 
   setShadowSize(size) {
@@ -552,6 +571,7 @@ export class Renderer {
     gl.uniform2fv(u.uExcite, env.excite || [0, 0]);
     gl.uniform1f(u.uShadowOn, shadows ? 1 : 0);
     gl.uniform1f(u.uShadowSize, this.shadowSize || 2048);
+    gl.uniform1f(u.uShadowTaps, this.shadowTaps);
     gl.uniform3fv(u.uLamp, env.lampFlat);
     gl.uniform3fv(u.uLampCol, env.lampCol);
     gl.uniform1i(u.uMap, 0);

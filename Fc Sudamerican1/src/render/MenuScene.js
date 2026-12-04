@@ -7,13 +7,14 @@ import { pickLineup } from '../data/Formations.js';
 const RONDO = 5;
 
 /** Datos de vista para el menú: los once de cada club con su equipación. */
-export function menuSetup(home, away, night, quality) {
+export function menuSetup(home, away, night, quality, extra = {}) {
   const mk = (team, kit, gkKit) => pickLineup(team.squad, team.style.formation).map((e) => ({
     data: e.player, kit: e.slot.role === 'GK' ? gkKit : kit, isGK: false,
   }));
   const bib = { shirt: '#f6d21a', accent: '#1a1a1a', pattern: 'solid', shorts: home.home.shorts, socks: home.home.socks, num: '#1a1a1a' };
   return {
     home, away, awayKit: away.home, weather: night ? 'noche' : 'soleado', night, quality,
+    pitchSize: extra.pitchSize, atlasSize: extra.atlasSize, fxScale: extra.fxScale,
     roster: [...mk(home, home.home, home.home), ...mk(home, bib, bib)],
   };
 }

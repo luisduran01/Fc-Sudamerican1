@@ -102,8 +102,16 @@ export class TeamAI {
     }
     this.offsideU = Math.max(c, this.ballU, 0);
     const m = tac.mentality, A = this.attackness;
+    const carrier = b.owner && b.owner.team === t.opponent ? b.owner : null;
+    let lineReact = 0;
+    if (carrier) {
+      const cPres = nearestOpponentDist(t.opponent, carrier.x, carrier.z);
+      const facingAtk = (carrier.dirX * (-dir)) > 0.32;
+      if (cPres < 2.6 || !facingAtk) lineReact = 3.2;      // portador encimado o de espaldas: achicar hacia delante
+      else if (cPres > 4.2 && facingAtk) lineReact = -3.6; // portador libre mirando al hueco: proteger espalda
+    }
     const defA = clamp(this.ballU - 30 + m * 3 + tac.line * 8, -38, 10 + tac.line * 12);
-    const defD = clamp(this.ballU - 13 - (1 - tac.line) * 9 + m * 1.5, -46.5, 4 + tac.line * 10);
+    const defD = clamp(this.ballU - 13 - (1 - tac.line) * 9 + m * 1.5 + lineReact, -46.5, 5 + tac.line * 10);
     this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
     this.len = lerp(25 + tac.depth * 9, 33 + tac.depth * 13, A) * (1 + m * 0.03);
     this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A);
@@ -337,7 +345,7 @@ export class TeamAI {
     }
     it.mx = dx / d; it.mz = dz / d;
     it.speed = clamp(d / arrive, 0.22, 1);
-    it.sprint = (sprint || d > 14) && p.stamina > 0.12;
+    it.sprint = (sprint || d > 16) && p.stamina > 0.18;
     it.face = (!it.sprint && d < 5.2) ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
   }
 
@@ -415,24 +423,24 @@ export class TeamAI {
       if (ai.boxSpot) {
         tu = ai.boxSpot[0]; tv = ai.boxSpot[1];
         sprint = Math.hypot(tu - p.u, tv - p.v) > 5;
-      } else if (FULLBACKS.has(p.role) && carrier && carrier !== p &&
+      } else if (FULLBACKS.has(p.role) && carrier && carrier !== p && p.stamina > 0.26 &&
         Math.sign(p.slot.w) === Math.sign(cv) && Math.abs(cv) > 12 && cu > -5 &&
         (tac.mentality >= 0 || (tac.mentality === -1 && cu > 20)) && cu - p.u < 22) {
-        // Desdoblamiento por banda
+        // Desdoblamiento por banda según mentalidad y energía restante
         tu = Math.min(cu + 9, HL - 8);
         tv = Math.sign(p.slot.w) * (HW - 3);
         sprint = tu - p.u > 5;
       } else if (line === 'ATT' || p.role === 'CAM') {
-        // Desmarques de ruptura
+        // Desmarques de ruptura condicionados por energía disponible
         ai.runT -= dt;
         if (ai.runMode === 'run') {
           tu = Math.min(HL - 8, this.offsideU + 10);
           tv = ai.runV;
-          sprint = true;
-          if (ai.runT <= 0) { ai.runMode = 'rest'; ai.runT = (2 + m.rng.next() * 2.5) / prof.runs; }
+          sprint = p.stamina > 0.22;
+          if (ai.runT <= 0 || p.stamina < 0.12) { ai.runMode = 'rest'; ai.runT = (2 + m.rng.next() * 2.5) / prof.runs; }
         } else if (ai.runT <= 0) {
           const gap = p.u - cu;
-          if (carrier && carrier !== p && cu > -25 && gap > 3 && gap < 38) {
+          if (carrier && carrier !== p && p.stamina > 0.24 && cu > -25 && gap > 3 && gap < 38) {
             ai.runMode = 'run';
             ai.runT = 1.6 + m.rng.next();
             ai.runV = clamp(p.v * 0.75 + m.rng.gauss() * 5, -HW + 6, HW - 6);

@@ -341,12 +341,14 @@ export class GoalkeeperAI {
   resolveSave(p, sp, stretch, impactY = 1.0) {
     const m = this.m, ball = m.ball, rng = m.rng, dir = this.team.dir;
     const shot = ball.shot;
-    const pc = clamp(0.82 - (sp - 12) * 0.04 - stretch * 0.35 + ((p.a.porteria || 70) - 75) * 0.01, 0.05, 0.95);
+    const shooter = shot ? shot.shooter : ball.lastKicker;
+    const distShot = shooter ? Math.hypot(shooter.x - p.x, shooter.z - p.z) : 14;
+    const kSkill = clamp((p.a.porteria || 70) / 100, 0.5, 0.99);
+    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) + (kSkill - 0.75) * 0.9, 0.04, 0.94);
     this.saveCd = 0.4;
     this.threat = null;
-    const shooter = shot ? shot.shooter : ball.lastKicker;
     // Mano blanda: llega muy forzado a un balón fuerte y no logra desviarlo del todo
-    const weak = clamp((stretch - 0.6) * 1.2, 0, 0.5) * clamp((sp - 17) / 12, 0, 1) * (1.6 - (p.a.porteria || 70) / 100);
+    const weak = clamp((stretch - 0.58) * 1.25, 0, 0.5) * clamp((sp - 16.5) / 12, 0, 1) * (1.6 - kSkill);
     if (rng.chance(weak)) {
       ball.vx *= 0.72; ball.vz = ball.vz * 0.7 + rng.gauss() * 1.2; ball.vy = ball.vy * 0.6 + 0.8;
       ball.lastTouch = p;
@@ -365,27 +367,31 @@ export class GoalkeeperAI {
     } else {
       const side = p.state === 'dive' ? p.dive.side : (ball.z >= p.z ? 1 : -1);
       const back = -dir; // hacia nuestra portería
-      const tipOver = impactY > 1.82 && sp > 13.5;
-      const footParry = impactY < 0.46;
-      const wide = rng.chance(0.45);
+      const tipOver = impactY > 1.78 && sp > 13.0;
+      const footParry = impactY < 0.48;
+      // Porteros más fiables orientan el rechazo hacia los costados o a córner lejos de rematadores
+      const safeParryProb = clamp(0.38 + kSkill * 0.48 - stretch * 0.32 - (distShot < 9.5 ? 0.18 : 0), 0.14, 0.88);
+      const wide = rng.chance(safeParryProb);
       if (tipOver) {
         // Manotazo para enviarla por encima del larguero a córner
-        ball.vx = back * Math.abs(ball.vx) * 0.22;
-        ball.vz = side * (1.8 + rng.next() * 2.5);
-        ball.vy = 4.2 + rng.next() * 2.2;
+        ball.vx = back * Math.max(2.2, Math.abs(ball.vx) * 0.24);
+        ball.vz = side * (2.2 + rng.next() * 2.6);
+        ball.vy = 4.4 + rng.next() * 2.2;
       } else if (footParry) {
         // Parada refleja abajo con el pie hacia un lateral seguro
-        ball.vx = -back * (3.5 + rng.next() * 5);
-        ball.vz = side * (5 + rng.next() * 4);
+        ball.vx = -back * (3.5 + rng.next() * 4.5);
+        ball.vz = side * (5.2 + rng.next() * 4.2);
         ball.vy = 1.2 + rng.next() * 1.8;
       } else if (wide) {
-        ball.vx = back * Math.abs(ball.vx) * 0.25;
-        ball.vz = side * (6 + rng.next() * 3);
-        ball.vy = 2 + rng.next() * 3.5;
+        // Rechazo dirigido hacia el costado exterior o línea de fondo lejos de rivales
+        ball.vx = (rng.chance(0.55) ? back * 0.25 : -back * 0.22) * Math.max(6, Math.abs(ball.vx));
+        ball.vz = side * (6.2 + rng.next() * 3.4);
+        ball.vy = 2.0 + rng.next() * 3.2;
       } else {
-        ball.vx = -back * (4 + rng.next() * 6);
-        ball.vz = side * (2 + rng.next() * 5);
-        ball.vy = 2 + rng.next() * 3.5;
+        // Rechazo al centro por disparo potente a quemarropa o parada muy forzada
+        ball.vx = -back * (4.5 + rng.next() * 5.5);
+        ball.vz = side * (1.2 + rng.next() * 3.5);
+        ball.vy = 1.8 + rng.next() * 3.0;
       }
       if (p.state === 'free') {
         if (footParry) {

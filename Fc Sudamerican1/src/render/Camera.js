@@ -32,6 +32,11 @@ export class CameraDirector {
     this.shakeT = 0;
     this.shakeDur = 0.25;
     this.shakeMag = 0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.prevFocusX = 0;
+    this.prevFocusZ = 0;
+    this.hasFocus = false;
   }
 
   setStyle(id) {
@@ -49,7 +54,12 @@ export class CameraDirector {
     this.mode = mode;
     this.params = params;
     this.t = 0;
-    if (cut) this.snap = true;
+    if (cut) {
+      this.snap = true;
+      this.hasFocus = false;
+      this.velX = 0;
+      this.velZ = 0;
+    }
   }
 
   /**
@@ -60,6 +70,26 @@ export class CameraDirector {
     const p = this.params;
     let px, py, pz, tx, ty, tz, fov, rate = 4;
     const fx = focus.x, fy = focus.y, fz = focus.z;
+    if (this.hasFocus && dt > 0.0005) {
+      const dx = fx - this.prevFocusX, dz = fz - this.prevFocusZ;
+      if (Math.hypot(dx, dz) > 12) {
+        this.velX = 0;
+        this.velZ = 0;
+      } else {
+        const vx = clamp(dx / dt, -26, 26);
+        const vz = clamp(dz / dt, -20, 20);
+        const kv = 1 - Math.exp(-5.5 * dt);
+        this.velX += (vx - this.velX) * kv;
+        this.velZ += (vz - this.velZ) * kv;
+      }
+    } else {
+      this.hasFocus = true;
+      this.velX = 0;
+      this.velZ = 0;
+    }
+    this.prevFocusX = fx;
+    this.prevFocusZ = fz;
+
     switch (this.mode) {
       case 'intro': {
         const a = -Math.PI / 2 + 0.5 + this.t * 0.22;
@@ -120,7 +150,7 @@ export class CameraDirector {
         py = 2.45;
         tx = gx; ty = 1.3; tz = clamp(-bz * 0.15, -2.5, 2.5);
         fov = 34;
-        rate = 5;
+        rate = 4.6;
         break;
       }
       case 'corner': {
@@ -134,17 +164,20 @@ export class CameraDirector {
         ty = 1.35;
         tz = 0;
         fov = 36;
-        rate = 4.6;
+        rate = 4.4;
         break;
       }
       default: {
-        // Retransmisión: lateral elevada que acompaña al balón
+        // Retransmisión: lateral elevada con anticipación suave hacia el espacio libre
         const s = this.style;
-        const cx = clamp(fx, -47, 47);
-        tx = cx; ty = 0.5; tz = clamp(fz, -HW, HW) * (p.zk ?? 0.6) - 1.5;
-        px = cx * 0.82; py = s.h; pz = s.d + clamp(fz, -HW, HW) * 0.12;
+        const leadX = clamp(this.velX * 0.36, -5.2, 5.2);
+        const leadZ = clamp(this.velZ * 0.22, -2.4, 2.4);
+        const cx = clamp(fx + leadX, -48.5, 48.5);
+        const cz = clamp(fz + leadZ, -HW, HW);
+        tx = cx; ty = 0.5; tz = cz * (p.zk ?? 0.6) - 1.5;
+        px = cx * 0.82; py = s.h; pz = s.d + clamp(fz + leadZ * 0.5, -HW, HW) * 0.12;
         fov = s.fov - (fz < -15 ? 1.2 : 0) + (p.zoom || 0);
-        rate = 3.6;
+        rate = 3.8;
       }
     }
     if (this.snap) {

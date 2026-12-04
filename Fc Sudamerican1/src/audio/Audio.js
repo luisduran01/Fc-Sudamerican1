@@ -11,8 +11,10 @@ export class AudioEngine {
     this.timer = null;
     this.crowdLevel = 0;
     this.crowdOn = false;
+    this.crowdTension = 0;
     this.chantT = 0;
     this.drumT = 0;
+    this.stadiumScale = 1;
   }
 
   /** Debe llamarse tras un gesto del usuario (los navegadores lo exigen). */
@@ -32,6 +34,15 @@ export class AudioEngine {
     this.musicBus.connect(this.master);
     this.sfxBus.connect(this.master);
     this.crowdBus.connect(this.master);
+    // Bus de reverberación de estadio (IR sintética cacheada)
+    if (ctx.createConvolver) {
+      this.reverbBus = ctx.createGain();
+      this.reverbWet = ctx.createGain();
+      this.convolver = ctx.createConvolver();
+      this.convolver.buffer = this.buildStadiumIR(ctx, this.stadiumScale);
+      this.reverbWet.gain.value = 0.24;
+      this.reverbBus.connect(this.convolver).connect(this.reverbWet).connect(this.master);
+    }
     // Ruido blanco reutilizable
     const len = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -44,6 +55,60 @@ export class AudioEngine {
     for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; b[i] = last * 3.5; }
     this.applyVolumes();
     if (this.pending) { const p = this.pending; this.pending = null; this.music(p); }
+  }
+
+  buildStadiumIR(ctx, scale = 1) {
+    const dur = Math.max(0.55, Math.min(1.45, 0.95 * scale));
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    const early = [Math.floor(ctx.sampleRate * 0.022), Math.floor(ctx.sampleRate * 0.044), Math.floor(ctx.sampleRate * 0.072)];
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const env = Math.pow(1 - i / len, 2.7);
+        const w = Math.random() * 2 - 1;
+        lp = lp * 0.72 + w * 0.28;
+        data[i] = lp * env * 0.45;
+      }
+      for (let e = 0; e < early.length; e++) {
+        const idx = early[e] + ch * 19;
+        if (idx < len) data[idx] += 0.24 / (e + 1);
+      }
+    }
+    return buf;
+  }
+
+  setStadiumScale(scale = 1) {
+    this.stadiumScale = Math.max(0.65, Math.min(1.45, scale || 1));
+    if (this.ctx && this.convolver) {
+      this.convolver.buffer = this.buildStadiumIR(this.ctx, this.stadiumScale);
+      if (this.reverbWet) this.reverbWet.gain.setTargetAtTime(0.18 + this.stadiumScale * 0.08, this.ctx.currentTime, 0.1);
+    }
+  }
+
+  sfxRoute(pos, wetAmount = 0.28) {
+    if (!this.ctx || !pos) return this.sfxBus;
+    const ctx = this.ctx;
+    const x = pos.x || 0, z = pos.z || 0;
+    const dist = Math.hypot(x * 0.8, z);
+    const atten = Math.max(0.56, Math.min(1, 1 - dist / 125));
+    const gain = ctx.createGain();
+    gain.gain.value = atten;
+    let outNode = gain;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.78, Math.min(0.78, x / 54));
+      gain.connect(pan);
+      outNode = pan;
+    }
+    outNode.connect(this.sfxBus);
+    if (this.reverbBus) {
+      const wet = ctx.createGain();
+      wet.gain.value = Math.min(0.62, wetAmount + (1 - atten) * 0.65) * this.vol.sfx;
+      outNode.connect(wet).connect(this.reverbBus);
+    }
+    return gain;
   }
 
   setVolumes(v) {
@@ -108,18 +173,19 @@ export class AudioEngine {
   kick(power = 0.5, soft = false, meta = {}) {
     if (!this.ctx) return;
     const p = Math.min(1, Math.max(0.15, power));
+    const out = this.sfxRoute(meta.pos, 0.24 + p * 0.16);
     if (meta.type === 'header') {
-      this.tone(this.sfxBus, { freq: 125 + p * 35, f2: 52, d: 0.095, peak: 0.48 * p + 0.12 });
-      this.burst(this.sfxBus, { freq: 950, q: 0.9, d: 0.045, peak: 0.18 * p, type: 'bandpass' });
+      this.tone(out, { freq: 125 + p * 35, f2: 52, d: 0.095, peak: 0.48 * p + 0.12 });
+      this.burst(out, { freq: 950, q: 0.9, d: 0.045, peak: 0.18 * p, type: 'bandpass' });
       return;
     }
-    this.tone(this.sfxBus, { freq: 150 + p * 60, f2: 48, d: 0.11, peak: (soft ? 0.35 : 0.75) * p + 0.1 });
-    this.burst(this.sfxBus, { freq: 2600, q: 0.8, d: 0.035, peak: 0.25 * p, type: 'highpass' });
+    this.tone(out, { freq: 150 + p * 60, f2: 48, d: 0.11, peak: (soft ? 0.35 : 0.75) * p + 0.1 });
+    this.burst(out, { freq: 2600, q: 0.8, d: 0.035, peak: 0.25 * p, type: 'highpass' });
     if (meta.kind === 'power' || meta.kind === 'knuckle') {
-      this.tone(this.sfxBus, { freq: 105, f2: 36, d: 0.14, peak: 0.42 * p });
+      this.tone(out, { freq: 105, f2: 36, d: 0.14, peak: 0.42 * p });
     }
     if ((meta.spin || 0) > 0.42 || meta.kind === 'trivela' || meta.kind === 'finesse') {
-      this.burst(this.sfxBus, { freq: 1850, f2: 3600, q: 1.8, a: 0.015, d: 0.16, peak: 0.2 * p, type: 'bandpass' });
+      this.burst(out, { freq: 1850, f2: 3600, q: 1.8, a: 0.015, d: 0.16, peak: 0.2 * p, type: 'bandpass' });
     }
   }
 
@@ -141,56 +207,65 @@ export class AudioEngine {
     this.tone(this.sfxBus, { freq: 740, f2: 960, d: 0.08, peak: 0.11, type: 'sine' });
   }
 
-  bounce(v = 3) {
+  bounce(v = 3, pos) {
     if (!this.ctx) return;
     const p = Math.min(1, v / 12);
-    this.tone(this.sfxBus, { freq: 120, f2: 60, d: 0.07, peak: 0.25 * p + 0.03 });
+    const out = this.sfxRoute(pos, 0.16);
+    this.tone(out, { freq: 120, f2: 60, d: 0.07, peak: 0.25 * p + 0.03 });
   }
 
-  post(speed = 15) {
+  post(speed = 15, pos) {
     if (!this.ctx) return;
     const p = Math.min(1, speed / 22) * 0.5 + 0.2;
+    const out = this.sfxRoute(pos, 0.45);
     for (const [f, d] of [[820, 0.5], [1310, 0.38], [2090, 0.25], [3120, 0.16]]) {
-      this.tone(this.sfxBus, { freq: f, d, peak: p * 0.3, type: 'triangle' });
+      this.tone(out, { freq: f, d, peak: p * 0.3, type: 'triangle' });
     }
-    this.burst(this.sfxBus, { freq: 3000, type: 'highpass', d: 0.03, peak: 0.4 });
+    this.burst(out, { freq: 3000, type: 'highpass', d: 0.03, peak: 0.4 });
   }
 
-  net() {
-    this.burst(this.sfxBus, { freq: 5200, f2: 1800, q: 0.6, a: 0.02, d: 0.32, peak: 0.3 });
-  }
-
-  tackle(slide) {
+  net(pos) {
     if (!this.ctx) return;
-    this.burst(this.sfxBus, { freq: 420, q: 0.7, d: slide ? 0.3 : 0.12, peak: 0.4, type: 'lowpass', buf: this.brown });
-    this.tone(this.sfxBus, { freq: 95, f2: 55, d: 0.1, peak: 0.35 });
+    const out = this.sfxRoute(pos, 0.32);
+    this.burst(out, { freq: 5200, f2: 1800, q: 0.6, a: 0.02, d: 0.32, peak: 0.3 });
   }
 
-  trap() {
+  tackle(slide, pos) {
     if (!this.ctx) return;
-    this.tone(this.sfxBus, { freq: 145, f2: 85, d: 0.065, peak: 0.18, type: 'sine' });
-    this.burst(this.sfxBus, { freq: 620, q: 0.8, a: 0.005, d: 0.05, peak: 0.12, type: 'lowpass' });
+    const out = this.sfxRoute(pos, 0.22);
+    this.burst(out, { freq: 420, q: 0.7, d: slide ? 0.3 : 0.12, peak: 0.4, type: 'lowpass', buf: this.brown });
+    this.tone(out, { freq: 95, f2: 55, d: 0.1, peak: 0.35 });
   }
 
-  block() {
+  trap(pos) {
     if (!this.ctx) return;
-    this.tone(this.sfxBus, { freq: 118, f2: 54, d: 0.1, peak: 0.34, type: 'triangle' });
-    this.burst(this.sfxBus, { freq: 950, q: 0.9, d: 0.075, peak: 0.28, type: 'bandpass' });
+    const out = this.sfxRoute(pos, 0.18);
+    this.tone(out, { freq: 145, f2: 85, d: 0.065, peak: 0.18, type: 'sine' });
+    this.burst(out, { freq: 620, q: 0.8, a: 0.005, d: 0.05, peak: 0.12, type: 'lowpass' });
   }
 
-  shoulderBump() {
+  block(pos) {
     if (!this.ctx) return;
-    this.tone(this.sfxBus, { freq: 86, f2: 44, d: 0.095, peak: 0.28, type: 'sine' });
-    this.burst(this.sfxBus, { freq: 340, q: 0.6, d: 0.08, peak: 0.22, type: 'lowpass', buf: this.brown });
+    const out = this.sfxRoute(pos, 0.28);
+    this.tone(out, { freq: 118, f2: 54, d: 0.1, peak: 0.34, type: 'triangle' });
+    this.burst(out, { freq: 950, q: 0.9, d: 0.075, peak: 0.28, type: 'bandpass' });
   }
 
-  whistle(kind = 'short') {
+  shoulderBump(pos) {
+    if (!this.ctx) return;
+    const out = this.sfxRoute(pos, 0.2);
+    this.tone(out, { freq: 86, f2: 44, d: 0.095, peak: 0.28, type: 'sine' });
+    this.burst(out, { freq: 340, q: 0.6, d: 0.08, peak: 0.22, type: 'lowpass', buf: this.brown });
+  }
+
+  whistle(kind = 'short', pos) {
     if (!this.ctx) return;
     const blasts = {
       short: [[0, 0.28]], long: [[0, 0.7]], goal: [[0, 0.55]],
       half: [[0, 0.35], [0.5, 0.7]], full: [[0, 0.32], [0.45, 0.32], [0.9, 1.0]],
     }[kind] || [[0, 0.3]];
     const ctx = this.ctx;
+    const out = this.sfxRoute(pos, 0.42);
     for (const [off, dur] of blasts) {
       const t = ctx.currentTime + off;
       const g = ctx.createGain();
@@ -214,7 +289,7 @@ export class AudioEngine {
         o.connect(bp);
         o.start(t); o.stop(t + dur + 0.05);
       }
-      bp.connect(trem).connect(g).connect(this.sfxBus);
+      bp.connect(trem).connect(g).connect(out);
       lfo.start(t); lfo.stop(t + dur + 0.05);
     }
   }
@@ -301,13 +376,15 @@ export class AudioEngine {
     setTimeout(() => nodes.forEach((n) => { try { n.stop(); } catch (e) { /* ya parado */ } }), 1500);
   }
 
-  /** Nivel de ambiente continuo (0 = casi silencio, 1 = estadio encendido). */
-  crowdSet(level) {
+  /** Nivel de ambiente continuo (0 = casi silencio, 1 = estadio encendido) con tensión contextual. */
+  crowdSet(level, tension = 0) {
     if (!this.crowdOn) return;
     this.crowdLevel = level;
+    this.crowdTension = tension;
     const t = this.ctx.currentTime;
-    this.crowdGain.gain.setTargetAtTime(0.12 + level * 0.5, t, 0.6);
-    this.crowdBP.frequency.setTargetAtTime(750 + level * 700, t, 0.6);
+    this.crowdGain.gain.setTargetAtTime(0.12 + level * 0.46 + tension * 0.16, t, 0.5);
+    this.crowdBP.frequency.setTargetAtTime(750 + level * 650 + tension * 320, t, 0.5);
+    this.crowdBP.Q.setTargetAtTime(0.6 + tension * 0.35, t, 0.5);
   }
 
   /** Rugido: gol (intensity 1), ocasión (0.4)... */

@@ -2,7 +2,7 @@
 // balón, jugadores, IA, porteros, árbitro y reglamento.
 
 import { RNG, clamp, angDiff, colorDistance, lerp } from '../core/MathUtils.js';
-import { PITCH, STATE, SET_PIECES } from '../core/Config.js';
+import { PITCH, TURF, STATE, SET_PIECES } from '../core/Config.js';
 import { EventBus } from '../core/EventBus.js';
 import { GK_KITS } from '../data/TeamsData.js';
 import { DIFFICULTIES, TEAMMATE_PROFILE, LIVE_PLANS } from './Tactics.js';
@@ -14,6 +14,7 @@ import { Referee, GESTURE } from './Referee.js';
 import { MatchRules } from './MatchRules.js';
 import { Replay, HEADER, STRIDE } from './Replay.js';
 import { PSTATE } from './Player.js';
+import { computeReception, resolvePlayerCollisions } from './Physics.js';
 import * as Act from './Actions.js';
 
 const { HL, HW } = PITCH;
@@ -73,6 +74,13 @@ export class Match {
     this.ball = new Ball();
     this.ball.surface = weather;
     this.ballPrev = { x: 0, y: 0, z: 0 };
+    this.turfNX = TURF.NX;
+    this.turfNZ = TURF.NZ;
+    this.turfWear = new Float32Array(this.turfNX * this.turfNZ);
+    this.turfMoisture = new Float32Array(this.turfNX * this.turfNZ);
+    this.wearEvents = [];
+    this._ballEnv = { windX: 0, windZ: 0, airDensity: 1, restMul: 1, dragMul: 1, rollMul: 1 };
+    this.initTurfAndWeather(weather, o.altitude || 0);
     this.rules = new MatchRules(this);
     this.referee = new Referee(this);
     this.ais = [new TeamAI(this.teams[0], this), new TeamAI(this.teams[1], this)];
@@ -138,6 +146,75 @@ export class Match {
       this.addStoppage(1.5);
     });
     this.bus.on('cramp', () => this.addStoppage(0.9));
+  }
+
+  initTurfAndWeather(weather, altitudeMeters = 0) {
+    const nx = this.turfNX, nz = this.turfNZ;
+    const baseMoist = weather === 'lluvia' ? 0.42 : weather === 'nieve' ? 0.30 : weather === 'noche' ? 0.14 : 0.04;
+    for (let j = 0; j < nz; j++) {
+      const z = -HW + (j + 0.5) * TURF.CELL_D;
+      for (let i = 0; i < nx; i++) {
+        const x = -HL + (i + 0.5) * TURF.CELL_W;
+        const idx = j * nx + i;
+        const patch = 0.5 + 0.5 * Math.sin(x * 0.17 + z * 0.13) * Math.cos(x * 0.09 - z * 0.21);
+        this.turfMoisture[idx] = clamp(baseMoist + (weather === 'lluvia' ? patch * 0.38 : patch * 0.12), 0, 1);
+        // Desgaste inicial realista en áreas chicas, puntos de penalti y círculo central
+        let wear = 0;
+        for (const k of [-1, 1]) {
+          const dSix = Math.hypot(x - k * (HL - 2.9), z);
+          if (dSix < 8.0) wear = Math.max(wear, (1 - dSix / 8.0) * 0.36);
+          const dPen = Math.hypot(x - k * (HL - PITCH.PEN_SPOT), z);
+          if (dPen < 1.8) wear = Math.max(wear, 0.28);
+        }
+        const dMid = Math.hypot(x, z);
+        if (dMid < 2.8) wear = Math.max(wear, 0.18);
+        this.turfWear[idx] = wear;
+      }
+    }
+    const windAng = this.rng.next() * Math.PI * 2;
+    const windMag = (weather === 'lluvia' ? 2.4 : weather === 'nieve' ? 2.0 : 1.1) + this.rng.next() * 1.4;
+    this.windBaseX = Math.cos(windAng) * windMag;
+    this.windBaseZ = Math.sin(windAng) * windMag;
+    this.airDensity = clamp(1 - (altitudeMeters / 9500) - (weather === 'soleado' ? 0.01 : -0.02), 0.78, 1.08);
+  }
+
+  turfCell(x, z) {
+    const ix = clamp(Math.floor((x + HL) / TURF.CELL_W), 0, this.turfNX - 1);
+    const iz = clamp(Math.floor((z + HW) / TURF.CELL_D), 0, this.turfNZ - 1);
+    return iz * this.turfNX + ix;
+  }
+
+  addTurfWear(x, z, amount, ang = 0, kind = 0) {
+    if (Math.abs(x) > HL || Math.abs(z) > HW) return;
+    const idx = this.turfCell(x, z);
+    const prev = this.turfWear[idx];
+    this.turfWear[idx] = Math.min(1, prev + amount);
+    if (amount >= 0.045 && this.wearEvents.length < 240) {
+      this.wearEvents.push({ x, z, ang, kind, strength: clamp(amount * 6, 0.35, 1) });
+    }
+  }
+
+  turfGripAt(x, z) {
+    if (Math.abs(x) > HL + 1 || Math.abs(z) > HW + 1) return 1;
+    const idx = this.turfCell(x, z);
+    const wear = this.turfWear[idx];
+    const moist = this.turfMoisture[idx];
+    return clamp(1 - wear * 0.16 - moist * 0.12, 0.72, 1);
+  }
+
+  ballEnvAt(x, z) {
+    const env = this._ballEnv;
+    const gust = 1 + 0.28 * Math.sin(this.clock * 0.23) + 0.14 * Math.cos(this.clock * 0.57);
+    env.windX = this.windBaseX * gust;
+    env.windZ = this.windBaseZ * gust;
+    env.airDensity = this.airDensity;
+    const idx = this.turfCell(x, z);
+    const wear = this.turfWear[idx];
+    const moist = this.turfMoisture[idx];
+    env.restMul = clamp(1 - wear * 0.16 - moist * 0.14, 0.65, 1);
+    env.dragMul = clamp(1 - wear * 0.10 - moist * 0.06, 0.76, 1);
+    env.rollMul = clamp(1 + wear * 0.28 + moist * 0.16, 1, 1.55);
+    return env;
   }
 
   addStoppage(sec) {
@@ -287,6 +364,9 @@ export class Match {
       }
     }
     const changed = this.possession && this.possession !== p.team;
+    if (prev && prev.team !== p.team && (prev.u < -HL + 38 || b.kickType === 'error')) {
+      prev.mistakeShakeT = Math.max(prev.mistakeShakeT, 5.5);
+    }
     b.owner = p;
     b.held = false;
     b.frozen = false;
@@ -295,7 +375,8 @@ export class Match {
     b.kickType = null;
     b.shot = null;
     b.offside = null;
-    b.vy = 0;
+    if (steal) b.touchBounceT = 0;
+    if (!b.touchBounceT) b.vy = 0;
     b.inNet = 0;
     const ai = p.ai;
     ai.holdT = 0;
@@ -335,7 +416,14 @@ export class Match {
     const b = this.ball, rng = this.rng;
     if (b.owner) {
       const o = b.owner;
-      if (o.state === 'down' || o.state === 'slide' || o.sentOff) { b.owner = null; b.held = false; }
+      if (o.state === 'down' || o.state === 'slide' || o.sentOff) {
+        b.owner = null; b.held = false; b.touchBounceT = 0;
+      } else if (b.touchBounceT > 0 && !b.held) {
+        if (Math.hypot(b.x - o.x, b.z - o.z) > 1.75 || b.y > 1.85) {
+          b.owner = null;
+          b.touchBounceT = 0;
+        }
+      }
       return;
     }
     if (b.frozen || b.y > 1.56) return;
@@ -346,9 +434,18 @@ export class Match {
     const kteam = b.lastKicker ? b.lastKicker.team : null;
     const bsp = Math.hypot(b.vx, b.vz);
     const fresh = this.clock - b.kickTime < 0.22;
+    let limbBlocker = null, limbDist = 1.08;
     for (let i = 0; i < all.length; i++) {
       const p = all[i];
       if (p.cooldownControl > 0) continue;
+      // Evaluación de piernas extendidas en entradas/bloqueos para desvíos reales
+      if ((p.state === 'tackle' || p.state === 'slide') && (!kteam || p.team !== kteam) && b.y < 0.85) {
+        const extX = p.x + Math.cos(p.tackleDir) * (p.state === 'slide' ? 0.92 : 0.72);
+        const extZ = p.z + Math.sin(p.tackleDir) * (p.state === 'slide' ? 0.92 : 0.72);
+        const dl = Math.hypot(b.x - extX, b.z - extZ);
+        if (dl < limbDist) { limbDist = dl; limbBlocker = p; }
+        continue;
+      }
       if (p.state !== 'free' && p.state !== 'jump') continue;
       if (p.state === 'jump' && b.y > 1.08) continue;
       if (p.isGK && this.gks[p.team.side].inBox(p.x, p.z)) continue;
@@ -367,53 +464,75 @@ export class Match {
       }
       if (d < bd) { bd = d; best = p; }
     }
+    if (!best && limbBlocker) {
+      // Pierna extendida bloquea o desvía el balón físicamente
+      const p = limbBlocker;
+      const nx = Math.cos(p.tackleDir + (rng.next() - 0.5) * 0.5);
+      const nz = Math.sin(p.tackleDir + (rng.next() - 0.5) * 0.5);
+      const sp = Math.max(4.5, bsp * 0.45);
+      b.vx = nx * sp; b.vz = nz * sp; b.vy = clamp(Math.abs(b.vy) * 0.3 + 1.1, 0.3, 3.4);
+      b.spinY *= 0.25; b.lift = 0;
+      b.lastTouch = p; b.predTick = -1;
+      p.cooldownControl = 0.32;
+      p.tackleResolved = true;
+      this.emit('block', { player: p, speed: bsp });
+      return;
+    }
     if (!best) return;
     const p = best;
     if (this.rules.onTouch(p)) return;
     if (p.queued) {
       const u = this.user && p === this.controlled ? this.user : (this.remoteUser && p === this.remoteControlled ? this.remoteUser : null);
       if (u) {
+        b.touchBounceT = 0;
         this.giveBall(p, false);
         if (u.fireQueued(p)) return;
       }
     }
     const rel = Math.hypot(b.vx - p.vx, b.vy, b.vz - p.vz);
-    let diff = rel / (10 + p.a.control * 0.22) + Act.pressure(this, p) * 0.12 + (b.y > 0.6 ? 0.2 : 0) +
-      (p.speed > 6.5 ? 0.1 : 0) + rng.next() * 0.35 * (1.3 - p.a.control / 100) + p.fatigue * 0.08;
+    const backOff = bsp > 4.5 ? Math.abs(angDiff(p.facing, Math.atan2(-b.vz, -b.vx))) : 0;
+    const backPenalty = backOff > 0.85 ? clamp((backOff - 0.85) * 0.24, 0, 0.38) : 0;
+    const aerialPenalty = Math.abs(b.vy) > 3.0 ? clamp((Math.abs(b.vy) - 3.0) * 0.08, 0, 0.22) : 0;
+    const pres = Act.pressure(this, p);
+    let diff = rel / (10 + p.a.control * 0.22) + pres * 0.14 + (b.y > 0.6 ? 0.2 : 0) +
+      backPenalty + aerialPenalty + (p.speed > 6.5 ? 0.1 : 0) +
+      rng.next() * 0.35 * (1.3 - p.a.control / 100) + p.fatigue * 0.12 +
+      (p.mistakeShakeT > 0 ? 0.1 : 0) + clamp(1 - p.localGrip, 0, 0.25) * 0.4;
     if (b.passTarget === p) diff -= 0.18;
-    if (p.intent.sprint) diff += 0.06;
+    if (p.intent.sprint) diff += 0.08;
     if (p.shielding) diff -= 0.08;
     const enemyShot = b.kickType === 'shot' && b.lastKicker && b.lastKicker.team !== p.team;
     if (enemyShot) diff += 0.5;
-    if (diff < 1) {
-      // Control orientado (FIFA/PES): amortiguación progresiva y primer toque al espacio
-      const settle = clamp(0.24 + p.a.control * 0.004 - diff * 0.08, 0.24, 0.64);
-      const hasMove = !!(p.intent.mx || p.intent.mz);
-      const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
-      const receiveAngle = p.intent.face !== null ? p.intent.face
-        : (isHuman && hasMove) ? Math.atan2(p.intent.mz, p.intent.mx)
-          : (hasMove ? Math.atan2(p.intent.mz, p.intent.mx) : p.facing);
-      const firstTouchKnock = isHuman && p.intent.sprint && hasMove && !enemyShot
-        && (Math.abs(angDiff(Math.atan2(b.vz, b.vx), receiveAngle)) > 0.35 || Act.nearestOpponentDist(p.team, p.x, p.z) < 3.6);
-      const touchDistance = firstTouchKnock ? 0.62 : 0.28 + (1 - settle) * 0.16;
-      const snap = firstTouchKnock ? 0.72 : 0.58;
-      b.x = lerp(b.x, p.x + Math.cos(receiveAngle) * touchDistance, snap);
-      b.z = lerp(b.z, p.z + Math.sin(receiveAngle) * touchDistance, snap);
+
+    const hasMove = !!(p.intent.mx || p.intent.mz);
+    const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
+    const receiveAngle = p.intent.face !== null ? p.intent.face
+      : (isHuman && hasMove) ? Math.atan2(p.intent.mz, p.intent.mx)
+        : (hasMove ? Math.atan2(p.intent.mz, p.intent.mx) : p.facing);
+    const firstTouchKnock = diff < 1 && isHuman && p.intent.sprint && hasMove && !enemyShot
+      && (Math.abs(angDiff(Math.atan2(b.vz, b.vx), receiveAngle)) > 0.35 || Act.nearestOpponentDist(p.team, p.x, p.z) < 3.6);
+
+    const rec = computeReception(b, p, receiveAngle, diff, firstTouchKnock, enemyShot);
+    if (!rec.loose) {
+      // Recepción física: velocidad relativa + rebote amortiguado según estadística de control
+      const snap = firstTouchKnock ? 0.42 : 0.35;
+      b.x = lerp(b.x, p.x + Math.cos(receiveAngle) * rec.touchDist, snap);
+      b.z = lerp(b.z, p.z + Math.sin(receiveAngle) * rec.touchDist, snap);
       if (firstTouchKnock) {
         const pushSp = Math.min(p.topSpeed() * 0.94, 5.4 + p.a.control * 0.012);
         p.vx = Math.cos(receiveAngle) * pushSp;
         p.vz = Math.sin(receiveAngle) * pushSp;
         p.facing = receiveAngle;
         p.knockOnT = 0.22;
-        b.vx = p.vx * 1.12;
-        b.vz = p.vz * 1.12;
       } else {
         p.turnToward(receiveAngle, 18, 0.04, true);
-        b.vx = lerp(b.vx, p.vx * settle, 0.65);
-        b.vz = lerp(b.vz, p.vz * settle, 0.65);
-        if (rel > 6.5 && !enemyShot) p.softTouchT = 0.22;
+        if (rec.relSpeed > 6.5 && !enemyShot) p.softTouchT = 0.22;
       }
-      b.vy = 0;
+      b.vx = rec.nvx;
+      b.vy = rec.nvy;
+      b.vz = rec.nvz;
+      b.spinY = rec.nspin;
+      b.touchBounceT = rec.bounceDur;
       if (b.y >= 0.48 && !enemyShot && !firstTouchKnock && p.state === 'free') {
         p.trapDur = 0.34;
         p.trapT = 0.34;
@@ -422,14 +541,13 @@ export class Match {
       this.giveBall(p, false);
       return;
     }
-    // Control largo o rechace
-    const k = clamp((diff - 1) * 0.5 + 0.16, 0.16, 0.56);
-    const a = Math.atan2(b.vz, b.vx) + Math.PI + rng.gauss() * 0.9;
-    const sp = rel * k;
-    b.vx = p.vx * 0.5 + Math.cos(a) * sp;
-    b.vz = p.vz * 0.5 + Math.sin(a) * sp;
-    b.vy = Math.abs(b.vy) * 0.24 + (b.y > 0.5 ? 0.8 : 0);
-    b.spinY = 0;
+
+    // Control largo o rechace físico
+    b.vx = rec.nvx;
+    b.vy = rec.nvy;
+    b.vz = rec.nvz;
+    b.spinY = rec.nspin;
+    b.touchBounceT = 0;
     b.lastTouch = p;
     b.predTick = -1;
     p.cooldownControl = 0.3;
@@ -469,6 +587,17 @@ export class Match {
       const minH = jumping ? 1.32 : 1.58;
       const reachDist = jumping ? (p.speed > 3.2 ? 0.96 : 0.88) : 0.76;
 
+      // Colisión de brazos extendidos en saltos/disputas aéreas: desvío o mano ocasional
+      if (jumping && !p.isGK && d > 0.55 && d < 0.96 && b.y > head - 0.55 && b.y < head - 0.08 && b.vy < 5.5) {
+        if (b.lastKicker && b.lastKicker.team !== p.team && this.rng.chance(0.085)) {
+          b.vx *= -0.35; b.vz *= -0.35; b.vy = 1.1; b.spinY *= 0.2;
+          p.cooldownControl = 0.45;
+          const closestOpp = p.team.opponent.players.find((o) => !o.isGK) || b.lastKicker;
+          this.rules.foul(p, closestOpp, { handball: true, behind: false, late: false, relativeSpeed: 4 });
+          return;
+        }
+      }
+
       if (d < reachDist && b.y >= minH && b.y <= maxReach && b.vy < 4.5) {
         // El jugador humano NO cabecea balones automáticamente si no saltó ni pulsó una acción aérea.
         if (isHuman && !jumping && !hasIntent) continue;
@@ -488,7 +617,7 @@ export class Match {
           rs = s; runnerUp = p;
         }
       } else if (pred && p.state === 'free' && !isHuman) {
-        // Solo la IA salta por iniciativa propia a disputar balones altos
+        // Solo la IA salta por iniciativa propia a disputar balones altos (altura escalada por fatiga)
         const y3 = pred.y[3], y4 = pred.y[4];
         const near3 = y3 > 1.70 && y3 < 2.9 && Math.hypot(pred.x[3] - p.x, pred.z[3] - p.z) < 1.35;
         const near4 = y4 > 1.74 && y4 < 2.9 && Math.hypot(pred.x[4] - p.x, pred.z[4] - p.z) < 1.25;
@@ -497,7 +626,8 @@ export class Match {
           const jumpX = near3 ? pred.x[3] : pred.x[4];
           const jumpZ = near3 ? pred.z[3] : pred.z[4];
           p.facing = Math.atan2(jumpZ - p.z, jumpX - p.x);
-          p.jumpH = clamp(0.38 + p.a.fisico * 0.0042, 0.42, 0.78);
+          const energyJump = (0.78 + 0.22 * p.stamina) * (1 - 0.18 * p.fatigue);
+          p.jumpH = clamp((0.38 + p.a.fisico * 0.0042) * energyJump, 0.34, 0.78);
           const diving = p.speed > 4.0 && targetY < 2.1;
           p.setState('jump', 0.62, diving ? 2 : 0);
         }
@@ -552,34 +682,50 @@ export class Match {
     }
   }
 
-  /** Separa jugadores que se solapan y aplica forcejeo hombro con hombro realista. */
+  /** Colisiones físicas por cápsulas/cilindros con masa y desequilibrio corporal. */
   separate() {
     const all = this.active;
-    for (let i = 0; i < all.length; i++) {
-      const a = all[i];
-      for (let j = i + 1; j < all.length; j++) {
-        const c = all[j];
-        const dx = c.x - a.x, dz = c.z - a.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > 0.46 || d2 < 1e-6) continue;
-        const d = Math.sqrt(d2);
-        const push = 0.68 - d;
-        const fa = a.fixed || a.state === 'down' ? 0 : c.a.fuerza, fc = c.fixed || c.state === 'down' ? 0 : a.a.fuerza;
-        const sum = fa + fc;
-        if (sum <= 0) continue;
-        const nx = dx / d, nz = dz / d;
-        a.x -= nx * push * (fa / sum); a.z -= nz * push * (fa / sum);
-        c.x += nx * push * (fc / sum); c.z += nz * push * (fc / sum);
-        if (d < 0.54 && a.team !== c.team && a.state === 'free' && c.state === 'free') {
-          const rel = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
-          if (rel < 0) {
-            const impulse = Math.min(0.55, -rel * 0.19);
-            a.vx -= nx * impulse * (fa / Math.max(1, sum));
-            a.vz -= nz * impulse * (fa / Math.max(1, sum));
-            c.vx += nx * impulse * (fc / Math.max(1, sum));
-            c.vz += nz * impulse * (fc / Math.max(1, sum));
-          }
+    const res = resolvePlayerCollisions(all, this.ball.owner);
+    const b = this.ball;
+    for (let k = 0; k < res.count; k++) {
+      const o = k * 4;
+      const pA = all[res.pairs[o] | 0];
+      const pB = all[res.pairs[o + 1] | 0];
+      if (!pA || !pB) continue;
+      const impact = res.pairs[o + 2];
+      const spill = res.pairs[o + 3] | 0;
+      if (spill === 1 || spill === 2) {
+        const carrier = spill === 1 ? pA : pB;
+        const hitter = spill === 1 ? pB : pA;
+        if (b.owner === carrier && !b.held) {
+          const dx = carrier.x - hitter.x, dz = carrier.z - hitter.z;
+          const d = Math.hypot(dx, dz) || 1;
+          b.owner = null;
+          b.touchBounceT = 0;
+          b.vx = carrier.vx * 1.15 + (dx / d) * 2.4;
+          b.vz = carrier.vz * 1.15 + (dz / d) * 2.4;
+          b.vy = 0.45;
+          b.lastTouch = carrier;
+          b.predTick = -1;
+          carrier.cooldownControl = 0.32;
         }
+      }
+      if (impact > 4.6 && pA.team !== pB.team && !pA.fixed && !pB.fixed) {
+        // Cargas limpias hombro con hombro no son falta; empujón violento por la espalda sí
+        const spA = pA.speed, spB = pB.speed;
+        const charger = spA >= spB ? pA : pB;
+        const target = charger === pA ? pB : pA;
+        const cx = target.x - charger.x, cz = target.z - charger.z;
+        const cl = Math.hypot(cx, cz) || 1;
+        const behindTarget = (target.dirX * (charger.x - target.x) + target.dirZ * (charger.z - target.z)) / cl < -0.55;
+        if (behindTarget && this.rng.chance(0.55)) {
+          this.rules.foul(charger, target, { shoulder: true, behind: true, late: true, relativeSpeed: impact });
+        }
+      }
+      if (pA.cooldownBump <= 0 && pB.cooldownBump <= 0 && impact > 2.5) {
+        pA.cooldownBump = 0.42;
+        pB.cooldownBump = 0.42;
+        this.emit('tackle', { player: pA, victim: pB, clean: false, shoulder: true });
       }
     }
   }
@@ -1318,8 +1464,22 @@ export class Match {
     const fk = dt / (2 * this.halfLen);
     for (let i = 0; i < all.length; i++) {
       const p = all[i];
+      p.localGrip = playing ? this.turfGripAt(p.x, p.z) : 1;
       p.update(dt, this);
-      if (playing && !this.training) p.fatigue = Math.min(1, p.fatigue + fk * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
+      if (playing && !this.training) {
+        const effort = 0.42 + (0.95 * p.speed) / 8 + (p.anaerobicDebt || 0) * 0.72;
+        p.fatigue = Math.min(1, p.fatigue + fk * effort * (1.55 - p.a.resistencia / 100));
+        // Registro persistente de desgaste y huellas de tracción en el césped
+        if (p.state === 'slide' && p.speed > 2.5) {
+          if (this.tick % 3 === 0) this.addTurfWear(p.x, p.z, 0.055, p.tackleDir, 1);
+        } else if (p.state === 'dive' && p.y < 0.15) {
+          if (this.tick % 4 === 0) this.addTurfWear(p.x, p.z, 0.048, p.facing, 2);
+        } else if (p.speed > 4.6 && p.comHeight < 0.88 && this.tick % 4 === 0) {
+          this.addTurfWear(p.x, p.z, 0.025, Math.atan2(p.vz, p.vx), 0);
+        } else if (p.speed > 6.2 && this.tick % 10 === 0) {
+          this.addTurfWear(p.x, p.z, 0.012, p.facing, 0);
+        }
+      }
     }
     if (this.active.length !== this.teams[0].players.length + this.teams[1].players.length) {
       this.active = [...this.teams[0].players, ...this.teams[1].players];
@@ -1331,10 +1491,15 @@ export class Match {
       this.updateControl();
       if (this.advantage && this.state === STATE.PLAYING) {
         this.advantage.t -= dt;
-        if (b.owner && b.owner.team !== this.advantage.team) {
+        const advTeam = this.advantage.team;
+        if (b.owner && b.owner.team !== advTeam) {
           this.rules.triggerAdvantageFoul(this.advantage);
-        } else if (this.advantage.t <= 0) {
+        } else if (b.kickType === 'shot' && b.lastKicker && b.lastKicker.team === advTeam) {
           this.advantage = null;
+        } else if (this.advantage.t <= 0) {
+          const gained = b.owner && b.owner.team === advTeam && (b.x - this.advantage.x) * advTeam.dir > 5.5;
+          if (!gained && (!b.owner || b.owner.team !== advTeam)) this.rules.triggerAdvantageFoul(this.advantage);
+          else this.advantage = null;
         }
       }
       if (this.state === STATE.PLAYING) this.updateAerial();

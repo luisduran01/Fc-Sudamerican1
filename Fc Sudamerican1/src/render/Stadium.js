@@ -109,7 +109,8 @@ export function buildStadium(r, scene, opts) {
   const pb = new MeshBuilder();
   pb.color(1, 1, 1);
   pb.quad([-BX, 0, BZ], [BX, 0, BZ], [BX, 0, -BZ], [-BX, 0, -BZ], [0, 0, 1, 1]);
-  const pitchTex = r.texture(pitchTexture(quality >= 1 ? 4096 : 2048, weather), { aniso: 8 });
+  const pitchSize = opts.pitchSize || (quality >= 1 ? 4096 : quality >= 0.6 ? 2048 : 1024);
+  const pitchTex = r.texture(pitchTexture(pitchSize, weather), { aniso: quality >= 0.9 ? 8 : quality >= 0.6 ? 4 : 2 });
   scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: weather === 'lluvia' ? 0.24 : 0.05 } });
 
   // Precipitación animada en GPU mediante lote instanciado (sin sobrecarga de CPU).
@@ -267,12 +268,10 @@ export function buildStadium(r, scene, opts) {
       // Público
       const yaw = Math.atan2(-S.bx, -S.bz);
       const n = Math.floor((s1 - s0) / SEAT);
+      const crowdKeep = quality >= 0.9 ? 0.95 : quality >= 0.6 ? 0.62 : 0.34;
       for (let row = 0; row < rows; row++) {
         for (let i = 0; i < n; i++) {
-          // Gradas más llenas sin convertir cada asiento en una silueta:
-          // la calidad baja conserva una reducción ligera para equipos modestos.
-          if (!rng.chance(0.95)) continue;
-          if (quality < 1 && ((i + row) % 3 === 0)) continue;
+          if (!rng.chance(crowdKeep)) continue;
           const a = s0 + (i + 0.5) * SEAT, d = front + (row + 0.55) * depth, y = y0 + (row + 0.45) * rise;
           const p = P(a, d, y);
           // Sector visitante: una esquina del anfiteatro superior
@@ -582,31 +581,35 @@ export function buildStadium(r, scene, opts) {
     }
     scene.add({ geo: pool.build(r), mat: { map: poolTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.82 } });
 
-    // Haces volumétricos suaves desde las torres hacia el campo
-    const beams = new MeshBuilder();
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const tx = sx * 83, ty = 43.5, tz = sz * 66;
-        const bx = sx * 24, bz = sz * 18;
-        beams.color(1, 0.96, 0.84, 0.055);
-        beams.quad([tx - 3.2, ty, tz], [tx + 3.2, ty, tz], [bx + 18, 0.5, bz], [bx - 18, 0.5, bz]);
-        beams.quad([tx, ty, tz - 3.2], [tx, ty, tz + 3.2], [bx, 0.5, bz + 16], [bx, 0.5, bz - 16]);
+    // Haces volumétricos suaves desde las torres hacia el campo (omitidos en calidad baja)
+    if (quality >= 0.55) {
+      const beams = new MeshBuilder();
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const tx = sx * 83, ty = 43.5, tz = sz * 66;
+          const bx = sx * 24, bz = sz * 18;
+          beams.color(1, 0.96, 0.84, 0.055);
+          beams.quad([tx - 3.2, ty, tz], [tx + 3.2, ty, tz], [bx + 18, 0.5, bz], [bx - 18, 0.5, bz]);
+          beams.quad([tx, ty, tz - 3.2], [tx, ty, tz + 3.2], [bx, 0.5, bz + 16], [bx, 0.5, bz - 16]);
+        }
       }
+      scene.add({ geo: beams.build(r), mat: { blend: 'add', unlit: true, noShadow: true, doubleSided: true } });
     }
-    scene.add({ geo: beams.build(r), mat: { blend: 'add', unlit: true, noShadow: true, doubleSided: true } });
   }
   return out;
 }
+
+const GLOW_M = M.create();
 
 /** Orienta los resplandores de los focos hacia la cámara. */
 export function updateGlow(out, cam) {
   if (!out.glow) return;
   const b = out.glow.batch;
   b.reset();
-  const m = M.create();
+  const m = GLOW_M;
+  const v = cam.view;
   for (const p of out.glow.pos) {
     // Matriz con los ejes de la cámara (inversa de la rotación de la vista)
-    const v = cam.view;
     m[0] = v[0]; m[1] = v[4]; m[2] = v[8]; m[3] = 0;
     m[4] = v[1]; m[5] = v[5]; m[6] = v[9]; m[7] = 0;
     m[8] = v[2]; m[9] = v[6]; m[10] = v[10]; m[11] = 0;

@@ -19,6 +19,7 @@ const port = Number(process.env.PORT) || 3000;
 
 const app = express();
 app.use(express.static(appDir, { extensions: ['html'] }));
+app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (_req, res) => {
   res.sendFile(path.join(appDir, 'index.html'));
 });
@@ -32,11 +33,13 @@ class ServerInput {
     this.pressedQ = new Set();
     this.releasedQ = new Set();
     this.enabled = true;
+    this.lastSeq = 0;
     this._move = { x: 0, z: 0 };
   }
 
   apply(msg) {
     if (!msg) return;
+    if (typeof msg.seq === 'number' && msg.seq > this.lastSeq) this.lastSeq = msg.seq;
     if (Array.isArray(msg.keys)) this.keys = new Set(msg.keys);
     if (Array.isArray(msg.pressed)) for (const a of msg.pressed) this.pressedQ.add(a);
     if (Array.isArray(msg.released)) for (const a of msg.released) this.releasedQ.add(a);
@@ -46,6 +49,7 @@ class ServerInput {
     this.keys.clear();
     this.pressedQ.clear();
     this.releasedQ.clear();
+    this.lastSeq = 0;
   }
 
   down(a) { return this.enabled && this.keys.has(a); }
@@ -329,6 +333,10 @@ function startMatchInRoom(r) {
 
       const payload = {
         type: 'match:snapshot',
+        tick: r.tickCount,
+        serverTime: Date.now(),
+        ack0: r.host ? r.host.input.lastSeq : 0,
+        ack1: r.guest ? r.guest.input.lastSeq : 0,
         frame,
         clock: Math.round(m.clock * 1000) / 1000,
         time: Math.round(m.time * 1000) / 1000,
@@ -359,6 +367,7 @@ function startMatchInRoom(r) {
         poss: [Math.round(m.teams[0].stats.possT * 10) / 10, Math.round(m.teams[1].stats.possT * 10) / 10],
         stats: [m.teams[0].stats, m.teams[1].stats],
         scorers: m.scorers.map((s) => ({ side: s.team.side, short: s.scorer.data.short, minute: s.minute, own: !!s.own })),
+        wear: m.wearEvents ? m.wearEvents.splice(0, 8) : [],
         events: r.eventQueue.splice(0),
       };
       broadcastRoom(r, payload);

@@ -16,6 +16,7 @@ export class Network {
     this.pendingPressed = new Set();
     this.pendingReleased = new Set();
     this.lastKeysKey = '';
+    this.inputSeq = 0;
     this.listeners = new Set();
     this._pendingConnect = null;
   }
@@ -162,6 +163,7 @@ export class Network {
       this.pendingPressed.clear();
       this.pendingReleased.clear();
       this.lastKeysKey = '';
+      this.inputSeq = 0;
       this.game.startOnlineMatch(msg.cfg);
     } else if (msg.type === 'match:snapshot') {
       this.game.applyOnlineSnapshot(msg);
@@ -252,8 +254,10 @@ export class Network {
 
     this.lastSend = now;
     this.lastKeysKey = keysKey;
+    this.inputSeq++;
     this.send({
       type: 'match:input',
+      seq: this.inputSeq,
       keys,
       pressed: Array.from(this.pendingPressed),
       released: Array.from(this.pendingReleased),
@@ -271,5 +275,6 @@ export class Network {
     this.pendingPressed.clear();
     this.pendingReleased.clear();
     this.lastKeysKey = '';
+    this.inputSeq = 0;
   }
 }

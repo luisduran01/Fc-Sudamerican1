@@ -6,7 +6,7 @@ import { PITCH } from '../core/Config.js';
 
 const { HL, HW } = PITCH;
 
-export const GESTURE = { point: 1, yellow: 2, red: 3, whistle: 4, flag: 5 };
+export const GESTURE = { point: 1, yellow: 2, red: 3, whistle: 4, flag: 5, advantage: 6 };
 
 class Official {
   constructor(kind) {

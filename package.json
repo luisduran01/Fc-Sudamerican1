@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node \"Fc Sudamerican1/tools/build.mjs\"",
+    "build:cpp": "node \"Fc Sudamerican1/tools/build_cpp.mjs\"",
+    "build": "node \"Fc Sudamerican1/tools/build_cpp.mjs\" && node \"Fc Sudamerican1/tools/build.mjs\"",
     "lint": "node -e \"import('node:fs').then(async fs => { const { execFileSync } = await import('node:child_process'); const path = await import('node:path'); const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []); for (const f of ['server.js', ...walk('Fc Sudamerican1/src')]) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); console.log('Syntax check OK'); })\"",
     "test": "node \"Fc Sudamerican1/tools/simtest.mjs\""
   },
