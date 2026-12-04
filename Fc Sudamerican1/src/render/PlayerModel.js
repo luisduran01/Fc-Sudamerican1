@@ -4,6 +4,7 @@
 
 import { clamp, smoothstep, lerp, angDiff, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
+import { PlayerClothSim } from './Cloth.js';
 import {
   unitLimb, unitSphere, unitTorso, unitBox,
   unitPelvis, unitShorts, unitThigh, unitCalf,
@@ -31,6 +32,7 @@ export function makeLook(data, kit, rect, isGK, seed = 0) {
   return {
     h: data.height || 1,
     build,
+    shirt: hexToRgb(kit.shirt),
     sleeve: hexToRgb(sleeveCol),
     accent: hexToRgb(kit.accent || sleeveCol),
     shorts: hexToRgb(kit.shorts),
@@ -82,7 +84,7 @@ export class Figures {
     this.boots = r.batch(this.bootGeo, capacity * 2);
     this.heads = r.batch(this.headGeo, capacity);
     this.hairs = this.hairGeos.map((g) => r.batch(g, capacity));
-    this.boxes = r.batch(this.boxGeo, capacity * 10);
+    this.boxes = r.batch(this.boxGeo, capacity * 16);
 
     this.mat = { map: atlasTex, spec: 0.15 };
     this.torsoItem = scene.add({ geo: this.torsoGeo, batch: this.torsos, mat: this.mat, castShadow: true });
@@ -139,6 +141,7 @@ export class Figures {
     const knockOn = (flags & 128) !== 0;
     const softTouch = (flags & 256) !== 0;
     const wallStance = (flags & 512) !== 0;
+    const skillVar = (flags >> 10) & 7;
     const rem = auxRaw % 100;
     const holds = Math.floor(rem / 10);
     const aux = (rem % 10) - 2;
@@ -272,61 +275,86 @@ export class Figures {
       }
     }
 
-    // Regates FIFA/FC 27 progresivos en carrera libre (1 recorte, 2 bicicleta, 3 elástico, 4 ruleta, 5 croqueta, 6 sombrero, 7 drag-back)
+    // Regates FIFA/FC 27 y Fútbol Sala progresivos (aux 1..7 + skillVar 0..7)
     if (state === 0 && aux >= 1 && aux <= 7) {
-      const sk = clamp(skillClock / 0.42, 0, 1);
+      const sk = clamp(skillClock / 0.44, 0, 1);
       const env = Math.sin(sk * Math.PI);
       const fPulse = Math.sin(sk * Math.PI * 2.2);
+      const sFlip = (skillVar % 2 === 1) ? -1 : 1;
       if (aux === 1) {
-        roll += 0.32 * env; lean += 0.18 * env; torsoYaw = -0.3 * env;
-        knL += 0.32 * env; knR += 0.36 * env;
-        shLz = 0.62; shRz = 0.62;
+        // Recorte / Caños (Pannas de salón, rabona, espuela)
+        if (skillVar === 2 || skillVar === 5) {
+          // Caño de espuela / rabona: cruce de pierna detrás del apoyo
+          torsoYaw = sFlip * 0.46 * env;
+          roll = -sFlip * 0.24 * env;
+          thR = -0.35 * env; knR = 0.92 * env; hipRz = -0.28 * env;
+          footR = 0.42 * env;
+          shLz = 0.68; shRz = 0.68;
+        } else {
+          roll += 0.32 * sFlip * env; lean += 0.18 * env; torsoYaw = -0.3 * sFlip * env;
+          knL += 0.34 * env; knR += 0.38 * env;
+          shLz = 0.62; shRz = 0.62;
+        }
       } else if (aux === 2) {
-        // Bicicleta fluida con rodillas alternadas
-        const stepOver = Math.sin(sk * Math.PI * 3.0);
+        // Bicicletas y tijeras de fútbol sala (hasta triple pasada y tijera aérea)
+        const freq = skillVar === 1 ? 4.0 : 3.0;
+        const stepOver = Math.sin(sk * Math.PI * freq) * sFlip;
         torsoYaw = stepOver * 0.44 * env;
         roll = -stepOver * 0.16 * env;
-        knL += Math.max(0, stepOver) * 0.74 * env;
-        knR += Math.max(0, -stepOver) * 0.74 * env;
-        hipLz = Math.max(0, stepOver) * 0.26 * env;
-        hipRz = Math.max(0, -stepOver) * 0.26 * env;
+        if (skillVar === 3) yOff += env * 0.12; // tijera con salto corto
+        knL += Math.max(0, stepOver) * 0.78 * env;
+        knR += Math.max(0, -stepOver) * 0.78 * env;
+        hipLz = Math.max(0, stepOver) * 0.28 * env;
+        hipRz = Math.max(0, -stepOver) * 0.28 * env;
         shLz = 0.58; shRz = 0.58;
       } else if (aux === 3) {
-        // Elástico: apertura exterior y latigazo interior rápido
-        const outIn = sk < 0.45 ? smoothstep(0, 0.45, sk) : -smoothstep(0.42, 0.92, sk);
-        torsoYaw = outIn * 0.52;
-        roll = -outIn * 0.28;
-        hipRz = Math.max(0, outIn) * 0.38;
-        footR = outIn * 0.36;
-        shLz = 0.68; shRz = 0.48;
+        // Elásticos, Cola de Vaca, Hocus Pocus y Rabona falsa
+        const wave = skillVar === 5 ? Math.sin(sk * Math.PI * 2.5) : (sk < 0.45 ? smoothstep(0, 0.45, sk) : -smoothstep(0.42, 0.92, sk));
+        const outIn = wave * sFlip;
+        torsoYaw = outIn * (skillVar === 3 ? 0.85 : 0.54);
+        roll = -outIn * 0.3;
+        hipRz = Math.max(0, outIn) * 0.42;
+        if (skillVar === 4 || skillVar === 6) { knL += 0.55 * env; hipLz = -0.22 * env; }
+        footR = outIn * 0.38;
+        shLz = 0.68; shRz = 0.52;
       } else if (aux === 4) {
-        // Ruleta 360°: giro limpio del eje corporal con arrastre de suela
-        torsoYaw = sk * Math.PI * 2;
-        lean += 0.16 * env;
+        // Ruleta / Giros de Pívot / Cruyff / McGeady
+        const spinMul = (skillVar === 3 || skillVar === 4) ? 1.0 : 2.0;
+        torsoYaw = sFlip * sk * Math.PI * spinMul;
+        lean += (skillVar === 1 ? 0.22 : 0.16) * env;
         thR = (0.38 + fPulse * 0.18) * env;
         knR = 0.78 * env + 0.1; footR = -0.3 * env;
-        shLz = 0.64; shRz = 0.64;
+        shLz = 0.72; shRz = 0.72;
       } else if (aux === 5) {
-        // La Croqueta: deslizamiento lateral de interior a interior
-        const lat = Math.sin(sk * Math.PI * 2);
-        roll += 0.24 * lat;
-        hipLz = 0.26 * env; hipRz = 0.26 * env;
-        knL += 0.34 * env; knR += 0.34 * env;
-        lean += 0.16 * env;
-        shLz = 0.5; shRz = 0.5;
+        // La Croqueta, Doble Croqueta, Serpiente y Finta de cuerpo
+        const lat = Math.sin(sk * Math.PI * (skillVar === 1 || skillVar === 4 ? 3 : 2)) * sFlip;
+        roll += 0.26 * lat;
+        hipLz = 0.28 * env; hipRz = 0.28 * env;
+        knL += 0.36 * env; knR += 0.36 * env;
+        lean += 0.18 * env;
+        shLz = 0.54; shRz = 0.54;
       } else if (aux === 6) {
-        // Sombrero / Autopase picado
+        // Lambretta, Sombrero, Espuela de Ricardinho y Espaldinha
         const hop = Math.sin(sk * Math.PI);
-        yOff += hop * 0.14;
-        thR = 0.68 * hop; knR = 0.52 * hop; footR = -0.36 * hop;
-        lean -= 0.1 * hop;
-        shLz = 0.64; shRz = 0.64;
+        yOff += hop * (skillVar === 7 || skillVar === 1 ? 0.2 : 0.14);
+        if (skillVar === 7) { // Espuela Ricardinho: elevación trasera de talón
+          thR = -0.52 * hop; knR = 1.08 * hop; footR = 0.42 * hop;
+          lean = 0.26 * hop; torsoYaw = sFlip * 0.42 * hop;
+        } else if (skillVar === 6) { // Espaldinha: giro de hombro/espalda
+          torsoYaw = sFlip * 1.15 * hop; lean = -0.18 * hop;
+        } else {
+          thR = 0.72 * hop; knR = 0.58 * hop; footR = -0.38 * hop;
+          lean -= 0.1 * hop;
+        }
+        shLz = 0.68; shRz = 0.68;
       } else {
-        // Drag-back: pisar balón atrás y girar rápido
+        // Pisa y Arrastre (suela), Freno en V y La Boba
         lean = 0.24 * env;
-        thR = 0.48 * env; knR = 0.66 * env; footR = 0.32 * env;
-        torsoYaw = smoothstep(0.25, 0.95, sk) * 1.4;
-        shLz = 0.56; shRz = 0.46;
+        const drag = Math.sin(sk * Math.PI * (skillVar === 4 ? 2.4 : 1.2));
+        thR = (0.46 + 0.14 * drag) * env; knR = 0.68 * env; footR = 0.38 * env;
+        torsoYaw = smoothstep(0.2, 0.95, sk) * (skillVar === 3 ? 1.55 : 0.95) * sFlip;
+        roll += 0.2 * drag * sFlip;
+        shLz = 0.58; shRz = 0.48;
       }
     }
 
@@ -959,7 +987,11 @@ export class Figures {
       hipY = 0.93 * h + hipOff * h;
     }
 
-    // --- Mezcla y amortiguación esquelética por jugador (elimina cortes bruscos entre poses) ---
+    if (!ground && (state === 4 || state === 3)) {
+      hipY = Math.max(0.24 * h, hipY);
+    }
+
+    // --- Mezcla, física articular resorte-amortiguador y tela XPBD por jugador ---
     const needSnap = !pose || dt <= 0 || meta?.snap;
     const nextTrapClock = (trapping || softTouch) && !needSnap ? (pose.trapClock || 0) + dt : 0;
     const nextSkillClock = state === 0 && aux >= 1 && aux <= 7 && !needSnap && pose.lastAux === aux ? (pose.skillClock || 0) + dt : 0;
@@ -969,6 +1001,8 @@ export class Figures {
         shLx, shRx, shLz, shRz, elL, elR,
         lean, pitch, roll, torsoYaw, head, headYaw, yOff, hipY,
         lastState: state, lastAux: aux, trapClock: 0, skillClock: 0,
+        phys: { lean: 0, leanV: 0, roll: 0, rollV: 0, yaw: 0, yawV: 0, head: 0, headV: 0, arm: 0, armV: 0, leg: 0, legV: 0, prevAccel: accel, prevTurn: turnRate },
+        cloth: new PlayerClothSim(),
       };
       look._pose = pose;
     } else if (needSnap) {
@@ -979,6 +1013,11 @@ export class Figures {
       pose.lean = lean; pose.pitch = pitch; pose.roll = roll; pose.torsoYaw = torsoYaw;
       pose.head = head; pose.headYaw = headYaw; pose.yOff = yOff; pose.hipY = hipY;
       pose.lastState = state; pose.lastAux = aux; pose.trapClock = 0; pose.skillClock = 0;
+      pose.phys.lean = 0; pose.phys.leanV = 0; pose.phys.roll = 0; pose.phys.rollV = 0;
+      pose.phys.yaw = 0; pose.phys.yawV = 0; pose.phys.head = 0; pose.phys.headV = 0;
+      pose.phys.arm = 0; pose.phys.armV = 0; pose.phys.leg = 0; pose.phys.legV = 0;
+      pose.phys.prevAccel = accel; pose.phys.prevTurn = turnRate;
+      pose.cloth.reset();
     } else {
       const explosive = state === 1 || state === 2 || state === 3 || state === 6 || state === 8;
       const skillOrAir = state === 5 || (state === 0 && (aux >= 1 || trapping || softTouch));
@@ -1006,17 +1045,60 @@ export class Figures {
       else pose.torsoYaw += (torsoYaw - pose.torsoYaw) * a;
       if (Math.abs(pitch - pose.pitch) > Math.PI) pose.pitch += angDiff(pose.pitch, pitch) * a;
       else pose.pitch += (pitch - pose.pitch) * a;
+
+      // Dinámica secundaria articular (rebotes de impacto, aterrizajes y choques)
+      const ph = pose.phys;
+      const stepDt = Math.min(dt, 0.033);
+      const dAccel = accel - ph.prevAccel;
+      const dTurn = turnRate - ph.prevTurn;
+      ph.prevAccel = accel;
+      ph.prevTurn = turnRate;
+
+      if (Math.abs(dAccel) > 6.5) ph.leanV += clamp(-dAccel * 0.045, -1.6, 1.6);
+      if (Math.abs(dTurn) > 5.5) ph.yawV += clamp(dTurn * 0.06, -1.5, 1.5);
+      if (state === 10 && pose.lastState !== 10) {
+        ph.leanV += 2.2;
+        ph.rollV += (seed % 2 ? 1 : -1) * 2.1;
+        ph.headV += 2.8;
+        ph.armV += 2.6;
+      }
+      if ((pose.lastState === 6 && state === 4) || (pose.lastState === 5 && state === 0) || (pose.lastState !== 4 && state === 4)) {
+        ph.leanV += 1.6;
+        ph.headV += 2.4;
+        ph.armV += 2.3;
+        ph.legV += 1.9;
+      }
+
+      const stepSpring = (k, v, w2, d) => {
+        const nv = (v + (-w2 * k - d * v) * stepDt);
+        return [clamp(k + nv * stepDt, -0.32, 0.32), nv];
+      };
+      [ph.lean, ph.leanV] = stepSpring(ph.lean, ph.leanV, 62, 10.5);
+      [ph.roll, ph.rollV] = stepSpring(ph.roll, ph.rollV, 58, 10.0);
+      [ph.yaw, ph.yawV] = stepSpring(ph.yaw, ph.yawV, 64, 11.0);
+      [ph.head, ph.headV] = stepSpring(ph.head, ph.headV, 76, 11.5);
+      [ph.arm, ph.armV] = stepSpring(ph.arm, ph.armV, 54, 9.2);
+      [ph.leg, ph.legV] = stepSpring(ph.leg, ph.legV, 68, 10.8);
+
       pose.lastState = state;
       pose.lastAux = aux;
       pose.trapClock = nextTrapClock;
       pose.skillClock = nextSkillClock;
 
-      thL = pose.thL; thR = pose.thR; knL = pose.knL; knR = pose.knR;
+      thL = pose.thL; thR = pose.thR;
+      knL = Math.max(0.02, pose.knL + ph.leg * 0.55); knR = Math.max(0.02, pose.knR + ph.leg * 0.55);
       hipLz = pose.hipLz; hipRz = pose.hipRz; footL = pose.footL; footR = pose.footR;
-      shLx = pose.shLx; shRx = pose.shRx; shLz = pose.shLz; shRz = pose.shRz;
+      shLx = pose.shLx + ph.arm * 0.45; shRx = pose.shRx + ph.arm * 0.35;
+      shLz = pose.shLz + Math.abs(ph.arm) * 0.38; shRz = pose.shRz + Math.abs(ph.arm) * 0.38;
       elL = pose.elL; elR = pose.elR;
-      lean = pose.lean; pitch = pose.pitch; roll = pose.roll; torsoYaw = pose.torsoYaw;
-      head = pose.head; headYaw = pose.headYaw; yOff = pose.yOff; hipY = pose.hipY;
+      lean = pose.lean + ph.lean; pitch = pose.pitch; roll = pose.roll + ph.roll;
+      torsoYaw = pose.torsoYaw + ph.yaw;
+      head = pose.head + ph.head; headYaw = pose.headYaw; yOff = pose.yOff; hipY = pose.hipY;
+
+      const wx = meta ? (meta.windX || 0) : 0.75;
+      const wz = meta ? (meta.windZ || 0) : 0.35;
+      const cf = Math.cos(facing), sf = Math.sin(facing);
+      pose.cloth.step(stepDt, speed * fwdDot, speed * latDot, wx * sf - wz * cf, wx * cf + wz * sf, !ground, lean);
     }
 
     // --- Matrices ---
@@ -1025,7 +1107,8 @@ export class Figures {
     if (pitch) M.rotateX(R, R, pitch);
     if (roll) M.rotateZ(R, R, roll);
     const L = this.limbs, S = this.spheres;
-    const sk = look.skin, sl = look.sleeve, sh = look.shorts, so = look.socks, bt = look.boots;
+    const sk = look.skin, sl = look.sleeve, sh = look.shorts, so = look.socks, bt = look.boots, sr = look.shirt || sl;
+    const cloth = pose.cloth;
 
     // Pelvis anatómica
     M.translate(T, R, 0, 0.04 * h, 0);
@@ -1039,6 +1122,17 @@ export class Figures {
     M.scale(T, T, 0.228 * h * bw, 0.525 * h, 0.148 * h * bw);
     const rc = look.rect;
     this.torsos.push(T, 1, 1, 1, 1, rc[0], rc[1], rc[2], rc[3]);
+
+    // Faldones de camiseta XPBD alrededor de la cintura (4 paños reactivos al aire e inercia)
+    for (let ci = 0; ci < 4; ci++) {
+      const ox = cloth.offX[ci] * h * bw, oy = cloth.offY[ci] * h, oz = cloth.offZ[ci] * h * bw;
+      const fb = ci < 2;
+      M.translate(T, SP, ox, 0.045 * h + oy, oz);
+      M.rotateX(T, T, oz * 1.35);
+      M.rotateZ(T, T, -ox * 1.15);
+      M.scale(T, T, (fb ? 0.32 : 0.055) * h * bw, 0.115 * h, (fb ? 0.052 : 0.23) * h * bw);
+      this.boxes.push(T, sr[0], sr[1], sr[2]);
+    }
 
     // Cuello, cabeza esculpida con rostro, barba opcional y peinado 3D
     M.translate(T, SP, 0, 0.625 * h, -0.005 * h);
@@ -1125,7 +1219,8 @@ export class Figures {
       M.translate(J, R, side * 0.094 * h * bw, 0, 0);
       if (hz) M.rotateZ(J, J, side * hz);
       M.rotateX(J, J, -th);
-      M.scale(T, J, 0.104 * h * bw, 0.218 * h, 0.106 * h * bw);
+      const flare = 1 + Math.min(0.18, Math.hypot(cloth.offX[side > 0 ? 2 : 3], cloth.offZ[0] - cloth.offZ[1]) * 0.35);
+      M.scale(T, J, 0.104 * h * bw * flare, 0.218 * h, 0.106 * h * bw * flare);
       this.shorts.push(T, sh[0], sh[1], sh[2]);
       M.scale(T, J, 0.086 * h * bw, thighL, 0.088 * h * bw);
       this.thighs.push(T, sk[0], sk[1], sk[2]);

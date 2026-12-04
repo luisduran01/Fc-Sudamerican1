@@ -7,6 +7,7 @@ import { RNG, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
 import { MeshBuilder, crowdPerson, billboardQuad, unitStreak } from './Geo.js';
 import { pitchTexture, netTexture, seatsTexture, adsTexture, glowTexture, drawScoreboard } from './Textures.js';
+import { GoalNetXPBD, CornerFlagCloth } from './Cloth.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, GOAL_D, MARGIN_X, MARGIN_Z } = PITCH;
 
@@ -103,7 +104,7 @@ export function buildStadium(r, scene, opts) {
   const { home, away, weather = 'soleado', night = weather === 'noche', quality = 1 } = opts;
   const rng = new RNG(4242);
   const homeCol = home.home.shirt, homeAcc = home.home.accent;
-  const out = { items: {}, near: [] };
+  const out = { items: {}, near: [], cornerFlags: [] };
 
   // ---------------------------------------------------------------- Césped
   const pb = new MeshBuilder();
@@ -217,18 +218,15 @@ export function buildStadium(r, scene, opts) {
       b.color('#e3263f');
       b.box(cx - s * 0.14, 1.29, cz, 0.06, 0.04, 0.08);
     }
-    // Banderines de córner con paño ondulado
+    // Banderines de córner (mástil fijo + tela XPBD dinámica con viento y estela)
     for (const k of [-1, 1]) {
       b.color('#f0f0f0');
       b.tube([gx, 0, k * HW], [gx, 1.56, k * HW], 0.023, 6);
-      const wDir = -s * 0.22;
-      b.color('#ffd23f');
-      b.quad([gx, 1.52, k * HW], [gx + wDir, 1.44, k * HW + 0.05], [gx + wDir, 1.28, k * HW + 0.05], [gx, 1.22, k * HW]);
-      b.quad([gx, 1.22, k * HW], [gx + wDir, 1.28, k * HW + 0.05], [gx + wDir, 1.44, k * HW + 0.05], [gx, 1.52, k * HW]);
-      b.color(homeCol);
-      b.quad([gx + wDir, 1.44, k * HW + 0.05], [gx + wDir * 2.0, 1.36, k * HW - 0.03], [gx + wDir, 1.28, k * HW + 0.05], [gx + wDir, 1.28, k * HW + 0.05]);
-      b.quad([gx + wDir, 1.28, k * HW + 0.05], [gx + wDir * 2.0, 1.36, k * HW - 0.03], [gx + wDir, 1.44, k * HW + 0.05], [gx + wDir, 1.44, k * HW + 0.05]);
       b.color('#f4f4f4');
+      const flagSim = new CornerFlagCloth(gx, k * HW, -s, homeCol);
+      const flagGeo = r.dynamicGeometry(flagSim.geoData);
+      scene.add({ geo: flagGeo, mat: { doubleSided: true, spec: 0.08 }, castShadow: true });
+      out.cornerFlags.push({ sim: flagSim, geo: flagGeo });
     }
   }
 
@@ -492,66 +490,14 @@ export function buildStadium(r, scene, opts) {
   out.near.push(mkCrowd(crowdNear));
   out.crowdCount = crowd.length + crowdNear.length;
 
-  // ------------------------------------------------------------------ Redes
-  // Se construye una malla subdividida con caída natural (catenaria) en coordenadas
-  // locales respecto a la línea de gol (x=0), instanciada para cada portería para
-  // permitir deformación elástica al impactar el balón.
-  const buildNetGeo = (s) => {
-    const nb = new MeshBuilder();
-    nb.color(1, 1, 1);
-    const cell = 0.22;
-    const dx = s * GOAL_D;
-    const nx = 8, ny = 6, nz = 10;
-    const grid = (cols, rows, fn) => {
-      const idx = [];
-      for (let j = 0; j <= rows; j++) {
-        const v = j / rows;
-        const row = [];
-        for (let i = 0; i <= cols; i++) {
-          const u = i / cols;
-          const p = fn(u, v);
-          row.push(nb.vert(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]));
-        }
-        idx.push(row);
-      }
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const a = idx[j][i], b0 = idx[j][i + 1], c = idx[j + 1][i + 1], d = idx[j + 1][i];
-          nb.i.push(a, b0, c, a, c, d);
-        }
-      }
-    };
-    const ru = (GOAL_HW * 2) / cell, rv = GOAL_H / cell, rd = GOAL_D / cell;
-    // Paño trasero con caída suave hacia atrás en la parte media
-    grid(nz, ny, (u, v) => {
-      const z = -GOAL_HW + u * GOAL_HW * 2;
-      const y = v * GOAL_H;
-      const sag = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.14;
-      const topPinch = v * 0.02;
-      return [dx + s * (sag + topPinch), y, z, -s, 0, 0, u * ru, v * rv];
-    });
-    // Techo de la red con ligera catenaria entre larguero y tirante trasero
-    grid(nz, nx, (u, v) => {
-      const z = -GOAL_HW + u * GOAL_HW * 2;
-      const x = v * dx;
-      const drop = Math.sin(v * Math.PI) * (0.04 + 0.045 * Math.sin(u * Math.PI));
-      return [x, GOAL_H - drop, z, 0, 1, 0, u * ru, v * rd];
-    });
-    // Paños laterales con tensión natural en el centro
-    for (const k of [-1, 1]) {
-      grid(nx, ny, (u, v) => {
-        const x = u * dx;
-        const y = v * GOAL_H;
-        const bulge = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.07;
-        return [x, y, k * (GOAL_HW + bulge), 0, 0, k, u * rd, v * rv];
-      });
-    }
-    return nb.build(r);
-  };
+  // ------------------------------------------------------------------ Redes XPBD
+  // Mallas conectadas de partículas con restricciones XPBD cosidas en las
+  // costuras entre paño trasero, techo y laterales para deformarse en tiempo real.
   const netTex = r.texture(netTexture(), { repeat: true, aniso: 4 });
   const netMat = { map: netTex, blend: 'alpha', doubleSided: true, noShadow: true, unlit: true, alpha: night ? 0.8 : 0.88 };
-  const netGeoW = buildNetGeo(-1), netGeoE = buildNetGeo(1);
-  const netBatchW = r.batch(netGeoW, 1, true), netBatchE = r.batch(netGeoE, 1, true);
+  const xpbdW = new GoalNetXPBD(-1), xpbdE = new GoalNetXPBD(1);
+  const netGeoW = r.dynamicGeometry(xpbdW.geoData), netGeoE = r.dynamicGeometry(xpbdE.geoData);
+  const netBatchW = r.batch(netGeoW, 1, false), netBatchE = r.batch(netGeoE, 1, false);
   const netM = M.create();
   M.fromTranslation(netM, -HL, 0, 0);
   netBatchW.push(netM, 1, 1, 1, 1);
@@ -560,8 +506,8 @@ export function buildStadium(r, scene, opts) {
   scene.add({ geo: netGeoW, batch: netBatchW, mat: netMat });
   scene.add({ geo: netGeoE, batch: netBatchE, mat: netMat });
   out.goalNets = {
-    west: { batch: netBatchW, baseX: -HL, sign: -1 },
-    east: { batch: netBatchE, baseX: HL, sign: 1 },
+    west: { xpbd: xpbdW, geo: netGeoW, batch: netBatchW, baseX: -HL, sign: -1 },
+    east: { xpbd: xpbdE, geo: netGeoE, batch: netBatchE, baseX: HL, sign: 1 },
   };
 
   // ------------------------------------------------- Resplandor de los focos

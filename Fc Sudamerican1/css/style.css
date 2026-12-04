@@ -1331,3 +1331,33 @@ kbd {
   .cr-fixture-vs { grid-template-columns: 1fr; text-align: center; }
   .cr-f-team, .cr-f-team.away { justify-content: center; text-align: left; }
 }
+
+.ctrl-tabs { display: flex; gap: 0.6em; margin-left: auto; flex-wrap: wrap; }
+.ctrl-tabs .btn { font-size: 1em; padding: 0.35em 1.1em; min-height: 2.1em; }
+.pad-bar {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(17em, 1fr)); gap: 0.6em 1.2em;
+  background: rgba(16, 35, 48, 0.86); border: 1px solid var(--line); border-radius: 0.45em; padding: 0.55em 0.9em;
+}
+.pad-bar .row { padding: 0.25em 0.4em; }
+.pad-bar .row-v b { min-width: auto; font-size: 1.05em; }
+.pad-status { font-size: 0.88em; color: var(--mute); letter-spacing: 0.04em; }
+.pad-status.on { color: var(--turf); font-weight: 700; }
+.pad-col { flex: 1.25 1 22em; max-width: 36em; }
+.pad-keys td { vertical-align: middle; padding: 0.28em 0.45em 0.28em 0; }
+.pad-bind-cell { display: flex; align-items: center; gap: 0.28em; white-space: nowrap; }
+.pad-key kbd { margin-right: 0; min-width: 4.2em; display: inline-block; text-align: center; }
+.pad-key.capturing { border-color: var(--card); background: rgba(227, 38, 63, 0.25); }
+.pad-key.capturing kbd { background: var(--card); color: #fff; }
+.pad-clear {
+  font: 700 0.78em var(--ui); color: var(--mute); padding: 0.2em 0.4em;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 0.2em;
+}
+.pad-clear:hover { color: #fff; border-color: var(--card); }
+.pad-actions { display: flex; flex-wrap: wrap; gap: 0.6em; margin-top: 0.6em; }
+.futsal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22em, 1fr)); gap: 1em; }
+.futsal-card { max-width: none; }
+.futsal-how { font-size: 0.82em; color: var(--turf); font-weight: 700; margin-bottom: 0.35em; letter-spacing: 0.04em; }
+.futsal-list b { display: block; font-size: 0.94em; color: var(--chalk); }
+.futsal-desc { display: block; font-size: 0.78em; color: var(--mute); line-height: 1.25; }
+
+

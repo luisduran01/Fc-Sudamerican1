@@ -19,7 +19,6 @@ const port = Number(process.env.PORT) || 3000;
 
 const app = express();
 app.use(express.static(appDir, { extensions: ['html'] }));
-app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (_req, res) => {
   res.sendFile(path.join(appDir, 'index.html'));
 });
@@ -33,41 +32,72 @@ class ServerInput {
     this.pressedQ = new Set();
     this.releasedQ = new Set();
     this.enabled = true;
-    this.lastSeq = 0;
+    this.pad = false;
+    this.padUsing = false;
+    this.mv = [0, 0];
     this._move = { x: 0, z: 0 };
+    this._rsDir = { x: 0, z: 0 };
+    this._rsSkill = false;
   }
 
   apply(msg) {
     if (!msg) return;
-    if (typeof msg.seq === 'number' && msg.seq > this.lastSeq) this.lastSeq = msg.seq;
     if (Array.isArray(msg.keys)) this.keys = new Set(msg.keys);
     if (Array.isArray(msg.pressed)) for (const a of msg.pressed) this.pressedQ.add(a);
     if (Array.isArray(msg.released)) for (const a of msg.released) this.releasedQ.add(a);
+    if (Array.isArray(msg.mv) && msg.mv.length >= 2) {
+      const mx = Number(msg.mv[0]) || 0;
+      const mz = Number(msg.mv[1]) || 0;
+      const mag = Math.hypot(mx, mz);
+      this.mv = mag > 1 ? [mx / mag, mz / mag] : [mx, mz];
+    }
+    if (msg.pad !== undefined) {
+      this.pad = !!msg.pad;
+      this.padUsing = !!msg.pad;
+    }
+    if (Array.isArray(msg.rs) && msg.rs.length >= 2) {
+      this._rsDir.x = Number(msg.rs[0]) || 0;
+      this._rsDir.z = Number(msg.rs[1]) || 0;
+      this._rsSkill = true;
+    }
   }
 
   reset() {
     this.keys.clear();
     this.pressedQ.clear();
     this.releasedQ.clear();
-    this.lastSeq = 0;
+    this.mv = [0, 0];
+    this._rsSkill = false;
   }
 
   down(a) { return this.enabled && this.keys.has(a); }
+  isPadDown(a) { return this.enabled && this.pad && this.keys.has(a); }
   pressed(a) { return this.enabled && this.pressedQ.has(a); }
   released(a) { return this.enabled && this.releasedQ.has(a); }
 
   get move() {
-    const x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0);
-    const z = (this.down('down') ? 1 : 0) - (this.down('up') ? 1 : 0);
-    const k = x && z ? Math.SQRT1_2 : 1;
-    this._move.x = x * k;
-    this._move.z = z * k;
+    if (!this.enabled) {
+      this._move.x = 0;
+      this._move.z = 0;
+      return this._move;
+    }
+    let x = (this.down('right') ? 1 : 0) - (this.down('left') ? 1 : 0);
+    let z = (this.down('down') ? 1 : 0) - (this.down('up') ? 1 : 0);
+    if (x || z) {
+      const k = x && z ? Math.SQRT1_2 : 1;
+      this._move.x = x * k;
+      this._move.z = z * k;
+    } else {
+      this._move.x = this.mv[0] || 0;
+      this._move.z = this.mv[1] || 0;
+    }
     return this._move;
   }
 
   endStep() {
     this.pressedQ.clear();
     this.releasedQ.clear();
+    this._rsSkill = false;
   }
 }
 
@@ -117,6 +147,7 @@ function defaultConfig() {
     difficulty: 'normal',
     halfMinutes: 3,
     stadiumWeather: 'noche',
+    turfCondition: 'auto',
     tiebreaker: 'none',
     homeTactics: tacticsFromStyle(h.style),
     awayTactics: tacticsFromStyle(a.style),
@@ -171,6 +202,7 @@ function startMatchInRoom(r) {
     difficulty: cfg.difficulty || 'normal',
     halfMinutes: cfg.halfMinutes || 3,
     stadiumWeather: cfg.stadiumWeather || 'noche',
+    turfCondition: cfg.turfCondition || 'auto',
     tiebreaker: cfg.tiebreaker || 'none',
     userSide: 0,
     remoteSide: r.guest ? 1 : null,
@@ -195,13 +227,22 @@ function startMatchInRoom(r) {
     speed: d.speed, type: d.type, perfect: !!d.perfect,
     kind: m.ball.shot && m.ball.shot.kind, spin: Math.round(Math.abs(m.ball.spinY || 0) * 100) / 100,
   }));
-  m.on('feint', (d) => q('feint', { kind: d.kind }));
-  m.on('bounce', (d) => q('bounce', { v: d.v }));
+  m.on('feint', (d) => q('feint', { kind: d.kind, label: d.label, aerial: !!d.aerial, fromUser: !!d.fromUser }));
+  m.on('bounce', (d) => q('bounce', { v: d.v, x: d.x, z: d.z }));
+  m.on('netImpact', (d) => q('netImpact', { x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy, vz: d.vz }));
   m.on('net', (d) => q('net', { speed: d.speed }));
   m.on('post', (d) => q('post', { speed: d.speed, bar: !!d.bar }));
   m.on('whistle', (d) => q('whistle', { kind: d.kind }));
   m.on('tackleStart', (d) => q('tackleStart', { slide: !!d.slide }));
-  m.on('tackle', (d) => { if (d.shoulder) q('shoulder', {}); });
+  m.on('tackle', (d) => {
+    if (d.shoulder) q('shoulder', {});
+    else if (d.pull) q('shirtPull', {});
+  });
+  m.on('quickRestart', (d) => q('quickRestart', { type: d.type, side: d.team.side }));
+  m.on('dummy', (d) => { if (!d.pending) q('dummy', { victimShort: d.victim?.data?.short || '', side: d.team.side }); });
+  m.on('shotDeflect', (d) => q('shotDeflect', { playerShort: d.player.data.short, speed: d.speed }));
+  m.on('wrongFoot', (d) => q('wrongFoot', { gkShort: d.gk?.data?.short || '' }));
+  m.on('streak', (d) => q('streak', { playerShort: d.player.data.short, gk: !!d.gk, reason: d.reason }));
   m.on('trap', () => q('trap', {}));
   m.on('block', (d) => q('block', { speed: d.speed }));
   m.on('touch', (d) => q('touch', { speed: d.speed }));
@@ -209,7 +250,7 @@ function startMatchInRoom(r) {
     xg: d.xg, side: d.team.side, speedKmh: d.speedKmh, perfect: !!d.perfect,
     kind: d.kind, onTarget: !!d.onTarget, x: d.x, z: d.z, minute: m.minute() + 1,
   }));
-  m.on('save', (d) => q('save', { claim: !!d.claim }));
+  m.on('save', (d) => q('save', { claim: !!d.claim, wetSpill: !!d.wetSpill, kBlock: !!d.kBlock }));
   m.on('advantage', () => q('advantage', {}));
   m.on('cramp', (d) => q('cramp', { playerShort: d.player.data.short }));
   m.on('sub', (d) => q('sub', {
@@ -251,6 +292,7 @@ function startMatchInRoom(r) {
     playerShort: d.player.data.short,
     side: d.team.side,
     card: d.card,
+    retroactive: !!d.retroactive,
   }));
   m.on('offside', (d) => q('offside', { playerShort: d.player.data.short }));
   m.on('setPiece', (d) => q('setPiece', {
@@ -281,6 +323,7 @@ function startMatchInRoom(r) {
       difficulty: cfg.difficulty || 'normal',
       halfMinutes: cfg.halfMinutes || 3,
       stadiumWeather: cfg.stadiumWeather || 'noche',
+      turfCondition: cfg.turfCondition || 'auto',
       tiebreaker: cfg.tiebreaker || 'none',
       homeTactics,
       awayTactics,
@@ -333,10 +376,6 @@ function startMatchInRoom(r) {
 
       const payload = {
         type: 'match:snapshot',
-        tick: r.tickCount,
-        serverTime: Date.now(),
-        ack0: r.host ? r.host.input.lastSeq : 0,
-        ack1: r.guest ? r.guest.input.lastSeq : 0,
         frame,
         clock: Math.round(m.clock * 1000) / 1000,
         time: Math.round(m.time * 1000) / 1000,
@@ -367,7 +406,6 @@ function startMatchInRoom(r) {
         poss: [Math.round(m.teams[0].stats.possT * 10) / 10, Math.round(m.teams[1].stats.possT * 10) / 10],
         stats: [m.teams[0].stats, m.teams[1].stats],
         scorers: m.scorers.map((s) => ({ side: s.team.side, short: s.scorer.data.short, minute: s.minute, own: !!s.own })),
-        wear: m.wearEvents ? m.wearEvents.splice(0, 8) : [],
         events: r.eventQueue.splice(0),
       };
       broadcastRoom(r, payload);
@@ -516,6 +554,7 @@ wss.on('connection', (ws) => {
       if (c.difficulty) room.config.difficulty = c.difficulty;
       if (c.halfMinutes) room.config.halfMinutes = Number(c.halfMinutes) || 3;
       if (c.stadiumWeather) room.config.stadiumWeather = c.stadiumWeather;
+      if (c.turfCondition) room.config.turfCondition = c.turfCondition;
       if (c.tiebreaker) room.config.tiebreaker = c.tiebreaker;
       if (c.homeTactics) room.config.homeTactics = c.homeTactics;
       if (c.awayTactics) room.config.awayTactics = c.awayTactics;

@@ -2,7 +2,7 @@
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
 import { BALL, PITCH } from '../core/Config.js';
-import { stepBallSubsteps, predictTrajectory } from './Physics.js';
+import { stepBall, collideGoal } from './Physics.js';
 
 const R = BALL.R;
 const PRED_N = 40;
@@ -14,12 +14,14 @@ export class Ball {
     this.predTick = -1;
     this.kickId = 0;
     this.surface = 'soleado';
+    this.turf = 'auto';
     this.reset(0, 0);
   }
 
   reset(x, z) {
     this.x = x; this.y = R; this.z = z;
     this.vx = 0; this.vy = 0; this.vz = 0;
+    this.wx = 0; this.wy = 0; this.wz = 0;
     this.spinY = 0; this.lift = 0;
     this.owner = null;          // jugador que lo controla
     this.held = false;          // en las manos (portero o saque de banda)
@@ -34,7 +36,6 @@ export class Ball {
     this.passTarget = null;     // destinatario previsto
     this.shot = null;           // datos del tiro en curso
     this.offside = null;        // jugadores en fuera de juego en el momento del pase
-    this.touchBounceT = 0;      // tiempo restante de rebote físico tras recepción
     this.predTick = -1;
   }
 
@@ -46,31 +47,51 @@ export class Ball {
     return !this.owner;
   }
 
-  /** Paso de simulación. match recibe los avisos de bote / poste / red. */
+  /** Paso de simulación con sub-stepping adaptativo (evita túnel en tiros > 30 m/s y redes). */
   update(dt, match) {
     if (this.owner) {
-      if (this.touchBounceT > 0 && !this.held) {
-        this.touchBounceT = Math.max(0, this.touchBounceT - dt);
-        this.stepFreePhysics(dt, match);
-        return;
-      }
       this.followOwner(dt);
       return;
     }
     if (this.frozen) {
       this.vx = this.vy = this.vz = 0;
+      this.wx = this.wy = this.wz = 0;
       return;
     }
-    this.stepFreePhysics(dt, match);
-  }
-
-  stepFreePhysics(dt, match) {
-    const limX = PITCH.HL + PITCH.MARGIN_X - 0.6;
-    const limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
-    const env = match && match.ballEnvAt ? match.ballEnvAt(this.x, this.z) : null;
-    const res = stepBallSubsteps(this, 4, dt, this.surface, limX, limZ, env);
-    if (res.maxBounce > 2.2) match.onBallBounce(res.maxBounce);
-    if (res.goalEv) match.onBallFrame(res.goalEv, res.hit);
+    const n = this.speed > 24 ? 10 : BALL.SUBSTEPS;
+    const h = dt / n;
+    const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
+    const onNetHit = match && match.onBallNetImpact
+      ? (hx, hy, hz, hvx, hvy, hvz) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz)
+      : null;
+    for (let i = 0; i < n; i++) {
+      const px = this.x, py = this.y, pz = this.z;
+      const bounce = stepBall(this, h, this.surface, this.turf);
+      if (bounce > 2.2) match.onBallBounce(bounce);
+      const g = collideGoal(this, px, py, pz, onNetHit);
+      if (g) match.onBallFrame(g, this.hit);
+      // Vallas publicitarias: restitución + fricción tangencial con transferencia de spin
+      if (Math.abs(this.x) > limX && this.y < 1.1 && !this.inNet) {
+        const sgn = Math.sign(this.x);
+        this.x = sgn * limX;
+        if (this.vx * sgn > 0) {
+          this.vx *= -0.42;
+          this.vz *= 0.88;
+          this.spinY = Math.max(-1.6, Math.min(1.6, (this.spinY || 0) - sgn * this.vz * 0.04));
+          this.wy = this.spinY * 14.0;
+        }
+      }
+      if (Math.abs(this.z) > limZ && this.y < 1.1) {
+        const sgn = Math.sign(this.z);
+        this.z = sgn * limZ;
+        if (this.vz * sgn > 0) {
+          this.vz *= -0.42;
+          this.vx *= 0.88;
+          this.spinY = Math.max(-1.6, Math.min(1.6, (this.spinY || 0) + sgn * this.vx * 0.04));
+          this.wy = this.spinY * 14.0;
+        }
+      }
+    }
   }
 
   /** Conducción: el balón persigue un punto por delante del pie del jugador. */
@@ -115,6 +136,7 @@ export class Ball {
       this.y += (ty - this.y) * k;
       this.z += (tz - this.z) * k;
       this.vx = o.vx; this.vy = 0; this.vz = o.vz;
+      this.wx = 0; this.wy = 0; this.wz = 0;
       return;
     }
     const sp = o.speed;
@@ -137,32 +159,104 @@ export class Ball {
       const dur = o.feintDur || 0.5;
       const p = Math.max(0, Math.min(1, 1 - o.feintT / dur));
       const side = o.feintSide || 1;
+      const knd = o.feintKind || '';
       let lead = 0.42 + sp * 0.05;
       let lat = 0;
-      if (o.aux === 1) { // Recorte / Amago
-        lead = 0.38 + p * 0.25;
-        lat = side * Math.sin(p * Math.PI) * 0.34;
-      } else if (o.aux === 2) { // Bicicleta (Stepovers)
-        lead = 0.46 + sp * 0.05;
-        lat = Math.sin(p * Math.PI * 3) * 0.14;
-      } else if (o.aux === 3) { // Elástico: afuera -> adentro rápido
-        lead = 0.42 + p * 0.22;
-        lat = side * (p < 0.45 ? (p / 0.45) * 0.34 : 0.34 - ((p - 0.45) / 0.55) * 0.62);
-      } else if (o.aux === 4) { // Ruleta 360: gira alrededor del cuerpo
-        const ang = o.facing + side * p * Math.PI * 2;
-        tx = o.x + Math.cos(ang) * 0.34;
-        tz = o.z + Math.sin(ang) * 0.34;
-        lead = -1;
-      } else if (o.aux === 5) { // La Croqueta: desplazamiento lateral limpio entre pies
-        lead = 0.4 + p * 0.28;
-        lat = side * (-0.28 + p * 0.66);
-      } else if (o.aux === 6) { // Autopase / Sombrero / Rainbow flick
-        const rainbow = o.feintKind === 'rainbow';
-        lead = rainbow ? (0.36 + p * 0.88) : (0.45 + p * 0.68);
-        ty = R + Math.sin(p * Math.PI) * (rainbow ? 1.15 : 0.72);
-      } else if (o.aux === 7) { // Pisar balón / Drag-back
-        lead = 0.2 + Math.sin(p * Math.PI) * 0.18;
-        lat = side * p * 0.22;
+      if (o.aux === 1) { // Recorte / Amago / Caños (Pannas)
+        if (knd === 'cano_pisado' || knd === 'cano_con_arrastre') {
+          lead = p < 0.45 ? 0.24 : 0.24 + ((p - 0.45) / 0.55) * 0.92;
+          lat = side * (p < 0.45 ? Math.sin((p / 0.45) * Math.PI) * 0.24 : 0);
+        } else if (knd === 'cano_de_espuela' || knd === 'cano_de_rabona') {
+          lead = p < 0.35 ? 0.2 : 0.2 + ((p - 0.35) / 0.65) * 0.95;
+          lat = side * Math.sin(p * Math.PI) * 0.22;
+        } else if (knd === 'cano_aereo') {
+          lead = 0.34 + p * 0.78;
+          ty = R + Math.sin(p * Math.PI) * 0.36;
+        } else {
+          lead = 0.38 + p * 0.25;
+          lat = side * Math.sin(p * Math.PI) * 0.34;
+        }
+      } else if (o.aux === 2) { // Bicicletas y Tijeras
+        if (knd === 'bicicleta_inversa') {
+          lead = 0.44 + sp * 0.05;
+          lat = -Math.sin(p * Math.PI * 2.5) * 0.18;
+        } else if (knd === 'tijera_corta') {
+          lead = 0.38 + p * 0.35;
+          lat = side * (p < 0.5 ? -0.18 : 0.34);
+          ty = R + Math.sin(p * Math.PI) * 0.08;
+        } else if (knd === 'amago_elastico_tijera') {
+          lead = 0.42 + p * 0.32;
+          lat = side * (p < 0.45 ? Math.sin(p * Math.PI * 4) * 0.14 : -0.28 + ((p - 0.45) / 0.55) * 0.62);
+        } else if (knd === 'finta_de_tiro_suela') {
+          lead = p < 0.5 ? 0.52 - p * 0.36 : 0.34 + (p - 0.5) * 0.45;
+          lat = side * (p < 0.5 ? 0.1 : -0.32);
+        } else {
+          lead = 0.46 + sp * 0.05;
+          lat = Math.sin(p * Math.PI * 3.5) * 0.16;
+        }
+      } else if (o.aux === 3) { // Elásticos, Cola de Vaca, Hocus Pocus, Rabona falsa
+        if (knd === 'elastico_inverso') {
+          lead = 0.42 + p * 0.24;
+          lat = side * (p < 0.45 ? -(p / 0.45) * 0.32 : -0.32 + ((p - 0.45) / 0.55) * 0.64);
+        } else if (knd === 'cola_de_vaca') {
+          const ang = o.facing + side * (-0.55 + p * 2.05);
+          const rad = 0.42 + Math.sin(p * Math.PI) * 0.18;
+          tx = o.x + Math.cos(ang) * rad;
+          tz = o.z + Math.sin(ang) * rad;
+          lead = -1;
+        } else if (knd === 'doble_elastico') {
+          lead = 0.4 + p * 0.28;
+          lat = side * Math.sin(p * Math.PI * 2.5) * 0.36;
+        } else if (knd === 'hocus_pocus' || knd === 'rabona_falsa') {
+          lead = p < 0.4 ? 0.18 : 0.18 + ((p - 0.4) / 0.6) * 0.52;
+          lat = side * (p < 0.4 ? -0.28 : -0.28 + ((p - 0.4) / 0.6) * 0.68);
+        } else {
+          lead = 0.42 + p * 0.22;
+          lat = side * (p < 0.45 ? (p / 0.45) * 0.34 : 0.34 - ((p - 0.45) / 0.55) * 0.62);
+        }
+      } else if (o.aux === 4) { // Ruletas, Giros de Pívot, Cruyff, McGeady
+        if (knd === 'giro_cruyff_sala' || knd === 'finta_puntera_tacon') {
+          lead = p < 0.4 ? 0.48 - p * 0.7 : 0.2 + (p - 0.4) * 0.48;
+          lat = side * (p < 0.4 ? 0 : (p - 0.4) * 0.75);
+        } else if (knd === 'giro_de_pivot' || knd === 'media_ruleta_espaldas') {
+          const ang = o.facing + side * (Math.PI + p * Math.PI);
+          tx = o.x + Math.cos(ang) * 0.32;
+          tz = o.z + Math.sin(ang) * 0.32;
+          lead = -1;
+        } else {
+          const ang = o.facing + side * p * Math.PI * 2;
+          tx = o.x + Math.cos(ang) * 0.34;
+          tz = o.z + Math.sin(ang) * 0.34;
+          lead = -1;
+        }
+      } else if (o.aux === 5) { // Croquetas, Serpiente y Cambios de Ritmo
+        if (knd === 'croqueta_doble_sala' || knd === 'serpiente_sala') {
+          lead = 0.38 + p * 0.34;
+          lat = side * Math.sin(p * Math.PI * 2.2) * 0.34;
+        } else if (knd === 'croqueta_de_suela') {
+          lead = p < 0.6 ? 0.36 + p * 0.25 : 0.51 - (p - 0.6) * 0.22;
+          lat = side * (-0.28 + Math.min(1, p / 0.65) * 0.64);
+        } else {
+          lead = 0.4 + p * 0.28;
+          lat = side * (-0.28 + p * 0.66);
+        }
+      } else if (o.aux === 6) { // Aéreos: Lambretta, Espuela Ricardinho, Sombrero, Espaldinha
+        const high = knd === 'rainbow' || knd === 'lambretta_falcao' || knd === 'espuela_ricardinho' || knd === 'sombrero_invertido';
+        const peak = knd === 'espuela_ricardinho' ? 1.26 : high ? 1.16 : knd === 'vaselina_cortita' ? 0.56 : 0.78;
+        lead = high ? (0.34 + p * 0.92) : (0.42 + p * 0.72);
+        lat = knd === 'espaldinha_control' ? side * Math.sin(p * Math.PI) * 0.32 : 0;
+        ty = R + Math.sin(p * Math.PI) * peak;
+      } else if (o.aux === 7) { // Pisa y Arrastre (Suela), Freno en V, La Boba
+        if (knd === 'freno_en_v' || knd === 'bobo_d_alessandro') {
+          lead = p < 0.42 ? 0.36 - p * 0.65 : 0.08 + ((p - 0.42) / 0.58) * 0.58;
+          lat = side * (p < 0.42 ? 0 : ((p - 0.42) / 0.58) * 0.48);
+        } else if (knd === 'arrastre_doble') {
+          lead = 0.3 + Math.sin(p * Math.PI) * 0.22;
+          lat = side * Math.sin(p * Math.PI * 2) * 0.34;
+        } else {
+          lead = 0.22 + Math.sin(p * Math.PI) * 0.2;
+          lat = side * (-0.22 + p * 0.58);
+        }
       }
       if (lead >= 0) {
         tx = o.x + fx * lead - fz * lat;
@@ -180,10 +274,9 @@ export class Ball {
       const touchLead = sprinting ? 0.14 + (1 - control) * 0.17 : 0.072;
       const knockBoost = o.knockOnT > 0 ? 0.56 * (o.knockOnT / 0.38) : 0;
       const soft = o.softTouchT > 0;
-      const imbLead = o.imbalanceT > 0 ? Math.min(0.28, o.imbalanceT * 0.65) : 0;
-      const lead = (soft
+      const lead = soft
         ? (0.32 + sp * 0.062)
-        : (0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost)) + imbLead;
+        : (0.33 + sp * (sprinting ? 0.094 : 0.07) + touch * sp * touchLead + knockBoost);
       const latAmp = sprinting ? 0.048 : 0.092;
       const footSign = (o.data.number % 4 === 0) ? -1 : 1;
       const lat = (Math.sin(o.runPhase) * latAmp + footSign * 0.042) * Math.min(1, sp / 2.0);
@@ -191,8 +284,7 @@ export class Ball {
       tz = o.z + fz * lead + fx * lat;
       if (sp > 2.8 && !soft) ty = R + Math.max(0, strideSin) * 0.022 * Math.min(1, sp / 6.5);
     }
-    const baseFastK = o.feintT > 0 || o.agile ? 21 : o.softTouchT > 0 ? (10.5 + o.a.control * 0.05) : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
-    const fastK = o.imbalanceT > 0 ? baseFastK * 0.78 : baseFastK;
+    const fastK = o.feintT > 0 || o.agile ? 21 : o.softTouchT > 0 ? (10.5 + o.a.control * 0.05) : (o.knockOnT > 0 ? 11.5 : 13.5 + o.a.regate * 0.13 - (sprinting ? 1.4 : 0));
     const k = 1 - Math.exp(-fastK * dt);
     const nx = this.x + (tx - this.x) * k, nz = this.z + (tz - this.z) * k;
     this.vx = (nx - this.x) / dt;
@@ -200,6 +292,9 @@ export class Ball {
     this.x = nx; this.z = nz;
     this.y = this.y + (ty - this.y) * (1 - Math.exp(-20 * dt));
     this.vy = 0;
+    this.wz = this.vx / R;
+    this.wx = -this.vz / R;
+    this.wy = 0;
     this.spinY = 0; this.lift = 0;
   }
 
@@ -208,7 +303,17 @@ export class Ball {
     const p = this.pred;
     if (this.predTick === tick) return p;
     this.predTick = tick;
-    predictTrajectory(this, PRED_N, PRED_DT, 5, p.x, p.y, p.z);
+    const s = {
+      x: this.x, y: this.y, z: this.z,
+      vx: this.vx, vy: this.vy, vz: this.vz,
+      wx: this.wx || 0, wy: this.wy || 0, wz: this.wz || 0,
+      spinY: this.spinY, lift: this.lift,
+    };
+    const sub = 5, h = PRED_DT / sub;
+    for (let i = 0; i < PRED_N; i++) {
+      p.x[i] = s.x; p.y[i] = s.y; p.z[i] = s.z;
+      for (let k = 0; k < sub; k++) stepBall(s, h, this.surface, this.turf);
+    }
     return p;
   }
 }

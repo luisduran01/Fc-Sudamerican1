@@ -189,10 +189,11 @@ export class AudioEngine {
     }
   }
 
-  feint(kind = 'cut') {
+  feint(kind = 'cut', aerial = false) {
     if (!this.ctx) return;
+    const isHigh = aerial || kind === 'sombrero' || kind === 'rainbow' || kind === 'lambretta_falcao' || kind === 'espuela_ricardinho';
     this.burst(this.sfxBus, {
-      freq: kind === 'sombrero' ? 1400 : 880, f2: 1950, q: 1.2, a: 0.01, d: 0.09, peak: 0.14, type: 'bandpass',
+      freq: isHigh ? 1420 : 880, f2: isHigh ? 2450 : 1950, q: 1.2, a: 0.01, d: 0.09, peak: 0.14, type: 'bandpass',
     });
   }
 

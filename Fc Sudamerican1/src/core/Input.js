@@ -1,5 +1,6 @@
 // Entrada de teclado, mando (Gamepad API) y controles táctiles en pantalla.
-// Traduce teclas físicas, botones del mando y gestos táctiles a acciones del juego.
+// Traduce teclas físicas, botones del mando (presets FIFA Clásico / Alternativo
+// modificables) y gestos táctiles a acciones del juego.
 
 export const DEFAULT_KEYMAP = {
   KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
@@ -82,6 +83,101 @@ export const P2_KEYMAP = {
   Backslash: 'tacticPreset',
 };
 
+export const GAMEPAD_PRESETS = {
+  alternativo: {
+    id: 'alternativo',
+    name: 'CONFIGURACIÓN 1',
+    desc: 'Disparo en □/X · Centro en ○/B · Sprint R2/RT',
+    buttons: {
+      pass: 0,         // A / ✕
+      lob: 1,          // B / ○
+      shoot: 2,        // X / □
+      through: 3,      // Y / △
+      switch: 4,       // LB / L1
+      feint: 5,        // RB / R1
+      shield: 6,       // LT / L2
+      sprint: 7,       // RT / R2
+      camNext: 8,      // Back / Share
+      pause: 9,        // Start / Options
+      jump: 10,        // L3
+      skill: 11,       // R3
+      offsideTrap: 12, // D-Pad ↑
+      teamPress: 13,   // D-Pad ↓
+      mentDown: 14,    // D-Pad ←
+      mentUp: 15,      // D-Pad →
+    },
+  },
+  clasico: {
+    id: 'clasico',
+    name: 'CONFIGURACIÓN 2',
+    desc: 'Disparo en ○/B · Centro en □/X · Sprint R2/RT',
+    buttons: {
+      pass: 0,         // A / ✕
+      shoot: 1,        // B / ○
+      lob: 2,          // X / □
+      through: 3,      // Y / △
+      switch: 4,       // LB / L1
+      feint: 5,        // RB / R1
+      shield: 6,       // LT / L2
+      sprint: 7,       // RT / R2
+      camNext: 8,      // Back / Share
+      pause: 9,        // Start / Options
+      jump: 10,        // L3
+      skill: 11,       // R3
+      offsideTrap: 12, // D-Pad ↑
+      teamPress: 13,   // D-Pad ↓
+      mentDown: 14,    // D-Pad ←
+      mentUp: 15,      // D-Pad →
+    },
+  },
+};
+
+export const GAMEPAD_BUTTON_LABELS = {
+  xbox: {
+    0: 'A', 1: 'B', 2: 'X', 3: 'Y',
+    4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT',
+    8: 'VIEW', 9: 'MENU', 10: 'L3', 11: 'R3',
+    12: 'CRUCETA ↑', 13: 'CRUCETA ↓', 14: 'CRUCETA ←', 15: 'CRUCETA →',
+  },
+  ps: {
+    0: '✕', 1: '○', 2: '□', 3: '△',
+    4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2',
+    8: 'SHARE', 9: 'OPTIONS', 10: 'L3', 11: 'R3',
+    12: 'CRUCETA ↑', 13: 'CRUCETA ↓', 14: 'CRUCETA ←', 15: 'CRUCETA →',
+  },
+};
+
+export function gamepadButtonLabel(btnIdx, style = 'xbox') {
+  if (btnIdx === undefined || btnIdx === null || btnIdx < 0) return '—';
+  const tbl = GAMEPAD_BUTTON_LABELS[style] || GAMEPAD_BUTTON_LABELS.xbox;
+  return tbl[btnIdx] || `BTN ${btnIdx}`;
+}
+
+export const GAMEPAD_ACTIONS = [
+  { action: 'pass', label: 'Pase raso / Pared (+L1) · Entrada de pie', group: 'principal' },
+  { action: 'shoot', label: 'Disparo / Vaselina (+L1) / Colocado (+R1) · Deslizante', group: 'principal' },
+  { action: 'lob', label: 'Centro / Pase largo / Tenso (+R1) · Despeje', group: 'principal' },
+  { action: 'through', label: 'Pase al hueco / Salida portero (mantener en def.)', group: 'principal' },
+  { action: 'sprint', label: 'Sprint / Autopase (×2)', group: 'principal' },
+  { action: 'shield', label: 'Proteger balón / Trivela (+Tiro) / Jockey (Contención)', group: 'principal' },
+  { action: 'switch', label: 'Cambiar jugador / Modificador Vaselina y Pared 1-2', group: 'principal' },
+  { action: 'feint', label: 'Recorte / Tiro colocado (+Tiro) · Presión 2.º jugador', group: 'principal' },
+  { action: 'jump', label: 'Salto manual / Disputa aérea', group: 'avanzado' },
+  { action: 'skill', label: 'Regates especiales (también con Stick Derecho)', group: 'avanzado' },
+  { action: 'gkRush', label: 'Salida manual del portero (botón dedicado)', group: 'avanzado' },
+  { action: 'chip', label: 'Vaselina directa (botón dedicado)', group: 'avanzado' },
+  { action: 'powerShot', label: 'Disparo potente / Folha seca (o L1+R1+Tiro)', group: 'avanzado' },
+  { action: 'outsideShot', label: 'Trivela / Disparo exterior (o L2+Tiro)', group: 'avanzado' },
+  { action: 'callRun', label: 'Pedir desmarque de compañero', group: 'avanzado' },
+  { action: 'oneTwo', label: 'Pared 1-2 directa', group: 'avanzado' },
+  { action: 'camNext', label: 'Cambiar cámara en directo', group: 'tactica' },
+  { action: 'pause', label: 'Pausa del partido', group: 'tactica' },
+  { action: 'offsideTrap', label: 'Trampa del fuera de juego', group: 'tactica' },
+  { action: 'teamPress', label: 'Presión alta del equipo', group: 'tactica' },
+  { action: 'mentDown', label: 'Mentalidad más defensiva', group: 'tactica' },
+  { action: 'mentUp', label: 'Mentalidad más ofensiva', group: 'tactica' },
+];
+
 export const CONTROLS_HELP = {
   ataque: [
     ['W A S D', 'Moverse'],
@@ -133,36 +229,35 @@ export const CONTROLS_HELP = {
   ],
 };
 
-const GP_BUTTONS = {
-  0: 'pass',
-  1: 'shoot',
-  2: 'lob',
-  3: 'through',
-  4: 'switch',
-  5: 'sprint',
-  6: 'shield',
-  7: 'gkRush',
-  9: 'pause',
-};
-
 export class Input {
   constructor(bindings = {}, opts = {}) {
     this.customBindings = bindings || {};
     this.baseKeymap = opts.keymap ? { ...opts.keymap } : { ...DEFAULT_KEYMAP };
     this.allowMouse = opts.mouse !== false;
     this.padIndex = opts.padIndex ?? 0;
+    this.gamepadPreset = opts.gamepadPreset && GAMEPAD_PRESETS[opts.gamepadPreset] ? opts.gamepadPreset : 'alternativo';
+    this.gamepadBindings = opts.gamepadBindings ? { ...opts.gamepadBindings } : {};
+    this.gamepadDpadMove = !!opts.gamepadDpadMove;
     this.splitMode = false;
     this.keymap = {};
+    this.padMap = {};
     this.applyBindings();
+    this.applyGamepadBindings();
     this.keys = new Set();
     this.padKeys = new Set();
     this.touchKeys = new Set();
     this.pressedQ = new Set();
     this.releasedQ = new Set();
     this.enabled = true;
+    this.padUsing = false;
+    this.padListener = null;
     this._move = { x: 0, z: 0 };
     this._padMove = { x: 0, z: 0 };
     this._touchMove = { x: 0, z: 0 };
+    this._rsDir = { x: 0, z: 0 };
+    this._rsActive = false;
+    this._rsSkill = false;
+    this._prevRawPad = new Uint8Array(20);
     this._lastPadPoll = -1;
     this.listeners = [];
     this._down = (e) => this.onKey(e, true);
@@ -193,6 +288,111 @@ export class Input {
     }
   }
 
+  applyGamepadBindings() {
+    const preset = GAMEPAD_PRESETS[this.gamepadPreset] || GAMEPAD_PRESETS.alternativo;
+    const actionToBtn = { ...preset.buttons };
+    if (this.gamepadDpadMove) {
+      for (const [act, b] of Object.entries(actionToBtn)) {
+        if (b >= 12 && b <= 15) delete actionToBtn[act];
+      }
+    }
+    for (const [action, btn] of Object.entries(this.gamepadBindings)) {
+      if (btn === null || btn === -1) {
+        delete actionToBtn[action];
+      } else if (typeof btn === 'number' && Number.isFinite(btn) && btn >= 0) {
+        for (const [otherAct, otherBtn] of Object.entries(actionToBtn)) {
+          if (otherBtn === btn) delete actionToBtn[otherAct];
+        }
+        actionToBtn[action] = btn;
+      }
+    }
+    this.padMap = {};
+    for (const [action, btn] of Object.entries(actionToBtn)) {
+      this.padMap[btn] = action;
+    }
+  }
+
+  setGamepadConfig({ preset, bindings, dpadMove } = {}) {
+    if (preset && GAMEPAD_PRESETS[preset]) this.gamepadPreset = preset;
+    if (bindings && typeof bindings === 'object') this.gamepadBindings = { ...bindings };
+    if (dpadMove !== undefined) this.gamepadDpadMove = !!dpadMove;
+    this.applyGamepadBindings();
+    this.padKeys.clear();
+  }
+
+  gamepadBindingsMap() {
+    const out = {};
+    for (const [btnStr, action] of Object.entries(this.padMap)) {
+      out[action] = Number(btnStr);
+    }
+    return out;
+  }
+
+  hasCustomGamepadBindings() {
+    return Object.keys(this.gamepadBindings).length > 0;
+  }
+
+  rebindGamepad(action, btnIndex) {
+    if (!action || typeof btnIndex !== 'number' || btnIndex < 0) return;
+    // Si otra acción estaba asignada a este botón en el preset base, la liberamos o intercambiamos
+    const prevAction = this.padMap[btnIndex];
+    const oldBtnForAction = this.gamepadBindingsMap()[action];
+    if (prevAction && prevAction !== action && oldBtnForAction !== undefined) {
+      this.gamepadBindings[prevAction] = oldBtnForAction;
+    } else if (prevAction && prevAction !== action) {
+      this.gamepadBindings[prevAction] = -1;
+    }
+    this.gamepadBindings[action] = btnIndex;
+    this.applyGamepadBindings();
+    this.padKeys.clear();
+  }
+
+  clearGamepadBinding(action) {
+    if (!action) return;
+    this.gamepadBindings[action] = -1;
+    this.applyGamepadBindings();
+    this.padKeys.clear();
+  }
+
+  restoreGamepadDefaults(preset) {
+    if (preset && GAMEPAD_PRESETS[preset]) this.gamepadPreset = preset;
+    this.gamepadBindings = {};
+    this.applyGamepadBindings();
+    this.padKeys.clear();
+  }
+
+  captureNextGamepadButton(cb) {
+    this.padListener = cb || null;
+    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+      const gp = this.getActiveGamepad();
+      if (gp && gp.buttons) {
+        for (let i = 0; i < gp.buttons.length && i < this._prevRawPad.length; i++) {
+          const b = gp.buttons[i];
+          this._prevRawPad[i] = b && (b.pressed || b.value > 0.45) ? 1 : 0;
+        }
+      }
+    }
+  }
+
+  getActiveGamepad() {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    if (!pads) return null;
+    const direct = pads[this.padIndex];
+    if (direct && direct.connected) return direct;
+    if (this.padIndex === 0) {
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) return pads[i];
+      }
+    }
+    return null;
+  }
+
+  connectedGamepadName() {
+    const gp = this.getActiveGamepad();
+    return gp ? gp.id : '';
+  }
+
   setSplitMode(on) {
     this.splitMode = !!on;
     this.applyBindings();
@@ -215,6 +415,7 @@ export class Input {
     const a = this.keymap[e.code];
     if (!a) return;
     e.preventDefault();
+    this.padUsing = false;
     if (down) {
       if (!this.keys.has(a)) {
         this.keys.add(a);
@@ -255,6 +456,7 @@ export class Input {
 
   setTouchAction(action, down) {
     if (!action) return;
+    this.padUsing = false;
     if (down) {
       if (!this.touchKeys.has(action)) {
         this.touchKeys.add(action);
@@ -272,29 +474,92 @@ export class Input {
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     if (now - this._lastPadPoll < 6) return;
     this._lastPadPoll = now;
-    const pads = navigator.getGamepads();
-    const gp = pads ? pads[this.padIndex] : null;
-    if (!gp || !gp.connected) {
+    const gp = this.getActiveGamepad();
+    if (!gp) {
       if (this.padKeys.size) this.padKeys.clear();
       this._padMove.x = 0;
       this._padMove.z = 0;
+      this._rsActive = false;
       return;
     }
-    const ax = gp.axes[0] || 0;
-    const az = gp.axes[1] || 0;
-    const dx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
-    const dz = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
-    let mx = Math.abs(ax) > 0.2 ? ax : dx;
-    let mz = Math.abs(az) > 0.2 ? az : dz;
-    const mag = Math.hypot(mx, mz);
-    if (mag > 1) { mx /= mag; mz /= mag; }
+
+    // Modo captura para asignar botones del mando desde el menú Controles
+    if (this.padListener && gp.buttons) {
+      for (let i = 0; i < gp.buttons.length && i < this._prevRawPad.length; i++) {
+        const b = gp.buttons[i];
+        const down = !!(b && (b.pressed || b.value > 0.45));
+        const was = this._prevRawPad[i] === 1;
+        this._prevRawPad[i] = down ? 1 : 0;
+        if (down && !was) {
+          const cb = this.padListener;
+          this.padListener = null;
+          this.padUsing = true;
+          cb(i);
+          return;
+        }
+      }
+      return;
+    }
+
+    if (gp.buttons) {
+      for (let i = 0; i < gp.buttons.length && i < this._prevRawPad.length; i++) {
+        const b = gp.buttons[i];
+        this._prevRawPad[i] = b && (b.pressed || b.value > 0.45) ? 1 : 0;
+      }
+    }
+
+    // Stick izquierdo con zona muerta radial progresiva + soporte opcional de cruceta
+    const rawX = gp.axes[0] || 0;
+    const rawZ = gp.axes[1] || 0;
+    const rawMag = Math.hypot(rawX, rawZ);
+    let mx = 0, mz = 0;
+    if (rawMag > 0.18) {
+      const scaled = Math.min(1, (rawMag - 0.18) / 0.82);
+      mx = (rawX / rawMag) * scaled;
+      mz = (rawZ / rawMag) * scaled;
+      this.padUsing = true;
+    } else if (this.gamepadDpadMove || (!this.padMap[12] && !this.padMap[13] && !this.padMap[14] && !this.padMap[15])) {
+      const dx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
+      const dz = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+      if (dx || dz) {
+        const dm = Math.hypot(dx, dz) || 1;
+        mx = dx / dm;
+        mz = dz / dm;
+        this.padUsing = true;
+      }
+    }
     this._padMove.x = mx;
     this._padMove.z = mz;
 
+    // Stick derecho: flick para activar regates FIFA (skill)
+    const rx = gp.axes[2] || 0;
+    const rz = gp.axes[3] || 0;
+    const rMag = Math.hypot(rx, rz);
+    let rsSkillEdge = false;
+    if (rMag > 0.68) {
+      if (!this._rsActive) {
+        this._rsActive = true;
+        this._rsDir.x = rx / rMag;
+        this._rsDir.z = rz / rMag;
+        rsSkillEdge = true;
+        this.padUsing = true;
+      }
+    } else if (rMag < 0.42) {
+      this._rsActive = false;
+    }
+
     const nextDown = new Set();
-    for (const [idxStr, action] of Object.entries(GP_BUTTONS)) {
+    for (const [idxStr, action] of Object.entries(this.padMap)) {
       const btn = gp.buttons[Number(idxStr)];
-      if (btn && (btn.pressed || btn.value > 0.45)) nextDown.add(action);
+      if (btn && (btn.pressed || btn.value > 0.45)) {
+        nextDown.add(action);
+        this.padUsing = true;
+      }
+    }
+    if (rsSkillEdge) {
+      this._rsSkill = true;
+      this.pressedQ.add('skill');
+      for (const fn of this.listeners.slice()) fn('skill', null);
     }
     for (const a of nextDown) {
       if (!this.padKeys.has(a)) {
@@ -319,6 +584,8 @@ export class Input {
     this.releasedQ.clear();
     this._touchMove.x = 0;
     this._touchMove.z = 0;
+    this._rsActive = false;
+    this._rsSkill = false;
   }
 
   activeSet() {
@@ -332,6 +599,7 @@ export class Input {
   down(a) {
     return this.enabled && (this.keys.has(a) || this.padKeys.has(a) || this.touchKeys.has(a));
   }
+  isPadDown(a) { return this.enabled && this.padKeys.has(a); }
   pressed(a) { return this.enabled && this.pressedQ.has(a); }
   released(a) { return this.enabled && this.releasedQ.has(a); }
 
@@ -377,6 +645,7 @@ export class Input {
   endStep() {
     this.pressedQ.clear();
     this.releasedQ.clear();
+    this._rsSkill = false;
   }
 
   dispose() {

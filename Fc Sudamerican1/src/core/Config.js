@@ -12,25 +12,38 @@ export const PITCH = {
 
 export const BALL = {
   R: 0.11,
+  MASS: 0.43,         // kg (balón FIFA oficial)
+  INERTIA: 0.00315,   // kg·m² (esfera presurizada hueca ≈ 0.61·m·R²)
   G: 9.81,
+  SUBSTEPS: 6,        // sub-stepping fijo para evitar túnel a alta velocidad
   DRAG: 0.0068,       // resistencia del aire (cuadrática)
-  REST: 0.54,         // rebote vertical
+  REST: 0.54,         // restitución vertical base
   BOUNCE_FRICTION: 0.72,
+  STATIC_MU: 0.62,    // fricción estática balón-césped
+  KINETIC_MU: 0.46,   // fricción cinética al deslizar/botar
   ROLL_A: 1.25,       // frenada constante al rodar
   ROLL_K: 0.115,      // frenada proporcional a la velocidad
-  MAGNUS: 0.62,       // efecto lateral continuo proporcional al spin y la velocidad
-  LIFT: 0.27,         // sustentación o caída por topspin/backspin
-  SPIN_DECAY: 0.44,
-  ROLL_CURL: 0.085,   // curva residual al rodar con efecto
-  BOUNCE_SPIN_TRANSFER: 0.24, // transferencia lateral del spin al botar
+  MAGNUS: 0.45,       // efecto lateral realista (rosca / trivela / centros)
+  MAGNUS_3D: 0.032,   // acoplamiento (ω × v) desde velocidad angular en rad/s
+  LIFT: 0.25,         // sustentación o caída por topspin
+  SPIN_DECAY: 0.46,
 };
 
-export const TURF = {
-  NX: 42,
-  NZ: 28,
-  CELL_W: 105 / 42,
-  CELL_D: 68 / 28,
+export const TURF_CONDITIONS = {
+  auto: { id: 'auto', name: 'SEGÚN CLIMA', rollA: 1, rollK: 1, rest: 1, bounceFric: 1, mu: 1, grip: 1, moisture: 0.25 },
+  seco: { id: 'seco', name: 'SECO RÁPIDO', rollA: 0.86, rollK: 0.88, rest: 1.07, bounceFric: 0.96, mu: 1.06, grip: 1.05, moisture: 0.05 },
+  normal: { id: 'normal', name: 'ÓPTIMO', rollA: 1, rollK: 1, rest: 1, bounceFric: 1, mu: 1, grip: 1, moisture: 0.22 },
+  mojado: { id: 'mojado', name: 'MOJADO / RIEGO', rollA: 0.76, rollK: 0.82, rest: 0.88, bounceFric: 1.14, mu: 0.72, grip: 0.85, moisture: 0.88 },
+  pesado: { id: 'pesado', name: 'PESADO / BARRO', rollA: 1.42, rollK: 1.32, rest: 0.76, bounceFric: 0.82, mu: 1.18, grip: 0.76, moisture: 0.74 },
 };
+
+export function resolveTurf(turf = 'auto', weather = 'soleado') {
+  if (turf && turf !== 'auto' && TURF_CONDITIONS[turf]) return TURF_CONDITIONS[turf];
+  if (weather === 'lluvia') return TURF_CONDITIONS.mojado;
+  if (weather === 'nieve') return TURF_CONDITIONS.pesado;
+  if (weather === 'despejado' || weather === 'tarde') return TURF_CONDITIONS.seco;
+  return TURF_CONDITIONS.normal;
+}
 
 export const SIM_DT = 1 / 60;
 

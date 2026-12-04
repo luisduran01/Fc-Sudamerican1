@@ -2,9 +2,16 @@
 // ajustes del partido, multijugador (online WebSocket + 2 jugadores local), pausa, descanso y final.
 
 import { TEAMS, POS_LABEL, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
+import { TURF_CONDITIONS } from '../core/Config.js';
 import { FORMATIONS, FORMATION_NAMES, pickLineup } from '../data/Formations.js';
 import { MENTALITIES, SLIDERS, DIFFICULTIES, DIFFICULTY_ORDER, tacticsFromStyle, presetForMentality } from '../match/Tactics.js';
-import { CONTROLS_HELP } from '../core/Input.js';
+import {
+  CONTROLS_HELP,
+  GAMEPAD_PRESETS,
+  GAMEPAD_ACTIONS,
+  gamepadButtonLabel,
+} from '../core/Input.js';
+import { FUTSAL_CATEGORIES, FUTSAL_SKILLS } from '../match/FutsalSkills.js';
 import { CAMERA_STYLES } from '../render/Camera.js';
 import { ACHIEVEMENTS } from '../core/SaveSystem.js';
 import { crestURL } from '../render/Crests.js';
@@ -54,6 +61,7 @@ export class UI {
     this.focusIdx = 0;
     this.state = {};
     this.rebinding = null;
+    this.rebindingPad = null;
     this._unsubNet = null;
     root.addEventListener('click', (e) => {
       const el = e.target.closest('[data-act]');
@@ -122,6 +130,15 @@ export class UI {
 
   onKey(e) {
     if (!this.screen || e === this.skipEvent) return;
+    if (this.rebindingPad) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        this.game.input.captureNextGamepadButton(null);
+        this.rebindingPad = null;
+        this.controls(this._controlsBack);
+        return;
+      }
+    }
     if (this.rebinding) {
       e.preventDefault();
       if (e.code === 'Escape') {
@@ -294,6 +311,7 @@ export class UI {
           difficulty: s.difficulty,
           halfMinutes: s.halfMinutes,
           stadiumWeather: s.stadiumWeather || (s.night ? 'noche' : 'soleado'),
+          turfCondition: s.turfCondition || 'auto',
           tiebreaker: s.tiebreaker || 'none',
           userSide: last.side === 1 ? 1 : 0,
           night: s.night,
@@ -724,6 +742,11 @@ export class UI {
           <b>${(WEATHER.find((w) => w[0] === cfg.stadiumWeather) || WEATHER[4])[1]}</b>
           ${isHost ? '<button class="arrow sm" data-act="weather" data-arg="1">▶</button>' : ''}
         </span></div>
+        <div class="row"><span class="row-l">CÉSPED</span><span class="row-v">
+          ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="-1">◀</button>' : ''}
+          <b>${(TURF_CONDITIONS[cfg.turfCondition || 'auto'] || TURF_CONDITIONS.auto).name}</b>
+          ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="1">▶</button>' : ''}
+        </span></div>
         <div class="row"><span class="row-l">DESEMPATE</span><span class="row-v">
           ${isHost ? '<button class="arrow sm" data-act="tie" data-arg="-1">◀</button>' : ''}
           <b>${(TIEBREAKERS.find((t) => t[0] === (cfg.tiebreaker || 'none')) || TIEBREAKERS[0])[1]}</b>
@@ -775,6 +798,7 @@ export class UI {
       away: (d) => cycTeam('awayId', d),
       dur: (d) => net.updateConfig({ halfMinutes: cycArr(DURATIONS, cfg.halfMinutes, d) }),
       weather: (d) => net.updateConfig({ stadiumWeather: cycArr(WEATHER.map((w) => w[0]), cfg.stadiumWeather, d) }),
+      turf: (d) => net.updateConfig({ turfCondition: cycArr(Object.keys(TURF_CONDITIONS), cfg.turfCondition || 'auto', d) }),
       tie: (d) => net.updateConfig({ tiebreaker: cycArr(TIEBREAKERS.map((t) => t[0]), cfg.tiebreaker || 'none', d) }),
       swap: () => net.swapSides(),
       'h-form': (d) => {
@@ -1068,6 +1092,8 @@ export class UI {
     const set = (k, v) => { g.save.setSetting(k, v); redraw(); };
     const cyc = (list, cur, d) => list[(list.indexOf(cur) + Number(d) + list.length) % list.length];
     const camIds = Object.keys(CAMERA_STYLES);
+    const turfKeys = Object.keys(TURF_CONDITIONS);
+    const curTurf = s.turfCondition || 'auto';
     this.render('setup', `
       <header class="head setup-head"><div class="setup-kicker">MATCH CENTER / ÚLTIMA DECISIÓN</div><span class="head-step">03 — 03</span><h1>CONFIGURA EL PARTIDO</h1><div class="setup-status"><i></i> TODO LISTO PARA SALIR</div></header>
       <div class="setup-context"><span>PARÁMETROS DE ENCUENTRO</span><b>ELIGE EL NIVEL DE RETO Y EL AMBIENTE DEL ESTADIO</b><em>FC SUDAMERICAN1 / 2026</em></div>
@@ -1082,6 +1108,7 @@ export class UI {
         <div class="opts">
           <div class="row" data-nav data-adj="dur"><span class="row-l">DURACIÓN</span><span class="row-v"><button class="arrow sm" data-act="dur" data-arg="-1">◀</button><b>${s.halfMinutes} MIN POR PARTE</b><button class="arrow sm" data-act="dur" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="weather"><span class="row-l">ESTADIO / CLIMA</span><span class="row-v"><button class="arrow sm" data-act="weather" data-arg="-1">◀</button><b>${(WEATHER.find((w) => w[0] === (s.stadiumWeather || (s.night ? 'noche' : 'soleado'))) || WEATHER[2])[1]}</b><button class="arrow sm" data-act="weather" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="turf"><span class="row-l">ESTADO DEL CÉSPED</span><span class="row-v"><button class="arrow sm" data-act="turf" data-arg="-1">◀</button><b>${(TURF_CONDITIONS[curTurf] || TURF_CONDITIONS.auto).name}</b><button class="arrow sm" data-act="turf" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="tie"><span class="row-l">DESEMPATE</span><span class="row-v"><button class="arrow sm" data-act="tie" data-arg="-1">◀</button><b>${(TIEBREAKERS.find((t) => t[0] === (s.tiebreaker || 'none')) || TIEBREAKERS[0])[1]}</b><button class="arrow sm" data-act="tie" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="cam"><span class="row-l">CÁMARA</span><span class="row-v"><button class="arrow sm" data-act="cam" data-arg="-1">◀</button><b>${CAMERA_STYLES[s.camera] ? CAMERA_STYLES[s.camera].name : 'RETRANSMISIÓN'}</b><button class="arrow sm" data-act="cam" data-arg="1">▶</button></span></div>
           <button class="btn go big" data-nav data-act="play">¡AL CAMPO! ▶</button>
@@ -1093,6 +1120,7 @@ export class UI {
       dur: (d) => set('halfMinutes', cyc(DURATIONS, s.halfMinutes, d)),
       night: () => set('night', !s.night),
       weather: (d) => set('stadiumWeather', cyc(WEATHER.map((w) => w[0]), s.stadiumWeather || (s.night ? 'noche' : 'soleado'), d)),
+      turf: (d) => set('turfCondition', cyc(turfKeys, curTurf, d)),
       tie: (d) => set('tiebreaker', cyc(TIEBREAKERS.map((t) => t[0]), s.tiebreaker || 'none', d)),
       cam: (d) => set('camera', cyc(camIds, s.camera, d)),
       play: () => { g.audio.ui('ok'); this.launch(); },
@@ -1118,6 +1146,7 @@ export class UI {
       home, away, homeTactics: tacOf(home), awayTactics: tacOf(away),
       homeKit: sel.homeKit, awayKit: sel.awayKit === 'auto' ? undefined : sel.awayKit,
       difficulty: s.difficulty, halfMinutes: s.halfMinutes, stadiumWeather: s.stadiumWeather || (s.night ? 'noche' : 'soleado'),
+      turfCondition: s.turfCondition || 'auto',
       tiebreaker: s.tiebreaker || 'none',
       startMode,
       userSide: is2p ? 0 : sel.side, night: s.night,
@@ -1188,36 +1217,271 @@ export class UI {
 
   controls(onBack) {
     this._controlsBack = onBack;
+    const g = this.game;
+    const inp = g.input;
+    const s = g.save.settings;
+    const tab = this.state.controlsTab || 'gamepad';
+    const presetId = (s.gamepadPreset && GAMEPAD_PRESETS[s.gamepadPreset]) ? s.gamepadPreset : 'alternativo';
+    const preset = GAMEPAD_PRESETS[presetId];
+    const padStyle = s.gamepadStyle === 'ps' ? 'ps' : 'xbox';
+    const dpadMove = !!s.gamepadDpadMove;
+    const padMap = inp.gamepadBindingsMap();
+    const padConnected = inp.connectedGamepadName();
+
+    const closeControls = () => {
+      this.rebinding = null;
+      this.rebindingPad = null;
+      inp.captureNextGamepadButton(null);
+      if (onBack) onBack();
+    };
+
     const bindingLabel = (action) => {
-      const code = this.game.input.bindings()[action] || '—';
+      const code = inp.bindings()[action] || '—';
       return code.replace('Key', '').replace('Arrow', '').replace('Left', ' L').replace('Right', ' R');
     };
+
+    const renderPadRow = (item) => {
+      const curBtn = padMap[item.action];
+      const capturing = this.rebindingPad === item.action;
+      const lbl = capturing ? 'PULSA BOTÓN…' : gamepadButtonLabel(curBtn, padStyle);
+      return `<tr>
+        <td class="pad-bind-cell">
+          <button class="arrow sm" data-act="padStep" data-arg="${item.action}:-1" title="Botón anterior">◀</button>
+          <button class="key-edit pad-key${capturing ? ' capturing' : ''}" data-nav data-act="rebindPad" data-arg="${item.action}"><kbd>${esc(lbl)}</kbd></button>
+          <button class="arrow sm" data-act="padStep" data-arg="${item.action}:1" title="Siguiente botón">▶</button>
+          <button class="pad-clear" data-act="padClear" data-arg="${item.action}" title="Quitar asignación">✕</button>
+        </td>
+        <td>${esc(item.label)}</td>
+      </tr>`;
+    };
+
+    const mainPadRows = GAMEPAD_ACTIONS.filter((a) => a.group === 'principal');
+    const advPadRows = GAMEPAD_ACTIONS.filter((a) => a.group === 'avanzado');
+    const tacPadRows = GAMEPAD_ACTIONS.filter((a) => a.group === 'tactica');
+
+    const padView = `
+      <div class="pad-bar">
+        <div class="row" data-nav data-adj="padPreset">
+          <span class="row-l">CONFIGURACIÓN</span>
+          <span class="row-v">
+            <button class="arrow sm" data-act="padPreset" data-arg="-1">◀</button>
+            <b>${esc(preset.name)}${inp.hasCustomGamepadBindings() ? ' · EDITADO' : ''}</b>
+            <button class="arrow sm" data-act="padPreset" data-arg="1">▶</button>
+          </span>
+        </div>
+        <div class="row" data-nav data-adj="padStyle">
+          <span class="row-l">BOTONES</span>
+          <span class="row-v">
+            <button class="arrow sm" data-act="padStyle" data-arg="-1">◀</button>
+            <b>${padStyle === 'ps' ? 'CONFIGURACIÓN 2 (✕ ○ □ △)' : 'CONFIGURACIÓN 1 (A B X Y)'}</b>
+            <button class="arrow sm" data-act="padStyle" data-arg="1">▶</button>
+          </span>
+        </div>
+        <div class="row" data-nav data-adj="padDpad">
+          <span class="row-l">CRUCETA (D-PAD)</span>
+          <span class="row-v">
+            <button class="arrow sm" data-act="padDpad">◀</button>
+            <b>${dpadMove ? 'MOVER JUGADOR' : 'TÁCTICAS EN DIRECTO'}</b>
+            <button class="arrow sm" data-act="padDpad">▶</button>
+          </span>
+        </div>
+      </div>
+      <p class="pad-status ${padConnected ? 'on' : ''}">${padConnected ? `MANDO DETECTADO: ${esc(padConnected)}` : 'Sin mando conectado ahora mismo · Usa ◀ ▶ para editar cualquier botón o conecta un mando y pulsa el botón a asignar.'}</p>
+      <div class="cols">
+        <div class="col pad-col">
+          <h3>PRINCIPALES (${esc(preset.name)})</h3>
+          <table class="keys pad-keys">${mainPadRows.map(renderPadRow).join('')}</table>
+        </div>
+        <div class="col pad-col">
+          <h3>AVANZADO Y TÁCTICAS</h3>
+          <table class="keys pad-keys">${advPadRows.map(renderPadRow).join('')}${tacPadRows.map(renderPadRow).join('')}</table>
+        </div>
+        <div class="col">
+          <h3>COMBOS DEL MANDO (AUTOMÁTICOS)</h3>
+          <table class="keys">
+            <tr><td><kbd>STICK IZQ.</kbd></td><td>Moverse 360°</td></tr>
+            <tr><td><kbd>STICK DER.</kbd></td><td>Regates (Croqueta, Ruleta, Elástico, Sombrero)</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + TIRO</kbd></td><td>Vaselina (por encima del portero)</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} + TIRO</kbd></td><td>Tiro colocado con rosca</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L2' : 'LT'} + TIRO</kbd></td><td>Trivela / Disparo exterior</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1+R1' : 'LB+RB'} + TIRO</kbd></td><td>Disparo potente / Folha seca</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + PASE</kbd></td><td>Pared 1-2 con desmarque</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} + PASE</kbd></td><td>Pase raso tenso</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + HUECO</kbd></td><td>Pase al hueco bombeado</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} (SIN BALÓN)</kbd></td><td>Presión del 2.º jugador</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L2+R2' : 'LT+RT'}</kbd></td><td>Super Cancel</td></tr>
+          </table>
+          <div class="pad-actions">
+            <button class="btn" data-nav data-act="padDefaults">RESTAURAR ${esc(preset.name)}</button>
+            <button class="btn go" data-nav data-act="back" data-default>VOLVER</button>
+          </div>
+        </div>
+      </div>
+      <p class="mute sm">${this.rebindingPad
+        ? `Pulsa ahora un botón en tu mando para asignarlo · ESC para cancelar.`
+        : `Esquema activo: ${esc(preset.desc)}. Modifica cualquier botón pulsándolo (con mando conectado) o usando las flechas ◀ ▶.`}</p>
+    `;
+
     const col = (title, rows, editable = true) => `<div class="col"><h3>${title}</h3><table class="keys">${rows.map(([key, label]) => {
       const action = editable ? ({ 'W A S D': 'up', SHIFT: 'sprint', ESPACIO: 'pass', 'ALT o V': 'through', R: 'lob', E: 'shoot', J: 'jump', C: 'shield', X: 'feint', Z: 'skill', F: 'chip', Q: 'switch', T: 'gkRush', TAB: 'camNext', ESC: 'pause' })[key] : null;
       return `<tr><td>${action ? `<button class="key-edit" data-nav data-act="rebind" data-arg="${action}"><kbd>${bindingLabel(action)}</kbd></button>` : `<kbd>${key}</kbd>`}</td><td>${label}</td></tr>`;
     }).join('')}</table></div>`;
-    this.render('controls', `
-      <header class="head"><h1>CONTROLES</h1></header>
+
+    const kbView = `
       <div class="cols">${col('CON BALÓN', CONTROLS_HELP.ataque)}${col('SIN BALÓN', CONTROLS_HELP.defensa)}${col('2 JUGADORES (J2)', CONTROLS_HELP.p2, false)}
-        <div class="col"><h3>SAQUES Y MANDO</h3><table class="keys">
+        <div class="col"><h3>SAQUES</h3><table class="keys">
           <tr><td><kbd>W A S D</kbd></td><td>Apuntar</td></tr>
           <tr><td><kbd>ESPACIO</kbd></td><td>Saque en corto</td></tr>
           <tr><td><kbd>R</kbd></td><td>Saque largo / centro (mantener = más lejos)</td></tr>
           <tr><td><kbd>E</kbd></td><td>Tiro directo en faltas y penaltis</td></tr>
           <tr><td><kbd>W / S</kbd></td><td>Penalti: elegir lado. Portero: lado estirada</td></tr>
-          <tr><td><kbd>MANDO</kbd></td><td>Stick: mover · A: pase · B: tiro · X: centro · Y: hueco · RB: sprint</td></tr>
         </table>
-        <button class="btn" data-nav data-act="defaults">RESTAURAR PREDETERMINADOS</button>
+        <button class="btn" data-nav data-act="defaults">RESTAURAR TECLADO</button>
         <button class="btn go" data-nav data-act="back" data-default>VOLVER</button></div>
       </div>
       <p class="mute sm">${this.rebinding ? `Pulsa una tecla para asignarla a «${this.rebinding}» · ESC para cancelar.` : 'Pulsa cualquier tecla mostrada para reasignarla en modo individual. La configuración se guarda automáticamente.'}</p>
-    `, { back: onBack }, onBack);
-    this.actions.rebind = (action) => { this.rebinding = action; this.controls(onBack); };
-    this.actions.defaults = () => {
-      this.game.input.restoreDefaults();
-      this.game.save.setSetting('controls', {});
-      this.controls(onBack);
+    `;
+
+    const skillsView = `
+      <p class="pad-status on">40 REGATES DE FÚTBOL SALA DISPONIBLES · Usa Stick Derecho o tecla Z (+ modificadores L1/Q, L2/C, R1/X) según tu posición frente al rival.</p>
+      <div class="futsal-grid">
+        ${FUTSAL_CATEGORIES.map((cat) => {
+          const list = FUTSAL_SKILLS.filter((sk) => sk.cat === cat.id);
+          return `<div class="col futsal-card">
+            <h3>${esc(cat.name)}</h3>
+            <div class="futsal-how">${esc(cat.how)}</div>
+            <table class="keys futsal-list">
+              ${list.map((sk) => `<tr>
+                <td><kbd>${'★'.repeat(sk.stars)}</kbd></td>
+                <td><b>${esc(sk.name)}</b><span class="futsal-desc">${esc(sk.desc)}</span></td>
+              </tr>`).join('')}
+            </table>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="pad-actions">
+        <button class="btn go" data-nav data-act="back" data-default>VOLVER</button>
+      </div>
+    `;
+
+    const acts = {
+      back: closeControls,
+      tabPad: () => {
+        this.rebinding = null;
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.state.controlsTab = 'gamepad';
+        this.controls(onBack);
+      },
+      tabKb: () => {
+        this.rebinding = null;
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.state.controlsTab = 'keyboard';
+        this.controls(onBack);
+      },
+      tabSkills: () => {
+        this.rebinding = null;
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.state.controlsTab = 'skills';
+        this.controls(onBack);
+      },
+      padPreset: () => {
+        const next = presetId === 'alternativo' ? 'clasico' : 'alternativo';
+        inp.restoreGamepadDefaults(next);
+        g.save.setSetting('gamepadPreset', next);
+        g.save.setSetting('gamepadControls', {});
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.controls(onBack);
+      },
+      padStyle: () => {
+        const next = padStyle === 'xbox' ? 'ps' : 'xbox';
+        g.save.setSetting('gamepadStyle', next);
+        this.controls(onBack);
+      },
+      padDpad: () => {
+        const next = !dpadMove;
+        g.save.setSetting('gamepadDpadMove', next);
+        inp.setGamepadConfig({ dpadMove: next });
+        this.controls(onBack);
+      },
+      rebindPad: (action) => {
+        if (!action) return;
+        if (this.rebindingPad === action) {
+          this.rebindingPad = null;
+          inp.captureNextGamepadButton(null);
+          this.controls(onBack);
+          return;
+        }
+        this.rebinding = null;
+        this.rebindingPad = action;
+        inp.captureNextGamepadButton((btnIdx) => {
+          inp.rebindGamepad(action, btnIdx);
+          g.save.setSetting('gamepadControls', { ...inp.gamepadBindings });
+          this.rebindingPad = null;
+          g.audio.ui('ok');
+          this.controls(onBack);
+        });
+        this.controls(onBack);
+      },
+      padStep: (arg) => {
+        const [action, dirStr] = String(arg || '').split(':');
+        const dir = Number(dirStr) || 1;
+        if (!action) return;
+        const maxBtn = dpadMove ? 11 : 15;
+        const cur = padMap[action];
+        let next;
+        if (cur === undefined || cur < 0) next = dir > 0 ? 0 : maxBtn;
+        else next = (cur + dir + (maxBtn + 1)) % (maxBtn + 1);
+        inp.rebindGamepad(action, next);
+        g.save.setSetting('gamepadControls', { ...inp.gamepadBindings });
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        g.audio.ui('move');
+        this.controls(onBack);
+      },
+      padClear: (action) => {
+        if (!action) return;
+        inp.clearGamepadBinding(action);
+        g.save.setSetting('gamepadControls', { ...inp.gamepadBindings });
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.controls(onBack);
+      },
+      padDefaults: () => {
+        inp.restoreGamepadDefaults(presetId);
+        g.save.setSetting('gamepadControls', {});
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.controls(onBack);
+      },
+      rebind: (action) => {
+        this.rebindingPad = null;
+        inp.captureNextGamepadButton(null);
+        this.rebinding = action;
+        this.controls(onBack);
+      },
+      defaults: () => {
+        inp.restoreDefaults();
+        g.save.setSetting('controls', {});
+        this.rebinding = null;
+        this.controls(onBack);
+      },
     };
+
+    this.render('controls', `
+      <header class="head">
+        <h1>CONTROLES</h1>
+        <div class="ctrl-tabs">
+          <button class="btn${tab === 'gamepad' ? ' go' : ''}" data-nav data-act="tabPad">MANDO</button>
+          <button class="btn${tab === 'keyboard' ? ' go' : ''}" data-nav data-act="tabKb">TECLADO</button>
+          <button class="btn${tab === 'skills' ? ' go' : ''}" data-nav data-act="tabSkills">40 REGATES FUTSAL</button>
+        </div>
+      </header>
+      ${tab === 'gamepad' ? padView : tab === 'skills' ? skillsView : kbView}
+    `, acts, closeControls, true);
   }
 
   // ------------------------------------------------------------------ Pausa

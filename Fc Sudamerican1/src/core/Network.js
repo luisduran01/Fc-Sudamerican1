@@ -16,7 +16,8 @@ export class Network {
     this.pendingPressed = new Set();
     this.pendingReleased = new Set();
     this.lastKeysKey = '';
-    this.inputSeq = 0;
+    this.lastMvKey = '0,0';
+    this._pendingRs = null;
     this.listeners = new Set();
     this._pendingConnect = null;
   }
@@ -163,7 +164,8 @@ export class Network {
       this.pendingPressed.clear();
       this.pendingReleased.clear();
       this.lastKeysKey = '';
-      this.inputSeq = 0;
+      this.lastMvKey = '0,0';
+      this._pendingRs = null;
       this.game.startOnlineMatch(msg.cfg);
     } else if (msg.type === 'match:snapshot') {
       this.game.applyOnlineSnapshot(msg);
@@ -240,6 +242,9 @@ export class Network {
     if (!input || !this.role) return;
     for (const a of input.pressedQ) this.pendingPressed.add(a);
     for (const a of input.releasedQ) this.pendingReleased.add(a);
+    if (input._rsSkill && input._rsDir) {
+      this._pendingRs = [Math.round(input._rsDir.x * 100) / 100, Math.round(input._rsDir.z * 100) / 100];
+    }
     input.endStep();
   }
 
@@ -247,23 +252,31 @@ export class Network {
     if (!this.role || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.captureInput(input);
     const keys = input.enabled ? Array.from(input.activeSet ? input.activeSet() : input.keys) : [];
+    const mv = input.enabled ? input.move : { x: 0, z: 0 };
+    const mx = Math.round((mv.x || 0) * 100) / 100;
+    const mz = Math.round((mv.z || 0) * 100) / 100;
+    const mvKey = `${mx},${mz}`;
     const keysKey = keys.join(',');
     const hasEdges = this.pendingPressed.size > 0 || this.pendingReleased.size > 0;
-    if (!hasEdges && keysKey === this.lastKeysKey && now - this.lastSend < 80) return;
+    if (!hasEdges && keysKey === this.lastKeysKey && mvKey === this.lastMvKey && now - this.lastSend < 80) return;
     if (!hasEdges && now - this.lastSend < 32) return;
 
     this.lastSend = now;
     this.lastKeysKey = keysKey;
-    this.inputSeq++;
-    this.send({
+    this.lastMvKey = mvKey;
+    const payload = {
       type: 'match:input',
-      seq: this.inputSeq,
       keys,
       pressed: Array.from(this.pendingPressed),
       released: Array.from(this.pendingReleased),
-    });
+      mv: [mx, mz],
+      pad: !!input.padUsing,
+    };
+    if (this._pendingRs) payload.rs = this._pendingRs;
+    this.send(payload);
     this.pendingPressed.clear();
     this.pendingReleased.clear();
+    this._pendingRs = null;
   }
 
   close() {
@@ -275,6 +288,7 @@ export class Network {
     this.pendingPressed.clear();
     this.pendingReleased.clear();
     this.lastKeysKey = '';
-    this.inputSeq = 0;
+    this.lastMvKey = '0,0';
+    this._pendingRs = null;
   }
 }

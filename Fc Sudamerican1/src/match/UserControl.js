@@ -22,6 +22,8 @@ export class UserControl {
     this.lastPassTap = -99;
     this.lastLobTap = -99;
     this.lastSprintTap = -99;
+    this.feintHoldT = 0;
+    this.feintComboUsed = false;
   }
 
   get power() {
@@ -125,14 +127,16 @@ export class UserControl {
     const has = ball.owner === p;
     const canPlay = this.canPlay(p);
     const attacking = canPlay || m.possession === p.team;
+    const isPad = !!(inp.padUsing || inp.pad);
+    const padDown = (a) => !!(inp.isPadDown ? inp.isPadDown(a) : (inp.pad && inp.down(a)));
 
     if (st === STATE.PLAYING && !taking && inp.pressed('callRun')) {
       m.callTeammateRun(this.side, p, mv.x, mv.z);
     }
 
-    // Super Cancel (PES): anula acción en cola en pleno desplazamiento para retomar control manual
+    // Super Cancel (PES/FIFA): anula acción en cola en pleno desplazamiento para retomar control manual
     let superCanceled = false;
-    if (!has && !taking && p.queued && (inp.pressed('feint') || (inp.down('sprint') && inp.pressed('shield')) || (inp.pressed('sprint') && inp.down('shield')))) {
+    if (!has && !taking && p.queued && ((inp.pressed('feint') && !isPad) || (inp.down('sprint') && inp.pressed('shield')) || (inp.pressed('sprint') && inp.down('shield')))) {
       p.queued = null;
       this.charge = null;
       this.lastKind = 'CANCEL';
@@ -150,15 +154,15 @@ export class UserControl {
       }
     }
 
-    // Salto manual explícito (J / N) en cualquier momento sin balón
+    // Salto manual explícito (J / L3) en cualquier momento sin balón
     if (st === STATE.PLAYING && !has && !taking && inp.pressed('jump')) {
       this.tryManualJump(p, mv.x, mv.z);
     }
 
-    // Salida manual del portero al pulsar gkRush mientras se defiende
-    m.gks[this.side].userRush = !attacking && inp.down('gkRush');
+    // Salida manual del portero al pulsar gkRush o mantener Y/△ (mando) mientras se defiende
+    m.gks[this.side].userRush = !attacking && (inp.down('gkRush') || padDown('through'));
 
-    // --- Protección del balón y regate ágil (R1/Finesse Dribble) ---
+    // --- Protección del balón y regate ágil (L2 shield / R1 Agile Dribble) ---
     p.shielding = false;
     p.agile = false;
     if (has && !taking && !ball.held && inp.down('shield')) {
@@ -176,6 +180,9 @@ export class UserControl {
         p.agile = true;
       }
     }
+    if (has && !taking && !ball.held && padDown('feint') && !this.idle && !p.shielding) {
+      p.agile = true;
+    }
     // --- Contención (jockey defensivo) ---
     if (!attacking && inp.down('shield')) {
       p.shielding = true;
@@ -192,9 +199,10 @@ export class UserControl {
       }
       it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
     }
-    m.ais[p.team.side].teammatePress = !attacking && inp.down('through');
+    // Presión del 2.º jugador: R1/RB en mando o Y/ALT en teclado
+    m.ais[p.team.side].teammatePress = !attacking && (isPad ? padDown('feint') : inp.down('through'));
 
-    if (attacking) this.attackInput(p, taking, dt, superCanceled);
+    if (attacking) this.attackInput(p, taking, dt, superCanceled, isPad, padDown);
     else this.defenseInput(p);
     inp.endStep();
   }
@@ -216,14 +224,25 @@ export class UserControl {
     }
   }
 
-  attackInput(p, taking, dt, superCanceled = false) {
+  attackInput(p, taking, dt, superCanceled = false, isPad = false, padDown = () => false) {
     const m = this.m, inp = this.input, mv = inp.move;
+    if (isPad) {
+      if (padDown('feint')) {
+        if (inp.pressed('feint')) { this.feintHoldT = 0; this.feintComboUsed = false; }
+        else this.feintHoldT += dt;
+      }
+    } else {
+      this.feintHoldT = 0;
+      this.feintComboUsed = false;
+    }
+
     let canceledFakeShot = false;
     // Amago de tiro: cancelar disparo o centro en carga pulsando pase o recorte
-    if (this.charge && (this.charge.type === 'shoot' || this.charge.type === 'lob' || this.charge.type === 'powerShot' || this.charge.type === 'outsideShot')
+    if (this.charge && (this.charge.type === 'shoot' || this.charge.type === 'lob' || this.charge.type === 'powerShot' || this.charge.type === 'outsideShot' || this.charge.type === 'chip')
       && !taking && (inp.pressed('pass') || inp.pressed('feint'))) {
       this.charge = null;
       this.lastKind = 'AMAGO';
+      this.feintComboUsed = true;
       Act.fakeShot(m, p, mv.x, mv.z);
       canceledFakeShot = true;
     }
@@ -231,21 +250,42 @@ export class UserControl {
     if (!this.charge && !canceledFakeShot) {
       for (const type of ['pass', 'lob', 'shoot', 'powerShot', 'outsideShot']) {
         if (inp.pressed(type)) {
+          let effType = type;
+          let finesse = false;
           let driven = false, dink = false, drivenCross = false;
+          let oneTwo = inp.down('oneTwo');
           if (type === 'shoot') {
             driven = (m.clock - this.lastShootTap) < 0.28;
             this.lastShootTap = m.clock;
+            if (isPad) {
+              if (padDown('switch') && padDown('feint')) {
+                effType = 'powerShot';
+                this.feintComboUsed = true;
+              } else if (padDown('switch')) {
+                effType = 'chip';
+              } else if (padDown('shield')) {
+                effType = 'outsideShot';
+              } else if (padDown('feint')) {
+                finesse = true;
+                this.feintComboUsed = true;
+              }
+            } else {
+              finesse = inp.down('shield');
+            }
           } else if (type === 'pass') {
             dink = (m.clock - this.lastPassTap) < 0.28;
             this.lastPassTap = m.clock;
+            driven = isPad ? padDown('feint') : inp.down('shield');
+            if (isPad && padDown('feint')) this.feintComboUsed = true;
+            if (isPad && padDown('switch')) oneTwo = true;
           } else if (type === 'lob') {
-            drivenCross = (m.clock - this.lastLobTap) < 0.28;
+            drivenCross = (m.clock - this.lastLobTap) < 0.28 || (isPad && padDown('feint'));
+            if (isPad && padDown('feint')) this.feintComboUsed = true;
             this.lastLobTap = m.clock;
           }
           this.charge = {
-            type, t: 0, finesse: false, driven: type === 'pass' ? inp.down('shield') : driven,
-            dink, drivenCross,
-            oneTwo: inp.down('oneTwo'),
+            type: effType, btn: type, t: 0, finesse, driven,
+            dink, drivenCross, oneTwo,
           };
           break;
         }
@@ -254,10 +294,22 @@ export class UserControl {
     const c = this.charge;
     if (c) {
       c.t += dt;
-      if ((c.type === 'shoot' || c.type === 'lob') && inp.down('shield')) c.finesse = true;
+      if (c.type === 'shoot' || c.type === 'lob') {
+        if (isPad ? padDown('feint') : inp.down('shield')) {
+          c.finesse = true;
+          if (isPad) this.feintComboUsed = true;
+        }
+      }
       if (c.type === 'pass') {
-        if (inp.down('shield')) c.driven = true;
-        if (inp.down('oneTwo')) c.oneTwo = true;
+        if (isPad ? padDown('feint') : inp.down('shield')) {
+          c.driven = true;
+          if (isPad) this.feintComboUsed = true;
+        }
+        if (inp.down('oneTwo') || (isPad && padDown('switch'))) c.oneTwo = true;
+      }
+      if (c.type === 'lob' && isPad && padDown('feint')) {
+        c.drivenCross = true;
+        this.feintComboUsed = true;
       }
       const pow = this.power;
       const sp = m.setPiece;
@@ -270,6 +322,8 @@ export class UserControl {
         else if (c.type === 'powerShot' || pow >= 0.76) this.lastKind = 'FOLHA SECA';
         else if (pow < 0.25 && !c.finesse) this.lastKind = 'POR DEBAJO BARRERA';
         else this.lastKind = c.finesse ? 'LIBRE CON EFECTO' : 'TIRO LIBRE';
+      } else if (c.type === 'chip') {
+        this.lastKind = 'VASELINA';
       } else if (c.type === 'shoot') {
         const style = c.driven ? 'driven' : '';
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
@@ -280,7 +334,8 @@ export class UserControl {
       } else if (c.type === 'pass') {
         this.lastKind = (c.driven || pow > 0.68) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : c.dink ? 'PASE PICADO' : 'PASE';
       }
-      if (inp.released(c.type) || !inp.down(c.type) || c.t > CHARGE_TIME + 0.2) {
+      const btn = c.btn || c.type;
+      if (inp.released(btn) || !inp.down(btn) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
         const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot';
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
@@ -289,7 +344,7 @@ export class UserControl {
           driven: !!c.driven,
           dink: !!c.dink,
           drivenCross: !!c.drivenCross,
-          oneTwo: !!(c.oneTwo || inp.down('oneTwo')),
+          oneTwo: !!(c.oneTwo || inp.down('oneTwo') || (isPad && padDown('switch'))),
         };
         this.lastPerfect = perfect;
         this.charge = null;
@@ -297,7 +352,7 @@ export class UserControl {
       }
     }
     if (inp.pressed('through')) {
-      const lofted = inp.down('shield');
+      const lofted = isPad ? padDown('switch') : inp.down('shield');
       const oneTwo = inp.down('oneTwo');
       this.lastKind = lofted ? 'HUECO ALTO' : oneTwo ? 'PARED HUECO' : 'AL HUECO';
       this.fire(p, 'through', 0.5, false, '', false, {
@@ -306,8 +361,23 @@ export class UserControl {
       });
     }
     if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
-    if (!canceledFakeShot && !superCanceled && inp.pressed('feint') && !taking) Act.feint(m, p, mv.x, mv.z);
-    if (inp.pressed('skill') && !taking) Act.skillMove(m, p, mv.x, mv.z);
+    if (!canceledFakeShot && !superCanceled && !taking) {
+      if (isPad) {
+        if (inp.released('feint') && this.feintHoldT < 0.22 && !this.feintComboUsed) {
+          Act.feint(m, p, mv.x, mv.z);
+        }
+      } else if (inp.pressed('feint')) {
+        Act.feint(m, p, mv.x, mv.z);
+      }
+    }
+    if (inp.pressed('skill') && !taking) {
+      const useRs = !!(inp._rsSkill && inp._rsDir && (inp._rsDir.x || inp._rsDir.z));
+      const mod = (isPad ? padDown('switch') : inp.down('switch')) ? 'switch'
+        : (isPad ? padDown('shield') : inp.down('shield')) ? 'shield'
+        : (isPad ? padDown('feint') : inp.down('feint')) ? 'feint'
+        : inp.down('sprint') ? 'sprint' : '';
+      Act.skillMove(m, p, useRs ? inp._rsDir.x : mv.x, useRs ? inp._rsDir.z : mv.z, { mod, fromUser: true });
+    }
   }
 
   tryManualJump(p, dirX, dirZ) {

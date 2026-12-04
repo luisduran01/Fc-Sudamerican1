@@ -419,12 +419,12 @@ export class Renderer {
   }
 
   /** data: { vertices: Float32Array intercalado (pos3, nrm3, uv2, col4), indices: Uint32Array } */
-  geometry(data) {
+  geometry(data, dynamic = false) {
     const gl = this.gl;
-    const geo = { count: data.indices.length };
+    const geo = { count: data.indices.length, dynamic };
     geo.vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, geo.vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, data.vertices, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, data.vertices, dynamic ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
     geo.ibo = gl.createBuffer();
     geo.vao = gl.createVertexArray();
     gl.bindVertexArray(geo.vao);
@@ -435,6 +435,17 @@ export class Renderer {
     this.track.bufs.push(geo.vbo, geo.ibo);
     this.track.vaos.push(geo.vao);
     return geo;
+  }
+
+  dynamicGeometry(data) {
+    return this.geometry(data, true);
+  }
+
+  updateGeometry(geo, vertices) {
+    if (!geo || !geo.vbo || !vertices) return;
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, geo.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
   }
 
   batch(geo, capacity, dynamic = true) {
