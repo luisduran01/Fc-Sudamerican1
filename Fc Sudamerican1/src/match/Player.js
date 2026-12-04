@@ -49,6 +49,7 @@ export class Player {
     this.feintSide = 1;
     this.feintKind = '';
     this.skillVar = 0;
+    this.animVar = 0;
     this._skillCycle = 0;
     this.knockOnT = 0;
     this.trapT = 0;
@@ -102,6 +103,7 @@ export class Player {
     this.feintDur = 0;
     this.feintKind = '';
     this.skillVar = 0;
+    this.animVar = 0;
     this._skillCycle = 0;
     this.knockOnT = 0;
     this.trapT = 0;
@@ -128,11 +130,12 @@ export class Player {
     return 8.5 + (9 * this.a.aceleracion) / 100;
   }
 
-  setState(state, dur = 0, aux = 0) {
+  setState(state, dur = 0, aux = 0, animVar = 0) {
     this.state = state;
     this.stateT = 0;
     this.stateDur = dur;
     this.aux = aux;
+    this.animVar = animVar;
     if (state !== 'kick' && state !== 'throw') this.pending = null;
     if (state !== 'jump') this.manualJump = false;
   }
@@ -155,6 +158,7 @@ export class Player {
     this.feintDur = 0;
     this.feintKind = '';
     this.skillVar = 0;
+    this.animVar = 0;
     this.knockOnT = 0;
     this.trapT = 0;
     this.trapDur = 0;
@@ -305,14 +309,17 @@ export class Player {
     if (this.cooldownTackle > 0) this.cooldownTackle -= dt;
     if (this.cooldownFeint > 0) this.cooldownFeint -= dt;
     if (this.knockOnT > 0) this.knockOnT = Math.max(0, this.knockOnT - dt);
-    if (this.trapT > 0) this.trapT = Math.max(0, this.trapT - dt);
+    if (this.trapT > 0) {
+      this.trapT = Math.max(0, this.trapT - dt);
+      if (this.trapT <= 0 && this.state === 'free' && this.feintT <= 0) this.animVar = 0;
+    }
     if (this.softTouchT > 0) this.softTouchT = Math.max(0, this.softTouchT - dt);
     if (this.feintT > 0) {
       this.feintT -= dt;
       if (this.feintT <= 0) {
         this.feintKind = '';
         this.skillVar = 0;
-        if (this.state === 'free') this.aux = 0;
+        if (this.state === 'free') { this.aux = 0; this.animVar = 0; }
       }
     }
     if (this.crampT > 0) this.crampT = Math.max(0, this.crampT - dt);
@@ -375,29 +382,34 @@ export class Player {
         break;
       }
       case 'tackle': {
-        // Impulso realista: apoyo rápido -> estocada explosiva -> frenada
-        const peak = 5.4 + (this.a.aceleracion / 100) * 1.8;
-        const sp = p < 0.16 ? peak * 0.45 : p < 0.56 ? peak : peak * Math.max(0.12, 1 - (p - 0.56) * 1.9);
+        // Impulso realista: apoyo rápido -> estocada/gancho/bloqueo -> frenada
+        const isBlock = this.aux === 4;
+        const isHook = this.aux === 3;
+        const peak = isBlock ? 3.2 : (isHook ? 6.0 : 5.4) + (this.a.aceleracion / 100) * 1.8;
+        const sp = isBlock
+          ? peak * Math.max(0.08, 1 - p * 1.35)
+          : (p < 0.16 ? peak * 0.45 : p < 0.56 ? peak : peak * Math.max(0.12, 1 - (p - 0.56) * 1.9));
         this.vx = Math.cos(this.tackleDir) * sp;
         this.vz = Math.sin(this.tackleDir) * sp;
         this.facing = this.tackleDir;
-        if (!this.tackleResolved && p > 0.14 && p < 0.82) resolveTackle(match, this);
+        if (!this.tackleResolved && p > 0.12 && p < 0.84) resolveTackle(match, this);
         if (p >= 1) {
-          this.cooldownTackle = Math.max(this.cooldownTackle, 0.35);
+          this.cooldownTackle = Math.max(this.cooldownTackle, isBlock ? 0.28 : 0.35);
           this.setState('free');
         }
         break;
       }
       case 'slide': {
         const wet = this.surface === 'lluvia' ? 1.12 : this.surface === 'nieve' ? 0.94 : 1;
-        const sp = (8.4 * wet) * Math.pow(Math.max(0, 1 - p), 1.08);
+        const baseSp = this.aux === 2 ? 6.4 : this.aux === 1 ? 9.1 : 8.4;
+        const sp = (baseSp * wet) * Math.pow(Math.max(0, 1 - p), this.aux === 2 ? 1.25 : 1.08);
         this.vx = Math.cos(this.tackleDir) * sp;
         this.vz = Math.sin(this.tackleDir) * sp;
         this.facing = this.tackleDir;
-        if (!this.tackleResolved && p > 0.08 && p < 0.78) resolveTackle(match, this);
+        if (!this.tackleResolved && p > 0.08 && p < 0.8) resolveTackle(match, this);
         if (p >= 1) {
           this.cooldownTackle = Math.max(this.cooldownTackle, 0.48);
-          this.setState('down', 0.62, 1);
+          this.setState('down', this.aux === 2 ? 0.48 : 0.62, 1, this.aux);
         }
         break;
       }
@@ -410,7 +422,7 @@ export class Player {
       }
       case 'jump': {
         this.y = 4 * this.jumpH * p * (1 - p);
-        const drag = this.aux === 2 ? 0.88 : 1.3;
+        const drag = this.aux === 5 ? 0.28 : this.aux === 2 ? 0.88 : 1.3;
         this.vx *= Math.max(0, 1 - drag * dt);
         this.vz *= Math.max(0, 1 - drag * dt);
         if (this.intent.face !== null) this.turnToward(this.intent.face, 4.8, dt);
@@ -425,6 +437,7 @@ export class Player {
       case 'dive': {
         // Impulso progresivo -> arco parabólico aéreo -> caída amortiguada con deslizamiento sobre el césped
         const d = this.dive, pc = Math.max(0.18, Math.min(0.85, d.pc));
+        const isSplit = this.animVar === 1;
         let k, sp;
         if (p < pc) {
           const u = p / pc;
@@ -434,7 +447,7 @@ export class Player {
         } else {
           const q = Math.min(1, (p - pc) / (1 - pc));
           k = Math.pow(Math.cos(q * Math.PI * 0.5), 0.92);
-          sp = 1 - 0.52 * q * q;
+          sp = 1 - (isSplit ? 0.68 : 0.52) * q * q;
         }
         this.vx = d.vx * sp;
         this.vz = d.vz * sp;
@@ -442,7 +455,7 @@ export class Player {
         if (p >= 1) {
           this.y = 0;
           const collapse = this.aux === 0 && d.h < 0.15;
-          this.setState('down', collapse ? 0.52 : 0.6, collapse ? 4 : (d.side > 0 ? 2 : 3));
+          this.setState('down', isSplit ? 0.36 : collapse ? 0.52 : 0.6, collapse ? 4 : (d.side > 0 ? 2 : 3), isSplit ? 1 : 0);
         }
         break;
       }

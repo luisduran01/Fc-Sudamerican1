@@ -48,7 +48,7 @@ export class UserControl {
     const b = this.m.ball;
     if (b.owner === p) return true;
     if (b.owner) return false;
-    return Math.hypot(b.x - p.x, b.z - p.z) < 1.38 && b.y < 1.3;
+    return Math.hypot(b.x - p.x, b.z - p.z) < 1.38 && b.y < 1.45;
   }
 
   update(dt) {
@@ -418,8 +418,10 @@ export class UserControl {
       }
       return;
     }
-    if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield') });
-    else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z);
+    const c = b.owner;
+    const shotBlock = !!(c && c.team !== p.team && c.state === 'kick' && Math.hypot(c.x - p.x, c.z - p.z) < 3.4);
+    if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield'), shotBlock });
+    else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z, { shotBlock });
   }
 
   fire(p, type, power, finesse, style = '', perfect = false, extra = {}) {

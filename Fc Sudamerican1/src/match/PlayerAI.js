@@ -238,7 +238,13 @@ export function pressAI(m, p, tai, dt, idx) {
       sprint = d > 3.2;
       if (p.cooldownTackle <= 0 && p.state === 'free') {
         const box = inOwnBox(p);
-        if (d < 1.9) {
+        const carrierGoalDist = Math.hypot(gx - c.x, c.z);
+        if (c.state === 'kick' && carrierGoalDist < 26 && d < 3.4) {
+          const shotBlockRate = prof.tackleRate * (box ? 2.2 : 2.8) * (p.team.isUser ? 0.85 : 1);
+          if (rng.next() < shotBlockRate * dt || (d < 2.2 && rng.chance(0.45))) {
+            Act.startTackle(m, p, d > 1.85 && !box, 0, 0, { shotBlock: true });
+          }
+        } else if (d < 1.9) {
           const exposed = c.speed > 6 || c.state === 'kick' ? 0.8 : 0;
           let rate = prof.tackleRate * (1.5 + exposed) * (box ? 0.6 : 1);
           if (p.team.isUser) rate *= 0.65; // los compañeros del usuario entran con más prudencia

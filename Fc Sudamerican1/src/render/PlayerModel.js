@@ -142,6 +142,7 @@ export class Figures {
     const softTouch = (flags & 256) !== 0;
     const wallStance = (flags & 512) !== 0;
     const skillVar = (flags >> 10) & 7;
+    const varCode = skillVar;
     const rem = auxRaw % 100;
     const holds = Math.floor(rem / 10);
     const aux = (rem % 10) - 2;
@@ -411,9 +412,24 @@ export class Figures {
       head -= 0.06;
     }
 
-    // Control orientado / amortiguación en dos fases (trapping aéreo o softTouch raso)
+    // Control orientado / amortiguación en dos fases (trapping aéreo, pecho de seda o softTouch raso)
     if (state === 0 && (trapping || softTouch) && !gkReady && !shield) {
-      if (trapping) {
+      if (trapping && varCode === 2) {
+        // Pecho de Seda y Giro: amortiguación alta abriendo brazos y giro orientado hacia la carrera
+        const tp = clamp(trapClock / 0.38, 0, 1);
+        const cushion = Math.sin(tp * Math.PI);
+        const turn = smoothstep(0.32, 0.95, tp);
+        yOff += 0.055 * cushion - 0.03 * turn;
+        lean = lerp(lean, -0.34, cushion) + 0.14 * turn;
+        head = lerp(head, 0.22, cushion);
+        shLx = lerp(shLx, 0.36, cushion); shRx = lerp(shRx, 0.36, cushion);
+        shLz = lerp(shLz, 1.05, cushion); shRz = lerp(shRz, 1.05, cushion);
+        elL = lerp(elL, 0.72, cushion); elR = lerp(elR, 0.72, cushion);
+        thL = lerp(thL, 0.22, cushion); knL = lerp(knL, 0.56, cushion);
+        thR = lerp(thR, -0.16, cushion); knR = lerp(knR, 0.44, cushion);
+        torsoYaw += (turn * 0.48 - 0.22 * cushion);
+        roll -= 0.14 * turn;
+      } else if (trapping) {
         const tp = clamp(trapClock / 0.36, 0, 1);
         const cushion = Math.sin(tp * Math.PI);
         yOff += 0.045 * cushion;
@@ -438,20 +454,21 @@ export class Figures {
       }
     }
 
-    // Posición alerta del portero siguiendo trayectoria de balón y tirador
+    // Posición alerta del portero siguiendo trayectoria de balón y tirador con balanceo de peso
     if (state === 0 && gkReady) {
+      const sway = Math.sin(time * 3.8);
       const bounce = Math.abs(Math.sin(time * 5.2)) * 0.022;
-      yOff -= 0.045 - bounce;
-      hipLz = 0.23; hipRz = 0.23;
-      thL = 0.36; thR = 0.36; knL = 0.72; knR = 0.72;
+      yOff -= 0.05 - bounce;
+      hipLz = 0.24 + Math.max(0, sway) * 0.04; hipRz = 0.24 + Math.max(0, -sway) * 0.04;
+      thL = 0.38; thR = 0.38; knL = 0.74 + sway * 0.04; knR = 0.74 - sway * 0.04;
       footL = -0.16; footR = -0.16;
-      lean = 0.34; head = -0.22;
-      headYaw = clamp(ballYaw, -0.58, 0.58);
-      shLx = 0.88 + bounce * 2; shRx = 0.88 + bounce * 2;
-      shLz = 0.42; shRz = 0.42;
-      elL = 1.25; elR = 1.25;
-      torsoYaw = headYaw * 0.25;
-      roll = latDot * 0.08 * wMove;
+      lean = 0.35; head = -0.22;
+      headYaw = clamp(ballYaw, -0.62, 0.62);
+      shLx = 0.92 + bounce * 2.2; shRx = 0.92 + bounce * 2.2;
+      shLz = 0.44 + Math.abs(sway) * 0.05; shRz = 0.44 + Math.abs(sway) * 0.05;
+      elL = 1.24; elR = 1.24;
+      torsoYaw = headYaw * 0.28 + sway * 0.04;
+      roll = latDot * 0.09 * wMove + sway * 0.025;
     }
 
     // Postura compacta en la barrera (brazos cruzados/pegados al pecho protegiendo)
@@ -468,9 +485,23 @@ export class Figures {
     let card = 0, flagUp = false;
 
     switch (state) {
-      case 1: { // golpeos y disparos (-2 tacón, -1 rabona, 0 pase, 1 tiro, 2 centro, 3 colocado, 4 volea/chilena, 5 potente/folha seca, 6 trivela, 7 tijera)
+      case 1: { // golpeos y disparos (-2 tacón / escorpión, -1 rabona, 0 pase / no-look, 1 tiro, 2 centro, 3 colocado, 4 volea / chilena, 5 potente/folha seca, 6 trivela, 7 tijera)
         const k = [0.56, 1.0, 0.94, 0.82, 1.15, 1.26, 1.06, 1.15][clamp(aux, 0, 7)] || 0.65;
-        if (aux === -2) {
+        if (aux === -2 && varCode === 1) {
+          // Remate acrobático de Escorpión en plancha hacia delante
+          const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const wKick = smoothstep(0.24, 0.58, prog) * (1 - smoothstep(0.68, 1.0, prog));
+          ground = false;
+          yOff += 0.34 * air;
+          pitch = 1.05 * air;
+          lean = 0.44 * air;
+          head = -0.52 * air;
+          thL = -0.35 * air; knL = 1.12 * air;
+          thR = -1.18 * wKick - 0.15 * air;
+          knR = 1.68 * wKick + 0.35 * air;
+          footR = 0.54 * air;
+          shLx = 1.15 * air; shRx = 1.15 * air; shLz = 0.92 * air; shRz = 0.92 * air; elL = 0.42; elR = 0.42;
+        } else if (aux === -2) {
           // Pase de tacón mirando de reojo hacia atrás (continuo)
           const env = Math.sin(clamp(prog, 0, 1) * Math.PI);
           const wind = smoothstep(0, 0.35, prog) * (1 - smoothstep(0.32, 0.56, prog));
@@ -494,6 +525,22 @@ export class Figures {
           thR = lerp(-0.42 * smoothstep(0, 0.36, prog), 0.72 * (1 - smoothstep(0.65, 1.0, prog)), whip);
           knR = 0.76 * swing; footR = -0.26 * swing;
           shLz = 0.75 * swing + 0.12; shRz = 0.62 * swing + 0.12; shLx = 0.45 * swing; shRx = -0.35 * swing;
+        } else if (aux === 4 && varCode === 1) {
+          // Chilena invertida completa (Full Overhead Inverted Bicycle Kick)
+          const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const wUp = smoothstep(0, 0.32, prog);
+          const wKick = smoothstep(0.28, 0.6, prog);
+          ground = false;
+          yOff += 0.56 * air;
+          pitch = -1.65 * air;
+          roll = -0.22 * air;
+          torsoYaw = -0.24 + prog * 0.75;
+          head = 0.32 * air;
+          thL = lerp(1.15 * wUp, -0.35 * air, wKick); knL = 0.38 * air;
+          thR = lerp(-0.6 * wUp, 1.78 * (1 - smoothstep(0.72, 1.0, prog)), wKick);
+          knR = lerp(0.85 * wUp, 0.08, wKick);
+          footR = -0.46 * air;
+          shLx = -0.55 * air; shRx = -0.68 * air; shLz = 0.92 * air; shRz = 0.92 * air; elL = 0.48; elR = 0.48;
         } else if (aux === 4) {
           const air = Math.sin(clamp(prog, 0, 1) * Math.PI);
           const wUp = smoothstep(0, 0.35, prog);
@@ -546,6 +593,12 @@ export class Figures {
           if (aux === 0) {
             hipRz = 0.26 * actEnv;
             roll = -0.14 * actEnv;
+            if (varCode === 1) {
+              // Pase No-Look: mira marcadamente hacia el lado contrario al envío
+              headYaw = -0.72 * actEnv * this.sideSign(facing);
+              hipRz = 0.42 * actEnv;
+              torsoYaw = -0.28 * actEnv;
+            }
           }
           if (aux === 2 || aux === 3) {
             roll = (aux === 3 ? -0.28 : -0.22) * actEnv;
@@ -563,50 +616,104 @@ export class Figures {
         }
         break;
       }
-      case 2: { // entradas de pie progresivas (0 frontal, 1 lateral con hombro, 2 estirada al límite)
-        const e = Math.sin(clamp(prog, 0, 1) * Math.PI);
+      case 2: { // entradas de pie multifase: carga -> látigo/extensión -> recuperación
+        const drop = smoothstep(0, 0.18, prog) * (1 - smoothstep(0.28, 0.55, prog));
+        const snap = smoothstep(0.14, 0.48, prog) * (1 - smoothstep(0.68, 1.0, prog));
+        const rec = smoothstep(0.68, 1.0, prog);
         if (aux === 1) {
-          roll = 0.38 * e; lean = 0.24 * e; torsoYaw = -0.4 * e;
-          thL = 0.26 * e; thR = 0.42 * e; knL = 0.48 * e + 0.1; knR = 0.42 * e + 0.1;
-          hipLz = 0.18 * e; hipRz = -0.22 * e;
-          shLx = 0.38; elL = 1.52; shLz = 0.12;
-          shRx = -0.25; elR = 0.85; shRz = 0.52;
+          // Carga de hombro explosiva con bajada de centro de gravedad
+          yOff -= 0.08 * (drop + snap * 0.7);
+          roll = 0.42 * snap - 0.12 * drop; lean = 0.26 * (drop + snap); torsoYaw = -0.44 * snap;
+          thL = 0.28 * snap + 0.18 * drop; thR = 0.44 * snap + 0.18 * drop;
+          knL = 0.54 * snap + 0.28 * drop + 0.1; knR = 0.46 * snap + 0.28 * drop + 0.1;
+          hipLz = 0.2 * snap; hipRz = -0.24 * snap;
+          shLx = 0.42; elL = 1.56; shLz = 0.1;
+          shRx = -0.28; elR = 0.85; shRz = 0.54;
         } else if (aux === 2) {
-          hipOff = -0.24 * e;
-          thR = 1.36 * e; knR = 0.04; footR = 0.38 * e;
-          thL = -0.76 * e; knL = 0.92 * e; footL = -0.28 * e;
-          lean = 0.5 * e; torsoYaw = 0.42 * e;
-          shLz = 0.92 * e; shRz = 0.92 * e; shLx = -0.4 * e; shRx = -0.4 * e;
+          // Estirada de pie al límite con apoyo trasero y recuperación fluida
+          hipOff = -0.26 * snap - 0.08 * drop;
+          thR = 1.42 * snap - 0.35 * drop; knR = 0.04 + 0.22 * rec; footR = 0.4 * snap;
+          thL = -0.78 * snap + 0.24 * drop; knL = 0.96 * snap + 0.32 * drop; footL = -0.28 * snap;
+          lean = 0.52 * snap + 0.16 * drop; torsoYaw = 0.44 * snap;
+          shLz = 0.92 * snap; shRz = 0.92 * snap; shLx = -0.42 * snap; shRx = -0.42 * snap;
+        } else if (aux === 3) {
+          // Robo en Gancho (Hook Steal Tackle): pierna en arco lateral rodeando al rival
+          yOff -= 0.07 * snap;
+          torsoYaw = -0.62 * snap + 0.18 * drop;
+          roll = 0.26 * snap;
+          lean = 0.32 * snap;
+          hipRz = -0.58 * snap;
+          thR = 0.96 * snap - 0.22 * drop; knR = 0.88 * snap; footR = -0.34 * snap;
+          thL = -0.18 * snap; knL = 0.64 * (drop + snap) + 0.1;
+          shLx = 0.65 * snap; shRx = -0.45 * snap; shLz = 0.82 * snap; shRz = 0.72 * snap;
+        } else if (aux === 4) {
+          // Bloqueo frontal de disparo (Shot-Block Lunge) con brazos pegados al torso
+          yOff -= 0.14 * (drop + snap * 0.8);
+          hipLz = 0.38 * snap; hipRz = 0.38 * snap;
+          torsoYaw = 0.68 * snap;
+          roll = -0.16 * snap;
+          lean = 0.22 * snap;
+          thR = 0.62 * snap; knR = 0.32 * snap; footR = -0.25 * snap;
+          thL = 0.12 * snap; knL = 0.78 * snap + 0.15;
+          shLx = -0.24; shRx = -0.24; shLz = -0.08; shRz = -0.08; elL = 1.48; elR = 1.48;
         } else {
-          thR = 1.24 * e; knR = 0.08; footR = 0.32 * e;
-          thL = -0.62 * e; knL = 1.08 * e; footL = -0.26 * e;
-          lean = 0.42 * e; torsoYaw = 0.36 * e;
-          shLz = 0.85 * e; shRz = 0.85 * e; shLx = -0.35 * e; shRx = -0.35 * e;
+          // Entrada frontal limpia en 3 fases
+          yOff -= 0.08 * drop;
+          thR = 1.26 * snap - 0.28 * drop; knR = 0.08 + 0.25 * drop + 0.22 * rec; footR = 0.34 * snap;
+          thL = -0.62 * snap + 0.18 * drop; knL = 1.08 * snap + 0.36 * drop; footL = -0.26 * snap;
+          lean = 0.44 * snap + 0.18 * drop; torsoYaw = 0.38 * snap;
+          shLz = 0.85 * snap; shRz = 0.85 * snap; shLx = -0.35 * snap; shRx = -0.35 * snap;
         }
         break;
       }
-      case 3: { // barrida progresiva realista con recuperación
-        const e = smoothstep(0, 0.14, prog);
-        const settle = smoothstep(0.68, 1.0, prog);
-        pitch = -1.26 * e + settle * 0.42;
-        ground = false;
-        hipOff = -0.68 * e + settle * 0.22;
-        thR = 0.38 * e; knR = 0.04; footR = -0.28 * e; hipRz = -0.14 * e;
-        thL = 0.08; knL = 1.38 * e; hipLz = 0.26 * e;
-        lean = 0.38 * e;
-        torsoYaw = 0.24 * e;
-        shLx = -1.04 * e + settle * 0.82; shRx = -0.68 * e + settle * 0.6;
-        shLz = 0.55 + settle * 0.35; shRz = 0.55 + settle * 0.35; elL = 0.45; elR = 0.52;
-        roll = Math.sin(prog * Math.PI) * 0.16;
-        break;
-      }
-      case 4: {
+      case 3: { // barridas progresivas en 4 fases (0 estándar, 1 tijera al límite, 2 bloqueo de disparo)
+        const e = smoothstep(0, 0.15, prog);
+        const mid = smoothstep(0.16, 0.52, prog);
+        const settle = smoothstep(0.66, 1.0, prog);
         ground = false;
         if (aux === 1) {
-          const e = 1 - smoothstep(0.25, 1, prog);
-          pitch = -1.22 * e; hipOff = -0.66 * e; lean = 0.35 * e;
-          thL = 0.1; knL = 0.75 * e + 0.1; thR = 0.28 * e; knR = 0.1 + (1 - e) * 0.3;
-          shLx = -0.8 * e; shRx = -0.6 * e;
+          // Barrida de tijera intensa
+          pitch = -1.32 * e + settle * 0.48;
+          roll = 0.34 * Math.sin(prog * Math.PI);
+          hipOff = -0.70 * e + settle * 0.24;
+          thR = 0.56 * e + 0.22 * Math.sin(mid * Math.PI); knR = 0.06; footR = -0.32 * e; hipRz = -0.28 * e;
+          thL = 0.42 * mid; knL = 1.18 * e; hipLz = 0.38 * e;
+          lean = 0.34 * e; torsoYaw = 0.42 * e;
+          shLx = -1.12 * e + settle * 0.85; shRx = 0.72 * e;
+          shLz = 0.78; shRz = 0.78; elL = 0.38; elR = 0.65;
+        } else if (aux === 2) {
+          // Barrida bloqueadora de disparo con brazos protegidos atrás
+          pitch = -0.96 * e + settle * 0.38;
+          roll = -0.45 * e;
+          hipOff = -0.62 * e + settle * 0.2;
+          thR = 0.44 * e; knR = 0.05; footR = -0.22 * e; hipRz = -0.18 * e;
+          thL = 0.18 * e; knL = 1.32 * e; hipLz = 0.32 * e;
+          lean = 0.18 * e; torsoYaw = 0.58 * e;
+          shLx = -0.28; shRx = -0.28; shLz = -0.06; shRz = -0.06; elL = 1.52; elR = 1.52;
+        } else {
+          // Barrida clásica con mano de apoyo en el césped
+          pitch = -1.26 * e + settle * 0.44;
+          hipOff = -0.68 * e + settle * 0.24;
+          thR = 0.42 * e; knR = 0.04; footR = -0.28 * e; hipRz = -0.16 * e;
+          thL = 0.08; knL = 1.42 * e; hipLz = 0.28 * e;
+          lean = 0.38 * e;
+          torsoYaw = 0.26 * e;
+          shLx = -1.06 * e + settle * 0.84; shRx = -0.62 * e + settle * 0.56;
+          shLz = 0.58 + settle * 0.34; shRz = 0.58 + settle * 0.34; elL = 0.42; elR = 0.54;
+          roll = Math.sin(prog * Math.PI) * 0.18;
+        }
+        break;
+      }
+      case 4: { // caídas por falta (varCode 0 dura, 1 desde atrás, 2 protesta/vuelco) y recuperaciones
+        ground = false;
+        if (aux === 1) {
+          // Levantamiento fluido tras barrida metiendo la rodilla debajo de la cadera
+          const e = 1 - smoothstep(0.18, 1, prog);
+          const push = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          pitch = -1.22 * e; hipOff = -0.66 * e; lean = 0.38 * e + 0.18 * push;
+          thL = 0.14 + 0.36 * push; knL = 0.88 * e + 0.45 * push + 0.08;
+          thR = 0.32 * e; knR = 0.1 + (1 - e) * 0.36;
+          shLx = -0.82 * e + 0.5 * push; shRx = -0.58 * e + 0.4 * push;
         } else if (aux >= 2) {
           // Recuperación atlética del portero: impacto en el césped -> apoyo/protección -> incorporación
           const land = 1 - smoothstep(0.08, 0.42, prog);
@@ -664,16 +771,53 @@ export class Figures {
               }
             }
           }
+        } else if (varCode === 1) {
+          // Falta por detrás: arqueo de espalda al recibir el toque en el talón -> caída boca abajo mirando al árbitro -> empuje
+          const trip = smoothstep(0, 0.28, prog);
+          const writhe = smoothstep(0.28, 0.72, prog) * (1 - smoothstep(0.72, 1.0, prog));
+          const stand = smoothstep(0.68, 1.0, prog);
+          pitch = (1.44 * trip - 0.18 * writhe) * (1 - stand);
+          hipOff = (-0.72 * trip - 0.04 * writhe) * (1 - stand);
+          lean = -0.28 * (1 - trip) + 0.24 * stand;
+          head = -0.35 * trip;
+          headYaw = 0.58 * writhe;
+          thL = -0.22 * trip + 0.48 * stand; knL = 0.35 * trip + 0.95 * stand;
+          thR = 0.18 * trip; knR = 0.85 * writhe + 0.2 * stand;
+          shLx = 1.18 * trip + 0.95 * stand; shRx = 1.08 * trip + 0.95 * stand;
+          shLz = 0.55 * trip; shRz = 0.55 * trip; elL = 0.72; elR = 0.72;
+        } else if (varCode === 2) {
+          // Falta táctica: voltereta lateral sobre el hombro, incorporación rápida pidiendo falta al árbitro
+          const rollT = smoothstep(0, 0.42, prog);
+          const appeal = smoothstep(0.36, 0.78, prog) * (1 - smoothstep(0.82, 1.0, prog));
+          const stand = smoothstep(0.76, 1.0, prog);
+          pitch = (1.15 * Math.sin(clamp(prog * 1.45, 0, 1) * Math.PI)) * (1 - stand);
+          roll = 1.32 * rollT * (1 - stand);
+          hipOff = -0.64 * (1 - stand * 0.85);
+          thL = 0.55 * appeal; knL = 1.18 * appeal + 0.2;
+          thR = 0.25 * rollT; knR = 0.68 * appeal;
+          shRx = 1.95 * appeal + 0.45 * stand; shRz = 0.85 * appeal; elR = 0.24;
+          shLx = 1.15 * rollT; shLz = 0.45; elL = 0.85;
+          headYaw = -0.38 * appeal;
         } else {
-          const e = smoothstep(0, 0.15, prog) * (1 - smoothstep(0.62, 1, prog));
-          pitch = 1.42 * e; hipOff = -0.72 * e;
-          thL = 0.1 * e; thR = -0.2 * e; knL = 0.3 * e + 0.1; knR = 0.6 * e + 0.1;
-          shLx = 1.2 * e; shRx = 0.9 * e; shLz = 0.6 * e; shRz = 0.5 * e; elL = 0.9; elR = 0.9;
-          head = -0.3 * e;
+          // Entrada dura: impacto aéreo -> dolor en espinilla/tobillo -> apoyo y levantamiento realista
+          const trip = smoothstep(0, 0.24, prog);
+          const clutch = smoothstep(0.24, 0.68, prog) * (1 - smoothstep(0.68, 1.0, prog));
+          const stand = smoothstep(0.68, 1.0, prog);
+          const pulse = Math.sin(time * 10) * 0.08 * clutch;
+          pitch = (1.38 * trip) * (1 - stand) + 0.26 * clutch;
+          roll = 0.36 * trip * (1 - stand) + pulse;
+          hipOff = (-0.72 * trip) * (1 - stand) - 0.28 * clutch;
+          thR = 0.82 * clutch + 0.14 * trip; knR = 1.38 * clutch + 0.24 * trip;
+          thL = 0.12 * trip + 0.52 * stand; knL = 0.38 * trip + 0.92 * stand;
+          shLx = 1.25 * trip + 1.15 * clutch + 0.85 * stand;
+          shRx = 1.18 * trip + 1.15 * clutch + 0.85 * stand;
+          shLz = 0.48 * trip - 0.18 * clutch; shRz = 0.48 * trip - 0.18 * clutch;
+          elL = 0.85 + 0.45 * clutch; elR = 0.85 + 0.45 * clutch;
+          head = -0.28 * trip + 0.22 * clutch;
         }
         break;
       }
-      case 5: { // saltos atléticos con impulso, golpeo aéreo y amortiguación al caer
+      case 5: { // saltos atléticos con impulso, golpeo aéreo, puños GK y salto dinámico de entrada
         const crouch = prog < 0.14 ? (1 - prog / 0.14) : prog > 0.84 ? (prog - 0.84) / 0.16 : 0;
         const up = Math.sin(clamp((prog - 0.08) / 0.82, 0, 1) * Math.PI);
         ground = prog < 0.08 || prog > 0.9;
@@ -694,6 +838,31 @@ export class Figures {
           thL = 0.32 * cr + 0.38 * up; knL = 0.72 * cr + 0.84 * up + 0.1;
           thR = 0.32 * cr - 0.06 * up; knR = 0.72 * cr + 0.42 * up + 0.1;
           head = -0.24 * air;
+        } else if (aux === 4) {
+          // Despeje aéreo de Puños del Portero (Flying Fist Punch Clearance)
+          const tk = Math.max(0, 1 - prog / 0.14);
+          const ld = smoothstep(0.82, 1, prog);
+          const cr = Math.max(tk, ld);
+          const air = smoothstep(0.08, 0.34, prog) * (1 - smoothstep(0.72, 0.96, prog));
+          const punch = smoothstep(0.26, 0.56, prog);
+          yOff -= cr * 0.09;
+          lean = 0.18 * air + 0.2 * cr;
+          torsoYaw = -0.24 * air + 0.48 * punch;
+          shRx = lerp(0.65, 3.06, air * (0.65 + 0.35 * punch)); shRz = 0.16; elR = 0.14;
+          shLx = lerp(0.65, 1.32, air); shLz = 0.65; elL = 1.25;
+          thL = 0.95 * air + 0.3 * cr; knL = 1.48 * air + 0.65 * cr;
+          thR = -0.18 * air + 0.3 * cr; knR = 0.45 * air + 0.65 * cr;
+          head = -0.28 * air;
+        } else if (aux === 5) {
+          // Salto Dinámico sobre Entrada (Dynamic Tackle Hurdle) conservando carrera
+          ground = prog < 0.08 || prog > 0.92;
+          yOff += 0.24 * up;
+          lean = 0.28 * up;
+          thL = 1.05 * up; knL = 1.56 * up + 0.12;
+          thR = 0.92 * up; knR = 1.48 * up + 0.12;
+          footL = -0.35 * up; footR = -0.35 * up;
+          shLx = 0.75 * up; shRx = -0.45 * up; shLz = 0.78 * up; shRz = 0.78 * up;
+          head = 0.18 * up;
         } else if (crouch > 0 && aux !== 2) {
           yOff -= crouch * 0.11;
           knL = crouch * 0.72; knR = crouch * 0.72;
@@ -739,8 +908,29 @@ export class Figures {
           thL = -0.18 * push + 0.28 * brace; thR = 0.12 * push + 0.42 * brace;
           knL = 0.42 * push + 0.68 * brace; knR = 0.56 * push + 0.54 * brace;
           lean = 0.12 * (1 - flight);
+        } else if (varCode === 1) {
+          // Parada Refleja en Spagat con el Pie (GK Reflex Foot-Save Split)
+          const sLoc = Math.sign(aux) * this.sideSign(facing);
+          const isRLead = sLoc > 0;
+          const kick = smoothstep(0.08, 0.42, prog) * (1 - smoothstep(0.74, 1.0, prog));
+          hipOff = -0.56 * kick;
+          roll = sLoc * (0.48 * kick);
+          lean = -0.18 * kick;
+          torsoYaw = -sLoc * 0.24 * kick;
+          head = 0.2 * kick;
+          headYaw = -sLoc * 0.34 * kick;
+          const leadTh = 0.45 * kick; const leadKn = 0.06; const leadHz = -0.96 * kick; const leadFp = -0.25 * kick;
+          const trailTh = 0.28 * kick; const trailKn = 1.42 * kick; const trailHz = 0.34 * kick;
+          if (isRLead) {
+            thR = leadTh; knR = leadKn; hipRz = leadHz; footR = leadFp;
+            thL = trailTh; knL = trailKn; hipLz = trailHz;
+          } else {
+            thL = leadTh; knL = leadKn; hipLz = leadHz; footL = leadFp;
+            thR = trailTh; knR = trailKn; hipRz = trailHz;
+          }
+          shLx = 0.85 * kick; shRx = 0.85 * kick; shLz = 0.88 * kick; shRz = 0.88 * kick; elL = 0.72; elR = 0.72;
         } else {
-          // Estirada lateral asimétrica con impulso de pierna, brazo guía/superior y mirada al balón
+          // Estirada lateral asimétrica con impulso de pierna, brazo guía/superior ("mano cambiada" en altas) y caída amortiguada
           const high = Math.abs(aux) >= 2;
           const sLoc = Math.sign(aux) * this.sideSign(facing);
           const isRLead = sLoc > 0;
@@ -755,12 +945,12 @@ export class Figures {
             shLz = 0.14; shRz = 0.14;
             elL = 0.48 + 0.72 * brace; elR = elL;
           } else {
-            const leadSx = (high ? 3.04 : 2.86) * flight - 0.45 * brace;
+            const leadSx = (high ? 2.98 : 2.86) * flight - 0.45 * brace;
             const leadSz = -0.06 * flight + 0.18 * brace;
-            const leadEl = (high ? 0.08 : 0.16) + 0.36 * brace;
-            const topSx = (high ? 2.94 : 2.82) * flight - 0.52 * brace;
-            const topSz = (high ? 0.26 : 0.22) * flight;
-            const topEl = (high ? 0.18 : 0.24) + 0.42 * brace;
+            const leadEl = (high ? 0.12 : 0.16) + 0.36 * brace;
+            const topSx = (high ? 3.12 : 2.82) * flight - 0.52 * brace;
+            const topSz = (high ? 0.34 : 0.22) * flight;
+            const topEl = (high ? 0.08 : 0.24) + 0.42 * brace;
             if (isRLead) {
               shRx = leadSx; shRz = leadSz; elR = leadEl;
               shLx = topSx; shLz = topSz; elL = topEl;
@@ -791,14 +981,28 @@ export class Figures {
         headYaw = Math.sin(time * 2.2) * 0.26;
         break;
       case 8: {
-        if (prog < 0.48) {
-          shLx = 3.25; shRx = 3.25; elL = 0.7; elR = 0.7; lean = -0.22 * (prog / 0.48);
+        if (aux === 1) {
+          // Saque Raso de Bolos del Portero (Low Bowling Roll-Out)
+          const env = Math.sin(clamp(prog, 0, 1) * Math.PI);
+          const swing = smoothstep(0.18, 0.62, prog);
+          hipOff = -0.28 * env;
+          lean = 0.64 * env;
+          torsoYaw = -0.32 * env + 0.68 * swing * (1 - smoothstep(0.7, 1.0, prog));
+          thL = 0.52 * env; knL = 1.02 * env + 0.1;
+          thR = -0.38 * env; knR = 0.85 * env + 0.1;
+          shRx = lerp(-0.92 * env, 1.48 * env, swing);
+          shRz = 0.22 * env; elR = 0.18;
+          shLx = 0.48 * env; shLz = 0.45 * env; elL = 0.72;
         } else {
-          const q = (prog - 0.48) / 0.52;
-          shLx = 3.25 - q * 1.9; shRx = shLx; elL = 0.2; elR = 0.2; lean = -0.22 + q * 0.5;
+          if (prog < 0.48) {
+            shLx = 3.25; shRx = 3.25; elL = 0.7; elR = 0.7; lean = -0.22 * (prog / 0.48);
+          } else {
+            const q = (prog - 0.48) / 0.52;
+            shLx = 3.25 - q * 1.9; shRx = shLx; elL = 0.2; elR = 0.2; lean = -0.22 + q * 0.5;
+          }
+          shLz = 0.12; shRz = 0.12;
+          thL = 0.15; thR = -0.2; knL = 0.2; knR = 0.2;
         }
-        shLz = 0.12; shRz = 0.12;
-        thL = 0.15; thR = -0.2; knL = 0.2; knR = 0.2;
         break;
       }
       case 9: { // Celebraciones de gol realistas
@@ -922,11 +1126,28 @@ export class Figures {
         }
         break;
       }
-      case 10: {
-        const wob = Math.sin(time * 18);
-        lean = 0.44; roll = wob * 0.16; torsoYaw = wob * 0.24;
-        knL += 0.25; knR += 0.35;
-        shLz = 0.92; shRz = 0.96; shLx += 0.42; shRx -= 0.25;
+      case 10: { // Desequilibrios progresivos (0 traspié, 1 carga de hombro, 2 amago de caída tocando el césped en ventaja)
+        const env = Math.sin(clamp(prog, 0, 1) * Math.PI);
+        if (aux === 1) {
+          // Recoil lateral por choque cuerpo a cuerpo
+          const sLoc = (seed % 2 ? 1 : -1);
+          roll = 0.34 * env * sLoc; lean = 0.22 * env; torsoYaw = -0.28 * env * sLoc;
+          knL += 0.38 * env; knR += 0.34 * env;
+          shLz = 0.85 * env; shRz = 0.85 * env; shLx = 0.48 * env; shRx = 0.48 * env;
+        } else if (aux === 2) {
+          // Casi-caída en ley de la ventaja: mano rozando el suelo y reincorporación en carrera
+          yOff -= 0.16 * env;
+          lean = 0.76 * env;
+          roll = 0.22 * env;
+          thR = 0.56 * env; knR = 0.92 * env; thL = -0.32 * env; knL = 0.54 * env;
+          shRx = 1.62 * env; elR = 0.18; shLx = -0.45 * env; shLz = 0.65 * env;
+          head = -0.42 * env;
+        } else {
+          const wob = Math.sin(time * 16);
+          lean = 0.44 * env; roll = wob * 0.16 * env; torsoYaw = wob * 0.24 * env;
+          knL += 0.25 * env; knR += 0.35 * env;
+          shLz = 0.92 * env; shRz = 0.96 * env; shLx += 0.42 * env; shRx -= 0.25 * env;
+        }
         break;
       }
       case 11:
@@ -937,20 +1158,40 @@ export class Figures {
           elL = 2.02; elR = 2.02;
           torsoYaw = Math.sin(time * 7) * 0.12;
         } else if (aux === -2) {
-          // Protesta: brazos abiertos al árbitro por falta o fuera de juego
+          // Protesta dinámica al árbitro
           const w = Math.sin(time * 9);
-          lean = 0.1; headYaw = w * 0.28;
-          shLx = 0.95; shRx = 0.95; shLz = 1.12; shRz = 1.12;
-          elL = 0.28 + w * 0.08; elR = 0.28 - w * 0.08;
-        }
-        else if (aux === 1) { shRx = 1.5; elR = 0.05; }
-        else if (aux === 2 || aux === 3) { shRx = 2.95; elR = 0.1; card = aux; }
-        else if (aux === 4) { shLx = 1.1; elL = 2.2; shRx = 1.5; elR = 0.05; }
-        else if (aux === 5) { shRx = 3.0; elR = 0.05; flagUp = true; }
+          lean = 0.12; headYaw = w * 0.32;
+          shLx = 1.05; shRx = 1.05; shLz = 1.15; shRz = 1.15;
+          elL = 0.26 + w * 0.1; elR = 0.26 - w * 0.1;
+          torsoYaw = w * 0.14;
+        } else if (aux === 7) {
+          // Gesto de inocencia ("yo no fui"): palmas arriba abiertas retrocediendo
+          const sh = Math.sin(time * 6.5);
+          lean = -0.06; headYaw = Math.sin(time * 5.2) * 0.26;
+          shLx = 0.85; shRx = 0.85; shLz = 0.92; shRz = 0.92;
+          elL = 1.15 + sh * 0.08; elR = 1.15 - sh * 0.08;
+        } else if (aux === 1) { shRx = 1.5; elR = 0.05; }
+        else if (aux === 2 || aux === 3) {
+          // Árbitro: sacar tarjeta del bolsillo (0..0.38) -> mostrar arriba (0.38..0.85) -> señalar banda en roja (0.85..1)
+          const pDraw = smoothstep(0, 0.34, prog);
+          const pRaise = smoothstep(0.32, 0.56, prog);
+          const pPoint = aux === 3 ? smoothstep(0.84, 1.0, prog) : 0;
+          if (prog < 0.34) {
+            shRx = 0.85 * pDraw; elR = 1.95 * pDraw; shRz = -0.25 * pDraw;
+          } else {
+            shRx = lerp(2.96, 1.55, pPoint); elR = 0.08; shRz = 0.1 + 0.65 * pPoint;
+          }
+          if (prog > 0.28) card = aux;
+        } else if (aux === 4) {
+          // Árbitro pitando falta (silbato firme) y señalando saque
+          shLx = 1.32; elL = 2.32; shLz = -0.18;
+          shRx = 1.52; elR = 0.06; shRz = 0.12;
+        } else if (aux === 5) { shRx = 3.0; elR = 0.05; flagUp = true; }
         else if (aux === 6) {
-          // Ventaja: dos brazos extendidos hacia delante indicando continuidad del juego
-          shLx = 1.48; shRx = 1.48; shLz = 0.22; shRz = 0.22;
-          elL = 0.08; elR = 0.08; lean = 0.08;
+          // Ventaja fluida en carrera con ambos brazos extendidos hacia delante
+          const sweep = smoothstep(0, 0.25, prog);
+          shLx = 1.48 * sweep; shRx = 1.48 * sweep; shLz = 0.22; shRz = 0.22;
+          elL = 0.08; elR = 0.08; lean = 0.1;
         }
         break;
       default:
@@ -987,7 +1228,7 @@ export class Figures {
       hipY = 0.93 * h + hipOff * h;
     }
 
-    if (!ground && (state === 4 || state === 3)) {
+    if (!ground && (state === 4 || state === 3 || (state === 6 && varCode === 1))) {
       hipY = Math.max(0.24 * h, hipY);
     }
 
@@ -1021,10 +1262,10 @@ export class Figures {
     } else {
       const explosive = state === 1 || state === 2 || state === 3 || state === 6 || state === 8;
       const skillOrAir = state === 5 || (state === 0 && (aux >= 1 || trapping || softTouch));
-      const recovering = state === 4 && aux >= 2;
+      const recovering = state === 4;
       const leavingAction = pose.lastState !== 0 && state === 0;
-      const rate = explosive ? 28 : skillOrAir ? 23 : recovering ? 17.5 : leavingAction ? 15.5 : 22;
-      const hipRate = explosive ? 25 : recovering ? 18 : leavingAction ? 16.5 : 20.5;
+      const rate = explosive ? 26 : skillOrAir ? 22 : recovering ? 17.5 : leavingAction ? 16.0 : 21.5;
+      const hipRate = explosive ? 24 : recovering ? 18 : leavingAction ? 16.5 : 20.5;
       const a = 1 - Math.exp(-rate * dt);
       const ah = 1 - Math.exp(-hipRate * dt);
 

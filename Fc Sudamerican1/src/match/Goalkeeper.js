@@ -203,8 +203,13 @@ export class GoalkeeperAI {
               ball.lastTouch = p; ball.lastKicker = p;
               ball.kickType = 'clear'; ball.passTarget = null; ball.offside = null; ball.shot = null; ball.predTick = -1;
               p.facing = punchAng;
-              p.jumpH = 0.46;
-              p.setState('jump', 0.48, 1);
+              p.jumpH = 0.48;
+              p.setState('jump', 0.52, 4);
+              for (const o of team.opponent.players) {
+                if (Math.hypot(o.x - p.x, o.z - p.z) < 1.8 && o.state === 'free') {
+                  o.setState('stun', 0.35, 1);
+                }
+              }
               p.cooldownControl = 0.35;
               this.saveCd = 0.35;
               m.emit('gkPunch', { gk: p, speed: sp });
@@ -284,6 +289,23 @@ export class GoalkeeperAI {
       }
       return;
     }
+    const footSplit = cy < 0.62 && ct < 0.32 && Math.abs(lat) >= 0.45 && Math.abs(lat) < 1.75;
+    if (footSplit) {
+      const tc = clamp(ct, 0.10, 0.32);
+      const dur = tc + 0.24;
+      const vFoot = Math.min(Math.max(0, Math.abs(lat) - 0.35) / tc, 5.2 * prof.gkReach);
+      p.dive = {
+        vx: dir * 0.9,
+        vz: side * vFoot,
+        h: 0.04,
+        side,
+        y: cy,
+        pc: tc / dur,
+      };
+      p.setState('dive', dur, side, 1);
+      this.m.emit('dive', { gk: p });
+      return;
+    }
     const tc = clamp(ct, 0.12, 0.68);
     const dur = tc + 0.28;
     const maxV = (4.6 + (p.a.porteria || 70) * 0.028) * prof.gkReach;
@@ -325,7 +347,7 @@ export class GoalkeeperAI {
       const r = pointSeg(cz, cy, p.z - s * 0.7, p.y + 0.25, p.z + s * 1.1, p.y + 0.5);
       dist = r.d;
       stretch = r.t;
-      const reachTol = Math.abs(p.aux) >= 2 ? 0.38 : 0.36;
+      const reachTol = (p.animVar === 1 && cy < 0.7) ? 0.42 : (Math.abs(p.aux) >= 2 ? 0.38 : 0.36);
       if (dist > reachTol) return false;
     } else {
       const top = (p.state === 'jump' ? 2.45 + p.y : 2.05);
@@ -395,9 +417,10 @@ export class GoalkeeperAI {
       }
       if (p.state === 'free') {
         if (footParry) {
-          p.tackleDir = Math.atan2(ball.z - p.z, ball.x - p.x);
-          p.tackleResolved = true;
-          p.setState('tackle', 0.34, 2);
+          p.facing = Math.atan2((ball.z - p.z) * 0.35, dir * Math.max(4, Math.abs(ball.x - p.x)));
+          p.dive = { vx: dir * 0.65, vz: side * 2.5, h: 0.04, side, y: impactY, pc: 0.35 };
+          p.setState('dive', 0.38, side, 1);
+          m.emit('dive', { gk: p });
         } else if (impactY > 1.75) {
           p.jumpH = 0.38;
           p.setState('jump', 0.44, 1);

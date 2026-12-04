@@ -2,6 +2,7 @@
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
 import { BALL, PITCH } from '../core/Config.js';
+import { angDiff } from '../core/MathUtils.js';
 import { stepBall, collideGoal } from './Physics.js';
 
 const R = BALL.R;
@@ -57,6 +58,28 @@ export class Ball {
       this.vx = this.vy = this.vz = 0;
       this.wx = this.wy = this.wz = 0;
       return;
+    }
+    const t = this.passTarget;
+    if (t && match && t.state === 'free' && this.lastKicker && t.team === this.lastKicker.team) {
+      const age = match.clock - this.kickTime;
+      const isPass = this.kickType === 'pass' || this.kickType === 'through' || this.kickType === 'lob' || this.kickType === 'cross';
+      if (isPass && age > 0.06 && age < 2.2) {
+        const hs = Math.hypot(this.vx, this.vz);
+        const tx = t.x + t.vx * 0.16, tz = t.z + t.vz * 0.16;
+        const d = Math.hypot(tx - this.x, tz - this.z);
+        if (hs > 2.2 && d > 0.7 && d < 34) {
+          const err = angDiff(Math.atan2(this.vz, this.vx), Math.atan2(tz - this.z, tx - this.x));
+          if (Math.abs(err) < 0.44) {
+            const maxRate = (this.kickType === 'pass' || this.kickType === 'through') ? 1.45 : 0.85;
+            const turn = Math.max(-maxRate * dt, Math.min(maxRate * dt, err * 2.2 * dt));
+            const c = Math.cos(turn), s = Math.sin(turn);
+            const nvx = this.vx * c - this.vz * s;
+            const nvz = this.vx * s + this.vz * c;
+            this.vx = nvx;
+            this.vz = nvz;
+          }
+        }
+      }
     }
     const n = this.speed > 24 ? 10 : BALL.SUBSTEPS;
     const h = dt / n;

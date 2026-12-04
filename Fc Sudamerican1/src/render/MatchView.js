@@ -328,22 +328,29 @@ export class MatchView {
       this.prevStates[e] = st;
       const auxRaw = Math.round(f[k + 8]);
       const flags = Math.floor(auxRaw / 100);
+      const varCode = (flags >> 10) & 7;
       const auxCode = (auxRaw % 10) - 2;
       if (st === 1 && prevSt !== 1) {
         const kx = x + Math.cos(f[k + 3]) * 0.45, kz = z + Math.sin(f[k + 3]) * 0.45;
-        if (auxCode >= 4 || auxCode <= -1) {
+        if (varCode === 1 && (auxCode === -2 || auxCode === 4)) {
+          this.spawnFX(kx, 0.45, kz, 6, 'spark');
+          this.spawnFX(kx, 0.25, kz, 6, 'gold');
+        } else if (auxCode >= 4 || auxCode <= -1) {
           this.spawnFX(kx, 0.16, kz, 9, 'turf');
           this.spawnFX(kx, 0.22, kz, 4, 'gold');
         } else {
           this.spawnFX(kx, 0.14, kz, 5, 'turf');
         }
       }
-      else if (st === 2 && prevSt !== 2) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.08, z + Math.sin(f[k + 3]) * 0.45, 5, 'turf');
+      else if (st === 2 && prevSt !== 2) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.08, z + Math.sin(f[k + 3]) * 0.45, auxCode === 4 ? 7 : 5, 'turf');
       else if (st === 3 && Math.sin(time * 47 + e) > 0.1) this.spawnFX(x, 0.08, z, 3, 'turf');
+      else if (st === 5 && prevSt !== 5 && auxCode === 5) this.spawnFX(x, 0.08, z, 5, 'turf');
+      else if (st === 5 && prevSt !== 5 && auxCode === 4) this.spawnFX(x, 1.85, z, 5, 'spark');
       else if (prevSt === 5 && st !== 5) this.spawnFX(x, 0.06, z, 5, 'turf');
       else if (st === 9 && auxCode === 2 && sp > 0.4 && Math.sin(time * 45 + e) > 0.05) this.spawnFX(x, 0.06, z, 3, 'turf');
-      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, 9, 'turf');
+      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, varCode === 1 ? 7 : 9, varCode === 1 ? 'spark' : 'turf');
       else if (prevSt === 6 && st === 4) this.spawnFX(x, 0.08, z, 7, 'turf');
+      else if (st === 4 && prevSt !== 4 && auxCode === 0) this.spawnFX(x, 0.08, z, 6, 'turf');
       else if (st === 4 && auxCode >= 2 && sp > 1.4 && Math.sin(time * 48 + e) > 0.2) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && cutForce > 0.52 && Math.sin(time * 52 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && auxCode >= 1 && auxCode <= 7 && Math.sin(time * 42 + e) > 0.65) this.spawnFX(x, 0.06, z, 2, 'turf');

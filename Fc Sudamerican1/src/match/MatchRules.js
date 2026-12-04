@@ -1,7 +1,7 @@
 // Reglamento: balón fuera, goles, fuera de juego, faltas, tarjetas y la
 // colocación de los jugadores en cada saque.
 
-import { clamp } from '../core/MathUtils.js';
+import { clamp, angDiff } from '../core/MathUtils.js';
 import { PITCH, BALL, STATE } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { predictGoalCross } from './Physics.js';
@@ -198,7 +198,7 @@ export class MatchRules {
       }
       const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.5 && minMate + 0.95 < minOpp);
       if (keepsBall) {
-        victim.setState('stun', 0.45, 0);
+        victim.setState('stun', 0.48, 2);
         m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: 3.1, team: victim.team };
         m.referee.signal(GESTURE.advantage, 2.0);
         m.emit('advantage', { team: victim.team, offender, victim });
@@ -217,8 +217,14 @@ export class MatchRules {
   applyFoulStop(offender, victim, card, penalty, x, z, team, tactical = false, hard = false) {
     const m = this.m;
     team.stats.fouls++;
-    victim.setState('down', hard ? 1.95 : 1.45, 0);
-    if (offender.state === 'free') offender.setState('gesture', card ? 1.75 : 1.35, -2);
+    const hitAng = Math.atan2(offender.z - victim.z, offender.x - victim.x);
+    const fromBehind = Math.abs(angDiff(victim.facing, hitAng)) > 1.9;
+    const victimVar = fromBehind ? 1 : (tactical && !hard) ? 2 : 0;
+    victim.setState('down', hard ? 1.95 : 1.45, 0, victimVar);
+    if (offender.state === 'free') {
+      const gAux = (!card && !penalty) ? 7 : -2;
+      offender.setState('gesture', card ? 1.75 : 1.35, gAux);
+    }
     // Un compañero cercano al infractor protesta brevemente si es tarjeta o penalti
     if (card || penalty) {
       const protester = this.nearestOutfield(team, x, z, (q) => q !== offender && q.state === 'free');

@@ -388,7 +388,8 @@ export class Match {
     let diff = rel / (10 + p.a.control * 0.22) + Act.pressure(this, p) * 0.12 + (b.y > 0.6 ? 0.2 : 0) +
       (p.speed > 6.5 ? 0.1 : 0) + rng.next() * 0.35 * (1.3 - p.a.control / 100) + p.fatigue * 0.08 + wetSlip +
       (1 - (p.balance ?? 1)) * 0.28;
-    if (b.passTarget === p) diff -= 0.18;
+    if (b.passTarget === p) diff -= 0.28;
+    else if (b.lastKicker && b.lastKicker.team === p.team && PASS_TYPES.has(b.kickType)) diff -= 0.12;
     if (p.intent.sprint) diff += 0.06;
     if (p.shielding) diff -= 0.08;
     const enemyShot = b.kickType === 'shot' && b.lastKicker && b.lastKicker.team !== p.team;
@@ -423,9 +424,16 @@ export class Match {
       }
       b.vy = 0;
       if (b.y >= 0.48 && !enemyShot && !firstTouchKnock && p.state === 'free') {
-        p.trapDur = 0.34;
-        p.trapT = 0.34;
-        this.emit('trap', { player: p, height: b.y });
+        const chest = b.y >= 0.85;
+        p.trapDur = chest ? 0.38 : 0.34;
+        p.trapT = p.trapDur;
+        p.animVar = chest ? 2 : 1;
+        if (chest) {
+          p.softTouchT = Math.max(p.softTouchT, 0.28);
+          b.vx = lerp(b.vx, p.vx * 0.82, 0.45);
+          b.vz = lerp(b.vz, p.vz * 0.82, 0.45);
+        }
+        this.emit('trap', { player: p, height: b.y, chest });
       }
       this.giveBall(p, false);
       return;
@@ -445,11 +453,11 @@ export class Match {
     b.lastTouch = p;
     b.predTick = -1;
     p.cooldownControl = 0.3;
-    if (enemyShot && !p.isGK && p.state === 'free' && p.cooldownTackle <= 0 && rel > 12) {
+    if (enemyShot && !p.isGK && p.state === 'free' && p.cooldownTackle <= 0 && rel > 11) {
       p.balance = Math.max(0.25, (p.balance ?? 1) - clamp(rel * 0.012, 0.08, 0.35));
       p.tackleDir = Math.atan2(b.z - p.z, b.x - p.x);
       p.tackleResolved = true;
-      p.setState('tackle', 0.28, 2);
+      p.setState('tackle', 0.32, 4);
       this.emit('block', { player: p, speed: rel });
       if (Math.abs(b.x) > HL - 1.85 && Math.abs(b.z) < PITCH.GOAL_HW + 0.55 && b.y < PITCH.GOAL_H + 0.3) {
         this.emit('goalLineSave', { player: p, team: p.team, gk: false });
@@ -607,11 +615,11 @@ export class Match {
             a.balance = Math.max(0.1, (a.balance ?? 1) - sevA);
             c.balance = Math.max(0.1, (c.balance ?? 1) - sevC);
             if (a.balance < 0.18 && a.state === 'free' && !a.isGK && this.ball.owner !== a) {
-              a.setState('stun', 0.32, 0);
+              a.setState('stun', 0.36, -rel > 3.8 ? 2 : 1);
               a.balance = 0.45;
             }
             if (c.balance < 0.18 && c.state === 'free' && !c.isGK && this.ball.owner !== c) {
-              c.setState('stun', 0.32, 0);
+              c.setState('stun', 0.36, -rel > 3.8 ? 2 : 1);
               c.balance = 0.45;
             }
           }
@@ -1472,11 +1480,12 @@ export class Match {
       const gkReady = p.isGK && !holds && p.state === 'free' && Math.abs(b.x - p.x) < 28 && (!b.owner || b.owner.team !== p.team);
       const captain = !!(p.team.tactics && p.data && p.team.tactics.captainId === p.data.id);
       const dribbling = b.owner === p && !b.held && p.state === 'free';
+      const varCode = p.feintT > 0 ? (p.skillVar & 7) : ((p.animVar || 0) & 7);
       const flags = (p.shielding ? 100 : 0) + (tired ? 200 : 0) + (gkReady ? 400 : 0) +
         (captain ? 800 : 0) + (dribbling ? 1600 : 0) + (p.trapT > 0 ? 3200 : 0) +
         (p.agile ? 6400 : 0) + (p.knockOnT > 0 ? 12800 : 0) + (p.softTouchT > 0 ? 25600 : 0) +
-        (p.ai.wall ? 51200 : 0) + (p.feintT > 0 ? ((p.skillVar & 7) * 102400) : 0);
-      arr[k + 8] = p.aux + 2 + holds * 10 + flags;
+        (p.ai.wall ? 51200 : 0) + (varCode * 102400);
+      arr[k + 8] = clamp(p.aux, -2, 7) + 2 + holds * 10 + flags;
     }
     const offs = [this.referee.ref, this.referee.lines[0], this.referee.lines[1]];
     for (let i = 0; i < 3; i++, k += STRIDE) {
