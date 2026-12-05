@@ -255,51 +255,46 @@ export class UI {
     const away = TEAMS.find((t) => t.id === last.away) || TEAMS[1];
     const progress = this.game.save.data.progress;
     const careerSave = this.game.save.data.career;
-    const careerDesc = careerSave
-      ? `Temp. ${careerSave.season} · Fecha ${Math.min(careerSave.dateIdx + 1, careerSave.dates?.length || 14)} · ${careerSave.clubs?.[careerSave.clubId]?.name || ''}.`
-      : 'Dirige un club: liga, copa, fichajes, cantera y finanzas.';
+    const careerNote = careerSave
+      ? `Temp. ${careerSave.season} · Fecha ${Math.min(careerSave.dateIdx + 1, careerSave.dates?.length || 14)}`
+      : 'Dirige un club';
     const unlockedCount = Object.keys(progress.achievements || {}).length;
     const items = [
-      ['play', 'JUGAR PARTIDO', 'Elige equipos, formación y dificultad y salta al césped.'],
-      ['careerMode', 'MODO CARRERA', careerDesc],
-      ['quick', 'PARTIDO RÁPIDO', `${home.short} vs ${away.short} al instante con los últimos ajustes.`],
-      ['cup', 'COPA SUDAMERICANA', 'Torneo eliminatorio de 8 clubes hasta levantar el trofeo.'],
-      ['penalties', 'TANDA DE PENALTIS', 'Duelo directo desde los 11 metros contra la IA o 1v1 local.'],
-      ['training', 'ENTRENAMIENTO', 'Prácticas de ataque abierto, faltas directas y penaltis.'],
-      ['multiplayer', 'MULTIJUGADOR', 'Online en tiempo real (WebSocket) o 2 jugadores local 1v1.'],
-      ['career', 'LOGROS E HISTORIAL', `${unlockedCount}/${ACHIEVEMENTS.length} logros · ${(progress.trophies || []).length} trofeos · historial.`],
-      ['settings', 'AJUSTES', 'Sonido, gráficos, cámara, táctil y controles.'],
+      ['play', 'Jugar partido', 'Elegir equipos y ajustes'],
+      ['careerMode', 'Modo carrera', careerNote],
+      ['quick', 'Partido rápido', `${home.short} vs ${away.short}`],
+      ['cup', 'Copa Sudamericana', 'Torneo de 8 clubes'],
+      ['penalties', 'Tanda de penaltis', 'Duelo directo'],
+      ['training', 'Entrenamiento', 'Ataque, faltas y penaltis'],
+      ['multiplayer', 'Multijugador', 'Online y 1v1 local'],
+      ['career', 'Logros e historial', `${unlockedCount}/${ACHIEVEMENTS.length} logros · ${(progress.trophies || []).length} trofeos`],
+      ['settings', 'Ajustes', 'Sonido, gráficos y controles'],
     ];
     this.render('main', `
-      ${notice ? `<div class="mp-notice">${esc(notice)}</div>` : ''}
-      <div class="home-shell">
-        <aside class="home-rail">
-          <div class="home-mark"><span>FC</span><b>S1</b></div>
-          <div class="home-rail-copy">FÚTBOL<br>SUDAMERICANO</div>
-          <div class="home-live"><b>◆</b><span>COPA<br><b>2026</b></span></div>
-        </aside>
-        <section class="home-stage">
-          <header class="home-top"><div><span class="eyebrow">CENTRO DE PARTIDO / ${String(progress.played).padStart(2, '0')} PARTIDOS</span><h1>Tu próxima<br><em>historia.</em></h1></div><span class="home-season">RACHA<br><b>${progress.streak || 0}V</b></span></header>
-          <div class="home-matchup">
-            <div class="home-team"><span class="eyebrow">LOCAL</span><b>${esc(home.short || home.name)}</b><span>${esc(home.city || home.tagline || 'SUDAMÉRICA')}</span></div>
-            <strong>VS</strong>
-            <div class="home-team away"><span class="eyebrow">VISITANTE</span><b>${esc(away.short || away.name)}</b><span>${esc(away.city || away.tagline || 'SUDAMÉRICA')}</span></div>
-          </div>
-          <button class="home-cta" data-nav data-default data-act="play"><span>01 / ACCIÓN</span><b>JUGAR PARTIDO</b><i>→</i></button>
-        </section>
-        <aside class="home-side">
-          <div class="home-side-head"><span class="eyebrow">NAVEGACIÓN</span><span>◈</span></div>
-          <nav class="home-nav">
-            ${items.map(([act, label, desc], i) => `<button class="home-nav-item" data-nav data-act="${act}" ${i === 0 ? 'data-default' : ''}><span>0${i + 1}</span><b>${label}</b><i>→</i><small>${desc}</small></button>`).join('')}
-          </nav>
-          <div class="home-record"><span class="eyebrow">REGISTRO</span><b>${progress.won} - ${progress.drawn} - ${progress.lost}</b><small>VICTORIAS · EMPATES · DERROTAS</small></div>
-        </aside>
+      <div class="sm-wrap">
+        <header class="sm-head">
+          <h1>FC <em>SUDAMERICAN1</em></h1>
+          <p class="sm-meta">${progress.played} PJ · ${progress.won}G ${progress.drawn}E ${progress.lost}P · Racha ${progress.streak || 0}V</p>
+        </header>
+        ${notice ? `<div class="mp-notice">${esc(notice)}</div>` : ''}
+        <nav class="sm-list" aria-label="Menú principal">
+          ${items.map(([act, label, note], i) => `
+            <button class="sm-item${i === 0 ? ' sm-item-primary' : ''}" data-nav data-act="${act}" ${i === 0 ? 'data-default' : ''}>
+              <span class="sm-label">${label}</span>
+              <span class="sm-right">
+                <span class="sm-note">${esc(note)}</span>
+                <span class="sm-arrow" aria-hidden="true">→</span>
+              </span>
+            </button>
+          `).join('')}
+        </nav>
       </div>
-      ${this.hint([['↑ ↓', 'Moverse'], ['ENTER', 'Aceptar']])}
+      ${this.hint([['↑ ↓', 'Moverse'], ['ENTER', 'Elegir']])}
     `, {
       play: () => { this._mainIdx = 0; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'match' }); },
       careerMode: () => { this._mainIdx = 1; this.game.audio.ui('ok'); this.careerHub(); },
       quick: () => {
+        this._mainIdx = 2;
         this.game.audio.ui('ok');
         const s = this.game.save.settings;
         this.game.startMatch({
@@ -322,7 +317,7 @@ export class UI {
       training: () => { this._mainIdx = 5; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'training' }); },
       multiplayer: () => { this._mainIdx = 6; this.game.audio.ui('ok'); this.multiplayer(); },
       career: () => { this._mainIdx = 7; this.game.audio.ui('ok'); this.career(); },
-      settings: () => { this._mainIdx = this.focusIdx; this.game.audio.ui('ok'); this.settings(() => this.main()); },
+      settings: () => { this._mainIdx = 8; this.game.audio.ui('ok'); this.settings(() => this.main()); },
     });
     if (this._mainIdx) this.focus(this._mainIdx, true);
     this.game.audio.music('menu');
