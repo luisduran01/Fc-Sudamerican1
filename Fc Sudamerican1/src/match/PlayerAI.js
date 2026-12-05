@@ -5,14 +5,16 @@ import { clamp, pointSeg } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
+import { evalPitchXt } from './PhysicsBridge.js';
 
 const { HL, HW, BOX_D, BOX_HW } = PITCH;
 
 /** Valor posicional de un punto del campo para el equipo atacante (0..1+). */
 export function fieldValue(u, v) {
   const prog = clamp((u + HL) / (2 * HL), 0, 1);
-  let val = 0.72 * Math.pow(prog, 1.4) + 0.28 * prog * (1 - (Math.abs(v) / HW) * 0.6);
-  if (u > HL - 18 && Math.abs(v) < 13) val += 0.14;
+  const xt = evalPitchXt(u, v);
+  let val = 0.46 * Math.pow(prog, 1.4) + 0.18 * prog * (1 - (Math.abs(v) / HW) * 0.6) + xt * 2.15;
+  if (u > HL - 18 && Math.abs(v) < 13) val += 0.12;
   return val;
 }
 

@@ -5,12 +5,16 @@
 import { clamp, lerp, smoothstep } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
-import { carrierAI, pressAI, laneOpen } from './PlayerAI.js';
+import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
+import { evalPressingTrapArr, scoreSupportRunsArr } from './PhysicsBridge.js';
 
 const { HL, HW } = PITCH;
 const FULLBACKS = new Set(['LB', 'RB', 'LWB', 'RWB']);
 const HI = { x: 0, z: 0, t: 0 };
+const _trapOut = new Float64Array(4);
+const _supOppBuf = new Float64Array(24);
+const _supOut = new Float64Array(4);
 
 /** Primer punto de la trayectoria prevista al que el jugador llega antes que el balón. */
 export function interceptTime(p, pred, out, maxY = 2.0) {
@@ -103,12 +107,27 @@ export class TeamAI {
     this.offsideU = Math.max(c, this.ballU, 0);
     const m = tac.mentality, A = this.attackness;
     const carrier = b.owner && b.owner.team === t.opponent ? b.owner : null;
+    const counterpress = this.lostT < 4 && (tac.pressing > 0.45 || this.teamPressT > 0);
     let lineReact = 0;
     if (carrier) {
       const cPres = nearestOpponentDist(t.opponent, carrier.x, carrier.z);
-      const facingAtk = (carrier.dirX * (-dir)) > 0.32;
-      if (cPres < 2.6 || !facingAtk) lineReact = 3.2;      // portador encimado o de espaldas: achicar hacia delante
-      else if (cPres > 4.2 && facingAtk) lineReact = -3.6; // portador libre mirando al hueco: proteger espalda
+      const facingAtk = carrier.dirX * (-dir);
+      evalPressingTrapArr(
+        cPres,
+        facingAtk,
+        carrier.speed,
+        this.ballU,
+        tac.line,
+        tac.pressing,
+        t.profile.pressers,
+        counterpress ? 1 : 0,
+        this.teamPressT > 0 ? 1 : 0,
+        _trapOut,
+      );
+      lineReact = _trapOut[0];
+      this.trapScore = _trapOut[1];
+    } else {
+      this.trapScore = 0;
     }
     const defA = clamp(this.ballU - 30 + m * 3 + tac.line * 8, -38, 10 + tac.line * 12);
     const defD = clamp(this.ballU - 13 - (1 - tac.line) * 9 + m * 1.5 + lineReact, -46.5, 5 + tac.line * 10);
@@ -117,7 +136,6 @@ export class TeamAI {
     this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A);
     this.vShift = this.ballV * lerp(0.42, 0.12, A);
     // Zona a partir de la cual el equipo sale a morder
-    const counterpress = this.lostT < 4 && (tac.pressing > 0.45 || this.teamPressT > 0);
     this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + tac.pressing * 55;
     this.counterpress = counterpress;
   }
@@ -207,10 +225,21 @@ export class TeamAI {
         if (poss !== team && sorted.length > 1 && sorted[1].ai.eta < sorted[0].ai.eta + 0.45) this.second = sorted[1];
       }
     } else if (owner.team !== team && !(owner.isGK && ball.held)) {
-      let n = clamp(Math.round(prof.pressers * (0.55 + tac.pressing * 0.75)), 1, 3);
-      if (this.counterpress) n = Math.max(n, 2);
-      if (this.teamPressT > 0) n = Math.max(n, 3);
-      if (this.ballU < -25 && prof.cover) n = Math.max(n, 2);
+      const cPres = nearestOpponentDist(team.opponent, owner.x, owner.z);
+      evalPressingTrapArr(
+        cPres,
+        owner.dirX * (-team.dir),
+        owner.speed,
+        this.ballU,
+        tac.line,
+        tac.pressing,
+        prof.pressers,
+        this.counterpress ? 1 : 0,
+        this.teamPressT > 0 ? 1 : 0,
+        _trapOut,
+      );
+      let n = _trapOut[2] | 0;
+      if (this.ballU < -25 && !prof.cover) n = Math.max(1, n - 1);
       if (userHere) {
         // El usuario es el primer hombre; los compañeros solo ayudan si lo pide
         // o si el jugador controlado está muy lejos de la jugada.
@@ -309,28 +338,30 @@ export class TeamAI {
     }
   }
 
-  /** Busca un punto de apoyo con línea de pase limpia cerca del poseedor. */
+  /** Busca un punto de apoyo con línea de pase limpia y valor xT cerca del poseedor. */
   supportSpot(p, carrier) {
-    const team = this.team, dir = team.dir, tac = team.tactics;
-    const a0 = dir > 0 ? 0 : Math.PI;
-    const cu = carrier.u;
-    let best = null, bs = -1e9;
-    const angs = [-2.2, -1.4, -0.7, 0.7, 1.4, 2.2, Math.PI];
-    for (let i = 0; i < angs.length; i++) {
-      for (let r = 7.5; r <= 15.5; r += 4) {
-        const x = carrier.x + Math.cos(a0 + angs[i]) * r, z = carrier.z + Math.sin(a0 + angs[i]) * r;
-        if (Math.abs(x) > HL - 2 || Math.abs(z) > HW - 2) continue;
-        const u = x * dir;
-        if (u > this.offsideU - 0.5 && u > cu) continue;
-        const s = laneOpen(team, carrier.x, carrier.z, x, z) * 1.08 +
-          (Math.min(nearestOpponentDist(team, x, z), 8) / 8) * 0.6 -
-          Math.hypot(u - p.ai.au, z * dir - p.ai.av) / 25 -
-          Math.hypot(x - p.x, z - p.z) / 40 +
-          ((u - cu) / 14) * 0.25 * tac.tempo;
-        if (s > bs) { bs = s; best = { x, z }; }
-      }
+    const team = this.team;
+    const opp = team.opponent.players;
+    const nOpp = Math.min(opp.length, 12);
+    for (let i = 0; i < nOpp; i++) {
+      _supOppBuf[i * 2] = opp[i].x;
+      _supOppBuf[i * 2 + 1] = opp[i].z;
     }
-    return best;
+    const ok = scoreSupportRunsArr(
+      p.x,
+      p.z,
+      p.ai.au,
+      p.ai.av,
+      carrier.x,
+      carrier.z,
+      this.offsideU,
+      team.dir,
+      team.tactics.tempo,
+      _supOppBuf,
+      nOpp,
+      _supOut,
+    );
+    return ok ? { x: _supOut[0], z: _supOut[1] } : null;
   }
 
   goTo(p, x, z, sprint, arrive = 2.5) {

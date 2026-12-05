@@ -1,12 +1,28 @@
 // Acciones con balón y defensivas. Las usan por igual la IA y el usuario,
 // de modo que todas las mecánicas pasan por la misma física y las mismas reglas.
 
-import { clamp, angDiff, dist, pointSeg, lerp } from '../core/MathUtils.js';
+import { clamp, angDiff, lerp } from '../core/MathUtils.js';
 import { PITCH, BALL } from '../core/Config.js';
 import { rollSpeedFor, rollSpeedForTime, aimVelocity, solveShot, computeFootBallContact, syncSpin3D } from './Physics.js';
+import {
+  evalShotXgProArr,
+  evalPassLaneTensorArr,
+  solveThroughBallProArr,
+  solveTackleDuelProArr,
+  evalMatchNervesArr,
+} from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
 
 const { HL, HW, GOAL_HW } = PITCH;
+
+const _oppBuf2 = new Float64Array(24);
+const _oppBuf3 = new Float64Array(36);
+const _oppBuf4 = new Float64Array(48);
+const _nervOut = new Float64Array(2);
+const _laneOut = new Float64Array(3);
+const _xgOut = new Float64Array(4);
+const _thOut = new Float64Array(5);
+const _tackleOut = new Float64Array(4);
 
 // ---------------------------------------------------------------------------
 // Utilidades de lectura del juego
@@ -24,15 +40,20 @@ export function pressure(match, p) {
   return Math.min(1.6, s);
 }
 
-/** Presión contextual de partido (rival cercano + momento del encuentro). */
+/** Presión contextual de partido (rival cercano + momento del encuentro) vía C++20 #17. */
 export function matchPressure(match, p) {
-  const press = pressure(match, p);
-  const late = match && match.time ? clamp((match.time - 0.7) * 1.5, 0, 0.4) : 0;
+  const opp = p.team.opponent.players;
+  const n = Math.min(opp.length, 12);
+  for (let i = 0; i < n; i++) {
+    _oppBuf2[i * 2] = opp[i].x;
+    _oppBuf2[i * 2 + 1] = opp[i].z;
+  }
+  const timeNorm = match && match.halfLen ? clamp(match.time / (2 * match.halfLen), 0, 1) : (match && match.time ? clamp(match.time, 0, 1) : 0);
   const diff = p.team && p.team.opponent ? Math.abs(p.team.score - p.team.opponent.score) : 0;
-  const tight = diff <= 1 ? 0.15 : 0;
-  const comp = p.a && p.a.compostura ? p.a.compostura / 100 : 0.7;
-  const nerv = clamp((press * 0.55 + late * tight) * (1.25 - comp * 0.5), 0, 1);
-  return { press, nerv };
+  const mom = match ? Math.abs(match.momentum || 0) : 0;
+  const comp = p.a && p.a.compostura ? p.a.compostura : 70;
+  evalMatchNervesArr(p.x, p.z, timeNorm, diff, mom, comp, _oppBuf2, n, _nervOut);
+  return { press: _nervOut[0], nerv: _nervOut[1] };
 }
 
 export function nearestOpponentDist(team, x, z) {
@@ -46,44 +67,33 @@ export function nearestOpponentDist(team, x, z) {
 }
 
 /**
- * Riesgo (0..1) de que un rival intercepte un balón raso de (ax,az) a (bx,bz).
+ * Riesgo (0..1) de que un rival intercepte un balón raso de (ax,az) a (bx,bz) vía C++20 #5.
  */
 export function laneRisk(team, ax, az, bx, bz, ballSpeed = 15) {
-  let risk = 0;
   const opp = team.opponent.players;
-  const len = Math.hypot(bx - ax, bz - az);
-  for (let i = 0; i < opp.length; i++) {
+  const n = Math.min(opp.length, 12);
+  for (let i = 0; i < n; i++) {
     const o = opp[i];
-    if (o.state === 'down' || o.state === 'slide') continue;
-    const r = pointSeg(o.x, o.z, ax, az, bx, bz);
-    const along = r.t * len;
-    if (along < 1.2 && r.d > 1.2) continue;
-    const tb = along / ballSpeed;
-    const to = Math.max(0, r.d - 0.9) / (o.topSpeed() * 0.85) + 0.18;
-    const margin = to - tb;
-    const k = margin < 0 ? 1 : margin < 0.35 ? 1 - margin / 0.35 : 0;
-    if (k > risk) risk = k;
+    _oppBuf4[i * 4] = o.x;
+    _oppBuf4[i * 4 + 1] = o.z;
+    _oppBuf4[i * 4 + 2] = o.topSpeed();
+    _oppBuf4[i * 4 + 3] = (o.state === 'down' || o.state === 'slide') ? 1 : 0;
   }
-  return risk;
+  evalPassLaneTensorArr(ax, az, bx, bz, ballSpeed, _oppBuf4, n, _laneOut);
+  return _laneOut[0];
 }
 
-/** Calidad de una ocasión de tiro desde la posición del jugador. */
+/** Calidad de una ocasión de tiro desde la posición del jugador vía C++20 #4. */
 export function shotQuality(match, p) {
-  const dir = p.team.dir, gx = HL * dir;
-  const dx = Math.abs(gx - p.x);
-  const d = Math.hypot(gx - p.x, p.z);
-  const open = Math.abs(Math.atan2(GOAL_HW - p.z, dx) - Math.atan2(-GOAL_HW - p.z, dx));
-  let blockers = 0;
   const opp = p.team.opponent.players;
-  for (let i = 0; i < opp.length; i++) {
-    const o = opp[i];
-    if (o.isGK) continue;
-    const r = pointSeg(o.x, o.z, p.x, p.z, gx, 0);
-    if (r.d < 1.0 && r.t > 0.03 && r.t < 0.95) blockers++;
+  const n = Math.min(opp.length, 12);
+  for (let i = 0; i < n; i++) {
+    _oppBuf3[i * 3] = opp[i].x;
+    _oppBuf3[i * 3 + 1] = opp[i].z;
+    _oppBuf3[i * 3 + 2] = opp[i].isGK ? 1 : 0;
   }
-  let xg = clamp(open / 1.1, 0, 1) * Math.exp(-d / 17) * 1.6;
-  xg *= Math.pow(0.55, blockers) * (0.7 + p.a.tiro / 330);
-  return { xg: clamp(xg, 0, 0.95), d, open, blockers };
+  evalShotXgProArr(p.x, p.z, p.a.tiro, p.team.dir, _oppBuf3, n, _xgOut);
+  return { xg: _xgOut[0], d: _xgOut[1], open: _xgOut[2], blockers: _xgOut[3] };
 }
 
 /** Penalización por orientación del cuerpo, velocidad y equilibrio al golpear. */
@@ -192,33 +202,21 @@ export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
   return best;
 }
 
-/** Evalúa un pase al hueco hacia el compañero t. */
+/** Evalúa un pase al hueco hacia el compañero t vía C++20 #6. */
 export function throughPlan(match, p, t, power = 0.5) {
-  const dir = p.team.dir;
-  const sp = t.speed;
-  let rx = dir, rz = 0;
-  if (sp > 1.4) {
-    rx = (t.vx / sp) * 0.72 + dir * 0.28;
-    rz = (t.vz / sp) * 0.72;
-    const l = Math.hypot(rx, rz) || 1;
-    rx /= l; rz /= l;
-  }
-  const lead = 3.8 + power * 10.5 + sp * 0.85;
-  let x = t.x + rx * lead, z = t.z + rz * lead;
-  x = dir > 0 ? Math.min(x, HL - 3.5) : Math.max(x, -HL + 3.5);
-  z = clamp(z, -HW + 2.2, HW - 2.2);
-  const D = Math.hypot(x - p.x, z - p.z);
-  if (D < 5.5 || D > 52) return null;
-  if ((x - p.x) * dir < -4) return null;
-  const tm = Math.hypot(x - t.x, z - t.z) / (t.topSpeed() * 0.92) + 0.18;
-  let td = 9;
   const opp = p.team.opponent.players;
-  for (let i = 0; i < opp.length; i++) {
+  const n = Math.min(opp.length, 12);
+  for (let i = 0; i < n; i++) {
     const o = opp[i];
-    const k = Math.hypot(x - o.x, z - o.z) / (o.topSpeed() * 0.9) + (o.isGK ? 0.28 : 0);
-    if (k < td) td = k;
+    _oppBuf4[i * 4] = o.x;
+    _oppBuf4[i * 4 + 1] = o.z;
+    _oppBuf4[i * 4 + 2] = o.topSpeed();
+    _oppBuf4[i * 4 + 3] = o.isGK ? 1 : 0;
   }
-  return { t, x, z, time: tm, adv: td - tm, D };
+  if (!solveThroughBallProArr(p.x, p.z, t.x, t.z, t.vx, t.vz, t.topSpeed(), p.team.dir, power, _oppBuf4, n, _thOut)) {
+    return null;
+  }
+  return { t, x: _thOut[0], z: _thOut[1], time: _thOut[2], adv: _thOut[3], D: _thOut[4] };
 }
 
 export function findThroughTarget(match, p, dirx, dirz, power) {
@@ -1140,18 +1138,17 @@ export function resolveTackle(match, p) {
   const ballFirst = ballGap < -0.12;
   const relativeSpeed = Math.max(0, (c.vx - p.vx) * Math.cos(p.tackleDir) + (c.vz - p.vz) * Math.sin(p.tackleDir));
   const late = !ballFirst || ballGap > 0.42;
-  let prob = 0.56 + (p.a.defensa - c.a.regate) * 0.006 + (p.a.fuerza - c.a.fuerza) * 0.002;
-  prob += (ballFirst ? 0.16 : -0.12) + approach * 0.08 + (hook ? 0.08 : 0) + (shotBlock ? 0.14 : 0);
-  prob *= p.tackleQuality || 1;
-  if (behind) prob -= 0.22;
-  if (c.shielding) prob -= 0.16 + (c.a.fuerza - p.a.fuerza) * 0.004;
-  if (c.feintT > 0) prob -= 0.28;
-  if (slide) prob += ballFirst ? 0.08 : -0.05;
-  if (c.intent.sprint && c.speed > 5.2) prob += 0.12 + Math.min(0.08, (c.speed - 5.2) * 0.02);
-  if (c.speed > 7.2 && c.a.control < 70) prob += 0.05;
-  if (c.state === 'kick') prob += 0.08;
-  prob = clamp(prob * prof.tackleSkill, 0.08, 0.92);
-  const foulP = clamp((0.08 + (behind ? 0.3 : 0) + (late ? 0.16 : -0.025) + (slide ? 0.12 : 0) + Math.max(0, relativeSpeed - 3) * 0.025 - (p.a.defensa - 70) * 0.003 - (hook ? 0.05 : 0)) * (shotBlock ? 0.35 : 1), 0.02, 0.78);
+
+  solveTackleDuelProArr(
+    p.a.defensa, p.a.fuerza, c.a.regate, c.a.fuerza, c.a.control,
+    approach, slide, shotBlock, hook, behind, ballFirst, ballGap, relativeSpeed,
+    !!c.shielding, c.feintT > 0, !!(c.intent && c.intent.sprint), c.speed,
+    p.tackleQuality || 1, prof.tackleSkill, _tackleOut
+  );
+  let prob = _tackleOut[1];
+  if (c.state === 'kick') prob = Math.min(0.94, prob + 0.08);
+  const foulP = _tackleOut[2];
+  const cardSeverity = _tackleOut[3];
   const r = rng.next();
   if (r < prob) {
     c.cooldownControl = 0.55;
@@ -1188,7 +1185,7 @@ export function resolveTackle(match, p) {
     c.impulseX += Math.cos(p.tackleDir) * (slide ? 4.4 : 2.8) * pushK;
     c.impulseZ += Math.sin(p.tackleDir) * (slide ? 4.4 : 2.8) * pushK;
     c.balance = Math.max(0.1, (c.balance ?? 1) - 0.65);
-    match.rules.foul(p, c, { slide, behind, late, relativeSpeed, ballFirst });
+    match.rules.foul(p, c, { slide, behind, late, relativeSpeed, ballFirst, cardSeverity });
   } else {
     p.balance = Math.max(0.2, (p.balance ?? 1) - 0.35);
     if (!slide) p.setState('stun', 0.34, 0);

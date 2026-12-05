@@ -2,12 +2,13 @@
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
 import { BALL, PITCH } from '../core/Config.js';
-import { angDiff } from '../core/MathUtils.js';
-import { stepBall, collideGoal } from './Physics.js';
+import { stepBall, collideGoal, predictTrajectory } from './Physics.js';
+import { solvePassGuidanceArr } from './PhysicsBridge.js';
 
 const R = BALL.R;
 const PRED_N = 40;
 const PRED_DT = 0.1;
+const _guidOut = new Float64Array(3);
 
 export class Ball {
   constructor() {
@@ -64,20 +65,11 @@ export class Ball {
       const age = match.clock - this.kickTime;
       const isPass = this.kickType === 'pass' || this.kickType === 'through' || this.kickType === 'lob' || this.kickType === 'cross';
       if (isPass && age > 0.06 && age < 2.2) {
-        const hs = Math.hypot(this.vx, this.vz);
-        const tx = t.x + t.vx * 0.16, tz = t.z + t.vz * 0.16;
-        const d = Math.hypot(tx - this.x, tz - this.z);
-        if (hs > 2.2 && d > 0.7 && d < 34) {
-          const err = angDiff(Math.atan2(this.vz, this.vx), Math.atan2(tz - this.z, tx - this.x));
-          if (Math.abs(err) < 0.44) {
-            const maxRate = (this.kickType === 'pass' || this.kickType === 'through') ? 1.45 : 0.85;
-            const turn = Math.max(-maxRate * dt, Math.min(maxRate * dt, err * 2.2 * dt));
-            const c = Math.cos(turn), s = Math.sin(turn);
-            const nvx = this.vx * c - this.vz * s;
-            const nvz = this.vx * s + this.vz * c;
-            this.vx = nvx;
-            this.vz = nvz;
-          }
+        const maxRate = (this.kickType === 'pass' || this.kickType === 'through') ? 1.45 : 0.85;
+        solvePassGuidanceArr(this.x, this.z, this.vx, this.vz, t.x, t.z, t.vx, t.vz, maxRate, dt, _guidOut);
+        if (_guidOut[2] !== 0) {
+          this.vx = _guidOut[0];
+          this.vz = _guidOut[1];
         }
       }
     }
@@ -326,17 +318,7 @@ export class Ball {
     const p = this.pred;
     if (this.predTick === tick) return p;
     this.predTick = tick;
-    const s = {
-      x: this.x, y: this.y, z: this.z,
-      vx: this.vx, vy: this.vy, vz: this.vz,
-      wx: this.wx || 0, wy: this.wy || 0, wz: this.wz || 0,
-      spinY: this.spinY, lift: this.lift,
-    };
-    const sub = 5, h = PRED_DT / sub;
-    for (let i = 0; i < PRED_N; i++) {
-      p.x[i] = s.x; p.y[i] = s.y; p.z[i] = s.z;
-      for (let k = 0; k < sub; k++) stepBall(s, h, this.surface, this.turf);
-    }
+    predictTrajectory(this, PRED_N, PRED_DT, 5, p.x, p.y, p.z, this.surface);
     return p;
   }
 }

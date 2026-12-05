@@ -276,7 +276,7 @@ export class UI {
         <aside class="home-rail">
           <div class="home-mark"><span>FC</span><b>S1</b></div>
           <div class="home-rail-copy">FÚTBOL<br>SUDAMERICANO</div>
-          <div class="home-live"><i></i><span>LIVE<br><b>HUB</b></span></div>
+          <div class="home-live"><b>◆</b><span>COPA<br><b>2026</b></span></div>
         </aside>
         <section class="home-stage">
           <header class="home-top"><div><span class="eyebrow">CENTRO DE PARTIDO / ${String(progress.played).padStart(2, '0')} PARTIDOS</span><h1>Tu próxima<br><em>historia.</em></h1></div><span class="home-season">RACHA<br><b>${progress.streak || 0}V</b></span></header>
@@ -886,7 +886,7 @@ export class UI {
       else this.tactics();
     };
     this.render('teams', `
-      <header class="head teams-head"><div class="teams-kicker">${modeTitle}</div><span class="head-step">${startMode === 'match' ? '01 — 03' : 'MODO DIRECTO'}</span><h1>ELIGE EQUIPOS</h1><div class="teams-status"><i></i> CONFIGURACIÓN LISTA</div></header>
+      <header class="head teams-head"><div class="teams-kicker">${modeTitle}</div><span class="head-step">${startMode === 'match' ? '01 — 03' : 'MODO DIRECTO'}</span><h1>ELIGE EQUIPOS</h1><div class="teams-status">◆ PREVIA DE CLUBES</div></header>
       <div class="match-context"><span>${startMode === 'shootout' ? 'DUELO DESDE LOS 11 METROS' : startMode === 'training' ? 'PRÁCTICA EN EL CAMPO' : is2p ? '1 VS 1 MISMO TECLADO' : 'PARTIDO AMISTOSO'}</span><b>ESTADIO SUDAMERICANO · FÚTBOL EN VIVO</b><em>2026 / FECHA 01</em></div>
       <div class="vs-wrap">
         ${panel('home', st.home)}
@@ -1095,7 +1095,7 @@ export class UI {
     const turfKeys = Object.keys(TURF_CONDITIONS);
     const curTurf = s.turfCondition || 'auto';
     this.render('setup', `
-      <header class="head setup-head"><div class="setup-kicker">MATCH CENTER / ÚLTIMA DECISIÓN</div><span class="head-step">03 — 03</span><h1>CONFIGURA EL PARTIDO</h1><div class="setup-status"><i></i> TODO LISTO PARA SALIR</div></header>
+      <header class="head setup-head"><div class="setup-kicker">MATCH CENTER / ÚLTIMA DECISIÓN</div><span class="head-step">03 — 03</span><h1>CONFIGURA EL PARTIDO</h1><div class="setup-status">◆ LISTO PARA SALIR</div></header>
       <div class="setup-context"><span>PARÁMETROS DE ENCUENTRO</span><b>ELIGE EL NIVEL DE RETO Y EL AMBIENTE DEL ESTADIO</b><em>FC SUDAMERICAN1 / 2026</em></div>
       <div class="setup">
         <div class="diffs">

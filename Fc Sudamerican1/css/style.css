@@ -1360,4 +1360,296 @@ kbd {
 .futsal-list b { display: block; font-size: 0.94em; color: var(--chalk); }
 .futsal-desc { display: block; font-size: 0.78em; color: var(--mute); line-height: 1.25; }
 
+/* ----------------------------------------------------- Tema Diamond · Celeste · Oro · Rosa */
+:root {
+  color-scheme: dark;
+  --night: #060d18;
+  --panel: #0b182d;
+  --panel-2: #122645;
+  --line: rgba(185, 242, 255, 0.22);
+  --chalk: #f3fbff;
+  --mute: #a3c2db;
+  --diamond: #e6fbff;
+  --diamond-tint: #b9f2ff;
+  --celeste: #38bdf8;
+  --celeste-soft: #7dd3fc;
+  --oro: #fbbf24;
+  --oro-light: #fde68a;
+  --oro-deep: #f59e0b;
+  --rosa: #fb7185;
+  --rosa-light: #fda4af;
+  --card: #fbbf24;
+  --card-ink: #06101d;
+  --turf: #38bdf8;
+  --red: #fb7185;
+}
+
+body {
+  background: #060d18;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.08), transparent 36%),
+    radial-gradient(circle at 82% 88%, rgba(251, 113, 133, 0.07), transparent 34%),
+    linear-gradient(rgba(185, 242, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(185, 242, 255, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 4rem 4rem, 4rem 4rem;
+}
+
+.screen {
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 86% 12%, rgba(56, 189, 248, 0.16), transparent 28%),
+    radial-gradient(circle at 14% 88%, rgba(251, 113, 133, 0.12), transparent 28%),
+    radial-gradient(circle at 52% 4%, rgba(251, 191, 36, 0.08), transparent 24%),
+    linear-gradient(135deg, rgba(6, 13, 24, 0.96) 0%, rgba(11, 26, 48, 0.90) 56%, rgba(20, 20, 44, 0.88) 100%);
+}
+.screen::before {
+  background:
+    linear-gradient(122deg, transparent 0 68%, rgba(185, 242, 255, 0.09) 68% 68.4%, transparent 68.4%),
+    linear-gradient(122deg, transparent 0 71%, rgba(251, 113, 133, 0.09) 71% 71.4%, transparent 71.4%),
+    linear-gradient(122deg, transparent 0 74%, rgba(251, 191, 36, 0.08) 74% 74.3%, transparent 74.3%);
+}
+
+kbd {
+  background: linear-gradient(180deg, var(--diamond) 0%, var(--diamond-tint) 100%);
+  color: #06101d;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 2px 6px rgba(56, 189, 248, 0.18);
+}
+
+.btn {
+  white-space: nowrap;
+  border: 1px solid rgba(185, 242, 255, 0.24);
+  background: linear-gradient(155deg, rgba(16, 36, 66, 0.92), rgba(9, 21, 40, 0.92));
+  color: var(--chalk);
+  box-shadow: inset 0 1px 0 rgba(230, 251, 255, 0.22), 0 0.5em 1.2em rgba(2, 8, 20, 0.34);
+}
+.btn:hover, .btn.focus, .btn:focus-visible {
+  border-color: var(--celeste);
+  background: linear-gradient(155deg, rgba(24, 58, 98, 0.95), rgba(14, 34, 62, 0.95));
+  color: var(--diamond);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22), 0 0.75em 1.5em rgba(56, 189, 248, 0.18);
+}
+.btn.go {
+  background: linear-gradient(135deg, var(--oro-light) 0%, var(--oro) 52%, var(--oro-deep) 100%);
+  border-color: var(--oro-light);
+  color: #06101d;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 0.65em 1.6em rgba(251, 191, 36, 0.28);
+}
+.btn.go:hover, .btn.go.focus {
+  background: linear-gradient(135deg, #fef3c7 0%, #fcd34d 50%, var(--rosa-light) 100%);
+  border-color: var(--diamond);
+  color: #06101d;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.28), 0 0.85em 1.8em rgba(251, 113, 133, 0.24);
+}
+
+.head-step, .modal-tag, .report-tag {
+  background: linear-gradient(135deg, var(--diamond) 0%, var(--celeste) 100%);
+  color: #06101d;
+  font-weight: 800;
+  box-shadow: 0 0.25em 0.9em rgba(56, 189, 248, 0.28);
+}
+
+.s-splash {
+  background:
+    radial-gradient(circle at 76% 24%, rgba(56, 189, 248, 0.24), transparent 28%),
+    radial-gradient(circle at 26% 78%, rgba(251, 113, 133, 0.2), transparent 26%),
+    radial-gradient(circle at 62% 72%, rgba(251, 191, 36, 0.16), transparent 24%),
+    linear-gradient(135deg, rgba(6, 13, 24, 0.94), rgba(14, 28, 54, 0.86));
+}
+.logo-top, .brand-s {
+  color: var(--celeste-soft);
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+}
+.logo h1 {
+  color: var(--diamond);
+  text-shadow: 0 0.12em 0.55em rgba(56, 189, 248, 0.22);
+}
+.logo h1 em, .brand em {
+  color: var(--oro);
+  text-shadow: 0 0.1em 0.45em rgba(251, 191, 36, 0.28);
+}
+.logo-line {
+  background: linear-gradient(90deg, var(--diamond) 0%, var(--celeste) 38%, var(--oro) 72%, var(--rosa) 100%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+}
+.press {
+  background: linear-gradient(135deg, var(--oro-light) 0%, var(--oro) 55%, var(--rosa-light) 100%);
+  color: #06101d;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  font-weight: 800;
+  animation: pulse-diamond 2.1s ease-in-out infinite;
+}
+@keyframes pulse-diamond {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.25), 0 0.6em 1.4em rgba(251, 191, 36, 0.28); }
+  50% { box-shadow: 0 0 0 0.45em rgba(251, 113, 133, 0.14), 0 0.7em 1.8em rgba(56, 189, 248, 0.35); }
+}
+
+.home-shell {
+  border: 1px solid rgba(185, 242, 255, 0.26);
+  background: linear-gradient(145deg, rgba(185, 242, 255, 0.14), rgba(251, 113, 133, 0.12));
+  box-shadow: 0 1.6em 3.2em rgba(2, 8, 20, 0.52), inset 0 1px 0 rgba(230, 251, 255, 0.25);
+}
+.home-rail, .home-side {
+  background: linear-gradient(180deg, rgba(8, 17, 34, 0.92), rgba(11, 21, 42, 0.9));
+}
+.home-mark {
+  border: 1px solid var(--diamond-tint);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(251, 113, 133, 0.14));
+  color: var(--diamond);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+}
+.home-mark b { color: var(--oro); }
+.home-live b { color: var(--celeste); font-size: 1.15em; }
+.home-live span b { color: var(--oro-light); font-size: 1em; }
+.home-stage {
+  background:
+    radial-gradient(circle at 74% 18%, rgba(56, 189, 248, 0.2), transparent 38%),
+    radial-gradient(circle at 24% 84%, rgba(251, 113, 133, 0.16), transparent 36%),
+    radial-gradient(circle at 60% 62%, rgba(251, 191, 36, 0.1), transparent 32%),
+    linear-gradient(145deg, rgba(11, 24, 46, 0.9), rgba(13, 30, 56, 0.78));
+}
+.eyebrow { color: var(--celeste-soft); }
+.home-top h1 {
+  color: var(--diamond);
+  text-shadow: 0 0.08em 0.35em rgba(56, 189, 248, 0.2);
+}
+.home-top h1 em {
+  color: var(--oro);
+  text-shadow: 0 0.08em 0.35em rgba(251, 191, 36, 0.28);
+}
+.home-season b {
+  color: var(--oro-light);
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.22);
+}
+.home-team b { color: var(--diamond); }
+.home-team.away b { color: var(--celeste-soft); }
+.home-matchup > strong {
+  color: var(--rosa-light);
+  text-shadow: 0 0 12px rgba(251, 113, 133, 0.35);
+}
+.home-cta {
+  background: linear-gradient(135deg, var(--oro-light) 0%, var(--oro) 54%, var(--oro-deep) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  color: #06101d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0.8em 2em rgba(251, 191, 36, 0.28);
+}
+.home-cta:hover, .home-cta.focus {
+  background: linear-gradient(135deg, var(--diamond) 0%, var(--celeste-soft) 45%, var(--oro) 100%);
+  border-color: var(--diamond);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28), 0 1em 2.2em rgba(56, 189, 248, 0.26);
+}
+.home-nav-item {
+  border: 1px solid transparent;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+.home-nav-item span { color: var(--oro); font-weight: 700; }
+.home-nav-item b { color: var(--diamond); }
+.home-nav-item:hover, .home-nav-item.focus {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(251, 113, 133, 0.12));
+  border-color: rgba(185, 242, 255, 0.35);
+  color: var(--diamond);
+  transform: translateX(0.2em);
+}
+.home-nav-item:hover i, .home-nav-item.focus i { color: var(--oro); }
+.home-record b { color: var(--diamond); }
+.home-record .eyebrow { color: var(--rosa-light); }
+
+.record, .modal, .col, .opts, .tac-side, .row-wide, .stt,
+.career-box, .career-stats > div, .cr-card, .cr-header, .mp-card, .lobby-slot, .lobby-bar, .pad-bar, .diffs {
+  background: linear-gradient(160deg, rgba(12, 25, 48, 0.9), rgba(8, 17, 34, 0.9));
+  border: 1px solid rgba(185, 242, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(230, 251, 255, 0.12), 0 1em 2.2em rgba(2, 8, 20, 0.34);
+}
+.modal { border-left: 0.3em solid var(--oro); }
+.modal input, .mp-fields input, .mp-join-bar input, .cr-field input, .cr-search {
+  background: #060e1b;
+  border-color: rgba(185, 242, 255, 0.24);
+  color: var(--diamond);
+}
+.modal input:focus, .mp-fields input:focus, .mp-join-bar input:focus, .cr-field input:focus, .cr-search:focus {
+  outline: 2px solid var(--celeste);
+  border-color: var(--celeste);
+}
+
+.s-teams, .s-tactics, .s-setup {
+  background:
+    radial-gradient(circle at 80% 14%, rgba(56, 189, 248, 0.15), transparent 28%),
+    radial-gradient(circle at 18% 82%, rgba(251, 113, 133, 0.12), transparent 26%),
+    linear-gradient(140deg, #060d18 0%, #0a1a33 56%, #131833 100%);
+}
+.teams-kicker, .setup-kicker, .tac h3, .col h3, .cr-kicker, .career-box h3, .br-col h3 { color: var(--celeste-soft); }
+.teams-status, .setup-status { color: var(--diamond-tint); }
+.match-context span, .setup-context span, .vs { color: var(--rosa-light); }
+
+.s-teams .team, .team {
+  border: 1px solid rgba(185, 242, 255, 0.24);
+  border-top: 0.34em solid var(--tc, var(--celeste));
+  background: linear-gradient(155deg, rgba(13, 28, 54, 0.92), rgba(7, 15, 29, 0.94));
+}
+.s-teams .team.t-away {
+  border-top-color: var(--oro);
+  background: linear-gradient(155deg, rgba(22, 24, 48, 0.9), rgba(9, 17, 34, 0.94));
+}
+.team.mine {
+  box-shadow: inset 0 0 0 1px var(--celeste), 0 1em 2.2em rgba(56, 189, 248, 0.16);
+}
+.team-tag b {
+  background: rgba(251, 191, 36, 0.18);
+  color: var(--oro-light);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.team-pick.focus, .row.focus, .slider.focus {
+  border-color: var(--celeste);
+  background: rgba(56, 189, 248, 0.11);
+}
+.s-teams .team-ovr b, .team-ovr b { color: var(--oro-light); }
+.s-teams .team-ovr span, .team-ovr span { color: var(--celeste-soft); }
+.stat-b i { background: linear-gradient(90deg, var(--celeste), var(--oro), var(--rosa)); }
+.slider-t i { background: linear-gradient(90deg, var(--celeste), var(--oro)); }
+.chip.on {
+  background: linear-gradient(135deg, var(--diamond) 0%, var(--celeste) 100%);
+  border-color: var(--diamond);
+  color: #06101d;
+}
+.s-teams .vs {
+  border-color: var(--rosa);
+  background: radial-gradient(circle, rgba(251, 113, 133, 0.22), rgba(6, 13, 24, 0.94));
+  color: var(--oro-light);
+  box-shadow: 0 0 18px rgba(251, 113, 133, 0.25);
+}
+.s-teams .vs::before, .s-teams .vs::after {
+  background: linear-gradient(var(--rosa), rgba(56, 189, 248, 0.1), transparent);
+}
+
+.opt { background: rgba(10, 22, 42, 0.9); border-left-color: rgba(185, 242, 255, 0.28); }
+.opt.on { border-left-color: var(--oro); color: var(--oro-light); }
+.opt.focus { background: rgba(56, 189, 248, 0.16); border-left-color: var(--celeste); color: var(--diamond); }
+.s-tactics .tac-side { border-top: 0.28em solid var(--celeste); }
+.s-tactics .tac-side h3:first-child { color: var(--oro-light); }
+.s-tactics .tac-side .row { background: rgba(56, 189, 248, 0.08); border-color: rgba(185, 242, 255, 0.25); }
+.s-tactics .tac-side .row-v b { color: var(--diamond); }
+.s-setup .diff { background: rgba(11, 24, 46, 0.78); border-left-color: rgba(185, 242, 255, 0.25); }
+.s-setup .diff:hover, .s-setup .diff.focus { border-color: var(--celeste); border-left-color: var(--celeste); background: rgba(56, 189, 248, 0.14); }
+.s-setup .diff.on { border-left-color: var(--oro); background: rgba(251, 191, 36, 0.09); }
+.s-setup .diff.on b { color: var(--oro-light); }
+.s-setup .diff-n { color: var(--rosa-light); }
+
+.cr-tab.on {
+  background: linear-gradient(135deg, var(--diamond) 0%, var(--celeste) 100%);
+  border-color: var(--diamond);
+  color: #06101d;
+  font-weight: 800;
+}
+.cr-table th { background: #0c1b33; color: var(--celeste-soft); }
+.ach.on { border-color: var(--oro); background: rgba(251, 191, 36, 0.12); }
+.ach.on b, .trophy b { color: var(--oro-light); }
+.lobby-code-box { border-color: var(--celeste); background: rgba(9, 20, 38, 0.92); }
+.lobby-code-box b { color: var(--oro-light); }
+.lobby-vs { color: var(--rosa-light); }
+.pause h1, .verdict { color: var(--diamond); text-shadow: 0 0.08em 0.4em rgba(56, 189, 248, 0.24); }
+.load-vs b { color: var(--oro); }
+.mp-notice { background: rgba(56, 189, 248, 0.16); border-color: var(--celeste); color: var(--diamond); }
+
+
 

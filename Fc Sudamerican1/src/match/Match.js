@@ -15,9 +15,23 @@ import { MatchRules } from './MatchRules.js';
 import { Replay, HEADER, STRIDE } from './Replay.js';
 import { PSTATE } from './Player.js';
 import * as Act from './Actions.js';
+import {
+  resolvePlayerCollisionsArr,
+  computeReceptionArr,
+  solveFirstTouchProArr,
+  solveAerialDuelProArr,
+} from './PhysicsBridge.js';
 
 const { HL, HW } = PITCH;
 const PASS_TYPES = new Set(['pass', 'through', 'lob', 'cross', 'throw', 'header']);
+const _ftOut = new Float64Array(4);
+const _rcIn = new Float64Array(14);
+const _rcOut = new Float64Array(8);
+const _aerOut = new Float64Array(4);
+const _MAX_COLL_P = 32;
+const _MAX_PAIRS = 48;
+const _pBuf = new Float64Array(_MAX_COLL_P * 16);
+const _pPairs = new Float64Array(_MAX_PAIRS * 4);
 
 /** Decide qué equipación viste cada equipo evitando que se confundan. */
 export function resolveKits(home, away, homeChoice, awayChoice) {
@@ -384,27 +398,51 @@ export class Match {
     }
     const rel = Math.hypot(b.vx - p.vx, b.vy, b.vz - p.vz);
     const turf = p.turfProfile ? p.turfProfile() : null;
-    const wetSlip = turf ? turf.moisture * Math.max(0, rel - 9.5) * 0.018 : 0;
-    let diff = rel / (10 + p.a.control * 0.22) + Act.pressure(this, p) * 0.12 + (b.y > 0.6 ? 0.2 : 0) +
-      (p.speed > 6.5 ? 0.1 : 0) + rng.next() * 0.35 * (1.3 - p.a.control / 100) + p.fatigue * 0.08 + wetSlip +
-      (1 - (p.balance ?? 1)) * 0.28;
-    if (b.passTarget === p) diff -= 0.28;
-    else if (b.lastKicker && b.lastKicker.team === p.team && PASS_TYPES.has(b.kickType)) diff -= 0.12;
-    if (p.intent.sprint) diff += 0.06;
-    if (p.shielding) diff -= 0.08;
+    const turfMoisture = turf ? turf.moisture : 0;
+    const press = Act.pressure(this, p);
+    const passTarget = b.passTarget === p ? 1 : 0;
+    const sameTeamPass = !passTarget && b.lastKicker && b.lastKicker.team === p.team && PASS_TYPES.has(b.kickType) ? 1 : 0;
     const enemyShot = b.kickType === 'shot' && b.lastKicker && b.lastKicker.team !== p.team;
-    if (enemyShot) diff += 0.5;
-    if (diff < 1) {
+    solveFirstTouchProArr(
+      rel,
+      p.a.control,
+      press,
+      b.y,
+      p.speed,
+      p.fatigue,
+      p.balance ?? 1,
+      turfMoisture,
+      passTarget,
+      sameTeamPass,
+      p.intent.sprint ? 1 : 0,
+      p.shielding ? 1 : 0,
+      enemyShot ? 1 : 0,
+      _ftOut,
+    );
+    const diff = _ftOut[0] + rng.next() * 0.35 * (1.3 - p.a.control / 100);
+    const hasMove = !!(p.intent.mx || p.intent.mz);
+    const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
+    const receiveAngle = p.intent.face !== null ? p.intent.face
+      : (isHuman && hasMove) ? Math.atan2(p.intent.mz, p.intent.mx)
+        : (hasMove ? Math.atan2(p.intent.mz, p.intent.mx) : p.facing);
+    const firstTouchKnock = diff < 1 && isHuman && p.intent.sprint && hasMove && !enemyShot
+      && (Math.abs(angDiff(Math.atan2(b.vz, b.vx), receiveAngle)) > 0.35 || Act.nearestOpponentDist(p.team, p.x, p.z) < 3.6);
+
+    _rcIn[0] = b.x; _rcIn[1] = b.y; _rcIn[2] = b.z;
+    _rcIn[3] = b.vx; _rcIn[4] = b.vy; _rcIn[5] = b.vz;
+    _rcIn[6] = b.spinY;
+    _rcIn[7] = p.vx; _rcIn[8] = p.vz;
+    _rcIn[9] = p.a.control;
+    _rcIn[10] = receiveAngle;
+    _rcIn[11] = diff;
+    _rcIn[12] = firstTouchKnock ? 1 : 0;
+    _rcIn[13] = enemyShot ? 1 : 0;
+    computeReceptionArr(_rcIn, _rcOut);
+
+    if (diff < 1 && _rcOut[5] < 0.5) {
       // Control orientado (FIFA/PES): amortiguación progresiva y primer toque al espacio
-      const settle = clamp(0.24 + p.a.control * 0.004 - diff * 0.08, 0.24, 0.64);
-      const hasMove = !!(p.intent.mx || p.intent.mz);
-      const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
-      const receiveAngle = p.intent.face !== null ? p.intent.face
-        : (isHuman && hasMove) ? Math.atan2(p.intent.mz, p.intent.mx)
-          : (hasMove ? Math.atan2(p.intent.mz, p.intent.mx) : p.facing);
-      const firstTouchKnock = isHuman && p.intent.sprint && hasMove && !enemyShot
-        && (Math.abs(angDiff(Math.atan2(b.vz, b.vx), receiveAngle)) > 0.35 || Act.nearestOpponentDist(p.team, p.x, p.z) < 3.6);
-      const touchDistance = firstTouchKnock ? 0.62 : 0.28 + (1 - settle) * 0.16;
+      const settle = _ftOut[1];
+      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(_rcOut[7], 0.28 + (1 - settle) * 0.16, 0.72);
       const snap = firstTouchKnock ? 0.72 : 0.58;
       b.x = lerp(b.x, p.x + Math.cos(receiveAngle) * touchDistance, snap);
       b.z = lerp(b.z, p.z + Math.sin(receiveAngle) * touchDistance, snap);
@@ -414,15 +452,16 @@ export class Match {
         p.vz = Math.sin(receiveAngle) * pushSp;
         p.facing = receiveAngle;
         p.knockOnT = 0.22;
-        b.vx = p.vx * 1.12;
-        b.vz = p.vz * 1.12;
+        b.vx = _rcOut[0];
+        b.vz = _rcOut[2];
       } else {
         p.turnToward(receiveAngle, 18, 0.04, true);
-        b.vx = lerp(b.vx, p.vx * settle, 0.65);
-        b.vz = lerp(b.vz, p.vz * settle, 0.65);
-        if (rel > 6.5 && !enemyShot) p.softTouchT = 0.22;
+        b.vx = lerp(_rcOut[0], p.vx * settle, 0.45);
+        b.vz = lerp(_rcOut[2], p.vz * settle, 0.45);
+        if (rel > 6.5 && !enemyShot) p.softTouchT = Math.max(0.22, _rcOut[4]);
       }
       b.vy = 0;
+      b.spinY = _rcOut[3];
       if (b.y >= 0.48 && !enemyShot && !firstTouchKnock && p.state === 'free') {
         const chest = b.y >= 0.85;
         p.trapDur = chest ? 0.38 : 0.34;
@@ -439,14 +478,13 @@ export class Match {
       return;
     }
     // Control largo o rechace físico (absorbe parte de la energía e imprime giro por rebote)
-    const k = clamp((diff - 1) * 0.5 + 0.16, 0.16, 0.56);
-    const dev = rng.gauss() * 0.9;
-    const a = Math.atan2(b.vz, b.vx) + Math.PI + dev;
-    const sp = rel * k;
-    b.vx = p.vx * 0.5 + Math.cos(a) * sp;
-    b.vz = p.vz * 0.5 + Math.sin(a) * sp;
-    b.vy = Math.abs(b.vy) * 0.24 + (b.y > 0.5 ? 0.8 : 0);
-    b.spinY = clamp(-Math.sin(dev) * 0.85, -1.4, 1.4);
+    const dev = rng.gauss() * 0.55;
+    const defAng = Math.atan2(_rcOut[2], _rcOut[0]) + dev;
+    const sp = Math.hypot(_rcOut[0], _rcOut[2]);
+    b.vx = Math.cos(defAng) * sp;
+    b.vz = Math.sin(defAng) * sp;
+    b.vy = _rcOut[1];
+    b.spinY = clamp(_rcOut[3] - Math.sin(dev) * 0.75, -1.4, 1.4);
     b.wy = b.spinY * 14.0;
     b.wx = -b.vz * 0.6;
     b.wz = b.vx * 0.6;
@@ -495,13 +533,20 @@ export class Match {
         if (isHuman && !jumping && !hasIntent) continue;
 
         const jp = jumping && p.stateDur > 0 ? p.stateT / p.stateDur : 0.5;
-        const jumpBonus = jumping
-          ? (18 + p.jumpH * 15 - Math.abs(jp - 0.5) * 8)
-          : Math.max(0, 4 - Math.abs(b.y - head) * 6);
-        const facing = Math.max(0, p.dirX * b.vx + p.dirZ * b.vz) * 0.25;
-        const heightBonus = ((p.data.height || 1) - 1) * 45;
-        const manualBonus = isHuman && jumping ? 5 : 0;
-        const s = (p.a.fisico + p.a.fuerza) * 0.5 + jumpBonus + facing + heightBonus + manualBonus + this.rng.next() * 14 - d * 26;
+        solveAerialDuelProArr(
+          p.a.fisico,
+          p.a.fuerza,
+          p.data.height || 1,
+          p.jumpH,
+          jumping ? 1 : 0,
+          jp,
+          d,
+          b.y,
+          p.dirX * b.vx + p.dirZ * b.vz,
+          isHuman && jumping ? 1 : 0,
+          _aerOut,
+        );
+        const s = _aerOut[0] + this.rng.next() * 14;
         if (s > ws) {
           rs = ws; runnerUp = win;
           ws = s; win = p;
@@ -529,10 +574,20 @@ export class Match {
     const isHumanWin = (this.user && win === this.controlled) || (this.remoteUser && win === this.remoteControlled);
     const winUser = win === this.controlled ? this.user : win === this.remoteControlled ? this.remoteUser : null;
     const jp = win.state === 'jump' && win.stateDur > 0 ? win.stateT / win.stateDur : 0.5;
-    const headBase = 1.78 * (win.data.height || 1) + win.y;
-    const timingQuality = win.state === 'jump'
-      ? clamp(1.06 - Math.abs(jp - 0.5) * 0.9 - Math.abs(b.y - headBase) * 0.45, 0.55, 1.05)
-      : 0.78;
+    solveAerialDuelProArr(
+      win.a.fisico,
+      win.a.fuerza,
+      win.data.height || 1,
+      win.jumpH,
+      win.state === 'jump' ? 1 : 0,
+      jp,
+      Math.hypot(b.x - win.x, b.z - win.z),
+      b.y,
+      win.dirX * b.vx + win.dirZ * b.vz,
+      isHumanWin && win.state === 'jump' ? 1 : 0,
+      _aerOut,
+    );
+    const timingQuality = _aerOut[1];
     const liveMv = winUser ? winUser.input.move : null;
     const hasLiveDir = !!(liveMv && (liveMv.x || liveMv.z));
     let mode, opts = { timingQuality };
@@ -576,53 +631,60 @@ export class Match {
   /** Colisión entre cápsulas 3D: separación por masa, transferencia de momento y pérdida de equilibrio hombro con hombro. */
   separate() {
     const all = this.active;
-    for (let i = 0; i < all.length; i++) {
-      const a = all[i];
-      const ha = 1.8 * (a.data.height || 1);
-      const ra = a.radius || 0.34;
-      for (let j = i + 1; j < all.length; j++) {
-        const c = all[j];
-        if (a.y > c.y + 1.8 * (c.data.height || 1) || c.y > a.y + ha) continue;
-        const minD = ra + (c.radius || 0.34);
-        const dx = c.x - a.x, dz = c.z - a.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > minD * minD || d2 < 1e-6) continue;
-        const d = Math.sqrt(d2);
-        const push = minD - d;
-        const invMa = (a.fixed || a.state === 'down') ? 0 : 1 / ((a.mass || 72) * (0.75 + (a.a.fuerza || 75) / 260));
-        const invMc = (c.fixed || c.state === 'down') ? 0 : 1 / ((c.mass || 72) * (0.75 + (c.a.fuerza || 75) / 260));
-        const invSum = invMa + invMc;
-        if (invSum <= 0) continue;
-        const nx = dx / d, nz = dz / d;
-        a.x -= nx * push * (invMa / invSum); a.z -= nz * push * (invMa / invSum);
-        c.x += nx * push * (invMc / invSum); c.z += nz * push * (invMc / invSum);
-
-        // Choque físico: transferencia de momentum J = -(1 + e) * v_rel / (1/m_a + 1/m_c)
-        const rel = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
-        if (rel < -0.15) {
-          const eRest = a.team !== c.team ? 0.34 : 0.18;
-          const jNorm = clamp(-(1 + eRest) * rel / invSum, 0, 240);
-          const dvA = (jNorm * invMa) * 0.48;
-          const dvC = (jNorm * invMc) * 0.48;
-          a.vx -= nx * dvA; a.vz -= nz * dvA;
-          c.vx += nx * dvC; c.vz += nz * dvC;
-          a.impulseX -= nx * dvA * 0.65; a.impulseZ -= nz * dvA * 0.65;
-          c.impulseX += nx * dvC * 0.65; c.impulseZ += nz * dvC * 0.65;
-
-          if (a.team !== c.team && -rel > 2.0) {
-            const sevA = clamp((-rel * (c.mass || 72) / (a.mass || 72)) * 0.065, 0, 0.65);
-            const sevC = clamp((-rel * (a.mass || 72) / (c.mass || 72)) * 0.065, 0, 0.65);
-            a.balance = Math.max(0.1, (a.balance ?? 1) - sevA);
-            c.balance = Math.max(0.1, (c.balance ?? 1) - sevC);
-            if (a.balance < 0.18 && a.state === 'free' && !a.isGK && this.ball.owner !== a) {
-              a.setState('stun', 0.36, -rel > 3.8 ? 2 : 1);
-              a.balance = 0.45;
-            }
-            if (c.balance < 0.18 && c.state === 'free' && !c.isGK && this.ball.owner !== c) {
-              c.setState('stun', 0.36, -rel > 3.8 ? 2 : 1);
-              c.balance = 0.45;
-            }
-          }
+    const n = Math.min(all.length, _MAX_COLL_P);
+    if (n < 2) return;
+    const owner = this.ball.owner;
+    for (let i = 0; i < n; i++) {
+      const p = all[i];
+      const o = i * 16;
+      _pBuf[o] = p.x;
+      _pBuf[o + 1] = p.y;
+      _pBuf[o + 2] = p.z;
+      _pBuf[o + 3] = p.vx;
+      _pBuf[o + 4] = p.vz;
+      _pBuf[o + 5] = p.radius || 0.34;
+      _pBuf[o + 6] = 1.8 * (p.data.height || 1);
+      _pBuf[o + 7] = p.mass || 72;
+      _pBuf[o + 8] = p.a.fuerza || 75;
+      _pBuf[o + 9] = (p.fixed || p.state === 'down') ? 1 : 0;
+      _pBuf[o + 10] = p.team.side;
+      _pBuf[o + 11] = owner === p ? 1 : 0;
+      _pBuf[o + 12] = p.shielding ? 1 : 0;
+      _pBuf[o + 13] = 0;
+      _pBuf[o + 14] = 0;
+      _pBuf[o + 15] = 0;
+    }
+    const pairCount = resolvePlayerCollisionsArr(_pBuf, n, _pPairs, _MAX_PAIRS);
+    for (let i = 0; i < n; i++) {
+      const p = all[i];
+      const o = i * 16;
+      p.x = _pBuf[o];
+      p.z = _pBuf[o + 2];
+      p.vx = _pBuf[o + 3];
+      p.vz = _pBuf[o + 4];
+      const imb = _pBuf[o + 13];
+      if (imb > 0) {
+        p.impulseX += _pBuf[o + 14] * 0.65;
+        p.impulseZ += _pBuf[o + 15] * 0.65;
+        p.balance = Math.max(0.1, (p.balance ?? 1) - imb);
+        if (p.balance < 0.18 && p.state === 'free' && !p.isGK && owner !== p) {
+          p.setState('stun', 0.36, imb > 0.25 ? 2 : 1);
+          p.balance = 0.45;
+        }
+      }
+    }
+    for (let k = 0; k < pairCount; k++) {
+      const po = k * 4;
+      const spill = _pPairs[po + 3] | 0;
+      if (spill === 1 || spill === 2) {
+        const victim = all[_pPairs[po + (spill === 1 ? 0 : 1)] | 0];
+        if (victim && victim === this.ball.owner && victim.state === 'free') {
+          this.ball.owner = null;
+          this.ball.held = false;
+          this.ball.vx = victim.vx * 0.9 + (this.rng.next() - 0.5) * 1.4;
+          this.ball.vz = victim.vz * 0.9 + (this.rng.next() - 0.5) * 1.4;
+          victim.cooldownControl = Math.max(victim.cooldownControl, 0.28);
+          victim.setState('stun', 0.34, 1);
         }
       }
     }

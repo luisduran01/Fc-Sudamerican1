@@ -3,8 +3,11 @@
 
 import { clamp, angDiff } from '../core/MathUtils.js';
 import { PITCH, resolveTurf } from '../core/Config.js';
-import { turfWearAt } from './Physics.js';
 import { resolveTackle } from './Actions.js';
+import { solveLocomotionTractionArr, evalFatigueStepArr } from './PhysicsBridge.js';
+
+const _tracOut = new Float64Array(5);
+const _fatOut = new Float64Array(3);
 
 export const PSTATE = {
   free: 0, kick: 1, tackle: 2, slide: 3, down: 4, jump: 5, dive: 6,
@@ -175,20 +178,23 @@ export class Player {
   locomote(dt, limit, hasBall) {
     const it = this.intent;
     const turf = this.turfProfile();
-    const wear = turfWearAt(this.x, this.z);
-    const grip = clamp(turf.grip * (1 - wear * 0.14), 0.64, 1.08);
     let mx = it.mx, mz = it.mz, target = 0;
     const len = Math.hypot(mx, mz);
     let sprinting = false;
-    const currentSpeed = Math.hypot(this.vx, this.vz);
     if (len > 1e-3 && !this.fixed) {
       mx /= len; mz /= len;
+    }
+    solveLocomotionTractionArr(
+      this.x, this.z, turf.grip, this.vx, this.vz, mx, mz,
+      this.a.regate, this.a.control, hasBall, this.feintT > 0, dt, _tracOut
+    );
+    const grip = _tracOut[0];
+    if (len > 1e-3 && !this.fixed) {
       const top = this.topSpeed();
       sprinting = it.sprint && this.stamina > 0.04;
       const requested = clamp(it.speed, 0, 1);
       const sprintTarget = sprinting ? 1 : 0;
       this.sprintBlend += (sprintTarget - this.sprintBlend) * (1 - Math.exp(-(sprinting ? 7.5 : 9.5) * dt));
-      // Zancada progresiva y control corporal según velocidad, equilibrio y regate
       const runSpeed = top * (0.65 + 0.35 * this.sprintBlend) * (this.knockOnT > 0 ? 1.07 : 1);
       target = runSpeed * requested * limit * (0.84 + 0.16 * this.balance);
       if (hasBall) {
@@ -204,21 +210,13 @@ export class Player {
       }
       if (this.trapT > 0) target *= 0.88;
       else if (this.softTouchT > 0 && sprinting && hasBall) target *= 1.04;
-      const alignment = currentSpeed > 0.15 ? (this.vx * mx + this.vz * mz) / currentSpeed : 1;
-      // Curva continua de apoyo al cambiar de dirección (limitada por tracción del césped)
-      const alignW = Math.max(0, Math.min(1, (alignment + 0.35) / 1.05));
-      const alignCurve = alignW * alignW * (3 - 2 * alignW);
-      target *= 0.74 + alignCurve * 0.26;
-      // Transferencia de peso y pérdida de equilibrio al girar fuerte a alta velocidad sobre césped resbaladizo
-      if (alignment < 0.35 && currentSpeed > 3.6 && this.feintT <= 0) {
-        const cutStrength = Math.max(0, (0.35 - alignment) / 1.35) * Math.min(1, (currentSpeed - 3.6) / 4.2);
-        const plantRate = (hasBall ? 3.8 : 3.1) * cutStrength * grip;
-        const damp = Math.exp(-plantRate * dt);
-        this.vx *= damp;
-        this.vz *= damp;
-        const agiSave = 0.55 + (this.a.regate + this.a.control) / 360;
-        const slipDrain = cutStrength * (1.16 - grip) * 2.4 / agiSave;
-        if (slipDrain > 0.05) this.balance = Math.max(0.15, this.balance - slipDrain * dt);
+      target *= _tracOut[1];
+      if (_tracOut[2] < 1) {
+        this.vx *= _tracOut[2];
+        this.vz *= _tracOut[2];
+      }
+      if (_tracOut[3] > 0.0008) {
+        this.balance = Math.max(0.15, this.balance - _tracOut[3]);
       }
     }
     if (len <= 1e-3 || this.fixed) {
@@ -240,7 +238,6 @@ export class Player {
       const balFactor = 0.72 + 0.28 * this.balance;
       const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake : this.accel() * turnBoost * sprintAccel) * grip * balFactor;
       if (target < 1e-3 && postSpeed < 1.35) {
-        // Últimos pasos suaves de frenada para evitar detención rígida
         const settle = Math.exp(-10.5 * grip * dt);
         this.vx *= settle;
         this.vz *= settle;
@@ -251,7 +248,6 @@ export class Player {
         this.vz += (dvz / dv) * step;
       }
     }
-    // Inercia residual por choques externos y retardo del centro de masa
     if (Math.abs(this.impulseX) > 0.01 || Math.abs(this.impulseZ) > 0.01) {
       this.vx += this.impulseX * dt * 5.2;
       this.vz += this.impulseZ * dt * 5.2;
@@ -265,21 +261,22 @@ export class Player {
 
     const sp = this.speed;
     this.pace = sp < 0.35 ? 'idle' : sp < 3.2 ? 'walk' : sp < 6.1 ? 'jog' : 'sprint';
-    if (sprinting && sp > 5) {
-      this.stamina = Math.max(0, this.stamina - dt * (0.072 - (0.044 * this.a.resistencia) / 100) * (0.85 + this.sprintBlend * 0.3));
-    } else {
-      this.stamina = Math.min(1, this.stamina + dt * (sp < 2 ? 0.05 : 0.026) * (1 - 0.4 * this.fatigue));
-    }
+    evalFatigueStepArr(this.stamina, this.fatigue, this.a.resistencia, sp, this.sprintBlend, sprinting, dt, _fatOut);
+    this.stamina = _fatOut[0];
+    if (sprinting && sp > 5) this.fatigue = Math.max(this.fatigue, _fatOut[1]);
+    this.crampRiskRate = _fatOut[2];
     const recRate = sp < 2.2 ? 0.92 : 0.48;
     this.balance = Math.min(1, this.balance + dt * recRate * (0.75 + (this.a.fuerza || 75) / 280));
-    // Giro progresivo del cuerpo según velocidad, equilibrio y control
     let want = null;
     if (it.face !== null) want = it.face;
     else if (sp > 0.45) want = Math.atan2(this.vz, this.vx);
     if (want !== null) {
       const spNorm = clamp(sp / 7.5, 0, 1);
       const baseRate = this.agile && hasBall ? 16.5 : this.shielding && !hasBall ? 14.0 : (14.2 - 5.8 * spNorm);
-      this.turnToward(want, (baseRate + (this.a.control / 100) * 2.4) * (0.75 + 0.25 * grip), dt, true);
+      const rateMul = (this.agile && hasBall) || (this.shielding && !hasBall)
+        ? (baseRate + (this.a.control / 100) * 2.4) * (0.75 + 0.25 * grip)
+        : _tracOut[4];
+      this.turnToward(want, rateMul, dt, true);
     }
     if (this.state === 'free' && this.feintT <= 0) {
       this.aux = 0;
@@ -324,7 +321,7 @@ export class Player {
     }
     if (this.crampT > 0) this.crampT = Math.max(0, this.crampT - dt);
     if (this.crampCd > 0) this.crampCd = Math.max(0, this.crampCd - dt);
-    if (match.live && !this.isGK && this.crampCd <= 0 && this.fatigue > 0.72 && this.stamina < 0.08 && match.rng.chance(dt * 0.08)) {
+    if (match.live && !this.isGK && this.crampCd <= 0 && (this.crampRiskRate || 0) > 0 && match.rng.chance(dt * this.crampRiskRate)) {
       this.crampT = 4.5;
       this.crampCd = 45;
       match.emit('cramp', { player: this });

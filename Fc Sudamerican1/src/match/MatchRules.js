@@ -8,8 +8,10 @@ import { predictGoalCross } from './Physics.js';
 import * as Act from './Actions.js';
 import { decide } from './PlayerAI.js';
 import { GESTURE } from './Referee.js';
+import { solveFreeKickWallArr } from './PhysicsBridge.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW, SIX_D, PEN_SPOT, CIRCLE_R } = PITCH;
+const _fkOut = new Float64Array(5);
 
 export class MatchRules {
   constructor(match) {
@@ -171,9 +173,10 @@ export class MatchRules {
     }
     const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall && !info.handball;
     const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
-    const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025;
+    const sevBoost = info.cardSeverity ? Math.max(0, info.cardSeverity - 1) * 0.14 : 0;
+    const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025 + sevBoost;
     const pY = info.handball ? 0.14 : 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger;
-    const pR = info.handball ? 0 : (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0);
+    const pR = info.handball ? 0 : (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0) + (info.cardSeverity >= 3 ? 0.08 : 0);
     const r = rng.next();
     let card = null;
     if (r < pR) card = 'red';
@@ -745,21 +748,23 @@ export class MatchRules {
             Act.pass(m, p, { target: sp.decoy, power: 0.22 });
           } else {
             const z = (gk.z > 0 ? -1 : 1) * (2.35 + rng.next() * 0.85);
-            const lowSneak = rng.chance(0.15) && Math.hypot(HL * dir - b.x, b.z) < 23;
-            const knuckle = !lowSneak && p.a.tiro >= 82 && rng.chance(0.32);
-            if (lowSneak) {
-              Act.shoot(m, p, { power: 0.42, aimZ: z * 0.85, aimY: 0.16, underWall: true, sigmaMul: 0.8 });
+            const wallX = m.sprayInfo?.wallX ?? (b.x + Math.sign(HL * dir - b.x) * CIRCLE_R);
+            const wallZ = m.sprayInfo?.wallZ ?? b.z * 0.7;
+            solveFreeKickWallArr(b.x, b.z, z, dir, p.a.tiro, wallX, wallZ, _fkOut);
+            const strat = _fkOut[0] | 0;
+            if (strat === 2 && rng.chance(0.45)) {
+              Act.shoot(m, p, { power: 0.44, aimZ: z * 0.85, aimY: _fkOut[3], underWall: true, sigmaMul: 0.8 });
               this.wallJump(team.opponent, true);
-            } else if (knuckle) {
-              Act.shoot(m, p, { power: 0.82, aimZ: z, aimY: 1.7 + rng.next() * 0.5, style: 'power', overWall: true, sigmaMul: 0.85 });
+            } else if (strat === 1 || (p.a.tiro >= 82 && rng.chance(0.32))) {
+              Act.shoot(m, p, { power: 0.82, aimZ: z, aimY: _fkOut[3] + rng.next() * 0.25, style: 'power', lift: _fkOut[2], overWall: true, sigmaMul: 0.84 });
               this.wallJump(team.opponent, true);
             } else {
               Act.shoot(m, p, {
-                power: 0.44 + rng.next() * 0.16,
-                aimZ: z,
-                aimY: 1.55 + rng.next() * 0.65,
-                curl: -Math.sign(z) * dir * 0.72,
-                lift: -0.26,
+                power: 0.46 + rng.next() * 0.16,
+                aimZ: z + _fkOut[4],
+                aimY: _fkOut[3] + rng.next() * 0.22,
+                curl: _fkOut[1],
+                lift: _fkOut[2],
                 overWall: true,
                 sigmaMul: 0.82,
               });

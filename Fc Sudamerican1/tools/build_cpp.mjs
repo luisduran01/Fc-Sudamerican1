@@ -38,7 +38,7 @@ if (!compiler) {
 
 execFileSync(compiler, [
   '-O3',
-  '-std=c++17',
+  '-std=c++20',
   '-shared',
   '-fPIC',
   `-I${nodeInc}`,
@@ -48,4 +48,4 @@ execFileSync(compiler, [
 ], { stdio: 'inherit' });
 
 const stat = fs.statSync(out);
-console.log(`OK ${path.relative(root, out)} (${(stat.size / 1024).toFixed(1)} KB, ${compiler} -O3 -std=c++17)`);
+console.log(`OK ${path.relative(root, out)} (${(stat.size / 1024).toFixed(1)} KB, ${compiler} -O3 -std=c++20)`);

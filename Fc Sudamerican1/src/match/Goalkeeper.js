@@ -1,13 +1,16 @@
 // IA del portero: colocación, lectura de la trayectoria, estiradas, salidas,
 // blocajes, despejes y saque con la mano o con el pie.
 
-import { clamp, pointSeg } from '../core/MathUtils.js';
+import { clamp, lerp, pointSeg } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { predictGoalCross } from './Physics.js';
+import { solveGkPositionProArr, solveGkSaveProArr } from './PhysicsBridge.js';
 import * as Act from './Actions.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
+const _gkPosOut = new Float64Array(4);
+const _gkSaveOut = new Float64Array(6);
 
 export class GoalkeeperAI {
   constructor(team, match) {
@@ -97,7 +100,23 @@ export class GoalkeeperAI {
           this.threat = { z: at.z, y: at.y, t: at.t, kick: ball.kickId, onTarget: Math.abs(g.z) < GOAL_HW && g.y < GOAL_H };
           if (this.handled !== ball.kickId) {
             this.handled = ball.kickId;
-            this.reactT = prof.gkReaction + (1 - (p.a.porteria || 70) / 100) * 0.3 + m.rng.next() * 0.05;
+            solveGkSaveProArr(
+              p.z,
+              p.a.porteria || 70,
+              prof.gkReach,
+              prof.gkReaction,
+              ball.x,
+              ball.y,
+              ball.z,
+              ball.vx,
+              ball.vy,
+              ball.vz,
+              dir,
+              at.z,
+              at.y,
+              _gkSaveOut,
+            );
+            this.reactT = _gkSaveOut[0] + m.rng.next() * 0.05;
           }
         } else this.threat = null;
       } else if (toward <= 5) this.threat = null;
@@ -127,41 +146,42 @@ export class GoalkeeperAI {
 
     // --- Colocación ---
     const bx = ball.x, bz = ball.z;
-    const dBG = Math.hypot(bx - gx, bz) || 1;
-    // Con el balón escorado se queda más cerca de la línea, tapando el primer palo
-    const central = Math.abs(bx - gx) / dBG;
-    let r = Math.max(0.9, clamp(dBG * 0.13, 1.0, 7) * (0.3 + 0.7 * central));
     const ballU = bx * dir;
-    if (ballU > 0 && m.possession === team) r = clamp(8 + team.tactics.line * 8, 7, 16);
+    const c = ball.owner;
+    const oppCarrier = !!(c && c.team !== team);
+    let nearDef = 99;
+    if (oppCarrier) {
+      for (const d of team.players) {
+        if (d.isGK) continue;
+        const dd = Math.hypot(d.x - c.x, d.z - c.z);
+        if (dd < nearDef) nearDef = dd;
+      }
+    }
+    solveGkPositionProArr(
+      bx,
+      bz,
+      gx,
+      dir,
+      team.tactics.line,
+      m.possession === team ? 1 : 0,
+      nearDef,
+      oppCarrier ? 1 : 0,
+      _gkPosOut,
+    );
 
     this.noiseT -= dt;
     if (this.noiseT <= 0) {
       this.noiseT = 1.5 + m.rng.next() * 2;
       this.noise = m.rng.gauss() * prof.gkPosError;
     }
-    let tx = gx + ((bx - gx) / dBG) * r;
-    let tz = (bz / dBG) * r + this.noise;
-    let sprint = false;
+    let tx = _gkPosOut[0];
+    let tz = _gkPosOut[1] + (_gkPosOut[3] > 0.5 ? 0 : this.noise);
+    let sprint = _gkPosOut[2] > 0.5;
 
-    const c = ball.owner;
-    if (c && c.team !== team) {
-      // Mano a mano: achicar espacios
+    if (oppCarrier) {
+      // Mano a mano: achicar espacios y salida a los pies
       const cu = c.x * dir;
       if (cu < -HL + 24 && Math.abs(c.z) < 16) {
-        let nearDef = 99;
-        for (const d of team.players) {
-          if (d.isGK) continue;
-          const dd = Math.hypot(d.x - c.x, d.z - c.z);
-          if (dd < nearDef) nearDef = dd;
-        }
-        const inBox = this.inBox(c.x, c.z);
-        if ((inBox && nearDef > 2.2) || nearDef > 6.5) {
-          r = clamp(dBG - 3.5, 1, inBox ? 7.5 : 5.5);
-          tx = gx + ((bx - gx) / dBG) * r;
-          tz = (bz / dBG) * r;
-          sprint = true;
-        }
-        // Salida a los pies
         const db = Math.hypot(ball.x - p.x, ball.z - p.z);
         if (db < 1.35 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1) {
           this.smotherCd = 0.9;
@@ -394,6 +414,22 @@ export class GoalkeeperAI {
       // Porteros más fiables orientan el rechazo hacia los costados o a córner lejos de rematadores
       const safeParryProb = clamp(0.38 + kSkill * 0.48 - stretch * 0.32 - (distShot < 9.5 ? 0.18 : 0), 0.14, 0.88);
       const wide = rng.chance(safeParryProb);
+      solveGkSaveProArr(
+        p.z,
+        p.a.porteria || 70,
+        this.team.profile.gkReach,
+        this.team.profile.gkReaction,
+        ball.x,
+        ball.y,
+        ball.z,
+        ball.vx,
+        ball.vy,
+        ball.vz,
+        dir,
+        ball.z,
+        impactY,
+        _gkSaveOut,
+      );
       if (tipOver) {
         // Manotazo para enviarla por encima del larguero a córner
         ball.vx = back * Math.max(2.2, Math.abs(ball.vx) * 0.24);
@@ -405,10 +441,10 @@ export class GoalkeeperAI {
         ball.vz = side * (5.2 + rng.next() * 4.2);
         ball.vy = 1.2 + rng.next() * 1.8;
       } else if (wide) {
-        // Rechazo dirigido hacia el costado exterior o línea de fondo lejos de rivales
-        ball.vx = (rng.chance(0.55) ? back * 0.25 : -back * 0.22) * Math.max(6, Math.abs(ball.vx));
-        ball.vz = side * (6.2 + rng.next() * 3.4);
-        ball.vy = 2.0 + rng.next() * 3.2;
+        // Rechazo dirigido hacia el costado exterior lejos de rivales (vector de desvío nativo)
+        ball.vx = lerp(-back * Math.max(4.5, Math.abs(ball.vx) * 0.25), _gkSaveOut[2], 0.65);
+        ball.vz = Math.abs(_gkSaveOut[4]) > 4.5 ? Math.sign(side) * Math.abs(_gkSaveOut[4]) : side * (6.2 + rng.next() * 3.4);
+        ball.vy = _gkSaveOut[3] + rng.next() * 1.6;
       } else {
         // Rechazo al centro por disparo potente a quemarropa o parada muy forzada
         ball.vx = -back * (4.5 + rng.next() * 5.5);

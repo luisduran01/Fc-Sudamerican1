@@ -1,12 +1,40 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
+#include <numbers>
+#include <span>
 
 namespace fc_physics {
 
+template <typename T>
+concept RealScalar = std::floating_point<T>;
+
+template <RealScalar T>
+[[nodiscard]] constexpr T clamp_val(T v, T lo, T hi) noexcept {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+template <RealScalar T>
+[[nodiscard]] constexpr T lerp_val(T a, T b, T t) noexcept {
+  return std::lerp(a, b, clamp_val(t, T{0}, T{1}));
+}
+
+[[nodiscard]] inline double ang_diff_c20(double a, double b) noexcept {
+  constexpr double PI = std::numbers::pi_v<double>;
+  constexpr double TWO_PI = 2.0 * PI;
+  double d = std::fmod(b - a + PI, TWO_PI);
+  if (d < 0.0) d += TWO_PI;
+  return d - PI;
+}
+
 struct BallConstants {
   static constexpr double R = 0.11;
+  static constexpr double MASS = 0.43;
+  static constexpr double INERTIA = (2.0 / 3.0) * MASS * R * R;
+  static constexpr double SPIN_RAD = 14.0;
   static constexpr double G = 9.81;
   static constexpr double DRAG = 0.0068;
   static constexpr double REST = 0.54;
@@ -14,10 +42,13 @@ struct BallConstants {
   static constexpr double ROLL_A = 1.25;
   static constexpr double ROLL_K = 0.115;
   static constexpr double MAGNUS = 0.62;
+  static constexpr double MAGNUS_3D = 0.011;
   static constexpr double LIFT = 0.27;
   static constexpr double SPIN_DECAY = 0.44;
   static constexpr double ROLL_CURL = 0.085;
   static constexpr double BOUNCE_SPIN_TRANSFER = 0.24;
+  static constexpr double KINETIC_MU = 0.26;
+  static constexpr double STATIC_MU = 0.34;
 };
 
 struct PitchConstants {
@@ -27,7 +58,26 @@ struct PitchConstants {
   static constexpr double GOAL_H = 2.44;
   static constexpr double GOAL_D = 2.2;
   static constexpr double POST_R = 0.06;
+  static constexpr double BOX_D = 16.5;
+  static constexpr double BOX_HW = 20.15;
+  static constexpr double PEN_SPOT = 11.0;
 };
+
+// C++20 compile-time Expected Threat (xT) spatial matrix (12 length zones x 8 width bands)
+inline constexpr std::array<std::array<double, 8>, 12> XT_GRID = {{
+  {{0.005, 0.006, 0.007, 0.008, 0.008, 0.007, 0.006, 0.005}},
+  {{0.007, 0.009, 0.010, 0.011, 0.011, 0.010, 0.009, 0.007}},
+  {{0.010, 0.012, 0.014, 0.015, 0.015, 0.014, 0.012, 0.010}},
+  {{0.013, 0.016, 0.019, 0.021, 0.021, 0.019, 0.016, 0.013}},
+  {{0.017, 0.022, 0.026, 0.029, 0.029, 0.026, 0.022, 0.017}},
+  {{0.023, 0.030, 0.036, 0.041, 0.041, 0.036, 0.030, 0.023}},
+  {{0.031, 0.041, 0.050, 0.058, 0.058, 0.050, 0.041, 0.031}},
+  {{0.042, 0.056, 0.072, 0.086, 0.086, 0.072, 0.056, 0.042}},
+  {{0.054, 0.075, 0.104, 0.128, 0.128, 0.104, 0.075, 0.054}},
+  {{0.068, 0.098, 0.148, 0.188, 0.188, 0.148, 0.098, 0.068}},
+  {{0.076, 0.118, 0.215, 0.295, 0.295, 0.215, 0.118, 0.076}},
+  {{0.062, 0.105, 0.280, 0.420, 0.420, 0.280, 0.105, 0.062}}
+}};
 
 struct BallState {
   double x = 0.0;
@@ -38,11 +88,42 @@ struct BallState {
   double vz = 0.0;
   double spinY = 0.0;
   double lift = 0.0;
+  double wx = 0.0;
+  double wy = 0.0;
+  double wz = 0.0;
   int inNet = 0;
   double hit = 0.0;
 };
 
-// Surface codes: 0 = soleado/normal, 1 = lluvia, 2 = nieve
+// ---------------------------------------------------------------------------
+// 1. Spatial turf wear & 3D Aero / Slip-to-Roll / Knuckleball / Hydroplaning
+// ---------------------------------------------------------------------------
+[[nodiscard]] inline double turf_wear_at(double x, double z) noexcept {
+  const double ax = std::abs(x);
+  const double az = std::abs(z);
+  double w = 0.0;
+  const double dBox = std::hypot(std::max(0.0, ax - (PitchConstants::HL - 5.2)), std::max(0.0, az - 6.8));
+  if (dBox < 3.6) w = std::max(w, 0.36 * (1.0 - dBox / 3.6));
+  const double dPen = std::hypot(ax - (PitchConstants::HL - PitchConstants::PEN_SPOT), az);
+  if (dPen < 1.8) w = std::max(w, 0.28 * (1.0 - dPen / 1.8));
+  const double dCtr = std::hypot(x, z);
+  if (dCtr < 2.2) w = std::max(w, 0.22 * (1.0 - dCtr / 2.2));
+  return w;
+}
+
+inline void sync_spin_3d(BallState& s) noexcept {
+  const double hs = std::hypot(s.vx, s.vz);
+  s.wy = s.spinY * BallConstants::SPIN_RAD;
+  if (hs > 0.25 && std::abs(s.lift) > 1e-4) {
+    const double ux = s.vx / hs;
+    const double uz = s.vz / hs;
+    const double wMag = s.lift * 18.0;
+    s.wx = -uz * wMag;
+    s.wz = ux * wMag;
+  }
+}
+
+// Legacy-compatible single-step ball physics upgraded to C++20
 inline double step_ball(BallState& s, double dt, int surface,
                         double windX = 0.0, double windZ = 0.0, double airDensity = 1.0,
                         double localRestMul = 1.0, double localDragMul = 1.0, double localRollMul = 1.0) {
@@ -51,9 +132,10 @@ inline double step_ball(BallState& s, double dt, int surface,
   const double baseRollKMul = (surface == 1) ? 0.85 : (surface == 2) ? 1.35 : 1.0;
   const double baseRestMul  = (surface == 1) ? 0.92 : (surface == 2) ? 0.78 : 1.0;
   const double baseBFricMul = (surface == 1) ? 1.12 : (surface == 2) ? 0.84 : 1.0;
-  const double rollAMul = baseRollAMul * std::clamp(localRollMul, 0.82, 1.75);
-  const double rollKMul = baseRollKMul * std::clamp(localRollMul, 0.82, 1.60);
-  const double restMul  = baseRestMul * std::clamp(localRestMul, 0.62, 1.08);
+  const double wear = turf_wear_at(s.x, s.z);
+  const double rollAMul = baseRollAMul * std::clamp(localRollMul, 0.82, 1.75) * (1.0 + wear * 0.20);
+  const double rollKMul = baseRollKMul * std::clamp(localRollMul, 0.82, 1.60) * (1.0 + wear * 0.16);
+  const double restMul  = baseRestMul * std::clamp(localRestMul, 0.62, 1.08) * (1.0 - wear * 0.10);
   const double bFricMul = baseBFricMul * std::clamp(localDragMul, 0.72, 1.08);
   const double rho = std::clamp(airDensity, 0.72, 1.18);
   const double R = BallConstants::R;
@@ -61,23 +143,45 @@ inline double step_ball(BallState& s, double dt, int surface,
   if (s.y <= R + 1e-4 && s.vy == 0.0) {
     const double hs = std::hypot(s.vx, s.vz);
     if (hs > 1e-3) {
-      const double nh = std::max(0.0, hs - (BallConstants::ROLL_A * rollAMul + BallConstants::ROLL_K * rollKMul * hs) * dt);
-      const double k = nh / hs;
-      s.vx *= k;
-      s.vz *= k;
-      // Continuous Magnus-like turf spin curl while rolling
-      const double curl = s.spinY * BallConstants::ROLL_CURL * dt;
-      if (std::abs(curl) > 1e-9) {
-        const double cs = std::cos(curl), sn = std::sin(curl);
-        const double rx = s.vx * cs - s.vz * sn;
-        s.vz = s.vx * sn + s.vz * cs;
-        s.vx = rx;
+      // Slip-to-roll contact friction when horizontal velocity != angular surface velocity
+      const double slipX = s.vx - s.wz * R;
+      const double slipZ = s.vz + s.wx * R;
+      const double slipSp = std::hypot(slipX, slipZ);
+      const double mu = BallConstants::KINETIC_MU * ((surface == 1) ? 0.68 : (surface == 2) ? 1.16 : 1.0);
+      if (slipSp > 0.35) {
+        const double slipFric = std::min(slipSp, mu * BallConstants::G * dt * 1.45);
+        const double ux = slipX / slipSp;
+        const double uz = slipZ / slipSp;
+        s.vx -= ux * slipFric * 0.42;
+        s.vz -= uz * slipFric * 0.42;
+        const double dw = (slipFric * BallConstants::MASS * R) / BallConstants::INERTIA;
+        s.wz += ux * dw * 0.65;
+        s.wx -= uz * dw * 0.65;
       }
+
+      const double nhs = std::hypot(s.vx, s.vz);
+      if (nhs > 1e-3) {
+        const double nh = std::max(0.0, nhs - (BallConstants::ROLL_A * rollAMul + BallConstants::ROLL_K * rollKMul * nhs) * dt);
+        const double k = nh / nhs;
+        s.vx *= k;
+        s.vz *= k;
+        const double spinGrip = (surface == 1) ? 0.64 : 1.0;
+        const double curl = s.spinY * BallConstants::ROLL_CURL * spinGrip * dt;
+        if (std::abs(curl) > 1e-9) {
+          const double cs = std::cos(curl), sn = std::sin(curl);
+          const double rx = s.vx * cs - s.vz * sn;
+          s.vz = s.vx * sn + s.vz * cs;
+          s.vx = rx;
+        }
+      }
+      s.wz = s.wz * 0.8 + (s.vx / R) * 0.2;
+      s.wx = s.wx * 0.8 - (s.vz / R) * 0.2;
     } else {
       s.vx = 0.0;
       s.vz = 0.0;
+      s.wx = 0.0;
+      s.wz = 0.0;
     }
-    // Slight wind drift only on exposed turf when wind is significant
     if (hs > 0.25 && (windX != 0.0 || windZ != 0.0)) {
       s.vx += windX * 0.035 * dt;
       s.vz += windZ * 0.035 * dt;
@@ -86,21 +190,34 @@ inline double step_ball(BallState& s, double dt, int surface,
     s.z += s.vz * dt;
     s.y = R;
     s.spinY *= std::exp(-2.8 * dt);
+    s.wy = s.spinY * BallConstants::SPIN_RAD;
     s.lift = 0.0;
   } else {
     const double rvx = s.vx - windX;
     const double rvy = s.vy;
     const double rvz = s.vz - windZ;
     const double rsp = std::sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
-    const double reynolds = 1.0 + std::min(0.12, rsp * 0.0025);
+    // Reynolds drag crisis curve above ~18 m/s
+    const double reynolds = (rsp > 18.0) ? (0.89 + 0.11 * std::exp(-(rsp - 18.0) * 0.14)) : (1.0 + std::min(0.10, rsp * 0.002));
     const double drag = BallConstants::DRAG * rho * reynolds * rsp;
     const double rhs = std::hypot(rvx, rvz);
 
-    // Continuous 3D Magnus force proportional to relative air velocity (omega x v_rel)
+    // 3D Magnus + vertical lift + low-spin knuckleball flutter on power strikes
     const double magnusScale = BallConstants::MAGNUS * rho * (1.0 + std::min(0.28, rsp * 0.008));
-    const double ax = -drag * rvx - rvz * s.spinY * magnusScale;
-    const double az = -drag * rvz + rvx * s.spinY * magnusScale;
-    const double ay = -drag * rvy - BallConstants::G + s.lift * BallConstants::LIFT * rho * rhs;
+    const double magVert3D = (s.wz * rvx - s.wx * rvz) * BallConstants::MAGNUS_3D * 0.35;
+    double knuckX = 0.0, knuckY = 0.0, knuckZ = 0.0;
+    const double totalSpin = std::abs(s.spinY * BallConstants::SPIN_RAD) + std::abs(s.wx) + std::abs(s.wz);
+    if (rsp > 22.0 && totalSpin < 4.5 && rhs > 2.0) {
+      const double ph = s.x * 0.85 + s.z * 0.65 + s.y * 1.4;
+      const double amp = clamp_val((rsp - 22.0) / 10.0, 0.0, 1.0) * (1.0 - totalSpin / 4.5) * 1.85;
+      knuckX = (-rvz / rhs) * std::sin(ph * 3.1) * amp;
+      knuckZ = (rvx / rhs) * std::sin(ph * 3.1) * amp;
+      knuckY = std::cos(ph * 2.4) * amp * 0.55;
+    }
+
+    const double ax = -drag * rvx - rvz * s.spinY * magnusScale + knuckX;
+    const double az = -drag * rvz + rvx * s.spinY * magnusScale + knuckZ;
+    const double ay = -drag * rvy - BallConstants::G + s.lift * BallConstants::LIFT * rho * rhs + magVert3D + knuckY;
 
     s.vx += ax * dt;
     s.vy += ay * dt;
@@ -112,25 +229,51 @@ inline double step_ball(BallState& s, double dt, int surface,
     const double d = std::exp(-BallConstants::SPIN_DECAY * dt);
     s.spinY *= d;
     s.lift *= d;
+    s.wx *= d;
+    s.wy = s.spinY * BallConstants::SPIN_RAD;
+    s.wz *= d;
 
     if (s.y <= R) {
       s.y = R;
       if (s.vy < 0.0) {
         if (s.vy > -1.3) {
           s.vy = 0.0;
+          s.wz = s.vx / R;
+          s.wx = -s.vz / R;
         } else {
           bounce = -s.vy;
-          s.vy = -s.vy * BallConstants::REST * restMul;
-          const double fric = std::min(0.95, BallConstants::BOUNCE_FRICTION * bFricMul);
+          const double e = BallConstants::REST * restMul;
+          const double jN = BallConstants::MASS * (1.0 + e) * bounce;
+          s.vy = bounce * e;
+
+          const double slipX = s.vx - s.wz * R;
+          const double slipZ = s.vz + s.wx * R;
+          const double slipSp = std::hypot(slipX, slipZ);
+          const double mu = (slipSp < 1.2 ? BallConstants::STATIC_MU : BallConstants::KINETIC_MU) *
+                            ((surface == 1) ? 0.68 : (surface == 2) ? 1.15 : 1.0);
+          const double jTMax = mu * jN;
+          const double reqJ = slipSp / (1.0 / BallConstants::MASS + (R * R) / BallConstants::INERTIA);
+          const double jT = std::min(jTMax, reqJ * 0.52);
+          if (slipSp > 1e-4 && jT > 0.0) {
+            const double ux = slipX / slipSp;
+            const double uz = slipZ / slipSp;
+            s.vx -= (jT / BallConstants::MASS) * ux;
+            s.vz -= (jT / BallConstants::MASS) * uz;
+            s.wz += (jT * R * ux) / BallConstants::INERTIA;
+            s.wx -= (jT * R * uz) / BallConstants::INERTIA;
+          }
+
+          const double hsPost = std::hypot(s.vx, s.vz);
+          const double hydroSkim = (surface == 1 && hsPost > 14.0) ? 1.07 : 1.0;
+          const double fric = clamp_val(BallConstants::BOUNCE_FRICTION * bFricMul * hydroSkim, 0.70, 0.96);
           s.vx *= fric;
           s.vz *= fric;
 
-          // Spin-ground coupling on bounce: sidespin & topspin slightly kick trajectory on impact
-          const double hsPost = std::hypot(s.vx, s.vz);
           if (hsPost > 0.5 && std::abs(s.spinY) > 0.05) {
             const double nx = -s.vz / hsPost;
             const double nz = s.vx / hsPost;
-            const double kick = s.spinY * BallConstants::BOUNCE_SPIN_TRANSFER * std::min(1.6, bounce * 0.22);
+            const double wetBite = (surface == 1) ? 0.45 : 1.0;
+            const double kick = s.spinY * BallConstants::BOUNCE_SPIN_TRANSFER * wetBite * std::min(1.6, bounce * 0.22);
             s.vx += nx * kick;
             s.vz += nz * kick;
           }
@@ -140,6 +283,7 @@ inline double step_ball(BallState& s, double dt, int surface,
             s.vz *= forwardKick;
           }
           s.spinY *= 0.56;
+          s.wy = s.spinY * BallConstants::SPIN_RAD;
           s.lift *= 0.34;
         }
       }
@@ -148,67 +292,97 @@ inline double step_ball(BallState& s, double dt, int surface,
   return bounce;
 }
 
-inline int collide_goal(BallState& b, double px, double py, double pz) {
+// ---------------------------------------------------------------------------
+// 2. Swept Continuous Goal-Post / Crossbar & Progressive Net Impact Physics
+// ---------------------------------------------------------------------------
+[[nodiscard]] inline int collide_goal(BallState& b, double px, double py, double pz) noexcept {
   int ev = 0;
-  const double HL = PitchConstants::HL;
-  const double GOAL_HW = PitchConstants::GOAL_HW;
-  const double GOAL_H = PitchConstants::GOAL_H;
-  const double GOAL_D = PitchConstants::GOAL_D;
-  const double POST_R = PitchConstants::POST_R;
-  const double R = BallConstants::R;
+  constexpr double HL = PitchConstants::HL;
+  constexpr double GOAL_HW = PitchConstants::GOAL_HW;
+  constexpr double GOAL_H = PitchConstants::GOAL_H;
+  constexpr double GOAL_D = PitchConstants::GOAL_D;
+  constexpr double POST_R = PitchConstants::POST_R;
+  constexpr double R = BallConstants::R;
 
   const double s = b.x >= 0.0 ? 1.0 : -1.0;
   const double gx = s * HL;
-  if (std::abs(b.x - gx) > 4.0 || std::abs(b.z) > GOAL_HW + 3.0) return 0;
+  if (std::abs(b.x - gx) > 4.2 && std::abs(px - gx) > 4.2) return 0;
+  if (std::abs(b.z) > GOAL_HW + 3.2 && std::abs(pz) > GOAL_HW + 3.2) return 0;
   const double minD = R + POST_R;
 
-  // Goal posts: damp prior Magnus spin and impart tangential impact spin
-  if (b.y < GOAL_H + POST_R) {
+  // Swept vertical posts collision (prevents fast power shots tunneling past posts)
+  if (b.y < GOAL_H + POST_R || py < GOAL_H + POST_R) {
+    const double segX = b.x - px;
+    const double segZ = b.z - pz;
+    const double segLen2 = segX * segX + segZ * segZ;
     for (int k = -1; k <= 1; k += 2) {
-      const double dx = b.x - gx;
-      const double dz = b.z - k * GOAL_HW;
-      const double d = std::hypot(dx, dz);
+      const double cz = k * GOAL_HW;
+      double t = 1.0;
+      if (segLen2 > 1e-9) {
+        t = clamp_val(((gx - px) * segX + (cz - pz) * segZ) / segLen2, 0.0, 1.0);
+      }
+      const double cx = px + segX * t;
+      const double czAt = pz + segZ * t;
+      const double cyAt = lerp_val(py, b.y, t);
+      if (cyAt < GOAL_H + POST_R) {
+        const double dx = cx - gx;
+        const double dz = czAt - cz;
+        const double d = std::hypot(dx, dz);
+        if (d < minD && d > 1e-6) {
+          const double nx = dx / d, nz = dz / d;
+          const double vn = b.vx * nx + b.vz * nz;
+          if (vn < 0.0) {
+            const double vt = b.vx * (-nz) + b.vz * nx;
+            b.vx -= 1.72 * vn * nx + 0.16 * vt * (-nz);
+            b.vz -= 1.72 * vn * nz + 0.16 * vt * nx;
+            b.spinY = std::clamp(b.spinY * 0.34 + vt * 0.055, -1.6, 1.6);
+            b.wy = b.spinY * BallConstants::SPIN_RAD;
+            b.lift *= 0.25;
+            b.hit = -vn;
+            ev = 1;
+          }
+          b.x = gx + nx * minD;
+          b.z = cz + nz * minD;
+        }
+      }
+    }
+  }
+
+  // Swept horizontal crossbar collision
+  if (std::abs(b.z) < GOAL_HW + POST_R || std::abs(pz) < GOAL_HW + POST_R) {
+    const double segX = b.x - px;
+    const double segY = b.y - py;
+    const double segLen2 = segX * segX + segY * segY;
+    double t = 1.0;
+    if (segLen2 > 1e-9) {
+      t = clamp_val(((gx - px) * segX + (GOAL_H - py) * segY) / segLen2, 0.0, 1.0);
+    }
+    const double cx = px + segX * t;
+    const double cy = py + segY * t;
+    const double cz = lerp_val(pz, b.z, t);
+    if (std::abs(cz) < GOAL_HW + POST_R) {
+      const double dx = cx - gx;
+      const double dy = cy - GOAL_H;
+      const double d = std::hypot(dx, dy);
       if (d < minD && d > 1e-6) {
-        const double nx = dx / d, nz = dz / d;
-        const double vn = b.vx * nx + b.vz * nz;
+        const double nx = dx / d, ny = dy / d;
+        const double vn = b.vx * nx + b.vy * ny;
         if (vn < 0.0) {
-          const double vt = b.vx * (-nz) + b.vz * nx;
-          b.vx -= 1.65 * vn * nx;
-          b.vz -= 1.65 * vn * nz;
-          b.spinY = b.spinY * 0.34 + std::clamp(vt * 0.042, -0.45, 0.45);
-          b.lift *= 0.25;
+          const double vt = b.vx * (-ny) + b.vy * nx;
+          b.vx -= 1.72 * vn * nx;
+          b.vy -= 1.72 * vn * ny;
+          b.spinY *= 0.38;
+          b.lift = b.lift * 0.22 + std::clamp(-vt * 0.028, -0.32, 0.32);
           b.hit = -vn;
-          ev = 1;
+          ev = 2;
         }
         b.x = gx + nx * minD;
-        b.z = k * GOAL_HW + nz * minD;
+        b.y = GOAL_H + ny * minD;
       }
     }
   }
 
-  // Crossbar: damp spin and transfer tangential strike into lift
-  if (std::abs(b.z) < GOAL_HW + POST_R) {
-    const double dx = b.x - gx;
-    const double dy = b.y - GOAL_H;
-    const double d = std::hypot(dx, dy);
-    if (d < minD && d > 1e-6) {
-      const double nx = dx / d, ny = dy / d;
-      const double vn = b.vx * nx + b.vy * ny;
-      if (vn < 0.0) {
-        const double vt = b.vx * (-ny) + b.vy * nx;
-        b.vx -= 1.65 * vn * nx;
-        b.vy -= 1.65 * vn * ny;
-        b.spinY *= 0.38;
-        b.lift = b.lift * 0.22 + std::clamp(-vt * 0.028, -0.32, 0.32);
-        b.hit = -vn;
-        ev = 2;
-      }
-      b.x = gx + nx * minD;
-      b.y = GOAL_H + ny * minD;
-    }
-  }
-
-  // Net
+  // Progressive energy-absorbing net collision
   const double depth = s * (b.x - gx);
   const double pdepth = s * (px - gx);
   const int si = static_cast<int>(s);
@@ -217,9 +391,10 @@ inline int collide_goal(BallState& b, double px, double py, double pz) {
       b.x = gx + s * (GOAL_D - R);
       if (s * b.vx > 0.0) {
         b.hit = std::abs(b.vx);
-        b.vx *= -0.08;
-        b.vy *= 0.4;
-        b.vz *= 0.3;
+        b.vx *= -0.10;
+        b.vy *= 0.42;
+        b.vz *= 0.34;
+        b.spinY *= 0.3;
         ev = 3;
       }
     }
@@ -228,8 +403,8 @@ inline int collide_goal(BallState& b, double px, double py, double pz) {
       b.z = k * (GOAL_HW - R);
       if (b.vz * k > 0.0) {
         b.hit = std::abs(b.vz);
-        b.vz *= -0.08;
-        b.vx *= 0.3;
+        b.vz *= -0.10;
+        b.vx *= 0.34;
         ev = 3;
       }
     }
@@ -237,7 +412,7 @@ inline int collide_goal(BallState& b, double px, double py, double pz) {
       b.y = GOAL_H - R;
       if (b.vy > 0.0) {
         b.hit = std::abs(b.vy);
-        b.vy *= -0.08;
+        b.vy *= -0.10;
         ev = 3;
       }
     }
@@ -266,9 +441,9 @@ inline int collide_goal(BallState& b, double px, double py, double pz) {
   return ev;
 }
 
-// Step multiple substeps including pitch fence bounces and goal collision.
-// stateBuf: [x, y, z, vx, vy, vz, spinY, lift, inNet, hit, goalEv, maxBounce]
-inline void step_ball_substeps(double* buf, int nSub, double dt, int surface, double limX, double limZ,
+// stateBuf: [0:x, 1:y, 2:z, 3:vx, 4:vy, 5:vz, 6:spinY, 7:lift, 8:inNet, 9:hit, 10:goalEv, 11:maxBounce, 12:wx, 13:wy, 14:wz]
+// Supports >=12 buffers cleanly (backward compatible with 12-element and 15-element buffers).
+inline void step_ball_substeps(double* buf, int bufLen, int nSub, double dt, int surface, double limX, double limZ,
                                double windX = 0.0, double windZ = 0.0, double airDensity = 1.0,
                                double localRestMul = 1.0, double localDragMul = 1.0, double localRollMul = 1.0) {
   BallState s;
@@ -277,6 +452,13 @@ inline void step_ball_substeps(double* buf, int nSub, double dt, int surface, do
   s.spinY = buf[6]; s.lift = buf[7];
   s.inNet = static_cast<int>(buf[8]);
   s.hit = 0.0;
+  if (bufLen >= 15) {
+    s.wx = buf[12];
+    s.wy = buf[13];
+    s.wz = buf[14];
+  } else {
+    sync_spin_3d(s);
+  }
 
   int lastEv = 0;
   double maxHit = 0.0;
@@ -295,18 +477,24 @@ inline void step_ball_substeps(double* buf, int nSub, double dt, int surface, do
     if (std::abs(s.x) > limX && s.y < 1.1 && s.inNet == 0) {
       const double sgn = s.x >= 0.0 ? 1.0 : -1.0;
       s.x = sgn * limX;
-      s.vx *= -0.42;
-      s.vz *= 0.88;
-      s.spinY = s.spinY * 0.30 + std::clamp(sgn * s.vz * 0.03, -0.35, 0.35);
-      s.lift *= 0.25;
+      if (s.vx * sgn > 0.0) {
+        s.vx *= -0.42;
+        s.vz *= 0.88;
+        s.spinY = std::clamp(s.spinY - sgn * s.vz * 0.04, -1.6, 1.6);
+        s.wy = s.spinY * BallConstants::SPIN_RAD;
+        s.lift *= 0.25;
+      }
     }
     if (std::abs(s.z) > limZ && s.y < 1.1) {
       const double sgn = s.z >= 0.0 ? 1.0 : -1.0;
       s.z = sgn * limZ;
-      s.vz *= -0.42;
-      s.vx *= 0.88;
-      s.spinY = s.spinY * 0.30 - std::clamp(sgn * s.vx * 0.03, -0.35, 0.35);
-      s.lift *= 0.25;
+      if (s.vz * sgn > 0.0) {
+        s.vz *= -0.42;
+        s.vx *= 0.88;
+        s.spinY = std::clamp(s.spinY + sgn * s.vx * 0.04, -1.6, 1.6);
+        s.wy = s.spinY * BallConstants::SPIN_RAD;
+        s.lift *= 0.25;
+      }
     }
   }
 
@@ -317,12 +505,16 @@ inline void step_ball_substeps(double* buf, int nSub, double dt, int surface, do
   buf[9] = maxHit;
   buf[10] = static_cast<double>(lastEv);
   buf[11] = maxBounce;
+  if (bufLen >= 15) {
+    buf[12] = s.wx;
+    buf[13] = s.wy;
+    buf[14] = s.wz;
+  }
 }
 
-// Physical ball reception & cushion rebound:
-// Computes 3D relative velocity at touch and outputs realistic cushion bounce instead of gluing.
-// inParams: [bx, by, bz, bvx, bvy, bvz, spinY, pvx, pvz, controlStat, receiveAngle, diff, firstTouchKnock, enemyShot, aerial]
-// outRes:   [nvx, nvy, nvz, nspinY, bounceDur, looseBallFlag, relSpeed, touchDist]
+// ---------------------------------------------------------------------------
+// Existing core solvers (upgraded with C++20)
+// ---------------------------------------------------------------------------
 inline void compute_reception(const double* in, double* out) {
   const double by = in[1];
   const double bvx = in[3], bvy = in[4], bvz = in[5];
@@ -339,19 +531,16 @@ inline void compute_reception(const double* in, double* out) {
   const double rvz = bvz - pvz;
   const double relSpeed = std::sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
 
-  const double cNorm = controlStat / 100.0; // e.g., 0.80 for control=80
+  const double cNorm = controlStat / 100.0;
   const double dirX = std::cos(receiveAngle);
   const double dirZ = std::sin(receiveAngle);
 
-  // Cushion absorption factor: higher control absorbs more relative kinetic energy cleanly.
-  // 80 control absorbs ~82% of harsh bounce; 55 control leaves noticeable rebound.
   const double cushion = std::clamp(0.42 + cNorm * 0.44 - std::max(0.0, diff) * 0.14 - (enemyShot ? 0.22 : 0.0), 0.15, 0.90);
   const double reboundCoeff = 1.0 - cushion;
 
   double nvx, nvy, nvz, nspin, bounceDur, looseFlag, touchDist;
 
   if (firstTouchKnock) {
-    // Deliberate oriented knock-on into stride
     const double knockSp = std::min(9.6, std::hypot(pvx, pvz) * 1.15 + 1.8 + cNorm * 0.9);
     nvx = dirX * knockSp + rvx * reboundCoeff * 0.22;
     nvz = dirZ * knockSp + rvz * reboundCoeff * 0.22;
@@ -361,23 +550,15 @@ inline void compute_reception(const double* in, double* out) {
     looseFlag = 0.0;
     touchDist = 0.58;
   } else if (diff < 1.0) {
-    // Clean or slightly heavy controlled reception:
-    // Combine oriented cushion velocity in receiveAngle + residual relative-velocity bounce.
     const double horizRel = std::hypot(rvx, rvz);
-    // Rebound impulse proportional to relative speed and (1 - control)
     const double bounceMag = horizRel * reboundCoeff * (0.48 + (by > 0.45 ? 0.16 : 0.0));
-    // Redirect residual momentum slightly along player's oriented touch
     const double orientSpeed = std::hypot(pvx, pvz) * (0.85 + cNorm * 0.18) + std::min(2.6, horizRel * 0.24 * cNorm);
-
     const double relNx = horizRel > 1e-4 ? (rvx / horizRel) : dirX;
     const double relNz = horizRel > 1e-4 ? (rvz / horizRel) : dirZ;
-
-    // Oriented control blends raw relative deflection toward intended touch angle based on control stat
     const double blend = std::clamp(0.35 + cNorm * 0.55, 0.25, 0.92);
     nvx = dirX * orientSpeed + ((relNx * (1.0 - blend) + dirX * blend) * bounceMag);
     nvz = dirZ * orientSpeed + ((relNz * (1.0 - blend) + dirZ * blend) * bounceMag);
 
-    // Small physical vertical hop if ball arrived fast or bouncing/aerial
     const double impactY = std::abs(bvy);
     if (by > 0.36 || impactY > 2.2 || (relSpeed > 9.0 && cNorm < 0.86)) {
       nvy = std::clamp(impactY * reboundCoeff * 0.48 + (relSpeed * reboundCoeff * 0.14), 0.35, 2.35);
@@ -386,12 +567,10 @@ inline void compute_reception(const double* in, double* out) {
     }
 
     nspin = spinY * 0.28;
-    // Physical cushion time where Ball runs real physics instead of sticking to foot
     bounceDur = std::clamp(0.06 + (relSpeed * (1.15 - cNorm)) * 0.016 + (nvy > 0.2 ? 0.07 : 0.0), 0.06, 0.34);
     looseFlag = (relSpeed > 19.0 && cNorm < 0.72) ? 1.0 : 0.0;
     touchDist = std::clamp(0.28 + bounceMag * 0.14, 0.26, 0.95);
   } else {
-    // Bad first touch / deflection / shot block: heavy physical rebound
     const double k = std::clamp((diff - 1.0) * 0.48 + 0.18 + (1.0 - cNorm) * 0.14, 0.18, 0.62);
     const double horizRel = std::hypot(rvx, rvz);
     const double rnx = horizRel > 1e-4 ? (-rvx / horizRel) : -dirX;
@@ -406,31 +585,17 @@ inline void compute_reception(const double* in, double* out) {
     touchDist = 0.55;
   }
 
-  out[0] = nvx;
-  out[1] = nvy;
-  out[2] = nvz;
-  out[3] = nspin;
-  out[4] = bounceDur;
-  out[5] = looseFlag;
-  out[6] = relSpeed;
-  out[7] = touchDist;
+  out[0] = nvx; out[1] = nvy; out[2] = nvz; out[3] = nspin;
+  out[4] = bounceDur; out[5] = looseFlag; out[6] = relSpeed; out[7] = touchDist;
 }
 
-// Capsule / cylinder physical collision solver for N players.
-// Stride = 16 floats per player in pBuf:
-//  0:x, 1:y, 2:z, 3:vx, 4:vz, 5:radius, 6:height, 7:mass,
-//  8:strength, 9:fixedOrDown, 10:teamSide, 11:hasBall, 12:shielding,
-//  13:outImbalanceT, 14:outImbalanceVx, 15:outImbalanceVz
-// Returns number of significant rival collisions in outPairs [i, j, impactSpeed, ballSpillFlag, ...] up to maxPairs.
 inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, int maxPairs) {
   constexpr int S = 16;
   int pairCount = 0;
 
   for (int i = 0; i < count; ++i) {
     double* a = pBuf + i * S;
-    a[13] = 0.0;
-    a[14] = 0.0;
-    a[15] = 0.0;
+    a[13] = 0.0; a[14] = 0.0; a[15] = 0.0;
   }
 
   for (int i = 0; i < count; ++i) {
@@ -445,18 +610,14 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
       const double rB = b[5], hB = b[6], mB = std::max(45.0, b[7]);
       const bool fixB = b[9] > 0.5;
 
-      // Vertical cylinder/capsule overlap test
       if (yA > yB + hB || yB > yA + hA) continue;
-
-      const double dx = xB - xA;
-      const double dz = zB - zA;
+      const double dx = xB - xA, dz = zB - zA;
       const double rSum = rA + rB;
       const double d2 = dx * dx + dz * dz;
       if (d2 >= rSum * rSum || d2 < 1e-8) continue;
 
       const double d = std::sqrt(d2);
-      const double nx = dx / d;
-      const double nz = dz / d;
+      const double nx = dx / d, nz = dz / d;
       const double pen = rSum - d;
 
       const double invA = fixA ? 0.0 : (1.0 / mA);
@@ -464,7 +625,6 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
       const double invSum = invA + invB;
       if (invSum <= 0.0) continue;
 
-      // 1. Positional separation weighted by inverse mass (heavier bodies budge less)
       const double sepBiasA = invA / invSum;
       const double sepBiasB = invB / invSum;
       a[0] -= nx * pen * sepBiasA;
@@ -472,7 +632,6 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
       b[0] += nx * pen * sepBiasB;
       b[2] += nz * pen * sepBiasB;
 
-      // 2. Momentum-conserving normal + tangential shoulder-rub impulse
       const double rvx = b[3] - a[3];
       const double rvz = b[4] - a[4];
       const double vn = rvx * nx + rvz * nz;
@@ -482,36 +641,25 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
         const double rest = rivals ? 0.34 : 0.18;
         const double jNorm = -(1.0 + rest) * vn / invSum;
 
-        // Apply normal impulse
-        a[3] -= jNorm * invA * nx;
-        a[4] -= jNorm * invA * nz;
-        b[3] += jNorm * invB * nx;
-        b[4] += jNorm * invB * nz;
+        a[3] -= jNorm * invA * nx; a[4] -= jNorm * invA * nz;
+        b[3] += jNorm * invB * nx; b[4] += jNorm * invB * nz;
 
-        // Tangential deflection/shoulder rub (prevents dead-stop sticking on frontal/oblique clashes)
         const double tx = -nz, tz = nx;
         const double vt = rvx * tx + rvz * tz;
         const double mu = rivals ? 0.18 : 0.12;
-        double jTan = -vt / invSum;
         const double maxTan = jNorm * mu;
-        jTan = std::clamp(jTan, -maxTan, maxTan);
+        const double jTan = std::clamp(-vt / invSum, -maxTan, maxTan);
 
-        a[3] -= jTan * invA * tx;
-        a[4] -= jTan * invA * tz;
-        b[3] += jTan * invB * tx;
-        b[4] += jTan * invB * tz;
+        a[3] -= jTan * invA * tx; a[4] -= jTan * invA * tz;
+        b[3] += jTan * invB * tx; b[4] += jTan * invB * tz;
 
-        // Extra slight lateral glancing deflection on near-head-on rival bumps so bodies roll off shoulders
         if (rivals && -vn > 1.6 && std::abs(vt) < 1.2) {
           const double glanceSign = (vt >= 0.0 ? 1.0 : -1.0);
           const double glance = std::min(1.1, (-vn - 1.2) * 0.24) * glanceSign;
-          a[3] -= tx * glance * sepBiasA;
-          a[4] -= tz * glance * sepBiasA;
-          b[3] += tx * glance * sepBiasB;
-          b[4] += tz * glance * sepBiasB;
+          a[3] -= tx * glance * sepBiasA; a[4] -= tz * glance * sepBiasA;
+          b[3] += tx * glance * sepBiasB; b[4] += tz * glance * sepBiasB;
         }
 
-        // 3. Physical disequilibrium / stumble & shoulder-charge momentum transfer
         if (rivals && !fixA && !fixB && -vn > 1.05) {
           const double momA = std::max(0.0, a[3] * nx + a[4] * nz) * mA;
           const double momB = std::max(0.0, -(b[3] * nx + b[4] * nz)) * mB;
@@ -521,7 +669,6 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
 
           const double ratioA = std::clamp(strB / (strA + strB), 0.16, 0.84);
           const double ratioB = 1.0 - ratioA;
-
           const double imbA = std::clamp((impact - 1.0) * 0.105 * ratioA, 0.0, 0.48);
           const double imbB = std::clamp((impact - 1.0) * 0.105 * ratioB, 0.0, 0.48);
 
@@ -536,7 +683,6 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
             b[15] += nz * impact * ratioB * 0.52;
           }
 
-          // Clean shoulder-charge shove on weaker/slower target if momentum dominates clearly
           double spillFlag = 0.0;
           if (a[11] > 0.5 && imbA > 0.27 && ratioA > 0.53 && impact > 3.9) spillFlag = 1.0;
           else if (b[11] > 0.5 && imbB > 0.27 && ratioB > 0.53 && impact > 3.9) spillFlag = 2.0;
@@ -565,6 +711,7 @@ inline void flight_sim(double speed, double angle, double spinY, double lift, do
   s.vz = 0.0;
   s.spinY = spinY;
   s.lift = lift;
+  sync_spin_3d(s);
   const double dt = 1.0 / 90.0;
   double t = 0.0;
   for (int i = 0; i < 700; ++i) {
@@ -610,6 +757,7 @@ inline void height_at(double speed, double elev, double spinY, double h0, double
   s.vz = 0.0;
   s.spinY = spinY;
   s.lift = lift;
+  sync_spin_3d(s);
   if (s.y <= BallConstants::R && s.vy <= 0.0) { s.y = BallConstants::R; s.vy = 0.0; }
   const double dt = 1.0 / 90.0;
   double t = 0.0;
@@ -647,6 +795,7 @@ inline bool predict_goal_cross(const double* bIn, double gx, double maxT, double
   s.x = bIn[0]; s.y = bIn[1]; s.z = bIn[2];
   s.vx = bIn[3]; s.vy = bIn[4]; s.vz = bIn[5];
   s.spinY = bIn[6]; s.lift = bIn[7];
+  sync_spin_3d(s);
   const double sg = gx > 0.0 ? 1.0 : -1.0;
   if (sg * s.vx <= 0.5) return false;
   const double dt = 1.0 / 120.0;
@@ -667,18 +816,596 @@ inline bool predict_goal_cross(const double* bIn, double gx, double maxT, double
 }
 
 inline void predict_trajectory(const double* bIn, int nPts, double predDt, int sub,
-                               float* outX, float* outY, float* outZ) {
+                               float* outX, float* outY, float* outZ, int surface = 0) {
   BallState s;
   s.x = bIn[0]; s.y = bIn[1]; s.z = bIn[2];
   s.vx = bIn[3]; s.vy = bIn[4]; s.vz = bIn[5];
   s.spinY = bIn[6]; s.lift = bIn[7];
+  sync_spin_3d(s);
   const double h = predDt / std::max(1, sub);
   for (int i = 0; i < nPts; ++i) {
     outX[i] = static_cast<float>(s.x);
     outY[i] = static_cast<float>(s.y);
     outZ[i] = static_cast<float>(s.z);
-    for (int k = 0; k < sub; ++k) step_ball(s, h, 0);
+    for (int k = 0; k < sub; ++k) step_ball(s, h, surface);
   }
+}
+
+// ---------------------------------------------------------------------------
+// NEW C++20 GAMEPLAY & TACTICAL INTELLIGENCE SYSTEMS (#3 .. #20)
+// ---------------------------------------------------------------------------
+
+// 3. Expected Threat (xT) continuous spatial bilinear field
+[[nodiscard]] inline double eval_pitch_xt(double u, double v) noexcept {
+  const double nx = clamp_val((u + PitchConstants::HL) / (2.0 * PitchConstants::HL), 0.0, 0.9999) * 11.0;
+  const double nz = clamp_val((v + PitchConstants::HW) / (2.0 * PitchConstants::HW), 0.0, 0.9999) * 7.0;
+  const int ix = static_cast<int>(nx);
+  const int iz = static_cast<int>(nz);
+  const double fx = nx - ix;
+  const double fz = nz - iz;
+  const double v00 = XT_GRID[ix][iz];
+  const double v10 = XT_GRID[ix + 1][iz];
+  const double v01 = XT_GRID[ix][iz + 1];
+  const double v11 = XT_GRID[ix + 1][iz + 1];
+  return std::lerp(std::lerp(v00, v10, fx), std::lerp(v01, v11, fx), fz);
+}
+
+// 4. Shot xG & Blocker Cone Spatial Evaluator
+// oppBuf stride 3: [x, z, isGK]
+// out: [xg, dist, openAngle, blockers]
+inline void eval_shot_xg_pro(double sx, double sz, double shotStat, int dir,
+                             const double* oppBuf, int oppCount, double* out) noexcept {
+  const double gx = PitchConstants::HL * dir;
+  const double dx = std::abs(gx - sx);
+  const double d = std::hypot(gx - sx, sz);
+  const double open = std::abs(std::atan2(PitchConstants::GOAL_HW - sz, dx) - std::atan2(-PitchConstants::GOAL_HW - sz, dx));
+  int blockers = 0;
+  double gkCoverage = 1.0;
+
+  const double segX = gx - sx;
+  const double segZ = -sz;
+  const double len2 = segX * segX + segZ * segZ;
+
+  for (int i = 0; i < oppCount; ++i) {
+    const double ox = oppBuf[i * 3];
+    const double oz = oppBuf[i * 3 + 1];
+    const bool isGK = oppBuf[i * 3 + 2] > 0.5;
+    double t = 0.0;
+    if (len2 > 1e-6) {
+      t = ((ox - sx) * segX + (oz - sz) * segZ) / len2;
+    }
+    const double tClamped = std::clamp(t, 0.0, 1.0);
+    const double px = sx + segX * tClamped;
+    const double pz = sz + segZ * tClamped;
+    const double distSeg = std::hypot(ox - px, oz - pz);
+
+    if (isGK) {
+      if (tClamped > 0.15 && distSeg < 2.2) {
+        gkCoverage = std::clamp(0.68 + distSeg * 0.14, 0.66, 1.0);
+      }
+    } else {
+      if (distSeg < 1.0 && t > 0.03 && t < 0.95) {
+        blockers++;
+      }
+    }
+  }
+
+  double xg = std::clamp(open / 1.1, 0.0, 1.0) * std::exp(-d / 17.0) * 1.62;
+  xg *= std::pow(0.55, blockers) * gkCoverage * (0.70 + shotStat / 330.0);
+  out[0] = std::clamp(xg, 0.0, 0.95);
+  out[1] = d;
+  out[2] = open;
+  out[3] = static_cast<double>(blockers);
+}
+
+// 5. Passing Lane Interception & Risk Tensor
+// oppBuf stride 4: [x, z, topSpeed, unavailableFlag]
+// out: [risk (0..1), minMarginSec, interceptBiasDir]
+inline void eval_pass_lane_tensor(double ax, double az, double bx, double bz, double ballSpeed,
+                                  const double* oppBuf, int oppCount, double* out) noexcept {
+  double risk = 0.0;
+  double minMargin = 9.0;
+  double biasDir = 0.0;
+
+  const double segX = bx - ax;
+  const double segZ = bz - az;
+  const double len = std::hypot(segX, segZ);
+  const double len2 = len * len;
+  const double safeSp = std::max(4.0, ballSpeed);
+
+  for (int i = 0; i < oppCount; ++i) {
+    if (oppBuf[i * 4 + 3] > 0.5) continue;
+    const double ox = oppBuf[i * 4];
+    const double oz = oppBuf[i * 4 + 1];
+    const double topSp = std::max(4.0, oppBuf[i * 4 + 2]);
+
+    double t = 0.0;
+    if (len2 > 1e-6) {
+      t = std::clamp(((ox - ax) * segX + (oz - az) * segZ) / len2, 0.0, 1.0);
+    }
+    const double px = ax + segX * t;
+    const double pz = az + segZ * t;
+    const double dPerp = std::hypot(ox - px, oz - pz);
+    const double along = t * len;
+    if (along < 1.2 && dPerp > 1.2) continue;
+
+    const double tb = along / safeSp;
+    const double to = std::max(0.0, dPerp - 0.9) / (topSp * 0.85) + 0.18;
+    const double margin = to - tb;
+    if (margin < minMargin) {
+      minMargin = margin;
+      const double cross = segX * (oz - az) - segZ * (ox - ax);
+      biasDir = cross >= 0.0 ? -1.0 : 1.0;
+    }
+    const double k = (margin < 0.0) ? 1.0 : (margin < 0.35 ? 1.0 - margin / 0.35 : 0.0);
+    if (k > risk) risk = k;
+  }
+
+  out[0] = risk;
+  out[1] = minMargin;
+  out[2] = biasDir;
+}
+
+// 6. Through-Ball Timing & GK Sweep Intercept Race Solver
+// oppBuf stride 4: [x, z, topSpeed, isGK]
+// out: [targetX, targetZ, mateTime, adv, passDist]
+[[nodiscard]] inline bool solve_through_ball_pro(double px, double pz, double tx, double tz,
+                                                 double tvx, double tvz, double tTopSp,
+                                                 int dir, double power,
+                                                 const double* oppBuf, int oppCount, double* out) noexcept {
+  const double sp = std::hypot(tvx, tvz);
+  double rx = static_cast<double>(dir), rz = 0.0;
+  if (sp > 1.4) {
+    rx = (tvx / sp) * 0.72 + dir * 0.28;
+    rz = (tvz / sp) * 0.72;
+    const double l = std::hypot(rx, rz);
+    if (l > 1e-6) { rx /= l; rz /= l; }
+  }
+  const double lead = 3.8 + power * 10.5 + sp * 0.85;
+  double x = tx + rx * lead;
+  double z = clamp_val(tz + rz * lead, -PitchConstants::HW + 2.2, PitchConstants::HW - 2.2);
+  x = (dir > 0) ? std::min(x, PitchConstants::HL - 3.5) : std::max(x, -PitchConstants::HL + 3.5);
+
+  const double D = std::hypot(x - px, z - pz);
+  if (D < 5.5 || D > 52.0) return false;
+  if ((x - px) * dir < -4.0) return false;
+
+  const double tm = std::hypot(x - tx, z - tz) / (std::max(4.5, tTopSp) * 0.92) + 0.18;
+  double td = 9.0;
+  for (int i = 0; i < oppCount; ++i) {
+    const double ox = oppBuf[i * 4];
+    const double oz = oppBuf[i * 4 + 1];
+    const double oSp = std::max(4.5, oppBuf[i * 4 + 2]);
+    const bool isGK = oppBuf[i * 4 + 3] > 0.5;
+    const double k = std::hypot(x - ox, z - oz) / (oSp * 0.90) + (isGK ? 0.28 : 0.0);
+    if (k < td) td = k;
+  }
+
+  out[0] = x; out[1] = z; out[2] = tm; out[3] = td - tm; out[4] = D;
+  return true;
+}
+
+// 7. Half-Space Penetration & Off-Ball Support Run Optimizer
+// oppBuf stride 2: [x, z]
+// out: [bestX, bestZ, bestScore]
+[[nodiscard]] inline bool score_support_runs(double px, double pz, double pAu, double pAv,
+                                               double cx, double cz, double offsideU, int dir, double tempo,
+                                               const double* oppBuf, int oppCount, double* out) noexcept {
+  constexpr std::array<double, 7> ANGS = {-2.2, -1.4, -0.7, 0.7, 1.4, 2.2, std::numbers::pi_v<double>};
+  const double a0 = dir > 0 ? 0.0 : std::numbers::pi_v<double>;
+  const double cu = cx * dir;
+  const double baseXt = eval_pitch_xt(cu, cz * dir);
+
+  double bestScore = -1e9;
+  double bestX = cx, bestZ = cz;
+  bool found = false;
+
+  for (double angOff : ANGS) {
+    for (double r = 7.5; r <= 15.5; r += 4.0) {
+      const double x = cx + std::cos(a0 + angOff) * r;
+      const double z = cz + std::sin(a0 + angOff) * r;
+      if (std::abs(x) > PitchConstants::HL - 2.0 || std::abs(z) > PitchConstants::HW - 2.0) continue;
+      const double u = x * dir;
+      const double v = z * dir;
+      if (u > offsideU - 0.5 && u > cu) continue;
+
+      // Pass lane openness + nearest defender + xT half-space value
+      double laneMin = 9.0;
+      double nearOpp = 12.0;
+      const double segX = x - cx, segZ = z - cz;
+      const double len2 = segX * segX + segZ * segZ;
+      for (int k = 0; k < oppCount; ++k) {
+        const double ox = oppBuf[k * 2];
+        const double oz = oppBuf[k * 2 + 1];
+        const double dPoint = std::hypot(ox - x, oz - z);
+        if (dPoint < nearOpp) nearOpp = dPoint;
+        if (len2 > 1e-6) {
+          const double t = ((ox - cx) * segX + (oz - cz) * segZ) / len2;
+          if (t > 0.05 && t < 0.97) {
+            const double dSeg = std::hypot(ox - (cx + segX * t), oz - (cz + segZ * t));
+            if (dSeg < laneMin) laneMin = dSeg;
+          }
+        }
+      }
+      const double openLane = clamp_val(laneMin / 4.0, 0.0, 1.0);
+      const double openSpot = std::min(nearOpp, 8.0) / 8.0;
+      const double xtGain = (eval_pitch_xt(u, v) - baseXt) * 1.4;
+      const double s = openLane * 1.05 + openSpot * 0.58 + xtGain -
+                       std::hypot(u - pAu, v - pAv) / 25.0 -
+                       std::hypot(x - px, z - pz) / 40.0 +
+                       ((u - cu) / 14.0) * 0.24 * tempo;
+      if (s > bestScore) {
+        bestScore = s;
+        bestX = x;
+        bestZ = z;
+        found = true;
+      }
+    }
+  }
+  out[0] = bestX; out[1] = bestZ; out[2] = bestScore;
+  return found;
+}
+
+// 8. Free-Kick Curl vs Jumping Defensive Wall Trajectory Solver
+// out: [strategyCode (0=overWallCurl, 1=powerDip, 2=underWall), spin, lift, aimY, aimZBias]
+inline void solve_free_kick_wall(double bx, double bz, double targetZ, int dir, double shotStat,
+                                 double wallX, double wallZ, double* out) noexcept {
+  const double gx = PitchConstants::HL * dir;
+  const double distGoal = std::hypot(gx - bx, targetZ - bz);
+  const double distWall = std::hypot(wallX - bx, wallZ - bz);
+  const double tech = 0.76 + (clamp_val(shotStat, 40.0, 99.0) / 100.0) * 0.36;
+
+  // Jumping wall effective clearance height ~2.32 m at ~9.15 m distance
+  double strat = 0.0; // overWallCurl default
+  double spin = -((targetZ >= 0.0) ? 1.0 : -1.0) * dir * 1.05 * tech;
+  double lift = -0.26;
+  double aimY = 1.65;
+  double aimZBias = 0.0;
+
+  if (distGoal > 25.5) {
+    // Long-range knuckle dip over/past wall
+    strat = 1.0;
+    spin *= 0.25;
+    lift = -0.34;
+    aimY = 1.92;
+  } else if (distGoal < 20.5 && distWall > 7.5 && std::abs(bz) < 7.0) {
+    // Option to drill under jumping wall if close
+    strat = 2.0;
+    spin *= 0.25;
+    lift = -0.06;
+    aimY = 0.22;
+  } else {
+    // Classic curled over-wall strike around the far corner
+    aimZBias = (bz >= 0.0 ? -0.35 : 0.35);
+    aimY = clamp_val(1.48 + (25.0 - distGoal) * 0.05, 1.35, 2.05);
+  }
+  out[0] = strat; out[1] = spin; out[2] = lift; out[3] = aimY; out[4] = aimZBias;
+}
+
+// 9. Goalkeeper Angle Bisector, Sweeper-Keeper & Positioning Solver
+// out: [tx, tz, sprintFlag, rushMode]
+inline void solve_gk_position_pro(double bx, double bz, double gx, int dir,
+                                  double tacLine, bool weHavePoss,
+                                  double nearestDefDist, bool carrierIsOpp,
+                                  double* out) noexcept {
+  const double dBG = std::max(1.0, std::hypot(bx - gx, bz));
+  const double central = std::abs(bx - gx) / dBG;
+  // Tight angle pulls GK closer to near-post bisector
+  double r = std::max(0.9, clamp_val(dBG * 0.13, 1.0, 7.0) * (0.3 + 0.7 * central));
+  const double ballU = bx * dir;
+  if (ballU > 0.0 && weHavePoss) {
+    r = clamp_val(8.0 + tacLine * 8.0, 7.0, 16.0);
+  }
+  double tx = gx + ((bx - gx) / dBG) * r;
+  double tz = (bz / dBG) * r;
+  double sprint = 0.0;
+  double rush = 0.0;
+
+  if (carrierIsOpp) {
+    const double cu = bx * dir;
+    const bool inDangerZone = cu < -PitchConstants::HL + 24.0 && std::abs(bz) < 16.0;
+    if (inDangerZone && (nearestDefDist > 5.8 || (cu < -PitchConstants::HL + PitchConstants::BOX_D && nearestDefDist > 2.2))) {
+      r = clamp_val(dBG - 3.4, 1.0, 7.5);
+      tx = gx + ((bx - gx) / dBG) * r;
+      tz = (bz / dBG) * r;
+      sprint = 1.0;
+      rush = 1.0;
+    }
+  }
+  out[0] = tx; out[1] = tz; out[2] = sprint; out[3] = rush;
+}
+
+// 10. Goalkeeper Shot-Read, Reaction Delay & Safe Wide Parry Vector
+// out: [reactionSec, catchFlag, parryVx, parryVy, parryVz, diveType]
+inline void solve_gk_save_pro(double gkPosZ, double gkRating, double gkReachMul, double baseReact,
+                              double ballX, double ballY, double ballZ, double ballVx, double ballVy, double ballVz,
+                              int dir, double hitZ, double hitY, double* out) noexcept {
+  const double bSpeed = std::sqrt(ballVx * ballVx + ballVy * ballVy + ballVz * ballVz);
+  const double dist = std::hypot(ballX - (-PitchConstants::HL * dir), ballZ - gkPosZ);
+  const double gNorm = clamp_val(gkRating / 100.0, 0.45, 0.99);
+  const double reactionSec = std::max(0.06, baseReact + (1.0 - gNorm) * 0.28 + (dist < 11.0 ? -0.04 : 0.0));
+
+  const double lat = std::abs(hitZ - gkPosZ);
+  const bool fastShot = bSpeed > 21.5;
+  const bool cornerStretch = lat > 1.35 || hitY > 1.75;
+  const bool shouldCatch = !fastShot && !cornerStretch && (gNorm * gkReachMul > 0.56);
+
+  // Safe wide parry directs rebound toward flanks/touchlines rather than penalty spot
+  const double side = (std::abs(hitZ) > 0.35) ? (hitZ >= 0.0 ? 1.0 : -1.0) : (ballVz >= 0.0 ? 1.0 : -1.0);
+  const double parryAng = std::atan2(side * 0.85, static_cast<double>(dir) * 0.52);
+  const double parrySp = clamp_val(bSpeed * 0.44 + 3.5, 6.5, 14.5);
+
+  double diveType = 0.0; // 0=catch/smother, 1=lowReach, 2=midDive, 3=topCornerFly
+  if (lat < 0.75 && hitY < 1.15) diveType = 0.0;
+  else if (hitY < 0.9) diveType = 1.0;
+  else if (hitY < 1.75) diveType = 2.0;
+  else diveType = 3.0;
+
+  out[0] = reactionSec;
+  out[1] = shouldCatch ? 1.0 : 0.0;
+  out[2] = std::cos(parryAng) * parrySp;
+  out[3] = clamp_val(1.4 + hitY * 0.65, 1.0, 4.2);
+  out[4] = std::sin(parryAng) * parrySp;
+  out[5] = diveType;
+}
+
+// 11. Tackle Reach, Clean-Win, Foul & Card Severity Solver
+// out: [reach, winProb, foulProb, cardSeverity (0=none, 1=foulOnly, 2=yellow, 3=red)]
+inline void solve_tackle_duel_pro(double defRating, double defStr, double attDrib, double attStr, double attCtrl,
+                                  double approachCos, bool slide, bool shotBlock, bool hook,
+                                  bool behind, bool ballFirst, double ballGap, double relSpeed,
+                                  bool attShield, bool attFeint, bool attSprint, double attSpeed,
+                                  double tackleQuality, double tackleSkill, double* out) noexcept {
+  const double reach = (slide ? 1.48 : 1.14) * (shotBlock ? 1.22 : (hook ? 1.08 : 1.0)) *
+                       (approachCos < 0.25 ? 0.74 : (approachCos > 0.78 ? 1.06 : 0.92));
+
+  double prob = 0.56 + (defRating - attDrib) * 0.006 + (defStr - attStr) * 0.002;
+  prob += (ballFirst ? 0.16 : -0.12) + approachCos * 0.08 + (hook ? 0.08 : 0.0) + (shotBlock ? 0.14 : 0.0);
+  prob *= tackleQuality;
+  if (behind) prob -= 0.22;
+  if (attShield) prob -= 0.16 + (attStr - defStr) * 0.004;
+  if (attFeint) prob -= 0.28;
+  if (slide) prob += ballFirst ? 0.08 : -0.05;
+  if (attSprint && attSpeed > 5.2) prob += 0.12 + std::min(0.08, (attSpeed - 5.2) * 0.02);
+  if (attSpeed > 7.2 && attCtrl < 70.0) prob += 0.05;
+  prob = clamp_val(prob * tackleSkill, 0.08, 0.92);
+
+  const bool late = !ballFirst || ballGap > 0.42;
+  double foulP = (0.08 + (behind ? 0.30 : 0.0) + (late ? 0.16 : -0.025) + (slide ? 0.12 : 0.0) +
+                  std::max(0.0, relSpeed - 3.0) * 0.025 - (defRating - 70.0) * 0.003 - (hook ? 0.05 : 0.0)) *
+                 (shotBlock ? 0.35 : 1.0);
+  foulP = clamp_val(foulP, 0.02, 0.78);
+
+  double severity = 1.0;
+  if ((slide && behind && relSpeed > 4.6) || (behind && relSpeed > 6.4 && late)) severity = 3.0;
+  else if (slide || behind || (late && relSpeed > 4.0)) severity = 2.0;
+
+  out[0] = reach; out[1] = prob; out[2] = foulP; out[3] = severity;
+}
+
+// 12. Shielding & Shoulder-Charge Leverage Torque
+// out: [impAx, impAz, balDrainA, balDrainB, spillCarrier]
+inline void solve_shoulder_duel(double nx, double nz, double avx, double avz, double bvx, double bvz,
+                                double massA, double massB, double strA, double strB,
+                                bool shieldA, bool shieldB, bool aHasBall, double* out) noexcept {
+  const double rel = (bvx - avx) * nx + (bvz - avz) * nz;
+  const double impact = std::max(0.0, -rel);
+  const double momA = std::max(0.0, avx * nx + avz * nz) * massA;
+  const double momB = std::max(0.0, -(bvx * nx + bvz * nz)) * massB;
+  const double effA = std::max(30.0, strA) * (shieldA ? 1.26 : 1.0) * (massA / 78.0) + momA * 0.065;
+  const double effB = std::max(30.0, strB) * (shieldB ? 1.26 : 1.0) * (massB / 78.0) + momB * 0.065;
+  const double ratioA = clamp_val(effB / (effA + effB), 0.16, 0.84);
+  const double ratioB = 1.0 - ratioA;
+
+  const double drainA = clamp_val((impact - 1.0) * 0.105 * ratioA, 0.0, 0.48);
+  const double drainB = clamp_val((impact - 1.0) * 0.105 * ratioB, 0.0, 0.48);
+
+  out[0] = -nx * impact * ratioA * 0.52;
+  out[1] = -nz * impact * ratioA * 0.52;
+  out[2] = drainA;
+  out[3] = drainB;
+  out[4] = (aHasBall && drainA > 0.27 && ratioA > 0.53 && impact > 3.9) ? 1.0 : 0.0;
+}
+
+// 13. Aerial Header Duel & Jump Apex Timing Solver
+// out: [duelScore, timingQuality]
+inline void solve_aerial_duel_pro(double physStat, double strStat, double heightMul, double jumpH,
+                                  bool jumping, double jumpProg, double dist, double ballY,
+                                  double alignDot, bool manualJump, double* out) noexcept {
+  const double headBase = 1.78 * heightMul;
+  const double jumpBonus = jumping
+    ? (18.0 + jumpH * 15.0 - std::abs(jumpProg - 0.5) * 8.0)
+    : std::max(0.0, 4.0 - std::abs(ballY - headBase) * 6.0);
+  const double facing = std::max(0.0, alignDot) * 0.25;
+  const double heightBonus = (heightMul - 1.0) * 45.0;
+  const double score = (physStat + strStat) * 0.5 + jumpBonus + facing + heightBonus + (manualJump ? 5.0 : 0.0) - dist * 26.0;
+  const double timing = jumping
+    ? clamp_val(1.06 - std::abs(jumpProg - 0.5) * 0.90 - std::abs(ballY - (headBase + jumpH)) * 0.45, 0.55, 1.06)
+    : 0.78;
+  out[0] = score;
+  out[1] = timing;
+}
+
+// 14. First-Touch Cushion & Wet-Turf Slip Physics
+// out: [difficulty, settleFactor, wetSlip]
+inline void solve_first_touch_pro(double relSpeed, double controlStat, double press, double ballY,
+                                  double playerSp, double fatigue, double balance, double turfMoisture,
+                                  bool passTarget, bool sameTeamPass, bool sprinting, bool shielding, bool enemyShot,
+                                  double* out) noexcept {
+  const double wetSlip = turfMoisture * std::max(0.0, relSpeed - 9.5) * 0.018;
+  double diff = relSpeed / (10.0 + controlStat * 0.22) + press * 0.12 + (ballY > 0.6 ? 0.20 : 0.0) +
+                (playerSp > 6.5 ? 0.10 : 0.0) + fatigue * 0.08 + wetSlip + (1.0 - clamp_val(balance, 0.25, 1.0)) * 0.28;
+  if (passTarget) diff -= 0.28;
+  else if (sameTeamPass) diff -= 0.12;
+  if (sprinting) diff += 0.06;
+  if (shielding) diff -= 0.08;
+  if (enemyShot) diff += 0.50;
+  const double settle = clamp_val(0.24 + controlStat * 0.004 - diff * 0.08, 0.24, 0.64);
+  out[0] = diff;
+  out[1] = settle;
+  out[2] = wetSlip;
+}
+
+// 15. Dynamic Pressing Trap & Compactness Line Shifter
+// out: [lineReact, trapTriggerScore, recommendedPressers]
+inline void eval_pressing_trap(double carrierPresDist, double carrierFacingAtkDot, double carrierSpeed,
+                               double ballU, double tacLine, double tacPressing, double profPressers,
+                               bool counterpress, bool teamPressActive, double* out) noexcept {
+  double lineReact = 0.0;
+  if (carrierPresDist < 2.6 || carrierFacingAtkDot < 0.32) {
+    lineReact = 3.2; // Squeeze upward when carrier is pressed or facing backwards
+  } else if (carrierPresDist > 4.2 && carrierFacingAtkDot > 0.32) {
+    lineReact = -3.6; // Drop off to protect space behind high line
+  }
+  const double trapZone = (ballU > -18.0 && ballU < 12.0 && carrierSpeed < 3.6) ? 1.0 : 0.0;
+  const double trapScore = clamp_val(trapZone * tacLine * tacPressing * (carrierFacingAtkDot < 0.2 ? 1.35 : 0.9), 0.0, 1.2);
+
+  int n = static_cast<int>(clamp_val(std::round(profPressers * (0.55 + tacPressing * 0.75)), 1.0, 3.0));
+  if (counterpress) n = std::max(n, 2);
+  if (teamPressActive) n = std::max(n, 3);
+  if (ballU < -25.0) n = std::max(n, 2);
+
+  out[0] = lineReact;
+  out[1] = trapScore;
+  out[2] = static_cast<double>(n);
+}
+
+// 16. Sprint Turn-Radius, Traction & Inertia Limiter
+// out: [grip, targetSpeedScale, cutDampFactor, balanceDrain, turnRateMul]
+inline void solve_locomotion_traction(double x, double z, double turfGrip, double vx, double vz,
+                                      double mx, double mz, double agilityRegate, double ctrlStat,
+                                      bool hasBall, bool feinting, double dt, double* out) noexcept {
+  const double wear = turf_wear_at(x, z);
+  const double grip = clamp_val(turfGrip * (1.0 - wear * 0.14), 0.64, 1.08);
+  const double curSp = std::hypot(vx, vz);
+  const double align = (curSp > 0.15) ? (vx * mx + vz * mz) / curSp : 1.0;
+  const double alignW = clamp_val((align + 0.35) / 1.05, 0.0, 1.0);
+  const double alignCurve = alignW * alignW * (3.0 - 2.0 * alignW);
+  const double targetScale = 0.74 + alignCurve * 0.26;
+
+  double cutDamp = 1.0;
+  double balDrain = 0.0;
+  if (align < 0.35 && curSp > 3.6 && !feinting) {
+    const double cutStr = std::max(0.0, (0.35 - align) / 1.35) * std::min(1.0, (curSp - 3.6) / 4.2);
+    const double plantRate = (hasBall ? 3.8 : 3.1) * cutStr * grip;
+    cutDamp = std::exp(-plantRate * dt);
+    const double agiSave = 0.55 + (agilityRegate + ctrlStat) / 360.0;
+    balDrain = (cutStr * (1.16 - grip) * 2.4 / agiSave) * dt;
+  }
+  const double spNorm = clamp_val(curSp / 7.5, 0.0, 1.0);
+  const double turnMul = (14.2 - 5.8 * spNorm + (ctrlStat / 100.0) * 2.4) * (0.75 + 0.25 * grip);
+
+  out[0] = grip; out[1] = targetScale; out[2] = cutDamp; out[3] = balDrain; out[4] = turnMul;
+}
+
+// 17. Match Momentum, Clutch Pressure & Nerves Evaluator
+// oppBuf stride 2: [x, z]
+// out: [localPress, nervFactor]
+inline void eval_match_nerves(double px, double pz, double matchTimeNorm, int scoreDiffAbs,
+                              double momentumAbs, double composureStat,
+                              const double* oppBuf, int oppCount, double* out) noexcept {
+  double press = 0.0;
+  for (int i = 0; i < oppCount; ++i) {
+    const double d = std::hypot(oppBuf[i * 2] - px, oppBuf[i * 2 + 1] - pz);
+    if (d < 3.2) press += 1.0 - d / 3.2;
+  }
+  press = std::min(1.6, press);
+  const double late = clamp_val((matchTimeNorm - 0.7) * 1.5, 0.0, 0.4);
+  const double tight = (scoreDiffAbs <= 1) ? 0.15 : 0.0;
+  const double comp = clamp_val(composureStat / 100.0, 0.35, 0.99);
+  const double nerv = clamp_val((press * 0.55 + late * (tight + momentumAbs * 0.12)) * (1.25 - comp * 0.5), 0.0, 1.0);
+  out[0] = press;
+  out[1] = nerv;
+}
+
+// 18. Lactate Stamina Burn, Recovery & Cramp Risk Model
+// out: [nextStamina, nextFatigue, crampRiskRate]
+inline void eval_fatigue_step(double stamina, double fatigue, double stamStat, double speed,
+                              double sprintBlend, bool sprinting, double dt, double* out) noexcept {
+  const double rNorm = clamp_val(stamStat / 100.0, 0.35, 0.99);
+  double nextStam = stamina;
+  double nextFat = fatigue;
+  if (sprinting && speed > 5.0) {
+    nextStam = std::max(0.0, stamina - dt * (0.072 - 0.044 * rNorm) * (0.85 + sprintBlend * 0.30));
+    nextFat = std::min(0.95, fatigue + dt * 0.0055 * (1.15 - rNorm * 0.45));
+  } else {
+    nextStam = std::min(1.0, stamina + dt * (speed < 2.0 ? 0.050 : 0.026) * (1.0 - 0.40 * fatigue));
+  }
+  const double crampRate = (fatigue > 0.72 && nextStam < 0.08) ? 0.08 * (1.15 - rNorm * 0.35) : 0.0;
+  out[0] = nextStam;
+  out[1] = nextFat;
+  out[2] = crampRate;
+}
+
+// 19. Predictive Curved Pass & Cross Magnetic Guidance Force
+// out: [newVx, newVz, appliedTurn]
+inline void solve_pass_guidance(double bx, double bz, double bvx, double bvz,
+                                double tx, double tz, double tvx, double tvz,
+                                double maxTurnRate, double dt, double* out) noexcept {
+  const double hs = std::hypot(bvx, bvz);
+  const double px = tx + tvx * 0.16;
+  const double pz = tz + tvz * 0.16;
+  const double d = std::hypot(px - bx, pz - bz);
+  if (hs <= 2.2 || d <= 0.7 || d >= 34.0) {
+    out[0] = bvx; out[1] = bvz; out[2] = 0.0;
+    return;
+  }
+  const double err = ang_diff_c20(std::atan2(bvz, bvx), std::atan2(pz - bz, px - bx));
+  if (std::abs(err) >= 0.44) {
+    out[0] = bvx; out[1] = bvz; out[2] = 0.0;
+    return;
+  }
+  const double turn = clamp_val(err * 2.2 * dt, -maxTurnRate * dt, maxTurnRate * dt);
+  const double c = std::cos(turn), s = std::sin(turn);
+  out[0] = bvx * c - bvz * s;
+  out[1] = bvx * s + bvz * c;
+  out[2] = turn;
+}
+
+// 20. Biomechanical Foot-Ball Contact & 3D Spin Torque Solver
+// surfaceCode: 0=instep, 1=inside, 2=outside, 3=chip, 4=header, 5=sole
+// out: [vx, vy, vz, wx, wy, wz, spinY, lift]
+inline void solve_foot_contact_pro(double pvx, double pvz, double strStat, double balance,
+                                   double bvx, double bvy, double bvz,
+                                   double aimAng, double speed, double elev,
+                                   int surfCode, double power, double spinSign, double* out) noexcept {
+  const double pwr = clamp_val(power, 0.0, 1.0);
+  const double bal = clamp_val(balance, 0.25, 1.05);
+  const double footMass = 1.35 + (clamp_val(strStat, 40.0, 99.0) / 100.0) * 0.45;
+  const double eRest = (surfCode == 1) ? 0.62 : (surfCode == 2) ? 0.70 : (surfCode == 4) ? 0.54 : 0.74;
+  const double massFactor = (footMass * (1.0 + eRest)) / (footMass + BallConstants::MASS);
+
+  const double ca = std::cos(aimAng), sa = std::sin(aimAng);
+  const double ce = std::cos(elev), se = std::sin(elev);
+  const double dirX = ca * ce, dirY = se, dirZ = sa * ce;
+
+  const double bProj = bvx * dirX + bvy * dirY + bvz * dirZ;
+  const double targetRel = std::max(0.0, speed - bProj * 0.16);
+  const double footSpeed = (targetRel / std::max(0.5, massFactor)) * (0.94 + 0.06 * bal);
+  const double imp = massFactor * footSpeed;
+  const double outSpeed = clamp_val(imp * (0.95 + 0.08 * pwr), 2.5, 42.0);
+
+  const double vx = dirX * outSpeed + pvx * 0.05;
+  const double vy = dirY * outSpeed;
+  const double vz = dirZ * outSpeed + pvz * 0.05;
+
+  double latOff = 0.0, vertOff = 0.0;
+  if (surfCode == 1) { latOff = (spinSign != 0.0 ? spinSign : 1.0) * 0.028 * (0.5 + 0.5 * pwr); vertOff = -0.008; }
+  else if (surfCode == 2) { latOff = (spinSign != 0.0 ? spinSign : 1.0) * 0.036; vertOff = -0.006; }
+  else if (surfCode == 3) { vertOff = -0.042; }
+  else if (surfCode == 0) { vertOff = (pwr > 0.75) ? 0.014 : -0.004; latOff = spinSign * 0.016; }
+  else if (surfCode == 4) { vertOff = (pwr > 0.5) ? 0.018 : -0.012; }
+
+  const double spinTorque = (outSpeed * BallConstants::MASS * 0.24) / BallConstants::INERTIA;
+  const double wy = -latOff * spinTorque * 0.16;
+  const double wTop = vertOff * spinTorque * 0.18;
+
+  out[0] = vx; out[1] = vy; out[2] = vz;
+  out[3] = -sa * wTop;
+  out[4] = wy;
+  out[5] = ca * wTop;
+  out[6] = clamp_val(wy / BallConstants::SPIN_RAD, -1.65, 1.65);
+  out[7] = clamp_val(-vertOff * 5.2, -0.45, 0.45);
 }
 
 } // namespace fc_physics
