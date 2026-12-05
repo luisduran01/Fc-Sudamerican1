@@ -69,6 +69,15 @@ export class Referee {
     this.lines[0].z = -(HW + 1.4); this.lines[0].x = -20;
     this.lines[1].z = HW + 1.4; this.lines[1].x = 20;
     this.side = 1;
+    this.strictness = match.rng ? 0.36 + match.rng.next() * 0.46 : 0.56;
+    this.teamFouls = [0, 0];
+    this.teamYellows = [0, 0];
+  }
+
+  recordFoul(teamSide, isYellow = false) {
+    const idx = teamSide === 1 ? 1 : 0;
+    this.teamFouls[idx]++;
+    if (isYellow) this.teamYellows[idx]++;
   }
 
   /** El árbitro corre hacia un punto y hace un gesto al llegar. */

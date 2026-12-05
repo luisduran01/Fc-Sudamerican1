@@ -629,6 +629,442 @@ napi_value js_solve_foot_contact_pro(napi_env env, napi_callback_info info) {
   return make_undef(env);
 }
 
+// 21..50 N-API bindings
+
+napi_value js_solve_shot_conversion_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 14;
+  napi_value args[14];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[13], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_shot_conversion_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_bool(env, args[11]),
+    get_bool(env, args[12]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_offside_trap_timing(napi_env env, napi_callback_info info) {
+  size_t argc = 13;
+  napi_value args[13];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[12], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_offside_trap_timing(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_bool(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_double(env, args[11]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_cross_trajectory_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 13;
+  napi_value args[13];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[12], 5);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=5)"); return nullptr; }
+  fc_physics::solve_cross_trajectory_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_int(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_int(env, args[11]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_dribble_evasion_cone(napi_env env, napi_callback_info info) {
+  size_t argc = 11;
+  napi_value args[11];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int oppCount = get_int(env, args[9]);
+  double* oppBuf = oppCount > 0 ? get_f64_ptr(env, args[8], static_cast<size_t>(oppCount) * 4) : nullptr;
+  double* out = get_f64_ptr(env, args[10], 4);
+  if ((oppCount > 0 && !oppBuf) || !out) { napi_throw_type_error(env, nullptr, "Expected valid Float64Arrays"); return nullptr; }
+  fc_physics::eval_dribble_evasion_cone(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), oppBuf, oppCount, out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_one_two_wall_pass(napi_env env, napi_callback_info info) {
+  size_t argc = 12;
+  napi_value args[12];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[11], 5);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=5)"); return nullptr; }
+  fc_physics::solve_one_two_wall_pass(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_body_lean_inertia(napi_env env, napi_callback_info info) {
+  size_t argc = 11;
+  napi_value args[11];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[10], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_body_lean_inertia(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_advantage_play_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 12;
+  napi_value args[12];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[11], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_advantage_play_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_int(env, args[7]), get_int(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_referee_personality_call(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_referee_personality_call(
+    get_double(env, args[0]), get_double(env, args[1]), get_int(env, args[2]),
+    get_double(env, args[3]), get_int(env, args[4]), get_int(env, args[5]),
+    get_bool(env, args[6]), get_bool(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_gk_sweeper_intercept(napi_env env, napi_callback_info info) {
+  size_t argc = 13;
+  napi_value args[13];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[12], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_gk_sweeper_intercept(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_double(env, args[11]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_gk_distribution_vision(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int mateCount = get_int(env, args[5]);
+  double* mateBuf = mateCount > 0 ? get_f64_ptr(env, args[4], static_cast<size_t>(mateCount) * 5) : nullptr;
+  double* out = get_f64_ptr(env, args[8], 4);
+  if ((mateCount > 0 && !mateBuf) || !out) { napi_throw_type_error(env, nullptr, "Expected valid Float64Arrays"); return nullptr; }
+  fc_physics::solve_gk_distribution_vision(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), mateBuf, mateCount,
+    get_double(env, args[6]), get_double(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_corner_routine_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 11;
+  napi_value args[11];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int mateCount = get_int(env, args[8]);
+  double* mateBuf = mateCount > 0 ? get_f64_ptr(env, args[7], static_cast<size_t>(mateCount) * 4) : nullptr;
+  double* out = get_f64_ptr(env, args[10], 5);
+  if ((mateCount > 0 && !mateBuf) || !out) { napi_throw_type_error(env, nullptr, "Expected valid Float64Arrays"); return nullptr; }
+  fc_physics::solve_corner_routine_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_int(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), mateBuf, mateCount, get_double(env, args[9]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_penalty_mindgame(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[8], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_penalty_mindgame(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_bool(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_counter_attack_trigger(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[8], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_counter_attack_trigger(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_int(env, args[3]), get_int(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_defensive_compactness(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::solve_defensive_compactness(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_man_marking_shadow(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_man_marking_shadow(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_header_redirect_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_header_redirect_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_volley_halfvolley_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 8;
+  napi_value args[8];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[7], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_volley_halfvolley_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_shielding_pivot_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_shielding_pivot_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_skill_move_outcome(napi_env env, napi_callback_info info) {
+  size_t argc = 12;
+  napi_value args[12];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[11], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_skill_move_outcome(
+    get_int(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_stamina_recovery_budget(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[8], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_stamina_recovery_budget(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_int(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_bool(env, args[6]), get_bool(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_crowd_momentum_wave(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[6], 3);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=3)"); return nullptr; }
+  fc_physics::eval_crowd_momentum_wave(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_int(env, args[4]), get_double(env, args[5]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_weather_ball_aero(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[6], 5);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=5)"); return nullptr; }
+  fc_physics::solve_weather_ball_aero(
+    get_int(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_gk_wall_coord(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[6], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_gk_wall_coord(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_int(env, args[4]), get_double(env, args[5]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_throw_in_tactics(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int mateCount = get_int(env, args[4]);
+  double* mateBuf = mateCount > 0 ? get_f64_ptr(env, args[3], static_cast<size_t>(mateCount) * 4) : nullptr;
+  double* out = get_f64_ptr(env, args[6], 4);
+  if ((mateCount > 0 && !mateBuf) || !out) { napi_throw_type_error(env, nullptr, "Expected valid Float64Arrays"); return nullptr; }
+  fc_physics::solve_throw_in_tactics(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    mateBuf, mateCount, get_double(env, args[5]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_clearance_safety_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 8;
+  napi_value args[8];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int oppCount = get_int(env, args[5]);
+  double* oppBuf = oppCount > 0 ? get_f64_ptr(env, args[4], static_cast<size_t>(oppCount) * 2) : nullptr;
+  double* out = get_f64_ptr(env, args[7], 4);
+  if ((oppCount > 0 && !oppBuf) || !out) { napi_throw_type_error(env, nullptr, "Expected valid Float64Arrays"); return nullptr; }
+  fc_physics::solve_clearance_safety_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), oppBuf, oppCount, get_double(env, args[6]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_switch_player_priority(napi_env env, napi_callback_info info) {
+  size_t argc = 12;
+  napi_value args[12];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[11], 2);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=2)"); return nullptr; }
+  fc_physics::eval_switch_player_priority(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_bool(env, args[10]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_tactical_tempo_shift(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[8], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_tactical_tempo_shift(
+    get_double(env, args[0]), get_int(env, args[1]), get_int(env, args[2]),
+    get_int(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_injury_time_urgency(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value args[7];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[6], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_injury_time_urgency(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_int(env, args[3]), get_bool(env, args[4]), get_double(env, args[5]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_net_ripples_impulse(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[8], 4);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_net_ripples_impulse(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), out
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_ball_spin_recovery(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out = get_f64_ptr(env, args[9], 6);
+  if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=6)"); return nullptr; }
+  fc_physics::solve_ball_spin_recovery(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+  );
+  return make_undef(env);
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor desc[] = {
     { "stepBall", nullptr, js_step_ball, nullptr, nullptr, nullptr, napi_default, nullptr },
@@ -659,6 +1095,36 @@ napi_value Init(napi_env env, napi_value exports) {
     { "evalFatigueStep", nullptr, js_eval_fatigue_step, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "solvePassGuidance", nullptr, js_solve_pass_guidance, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "solveFootContactPro", nullptr, js_solve_foot_contact_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveShotConversionPro", nullptr, js_solve_shot_conversion_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalOffsideTrapTiming", nullptr, js_eval_offside_trap_timing, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveCrossTrajectoryPro", nullptr, js_solve_cross_trajectory_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalDribbleEvasionCone", nullptr, js_eval_dribble_evasion_cone, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveOneTwoWallPass", nullptr, js_solve_one_two_wall_pass, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveBodyLeanInertia", nullptr, js_solve_body_lean_inertia, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalAdvantagePlayPro", nullptr, js_eval_advantage_play_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalRefereePersonalityCall", nullptr, js_eval_referee_personality_call, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveGkSweeperIntercept", nullptr, js_solve_gk_sweeper_intercept, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveGkDistributionVision", nullptr, js_solve_gk_distribution_vision, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveCornerRoutinePro", nullptr, js_solve_corner_routine_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solvePenaltyMindgame", nullptr, js_solve_penalty_mindgame, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalCounterAttackTrigger", nullptr, js_eval_counter_attack_trigger, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveDefensiveCompactness", nullptr, js_solve_defensive_compactness, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalManMarkingShadow", nullptr, js_eval_man_marking_shadow, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveHeaderRedirectPro", nullptr, js_solve_header_redirect_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveVolleyHalfvolleyPro", nullptr, js_solve_volley_halfvolley_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveShieldingPivotPro", nullptr, js_solve_shielding_pivot_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalSkillMoveOutcome", nullptr, js_eval_skill_move_outcome, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalStaminaRecoveryBudget", nullptr, js_eval_stamina_recovery_budget, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalCrowdMomentumWave", nullptr, js_eval_crowd_momentum_wave, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveWeatherBallAero", nullptr, js_solve_weather_ball_aero, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalGkWallCoord", nullptr, js_eval_gk_wall_coord, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveThrowInTactics", nullptr, js_solve_throw_in_tactics, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveClearanceSafetyPro", nullptr, js_solve_clearance_safety_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalSwitchPlayerPriority", nullptr, js_eval_switch_player_priority, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalTacticalTempoShift", nullptr, js_eval_tactical_tempo_shift, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveInjuryTimeUrgency", nullptr, js_solve_injury_time_urgency, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalNetRipplesImpulse", nullptr, js_eval_net_ripples_impulse, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveBallSpinRecovery", nullptr, js_solve_ball_spin_recovery, nullptr, nullptr, nullptr, napi_default, nullptr },
   };
   napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
   return exports;

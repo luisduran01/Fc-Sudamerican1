@@ -2,7 +2,7 @@
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
 import { BALL, PITCH } from '../core/Config.js';
-import { stepBall, collideGoal, predictTrajectory } from './Physics.js';
+import { stepBall, collideGoal, predictTrajectory, applyPostBounceSpinRecovery } from './Physics.js';
 import { solvePassGuidanceArr } from './PhysicsBridge.js';
 
 const R = BALL.R;
@@ -17,6 +17,10 @@ export class Ball {
     this.kickId = 0;
     this.surface = 'soleado';
     this.turf = 'auto';
+    this.wind = { x: 0, z: 0, phase: 0 };
+    this.altitudeKm = 0;
+    this.tempC = 20;
+    this.netRipple = 0;
     this.reset(0, 0);
   }
 
@@ -29,6 +33,7 @@ export class Ball {
     this.held = false;          // en las manos (portero o saque de banda)
     this.frozen = false;        // colocado para un saque
     this.inNet = 0;
+    this.netRipple = 0;
     this.entering = false;
     this.hit = 0;
     this.lastTouch = null;      // último jugador que lo tocó
@@ -77,11 +82,12 @@ export class Ball {
     const h = dt / n;
     const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
     const onNetHit = match && match.onBallNetImpact
-      ? (hx, hy, hz, hvx, hvy, hvz) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz)
+      ? (hx, hy, hz, hvx, hvy, hvz, ripple) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz, ripple)
       : null;
     for (let i = 0; i < n; i++) {
       const px = this.x, py = this.y, pz = this.z;
-      const bounce = stepBall(this, h, this.surface, this.turf);
+      const bounce = stepBall(this, h, this.surface, this.turf, this.wind);
+      if (bounce > 0.6) applyPostBounceSpinRecovery(this, bounce, this.surface, this.turf);
       if (bounce > 2.2) match.onBallBounce(bounce);
       const g = collideGoal(this, px, py, pz, onNetHit);
       if (g) match.onBallFrame(g, this.hit);

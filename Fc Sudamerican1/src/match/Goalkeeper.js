@@ -3,14 +3,25 @@
 
 import { clamp, lerp, pointSeg } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
-import { LINE_OF } from '../data/TeamsData.js';
 import { predictGoalCross } from './Physics.js';
-import { solveGkPositionProArr, solveGkSaveProArr } from './PhysicsBridge.js';
+import {
+  solveGkPositionProArr,
+  solveGkSaveProArr,
+  solveGkSweeperInterceptArr,
+  solveGkDistributionVisionArr,
+  solvePenaltyMindgameArr,
+  evalGkWallCoordArr,
+} from './PhysicsBridge.js';
 import * as Act from './Actions.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
 const _gkPosOut = new Float64Array(4);
 const _gkSaveOut = new Float64Array(6);
+const _sweepOut = new Float64Array(4);
+const _distOut = new Float64Array(4);
+const _mateBuf5 = new Float64Array(55);
+const _penOut = new Float64Array(4);
+const _wallOut = new Float64Array(4);
 
 export class GoalkeeperAI {
   constructor(team, match) {
@@ -62,7 +73,9 @@ export class GoalkeeperAI {
         return;
       }
       if (sp.type === 'FREE_KICK' && sp.direct) {
-        const farZ = -Math.sign(ball.z || 1) * clamp(GOAL_HW * 0.44, 1.0, 1.75);
+        const distFk = Math.hypot(gx - ball.x, ball.z);
+        evalGkWallCoordArr(ball.x, ball.z, gx, distFk, 1, clamp(1 - distFk / 38, 0.25, 0.95), _wallOut);
+        const farZ = _wallOut[3];
         const tx = gx + dir * 1.1;
         const dx = tx - p.x, dz = farZ - p.z, d = Math.hypot(dx, dz);
         if (d > 0.25) {
@@ -197,48 +210,70 @@ export class GoalkeeperAI {
         }
       }
     } else if (!c && !ball.frozen) {
-      // Balón suelto o centro: sale si llega antes que nadie
+      // Balón suelto o centro: lectura de portero-líbero (#29) + interceptación aérea
       const ic = p.ai.icept;
-      if (this.inBox(ic.x, ic.z) && ball.kickType !== 'throw') {
-        let oppEta = 9;
-        for (const o of team.opponent.players) if (o.ai.eta < oppEta) oppEta = o.ai.eta;
-        let mateEta = 9;
-        for (const o of team.players) if (!o.isGK && o.ai.eta < mateEta) mateEta = o.ai.eta;
+      let runner = null, oppEta = 9;
+      for (const o of team.opponent.players) {
+        if (o.ai.eta < oppEta) { oppEta = o.ai.eta; runner = o; }
+      }
+      let mateEta = 9;
+      for (const o of team.players) if (!o.isGK && o.ai.eta < mateEta) mateEta = o.ai.eta;
+      solveGkSweeperInterceptArr(
+        p.x, p.z, gx,
+        ball.x, ball.z, ball.vx, ball.vz,
+        runner ? runner.x : ball.x, runner ? runner.z : ball.z,
+        runner ? runner.speed : 0,
+        p.maxSpeed || 7.2,
+        p.a.porteria || 70,
+        _sweepOut,
+      );
+      const sweeperGo = _sweepOut[1] > 0.5 && ball.kickType !== 'throw'
+        && ((_sweepOut[2] * dir) < -HL + BOX_D + 11) && Math.abs(_sweepOut[3]) < BOX_HW + 7;
+      if (sweeperGo || (this.inBox(ic.x, ic.z) && ball.kickType !== 'throw')) {
         const mine = ball.passTarget === p;
-        if (mine || (p.ai.eta < oppEta - 0.15 && (p.ai.eta < mateEta + 0.3 || oppEta < mateEta + 0.5))) {
-          tx = ic.x; tz = ic.z; sprint = true;
+        const winRace = mine || sweeperGo || (p.ai.eta < oppEta - 0.15 && (p.ai.eta < mateEta + 0.3 || oppEta < mateEta + 0.5));
+        if (winRace) {
+          tx = sweeperGo ? _sweepOut[2] : ic.x;
+          tz = sweeperGo ? _sweepOut[3] : ic.z;
+          sprint = true;
           const db = Math.hypot(ball.x - p.x, ball.z - p.z);
-          if (db < 1.15 && ball.y < 2.45 && this.inBox(ball.x, ball.z)) {
-            const backpass = ball.lastKicker && ball.lastKicker.team === team && ball.kickType === 'pass';
-            const contestedCross = !backpass && (ball.kickType === 'cross' || ball.kickType === 'lob') && ball.y > 1.35
-              && Act.nearestOpponentDist(team, ball.x, ball.z) < 2.6;
-            if (contestedCross) {
-              const outSide = Math.abs(ball.z) > 1.2 ? Math.sign(ball.z) : (m.rng.chance(0.5) ? 1 : -1);
-              const punchAng = Math.atan2(outSide * (0.72 + m.rng.next() * 0.28), dir * (0.65 + m.rng.next() * 0.25));
-              const sp = 14.5 + (p.a.porteria || 70) * 0.06;
-              ball.vx = Math.cos(punchAng) * sp;
-              ball.vz = Math.sin(punchAng) * sp;
-              ball.vy = 3.8 + m.rng.next() * 1.4;
-              ball.spinY = 0; ball.lift = 0;
-              ball.lastTouch = p; ball.lastKicker = p;
-              ball.kickType = 'clear'; ball.passTarget = null; ball.offside = null; ball.shot = null; ball.predTick = -1;
-              p.facing = punchAng;
-              p.jumpH = 0.48;
-              p.setState('jump', 0.52, 4);
-              for (const o of team.opponent.players) {
-                if (Math.hypot(o.x - p.x, o.z - p.z) < 1.8 && o.state === 'free') {
-                  o.setState('stun', 0.35, 1);
+          if (db < 1.15 && ball.y < 2.45) {
+            if (this.inBox(ball.x, ball.z)) {
+              const backpass = ball.lastKicker && ball.lastKicker.team === team && ball.kickType === 'pass';
+              const contestedCross = !backpass && (ball.kickType === 'cross' || ball.kickType === 'lob') && ball.y > 1.35
+                && Act.nearestOpponentDist(team, ball.x, ball.z) < 2.6;
+              if (contestedCross) {
+                const outSide = Math.abs(ball.z) > 1.2 ? Math.sign(ball.z) : (m.rng.chance(0.5) ? 1 : -1);
+                const punchAng = Math.atan2(outSide * (0.72 + m.rng.next() * 0.28), dir * (0.65 + m.rng.next() * 0.25));
+                const sp = 14.5 + (p.a.porteria || 70) * 0.06;
+                ball.vx = Math.cos(punchAng) * sp;
+                ball.vz = Math.sin(punchAng) * sp;
+                ball.vy = 3.8 + m.rng.next() * 1.4;
+                ball.spinY = 0; ball.lift = 0;
+                ball.lastTouch = p; ball.lastKicker = p;
+                ball.kickType = 'clear'; ball.passTarget = null; ball.offside = null; ball.shot = null; ball.predTick = -1;
+                p.facing = punchAng;
+                p.jumpH = 0.48;
+                p.setState('jump', 0.52, 4);
+                for (const o of team.opponent.players) {
+                  if (Math.hypot(o.x - p.x, o.z - p.z) < 1.8 && o.state === 'free') {
+                    o.setState('stun', 0.35, 1);
+                  }
                 }
+                p.cooldownControl = 0.35;
+                this.saveCd = 0.35;
+                m.emit('gkPunch', { gk: p, speed: sp });
+                return;
               }
-              p.cooldownControl = 0.35;
-              this.saveCd = 0.35;
-              m.emit('gkPunch', { gk: p, speed: sp });
+              m.giveBall(p, false);
+              ball.held = !backpass;
+              m.emit('gkClaim', { gk: p });
+              return;
+            } else if (ball.y < 1.0 && m.live) {
+              // Fuera del área: el portero-líbero despeja con el pie sin usar las manos
+              Act.clearBall(m, p);
               return;
             }
-            m.giveBall(p, false);
-            ball.held = !backpass;
-            m.emit('gkClaim', { gk: p });
-            return;
           }
         }
       }
@@ -489,24 +524,38 @@ export class GoalkeeperAI {
     }
   }
 
-  /** Reacción al lanzamiento de un penalti. */
+  /** Reacción al lanzamiento de un penalti (con duelo psicológico C++20 #32). */
   penaltyDive(userSide) {
     const p = this.gk, m = this.m, ball = m.ball, rng = m.rng, prof = this.team.profile;
     const gx = -HL * this.team.dir;
     this.handled = ball.kickId;
     this.threat = null;
     const g = predictGoalCross(ball, gx, 2);
-    const read = clamp(0.3 + ((p.a.porteria || 70) - 70) * 0.008 + (prof.gkReach - 0.84) * 0.9, 0.2, 0.62);
+    const shooter = ball.lastKicker;
+    const gkStat = p.a.porteria || 70;
+    const pressure = clamp(m.clock / Math.max(1, m.halfDuration * 2), 0.35, 1.0);
+    solvePenaltyMindgameArr(
+      shooter ? (shooter.a.tiro || 74) : 74,
+      shooter ? (shooter.a.control || 74) : 74,
+      gkStat,
+      clamp(0.45 + (prof.gkReaction ? (0.3 - prof.gkReaction) : 0.1), 0.3, 0.9),
+      pressure,
+      0,
+      g ? Math.sign(g.z || 1) : 1,
+      rng.next() * 2 - 1,
+      _penOut,
+    );
+    const read = clamp(0.32 + (gkStat - 70) * 0.008 + (prof.gkReach - 0.84) * 0.9 - (_penOut[3] > 0.5 ? 0.08 : 0), 0.2, 0.66);
     let cz, cy;
     if (userSide !== undefined && userSide !== null) {
       cz = userSide * 2.6; cy = g ? g.y : 0.8;
     } else if (g && rng.chance(read)) {
       cz = g.z; cy = g.y;
-    } else if (rng.chance(0.15)) {
+    } else if (rng.chance(0.14)) {
       return; // se queda en el centro
     } else {
-      cz = (rng.chance(0.5) ? 1 : -1) * 2.6;
-      cy = rng.chance(0.5) ? 0.3 : 1.4;
+      cz = Math.sign(_penOut[0] || (rng.chance(0.5) ? 1 : -1)) * clamp(Math.abs(_penOut[0]) || 2.45, 1.8, 2.85);
+      cy = clamp(_penOut[1] || 0.9, 0.25, 1.65);
     }
     this.launchSave(p, cz, cy, g ? g.t * 0.85 : 0.45);
   }
@@ -546,38 +595,52 @@ export class GoalkeeperAI {
   }
 
   distribute(feet) {
-    const p = this.gk, m = this.m, ball = m.ball, team = this.team, rng = m.rng;
-    let best = null, bs = -1e9;
+    const p = this.gk, m = this.m, ball = m.ball, team = this.team, dir = team.dir, rng = m.rng;
+    const mates = [];
+    let idx = 0;
     for (const t of team.players) {
       if (t === p) continue;
-      const d = Math.hypot(t.x - p.x, t.z - p.z);
-      if (d < 8 || d > 40) continue;
-      const line = LINE_OF[t.role];
-      if (line === 'ATT') continue;
+      if (idx >= 10) break;
       const open = Act.nearestOpponentDist(team, t.x, t.z);
-      if (open < 7) continue;
-      const lr = Act.laneRisk(team, p.x, p.z, t.x, t.z, 15);
-      if (lr > 0.3) continue;
-      const s = open * 0.1 - lr * 2 + (line === 'DEF' ? 0.3 : 0.1) + rng.next() * 0.4 - team.tactics.tempo * 0.4;
-      if (s > bs) { bs = s; best = t; }
+      _mateBuf5[idx * 5] = t.x;
+      _mateBuf5[idx * 5 + 1] = t.z;
+      _mateBuf5[idx * 5 + 2] = t.vx;
+      _mateBuf5[idx * 5 + 3] = t.vz;
+      _mateBuf5[idx * 5 + 4] = open;
+      mates.push(t);
+      idx++;
     }
+    const pressDist = Act.nearestOpponentDist(team, p.x, p.z);
+    solveGkDistributionVisionArr(
+      p.x, p.z, dir, pressDist,
+      _mateBuf5, idx,
+      p.a.pase || 68, p.a.porteria || 70,
+      _distOut,
+    );
+    const bestIdx = _distOut[0] | 0;
+    const distMode = _distOut[1] | 0;
+    const best = (bestIdx >= 0 && bestIdx < mates.length) ? mates[bestIdx] : null;
     if (p.state === 'hold') p.setState('free');
-    if (best) {
-      if (!feet && Math.hypot(best.x - p.x, best.z - p.z) < 28) {
-        Act.gkThrow(m, p, { target: best, power: 0.48 });
+    if (best && distMode <= 1) {
+      const targetPos = { x: _distOut[2], z: _distOut[3] };
+      const distT = Math.hypot(best.x - p.x, best.z - p.z);
+      if (!feet && distMode === 0 && distT < 29) {
+        Act.gkThrow(m, p, { target: best, point: targetPos, power: clamp(distT / 32, 0.35, 0.72) });
       } else {
         ball.held = false;
         ball.y = 0.11;
         ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
-        Act.pass(m, p, { target: best, power: 0.45 });
+        Act.pass(m, p, { target: best, point: targetPos, power: clamp(distT / 44, 0.38, 0.75) });
       }
     } else {
-      // Saque largo de volea hacia el compañero más adelantado
-      let far = null, fu = -99;
-      for (const t of team.players) {
-        if (t === p) continue;
-        const s = t.u + rng.next() * 12;
-        if (s > fu) { fu = s; far = t; }
+      let far = best;
+      if (!far) {
+        let fu = -99;
+        for (const t of team.players) {
+          if (t === p) continue;
+          const s = t.u + rng.next() * 12;
+          if (s > fu) { fu = s; far = t; }
+        }
       }
       if (!feet) {
         Act.dropKick(m, p, { target: far, power: 0.85 });

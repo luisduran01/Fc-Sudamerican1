@@ -379,13 +379,16 @@ export class AudioEngine {
 
   /** Nivel de ambiente continuo (0 = casi silencio, 1 = estadio encendido) con tensión contextual. */
   crowdSet(level, tension = 0) {
-    if (!this.crowdOn) return;
-    this.crowdLevel = level;
-    this.crowdTension = tension;
+    if (!this.crowdOn || !this.ctx) return;
+    const lv = Number.isFinite(level) ? Math.max(0, Math.min(1.5, level)) : 0.35;
+    const tn = Number.isFinite(tension) ? Math.max(0, Math.min(1.5, tension)) : 0;
+    this.crowdLevel = lv;
+    this.crowdTension = tn;
     const t = this.ctx.currentTime;
-    this.crowdGain.gain.setTargetAtTime(0.12 + level * 0.46 + tension * 0.16, t, 0.5);
-    this.crowdBP.frequency.setTargetAtTime(750 + level * 650 + tension * 320, t, 0.5);
-    this.crowdBP.Q.setTargetAtTime(0.6 + tension * 0.35, t, 0.5);
+    if (!Number.isFinite(t)) return;
+    this.crowdGain.gain.setTargetAtTime(0.12 + lv * 0.46 + tn * 0.16, t, 0.5);
+    this.crowdBP.frequency.setTargetAtTime(750 + lv * 650 + tn * 320, t, 0.5);
+    this.crowdBP.Q.setTargetAtTime(0.6 + tn * 0.35, t, 0.5);
   }
 
   /** Rugido: gol (intensity 1), ocasión (0.4)... */

@@ -145,7 +145,7 @@ function jsStepBallArr(s, dt, sc, windX = 0, windZ = 0, airDensity = 1, localRes
         s[3] *= k;
         s[5] *= k;
         const spinGrip = sc === 1 ? 0.64 : 1;
-        const curl = s[6] * BALL.ROLL_CURL * spinGrip * dt;
+        const curl = s[6] * (BALL.ROLL_CURL ?? 0.085) * spinGrip * dt;
         if (Math.abs(curl) > 1e-9) {
           const cs = Math.cos(curl), sn = Math.sin(curl);
           const rx = s[3] * cs - s[5] * sn;
@@ -242,7 +242,7 @@ function jsStepBallArr(s, dt, sc, windX = 0, windZ = 0, airDensity = 1, localRes
           if (hsPost > 0.5 && Math.abs(s[6]) > 0.05) {
             const nx = -s[5] / hsPost, nz = s[3] / hsPost;
             const wetBite = sc === 1 ? 0.45 : 1;
-            const kick = s[6] * BALL.BOUNCE_SPIN_TRANSFER * wetBite * Math.min(1.6, bounce * 0.22);
+            const kick = s[6] * (BALL.BOUNCE_SPIN_TRANSFER ?? 0.24) * wetBite * Math.min(1.6, bounce * 0.22);
             s[3] += nx * kick;
             s[5] += nz * kick;
           }
@@ -1251,4 +1251,658 @@ export function solvePassGuidanceArr(bx, bz, bvx, bvz, tx, tz, tvx, tvz, maxTurn
 export function solveFootContactProArr(pvx, pvz, strStat, balance, bvx, bvy, bvz, aimAng, speed, elev, surfCode, power, spinSign, outBuf) {
   if (native) native.solveFootContactPro(pvx, pvz, strStat, balance, bvx, bvy, bvz, aimAng, speed, elev, surfCode, power, spinSign, outBuf);
   else jsSolveFootContactPro(pvx, pvz, strStat, balance, bvx, bvy, bvz, aimAng, speed, elev, surfCode, power, spinSign, outBuf);
+}
+
+// ---------------------------------------------------------------------------
+// 21..50 Equivalentes deterministas JS 1:1 de los 30 nuevos sistemas C++20
+// ---------------------------------------------------------------------------
+
+const BOX_HW = 20.15;
+const KINETIC_MU = 0.26;
+
+function jsSolveShotConversionPro(sx, sz, goalX, aimZ, gkX, gkZ, gkVz, shooterFin, shooterPow, shooterCurv, power, finesse, outside, out) {
+  const dx = Math.max(1.2, Math.abs(goalX - sx));
+  const halfW = GOAL_HW - 0.34;
+  const nearPostZ = gkZ >= 0 ? -halfW : halfW;
+  const farPostZ = -nearPostZ;
+  const gkDistPostGap = Math.abs(farPostZ - gkZ);
+  const gkVelRead = clamp(gkVz * 0.28, -1.35, 1.35);
+  const finNorm = clamp(shooterFin / 100, 0.4, 0.99);
+  const curvNorm = clamp(shooterCurv / 100, 0.35, 0.99);
+  const powNorm = clamp(shooterPow / 100, 0.4, 0.99);
+
+  const openSideZ = Math.abs(gkZ + gkVelRead - farPostZ) > Math.abs(gkZ + gkVelRead - nearPostZ) ? farPostZ : nearPostZ;
+  const smartW = clamp((0.18 + finNorm * 0.24) * (dx > 8 ? 1 : 0.65), 0.12, 0.45);
+  const optAimZ = clamp(lerp(aimZ, openSideZ * 0.94, smartW), -halfW, halfW);
+  const speedMul = clamp(0.95 + powNorm * 0.08 + (outside ? 0.04 : 0) - (finesse ? 0.03 : 0), 0.88, 1.10);
+  const angleFactor = clamp(1 - Math.abs(sz) / 24, 0.35, 1);
+  const gapFactor = clamp(gkDistPostGap / (GOAL_HW * 1.45), 0.25, 1.15);
+  const xgBoost = clamp((0.06 + finNorm * 0.14 + (finesse ? curvNorm * 0.06 : 0)) * angleFactor * gapFactor * (0.65 + 0.35 * clamp(power, 0, 1)), 0.01, 0.35);
+  const bluffProb = clamp((Math.abs(gkZ - optAimZ) > 1.75 ? 0.38 : 0.14) + finNorm * 0.22 + (outside ? 0.10 : 0), 0.05, 0.78);
+
+  out[0] = optAimZ; out[1] = speedMul; out[2] = xgBoost; out[3] = bluffProb;
+}
+
+function jsEvalOffsideTrapTiming(ballX, ballZ, atkDir, lineX, runnerX, runnerZ, runnerVx, runnerVz, passerKicking, passDist, tacLine, teamSync, out) {
+  const oppAtkDir = -atkDir;
+  const oppProgLine = (lineX - runnerX) * oppAtkDir;
+  const runnerToGoalSp = runnerVx * oppAtkDir;
+  const ballDepth = ballX * oppAtkDir;
+  const latGap = Math.abs(ballZ - runnerZ);
+  const safeZone = (ballDepth < 26 && ballDepth > -14) ? 1 : 0;
+
+  let stepUp = 0, trigger = 0;
+  if (safeZone > 0.5 && passerKicking && runnerToGoalSp > 2.4 && oppProgLine > -0.35 && oppProgLine < 2.1 && passDist > 9) {
+    const syncW = clamp(teamSync * 0.75 + tacLine * 0.25, 0.35, 1.15);
+    stepUp = oppAtkDir * -1 * clamp(1.4 * syncW, 0.4, 2.2);
+    trigger = clamp((0.55 + runnerToGoalSp * 0.06 - latGap * 0.012) * syncW, 0.15, 1);
+  } else if (oppProgLine < 0.8 && runnerToGoalSp > 4) {
+    stepUp = oppAtkDir * 1.8;
+  }
+  out[0] = stepUp; out[1] = trigger; out[2] = oppProgLine;
+}
+
+function jsSolveCrossTrajectoryPro(sx, sz, tx, tz, tvx, tvz, gkX, gkZ, boxDefenders, crossStat, curveStat, crossMode, out) {
+  const crossNorm = clamp(crossStat / 100, 0.4, 0.99);
+  const curvNorm = clamp(curveStat / 100, 0.35, 0.99);
+  const dEst = Math.hypot(tx - sx, tz - sz);
+  const baseSp = crossMode === 2 ? clamp(15.5 + dEst * 0.26, 14, 23) : crossMode === 0 ? clamp(18.5 + dEst * 0.22, 16.5, 25.5) : clamp(15 + dEst * 0.20, 14, 22);
+  const flightT = clamp(dEst / Math.max(8, baseSp), 0.25, 1.35);
+
+  let aimX = tx + tvx * flightT * 0.72;
+  let aimZ = tz + tvz * flightT * 0.72;
+  const dGk = Math.hypot(aimX - gkX, aimZ - gkZ);
+  if (crossMode !== 2 && dGk < 4.8 && dGk > 0.1) {
+    const push = (4.8 - dGk) * 0.55;
+    aimX += ((aimX - gkX) / dGk) * push;
+    aimZ += ((aimZ - gkZ) / dGk) * push;
+  }
+  if (crossMode === 2) {
+    const dirGoal = sx > 0 ? 1 : -1;
+    aimX = dirGoal * (HL - 11.2);
+    aimZ = clamp(aimZ * 0.72, -6.5, 6.5);
+  }
+  aimX = clamp(aimX, -HL + 1.5, HL - 1.5);
+  aimZ = clamp(aimZ, -BOX_HW + 2, BOX_HW - 2);
+
+  const congestion = clamp(boxDefenders * 0.18, 0, 0.85);
+  const aimY = crossMode === 2 ? 0.18 : (crossMode === 0 ? 1.85 + congestion * 0.35 : 2.55 + congestion * 0.45);
+  const sideSign = sz >= 0 ? -1 : 1;
+  const spinY = crossMode === 2 ? sideSign * 0.15 : sideSign * (0.45 + curvNorm * 0.58) * (crossMode === 0 ? 1 : 0.72);
+  const speed = clamp(baseSp * (0.94 + crossNorm * 0.10), 13.5, 27);
+
+  out[0] = aimX; out[1] = aimY; out[2] = aimZ; out[3] = speed; out[4] = spinY;
+}
+
+function jsEvalDribbleEvasionCone(px, pz, vx, vz, atkDir, goalX, dribStat, agiStat, oppBuf, oppCount, out) {
+  const dribNorm = clamp(dribStat / 100, 0.4, 0.99);
+  const agiNorm = clamp(agiStat / 100, 0.4, 0.99);
+  const toGoalX = goalX - px, toGoalZ = -pz * 0.55;
+  const gNorm = Math.max(0.01, Math.hypot(toGoalX, toGoalZ));
+  const gUx = toGoalX / gNorm, gUz = toGoalZ / gNorm;
+
+  let bestScore = -1e9, bestUx = atkDir, bestUz = 0, nearestOpp = 99;
+  const SECTORS = 16, TWO_PI = 2 * Math.PI;
+  for (let s = 0; s < SECTORS; s++) {
+    const ang = (TWO_PI * s) / SECTORS;
+    const ux = Math.cos(ang), uz = Math.sin(ang);
+    let score = (ux * gUx + uz * gUz) * 1.45 + (ux * atkDir) * 0.75;
+    if (Math.abs(px + ux * 4) > HL - 2) score -= 2.2;
+    if (Math.abs(pz + uz * 4) > HW - 2) score -= 2.2;
+
+    const curSp = Math.hypot(vx, vz);
+    if (curSp > 0.4) score += ((vx * ux + vz * uz) / curSp) * 0.35;
+
+    for (let i = 0; i < oppCount; i++) {
+      const ox = oppBuf[i * 4] - px, oz = oppBuf[i * 4 + 1] - pz;
+      const d = Math.hypot(ox, oz);
+      if (d < nearestOpp) nearestOpp = d;
+      if (d > 8.5 || d < 1e-4) continue;
+      const ovx = oppBuf[i * 4 + 2], ovz = oppBuf[i * 4 + 3];
+      const pxFuture = ox + ovx * 0.25, pzFuture = oz + ovz * 0.25;
+      const df = Math.max(0.25, Math.hypot(pxFuture, pzFuture));
+      const coneDot = (pxFuture * ux + pzFuture * uz) / df;
+      if (coneDot > 0.25) score -= (coneDot - 0.25) * (5.2 / Math.max(0.75, df));
+      if (d < 2.2) score -= (2.2 - d) * 0.85 * Math.max(0, (ox * ux + oz * uz) / d);
+    }
+    if (score > bestScore) { bestScore = score; bestUx = ux; bestUz = uz; }
+  }
+
+  out[0] = bestUx;
+  out[1] = bestUz;
+  out[2] = clamp(((3.2 - nearestOpp) / 2.2) * (0.85 + agiNorm * 0.25), 0, 1);
+  out[3] = clamp(0.55 + dribNorm * 0.35 + (nearestOpp < 3 ? 0.14 : 0), 0.55, 1.08);
+}
+
+function jsSolveOneTwoWallPass(px, pz, mateX, mateZ, mateVx, mateVz, defX, defZ, atkDir, passStat, visionStat, out) {
+  const dMate = Math.hypot(mateX - px, mateZ - pz);
+  const passNorm = clamp(passStat / 100, 0.4, 0.99);
+  const visNorm = clamp(visionStat / 100, 0.4, 0.99);
+  const wallX = clamp(mateX + mateVx * 0.24, -HL + 2, HL - 2);
+  const wallZ = clamp(mateZ + mateVz * 0.24, -HW + 2, HW - 2);
+  const sideOffset = (defZ - pz >= 0) ? -3.4 : 3.4;
+  const runDist = clamp(7.5 + dMate * 0.45, 6.5, 16);
+  const runX = clamp(px + atkDir * runDist, -HL + 3, HL - 3);
+  const runZ = clamp(pz + sideOffset * 0.85, -HW + 2.5, HW - 2.5);
+  const dDef = Math.hypot(defX - runX, defZ - runZ);
+  const spaceQ = clamp(dDef / 6.5, 0.1, 1);
+  const distQ = clamp(1 - Math.abs(dMate - 11) / 18, 0.2, 1);
+  out[0] = wallX; out[1] = wallZ; out[2] = runX; out[3] = runZ;
+  out[4] = clamp(spaceQ * 0.55 + distQ * 0.25 + (passNorm + visNorm) * 0.12, 0, 1);
+}
+
+function jsSolveBodyLeanInertia(vx, vz, wantVx, wantVz, mass, agiStat, balStat, turfGrip, curLean, dt, out) {
+  const sp = Math.hypot(vx, vz), wsp = Math.hypot(wantVx, wantVz);
+  let targetLean = 0, latX = 0, latZ = 0;
+  if (sp > 1.2 && wsp > 0.6) {
+    const cross = (vx * wantVz - vz * wantVx) / Math.max(0.1, sp * wsp);
+    const cenFactor = clamp((sp * sp) / (14.5 * Math.max(0.5, turfGrip)), 0, 1.2);
+    targetLean = clamp(cross * 0.44 * cenFactor, -0.52, 0.52);
+    const gripSave = clamp(turfGrip * (0.72 + (balStat + agiStat) / 620), 0.45, 1.15);
+    const slipMag = Math.max(0, Math.abs(cross) * sp * (1.08 - gripSave) * 0.18);
+    const ux = vx / sp, uz = vz / sp;
+    const signC = cross >= 0 ? -1 : 1;
+    latX = -uz * signC * slipMag;
+    latZ = ux * signC * slipMag;
+  }
+  const massInertia = clamp(76 / Math.max(55, mass), 0.78, 1.15);
+  const blend = clamp(1 - Math.exp(-9.5 * massInertia * dt), 0, 1);
+  const nextLean = lerp(curLean, targetLean, blend);
+  const turnBonus = clamp(1 + Math.abs(nextLean) * 0.28 + (agiStat - 70) * 0.0025, 0.85, 1.26);
+  out[0] = nextLean; out[1] = latX; out[2] = latZ; out[3] = turnBonus;
+}
+
+function jsEvalAdvantagePlayPro(foulX, foulZ, atkDir, carrierVx, carrierVz, severity, foulZoneDanger, nearbyAtk, nearbyDef, nearestDefDist, matchTimeNorm, out) {
+  const forwardSp = carrierVx * atkDir;
+  const progX = clamp((foulX * atkDir + HL) / (2 * HL), 0, 1);
+  const supportRatio = clamp((nearbyAtk + 1) / Math.max(1, nearbyDef + 1), 0.35, 2);
+  const clearSpace = clamp(nearestDefDist / 4.5, 0.15, 1.25);
+  let val = (0.35 * clamp(forwardSp / 6.5, 0, 1.2) + 0.32 * progX + 0.25 * clearSpace) * supportRatio;
+  val -= clamp(foulZoneDanger * 0.35, 0, 0.45);
+  if (severity >= 2.8) val *= 0.22;
+  if (matchTimeNorm > 0.90) val *= 1.08;
+  const hold = val > 0.44 && severity < 2.95;
+  out[0] = hold ? 1 : 0;
+  out[1] = hold ? clamp(1.8 + val * 1.4, 1.6, 3.8) : 0;
+  out[2] = clamp(val, 0, 1.5);
+}
+
+function jsEvalRefereePersonalityCall(strictness, matchTimeNorm, scoreDiffAbs, foulSeverity, prevFouls, prevYellows, inBox, lastMan, crowdHeat, out) {
+  const strict = clamp(strictness, 0.4, 1.5);
+  const foulProbMul = clamp((0.88 + strict * 0.24) * (inBox ? 0.86 : 1) * (1 + crowdHeat * 0.06), 0.72, 1.38);
+  let score = foulSeverity * (0.85 + strict * 0.28) + prevFouls * 0.24 + prevYellows * 0.95;
+  if (lastMan) score += 1.55;
+  if (matchTimeNorm > 0.82 && scoreDiffAbs <= 1) score += 0.18;
+  if (inBox && foulSeverity < 2) score -= 0.15;
+
+  let card = 0;
+  if (score >= 3.25 || (prevYellows >= 1 && score >= 2.35) || (lastMan && foulSeverity >= 1.85)) card = 3;
+  else if (score >= 2.15) card = 2;
+  else if (score >= 1.55) card = 1;
+
+  out[0] = foulProbMul;
+  out[1] = card;
+  out[2] = clamp(2.6 - strict * 0.45, 1.5, 3.2);
+  out[3] = card >= 2 ? clamp(1.1 + (card === 3 ? 0.55 : 0), 1, 2) : 0;
+}
+
+function jsSolveGkSweeperIntercept(gkX, gkZ, goalX, bx, bz, bvx, bvz, runnerX, runnerZ, runnerSp, gkSpeed, gkAnticip, out) {
+  const anticip = clamp(gkAnticip / 100, 0.4, 0.99);
+  const tAhead = 0.55 + anticip * 0.25;
+  const predX = clamp(bx + bvx * tAhead, -HL + 0.8, HL - 0.8);
+  const predZ = clamp(bz + bvz * tAhead, -BOX_HW, BOX_HW);
+  const dGk = Math.hypot(predX - gkX, predZ - gkZ);
+  const dRun = Math.hypot(predX - runnerX, predZ - runnerZ);
+  const gkEta = dGk / Math.max(4.5, gkSpeed);
+  const runEta = dRun / Math.max(5, runnerSp);
+  const margin = runEta - gkEta;
+  const distFromGoal = Math.abs(predX - goalX);
+  const looseForward = ((predX - gkX) * (goalX > 0 ? -1 : 1)) > 0;
+  const shouldSweep = looseForward && distFromGoal < 30 && Math.abs(predZ) < 18 && margin > (0.14 - anticip * 0.10);
+  out[0] = margin; out[1] = shouldSweep ? 1 : 0; out[2] = predX; out[3] = predZ;
+}
+
+function jsSolveGkDistributionVision(gkX, gkZ, atkDir, pressDist, mateBuf, mateCount, kickStat, visionStat, out) {
+  const visNorm = clamp(visionStat / 100, 0.4, 0.99);
+  const kickNorm = clamp(kickStat / 100, 0.4, 0.99);
+  let bestIdx = -1, bestScore = -1e9, bestLeadX = gkX + atkDir * 24, bestLeadZ = gkZ * 0.5, bestMode = 2;
+  for (let i = 0; i < mateCount; i++) {
+    const mx = mateBuf[i * 5], mz = mateBuf[i * 5 + 1], mvx = mateBuf[i * 5 + 2], mvz = mateBuf[i * 5 + 3], oppD = mateBuf[i * 5 + 4];
+    const d = Math.hypot(mx - gkX, mz - gkZ), prog = (mx - gkX) * atkDir;
+    if (d < 4.5 || prog < -2) continue;
+    const mode = (d < 20 && pressDist > 5) ? 0 : (d < 28 ? 1 : 2);
+    const safeW = clamp(oppD / 7.5, 0.15, 1.35);
+    const rangeBonus = mode === 2 ? kickNorm * 0.65 : (mode === 0 ? 0.85 : 0.72);
+    const counterBonus = clamp(prog / 38, 0, 1.2) * (0.65 + visNorm * 0.55);
+    const score = safeW * 1.35 + counterBonus + rangeBonus - (d > 48 ? 0.4 : 0);
+    if (score > bestScore) {
+      bestScore = score; bestIdx = i; bestMode = mode;
+      const leadT = clamp(d / (mode === 2 ? 22 : 15), 0.15, 0.85);
+      bestLeadX = clamp(mx + mvx * leadT, -HL + 2.5, HL - 2.5);
+      bestLeadZ = clamp(mz + mvz * leadT, -HW + 2.5, HW - 2.5);
+    }
+  }
+  out[0] = bestIdx; out[1] = bestMode; out[2] = bestLeadX; out[3] = bestLeadZ;
+}
+
+function jsSolveCornerRoutinePro(cornerX, cornerZ, goalX, atkDir, sideSign, gkX, gkZ, mateBuf, mateCount, cornerStat, out) {
+  const cNorm = clamp(cornerStat / 100, 0.4, 0.99);
+  let bestIdx = -1, bestScore = -1e9, bestX = goalX - atkDir * 8.5, bestZ = -sideSign * 1.4;
+  for (let i = 0; i < mateCount; i++) {
+    const mx = mateBuf[i * 4], mz = mateBuf[i * 4 + 1], headS = clamp(mateBuf[i * 4 + 2] / 100, 0.4, 0.99), oppD = mateBuf[i * 4 + 3];
+    const distGoal = Math.hypot(mx - goalX, mz);
+    if (distGoal > 21) continue;
+    const dGk = Math.hypot(mx - gkX, mz - gkZ);
+    const gkSafe = clamp((dGk - 2.2) / 4.5, 0.15, 1.1);
+    const spotScore = (1 - distGoal / 22) * 1.15 + headS * 0.95 + clamp(oppD / 4, 0.1, 1) * 0.85 + gkSafe * 0.65;
+    if (spotScore > bestScore) { bestScore = spotScore; bestIdx = i; bestX = mx; bestZ = mz; }
+  }
+  const dg = Math.hypot(bestX - gkX, bestZ - gkZ);
+  if (dg < 3.6 && dg > 0.1) {
+    bestX += ((bestX - gkX) / dg) * (3.6 - dg) * 0.65;
+    bestZ += ((bestZ - gkZ) / dg) * (3.6 - dg) * 0.65;
+  }
+  const dCorner = Math.hypot(bestX - cornerX, bestZ - cornerZ);
+  out[0] = bestIdx;
+  out[1] = clamp(bestX, -HL + 1.2, HL - 1.2);
+  out[2] = clamp(bestZ, -BOX_HW + 2, BOX_HW - 2);
+  out[3] = clamp(0.24 + (dCorner / 34) * 0.16, 0.22, 0.42);
+  out[4] = -sideSign * (0.55 + cNorm * 0.52);
+}
+
+function jsSolvePenaltyMindgame(penStat, compStat, gkRefl, gkRead, matchPressure, stutter, aimBias, randU, out) {
+  const penNorm = clamp(penStat / 100, 0.4, 0.99);
+  const compNorm = clamp(compStat / 100, 0.4, 0.99);
+  const readNorm = clamp(gkRead / 100, 0.35, 0.99);
+  const reflNorm = clamp(gkRefl / 100, 0.4, 0.99);
+  const isStutter = typeof stutter === 'boolean' ? stutter : stutter > 0.5;
+  const pressNoise = matchPressure * (1 - compNorm) * 0.32;
+  const corner = aimBias !== 0 ? clamp(aimBias, -1, 1) : ((randU >= 0.5 ? 1 : -1) * (0.68 + penNorm * 0.25));
+  out[0] = clamp(corner * (GOAL_HW - 0.42) + (randU - 0.5) * pressNoise, -GOAL_HW + 0.3, GOAL_HW - 0.3);
+  out[1] = clamp(0.35 + (penNorm * 0.65 + (isStutter ? -0.18 : 0.22)) * (0.5 + randU * 0.7), 0.25, 1.88);
+  out[2] = clamp((isStutter ? 0.88 : 1.04) + penNorm * 0.08 - pressNoise * 0.1, 0.82, 1.14);
+  out[3] = (isStutter && (1 - readNorm) > 0.28) ? ((randU > 0.42 ? -1 : 1) * clamp(0.65 + (1 - reflNorm) * 0.3, 0.4, 1)) : ((randU - 0.5) * 0.4 * readNorm);
+}
+
+function jsEvalCounterAttackTrigger(ballX, ballZ, atkDir, atkAhead, defBehind, carrierSp, openLaneWidth, tacCounter, out) {
+  const behindFrac = (atkAhead + defBehind > 0) ? atkAhead / (atkAhead + defBehind + 1) : 0.4;
+  const ownHalfBonus = (ballX * atkDir) < 8 ? 1.22 : 0.88;
+  const laneW = clamp(openLaneWidth / 14, 0.2, 1.25);
+  const trig = clamp((behindFrac * 0.68 + laneW * 0.34 + clamp(carrierSp / 8, 0, 0.4)) * ownHalfBonus * clamp(tacCounter, 0.4, 1.45), 0, 1);
+  const urgency = clamp((trig - 0.25) * 1.35, 0, 1);
+  out[0] = trig; out[1] = urgency; out[2] = 1 + urgency * 0.075;
+}
+
+function jsSolveDefensiveCompactness(ballX, ballZ, atkDir, anchorX, anchorZ, lineX, widthScale, compactScale, ballSideWeight, out) {
+  const comp = clamp(compactScale, 0.55, 1.45), wid = clamp(widthScale, 0.55, 1.35), bsb = clamp(ballSideWeight, 0, 0.65);
+  const squeezeZ = anchorZ * (0.86 / comp) * wid;
+  const clampZ = clamp(lerp(squeezeZ, ballZ * 0.52, bsb), -HW + 2.5, HW - 2.5);
+  const vertComp = clamp((anchorX - lineX) * (0.94 / comp), -26, 26);
+  out[0] = clamp(lineX + vertComp + (ballX - lineX) * 0.06 * atkDir, -HL + 3, HL - 3);
+  out[1] = clampZ;
+  out[2] = clamp(comp * (1 - (Math.abs(ballZ) / 68) * 0.15), 0.55, 1.40);
+}
+
+function jsEvalManMarkingShadow(defX, defZ, carrierX, carrierZ, markX, markZ, goalX, defStat, tacTightness, out) {
+  const defNorm = clamp(defStat / 100, 0.4, 0.99), tight = clamp(tacTightness, 0.4, 1.45);
+  const cx = carrierX - markX, cz = carrierZ - markZ, dc = Math.max(0.2, Math.hypot(cx, cz));
+  const gx = goalX - markX, gz = -markZ * 0.55, dg = Math.max(0.2, Math.hypot(gx, gz));
+  const laneW = clamp(0.32 + defNorm * 0.25, 0.25, 0.60);
+  let sx = (cx / dc) * laneW + (gx / dg) * (1 - laneW);
+  let sz = (cz / dc) * laneW + (gz / dg) * (1 - laneW);
+  const sl = Math.max(0.01, Math.hypot(sx, sz)); sx /= sl; sz /= sl;
+  const cushion = clamp(2.35 / tight - defNorm * 0.55, 0.95, 3.10);
+  const tx = clamp(markX + sx * cushion, -HL + 2, HL - 2);
+  const tz = clamp(markZ + sz * cushion, -HW + 2, HW - 2);
+  out[0] = tx; out[1] = tz; out[2] = clamp(1 - Math.hypot(tx - defX, tz - defZ) / 6, 0, 1);
+}
+
+function jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, out) {
+  const hNorm = clamp(headStat / 100, 0.4, 0.99), sNorm = clamp(strStat / 100, 0.4, 0.99);
+  const timing = clamp(jumpTiming, 0.50, 1.08), pwr = clamp(power, 0.15, 1), pp = clamp(contestPress * 0.18, 0, 0.26);
+  const incMom = Math.hypot(ballVx, ballVz) * 0.24;
+  const exitSp = clamp((11.5 + pwr * 8.5 + incMom) * (0.82 + hNorm * 0.22 + sNorm * 0.10) * timing * (1 - pp), 8.5, 26.5);
+  const vy = clamp(-1.4 + (1 - pwr) * 3.8 + pp * 4.5 - Math.max(0, ballVy) * 0.15, -3.6, 5.2);
+  out[0] = Math.cos(aimAng) * exitSp; out[1] = vy; out[2] = Math.sin(aimAng) * exitSp;
+  out[3] = clamp(0.32 + hNorm * 0.25 * (vy < 0 ? 1 : 0.4), 0.1, 0.65);
+}
+
+function jsSolveVolleyHalfvolleyPro(ballY, ballVy, volStat, balStat, techStat, relAngle, power, out) {
+  const vNorm = clamp(volStat / 100, 0.4, 0.99), bNorm = clamp(balStat / 100, 0.4, 0.99), tNorm = clamp(techStat / 100, 0.4, 0.99);
+  let hitType = 0;
+  if (ballY > 1.42 && Math.abs(relAngle) > 1.45) hitType = 3;
+  else if (ballY > 0.56) hitType = 2;
+  else if (ballY > 0.22 && Math.abs(ballVy) > 0.8) hitType = 1;
+  const tb = hitType === 1 ? 1.08 : hitType === 2 ? 1.04 : hitType === 3 ? 1.10 : 1;
+  const baseErr = hitType === 0 ? 0.04 : hitType === 1 ? 0.06 : hitType === 2 ? 0.09 : 0.14;
+  out[0] = hitType;
+  out[1] = clamp(tb * (0.88 + vNorm * 0.16 + bNorm * 0.06) * (0.78 + clamp(power, 0, 1) * 0.28), 0.78, 1.24);
+  out[2] = (hitType === 2 || hitType === 1) ? clamp(0.18 + tNorm * 0.28, 0.12, 0.48) : 0.06;
+  out[3] = clamp(baseErr * (1.35 - (vNorm + tNorm) * 0.45), 0.015, 0.24);
+}
+
+function jsSolveShieldingPivotPro(px, pz, tx, tz, atkDir, strStat, balStat, stamina, pressForce, out) {
+  const sNorm = clamp(strStat / 100, 0.4, 0.99), bNorm = clamp(balStat / 100, 0.4, 0.99);
+  const dx = tx - px, dz = tz - pz, d = Math.max(0.1, Math.hypot(dx, dz));
+  const perpZ = dz >= 0 ? -1 : 1;
+  const rx = atkDir * 0.55 - (dx / d) * 0.35, rz = perpZ * 0.78, rl = Math.max(0.01, Math.hypot(rx, rz));
+  out[0] = Math.atan2(-dz, -dx);
+  out[1] = clamp(0.32 + (sNorm * 0.34 + bNorm * 0.22) * (0.65 + clamp(stamina, 0.1, 1) * 0.35) - pressForce * 0.12, 0.20, 0.88);
+  out[2] = rx / rl; out[3] = rz / rl;
+}
+
+function jsEvalSkillMoveOutcome(skillId, dribStat, agiStat, defStat, defVx, defVz, px, pz, dx, dz, timingQ, out) {
+  const dribN = clamp(dribStat / 100, 0.4, 0.99), agiN = clamp(agiStat / 100, 0.4, 0.99), defN = clamp(defStat / 100, 0.4, 0.99);
+  const dist = Math.hypot(dx - px, dz - pz), defSp = Math.hypot(defVx, defVz);
+  const sweetDist = clamp(1 - Math.abs(dist - 2.1) / 2.2, 0, 1);
+  const momentumTrap = clamp(defSp / 6.2, 0.15, 1.25);
+  const skillDiff = (dribN * 0.58 + agiN * 0.42) - defN * 0.76 + timingQ * 0.25;
+  out[0] = clamp((0.35 + skillDiff * 0.55) * sweetDist * (0.65 + momentumTrap * 0.45) + (skillId % 3 === 0 ? 0.08 : 0), 0.10, 1.15);
+  out[1] = clamp((0.12 + skillDiff * 0.28) * sweetDist * (skillId === 2 || skillId === 5 ? 1.4 : 1), 0.02, 0.48);
+  out[2] = clamp(1.06 + agiN * 0.18 + timingQ * 0.06, 1.02, 1.32);
+  out[3] = clamp(0.24 - skillDiff * 0.30 + (dist < 1 ? 0.18 : 0), 0.03, 0.55);
+}
+
+function jsEvalStaminaRecoveryBudget(stamina, fatigue, matchTimeNorm, scoreDiff, teamStamAvg, tacPressing, inPossession, transition, out) {
+  const isPos = typeof inPossession === 'boolean' ? inPossession : inPossession > 0.5;
+  const isTrans = typeof transition === 'boolean' ? transition : transition > 0.5;
+  const reserve = clamp(stamina * (1 - fatigue * 0.35), 0.05, 1);
+  let urge = 0;
+  if (isTrans) urge += 0.28;
+  if (scoreDiff < 0 && matchTimeNorm > 0.65) urge += 0.26;
+  else if (scoreDiff > 0 && matchTimeNorm > 0.75 && isPos) urge -= 0.16;
+  out[0] = clamp(reserve * 0.92 + urge + (matchTimeNorm > 0.85 ? 0.14 : 0), 0.22, 1);
+  out[1] = clamp(tacPressing * (0.55 + teamStamAvg * 0.55) + (isTrans ? 0.18 : 0), 0.35, 1.25);
+  out[2] = clamp((1 - stamina) * 0.55 + fatigue * 0.65 + (matchTimeNorm > 0.60 ? 0.15 : -0.25), 0, 1);
+}
+
+function jsEvalCrowdMomentumWave(curMom, eventImp, homeAdvantage, timeNorm, scoreDiff, dt, out) {
+  const decay = Math.exp(-0.085 * Math.max(0, dt));
+  const clutchScale = 1 + clamp((timeNorm - 0.68) * 1.4, 0, 0.45) + (Math.abs(scoreDiff) <= 1 ? 0.18 : 0);
+  const nextMom = clamp(curMom * decay + eventImp * clutchScale, -1, 1);
+  out[0] = nextMom;
+  out[1] = clamp(0.32 + Math.abs(nextMom) * 0.55 + (timeNorm > 0.80 ? 0.15 : 0), 0.2, 1);
+  out[2] = clamp(homeAdvantage * (0.04 + nextMom * 0.05), -0.06, 0.10);
+}
+
+function jsSolveWeatherBallAero(weatherCode, altitudeKm, tempC, baseWindX, baseWindZ, gustPhase, out) {
+  const altScale = Math.exp(-clamp(altitudeKm, 0, 4) * 0.118);
+  const tempScale = 288.15 / Math.max(245, 273.15 + tempC);
+  const airDensity = clamp(altScale * tempScale * (weatherCode === 1 ? 0.985 : 1.01), 0.62, 1.15);
+  const moisture = weatherCode === 2 ? 0.72 : weatherCode === 1 ? 0.26 : 0.08;
+  const grip = weatherCode === 2 ? 0.84 : weatherCode === 1 ? 0.94 : 1.02;
+  const gustScale = weatherCode === 3 ? 1.55 : weatherCode === 2 ? 1.18 : 0.75;
+  const gust = 1 + 0.34 * Math.sin(gustPhase) * gustScale;
+  out[0] = airDensity; out[1] = grip; out[2] = moisture;
+  out[3] = baseWindX * gustScale * gust;
+  out[4] = baseWindZ * gustScale * (1 + 0.28 * Math.cos(gustPhase * 0.73));
+}
+
+function jsEvalGkWallCoord(fkX, fkZ, goalX, distToGoal, oppShooters, fkDanger, out) {
+  let cnt = 2;
+  if (distToGoal < 20.5) cnt = 5;
+  else if (distToGoal < 26) cnt = 4;
+  else if (distToGoal < 32) cnt = 3;
+  if (oppShooters > 1 && distToGoal < 28) cnt = Math.min(5, cnt + 1);
+  if (fkDanger > 0.8 && cnt < 5) cnt = Math.min(5, cnt + 1);
+  const dx = goalX - fkX, dz = -fkZ, d = Math.max(1, Math.hypot(dx, dz));
+  const wallDist = Math.min(9.15, d * 0.48);
+  const nearPostZ = fkZ >= 0 ? 3.2 : -3.2;
+  const wallAimZ = nearPostZ * 0.62;
+  out[0] = cnt;
+  out[1] = clamp(fkX + (dx / d) * wallDist, -HL + 2, HL - 2);
+  out[2] = clamp(fkZ + ((wallAimZ - fkZ) / d) * wallDist, -BOX_HW, BOX_HW);
+  out[3] = fkZ >= 0 ? -1.15 : 1.15;
+}
+
+function jsSolveThrowInTactics(tx, tz, atkDir, mateBuf, mateCount, throwStat, out) {
+  const tNorm = clamp(throwStat / 100, 0.4, 0.99), maxRange = 16 + tNorm * 18;
+  let bestIdx = -1, bestScore = -1e9, longMode = 0, aimX = tx + atkDir * 8, aimZ = tz * 0.72;
+  for (let i = 0; i < mateCount; i++) {
+    const mx = mateBuf[i * 4], mz = mateBuf[i * 4 + 1], oppD = mateBuf[i * 4 + 2], space = mateBuf[i * 4 + 3];
+    const d = Math.hypot(mx - tx, mz - tz);
+    if (d < 3 || d > maxRange) continue;
+    const prog = (mx - tx) * atkDir;
+    const boxBonus = ((mx * atkDir) > HL - 19 && Math.abs(mz) < 12) ? 0.55 * tNorm : 0;
+    const score = clamp(oppD / 5.5, 0.1, 1.3) * 1.35 + space * 0.8 + prog * 0.045 + boxBonus;
+    if (score > bestScore) {
+      bestScore = score; bestIdx = i; longMode = d > 19 ? 1 : 0;
+      aimX = clamp(mx + atkDir * (longMode ? 1.5 : 0.4), -HL + 1.5, HL - 1.5);
+      aimZ = clamp(mz * 0.92, -HW + 1.5, HW - 1.5);
+    }
+  }
+  out[0] = bestIdx; out[1] = longMode; out[2] = aimX; out[3] = aimZ;
+}
+
+function jsSolveClearanceSafetyPro(px, pz, goalX, atkDir, oppBuf, oppCount, strStat, out) {
+  const sNorm = clamp(strStat / 100, 0.4, 0.99);
+  let bestScore = -1e9, bestX = px + atkDir * 32, bestZ = pz >= 0 ? 26 : -26;
+  const CANDS = 9, baseAng = atkDir > 0 ? 0 : Math.PI;
+  for (let c = 0; c < CANDS; c++) {
+    const ang = baseAng + (-1.10 + (2.20 * c) / (CANDS - 1));
+    const tx = px + Math.cos(ang) * 30, tz = pz + Math.sin(ang) * 30;
+    let score = (tx - px) * atkDir * 0.14 + Math.abs(tz) * 0.08;
+    if ((tx - px) * (goalX - px) > 0 && Math.abs(goalX - px) < 22) score -= 25;
+    for (let i = 0; i < oppCount; i++) {
+      const ox = oppBuf[i * 2] - px, oz = oppBuf[i * 2 + 1] - pz, od = Math.hypot(ox, oz);
+      if (od > 14 || od < 0.1) continue;
+      const dot = (ox * Math.cos(ang) + oz * Math.sin(ang)) / od;
+      if (dot > 0.65) score -= (dot - 0.65) * (8.5 / Math.max(0.8, od));
+    }
+    if (score > bestScore) { bestScore = score; bestX = tx; bestZ = tz; }
+  }
+  out[0] = clamp(bestX, -HL + 1, HL - 1);
+  out[1] = clamp(bestZ, -HW, HW);
+  out[2] = clamp(0.32 + sNorm * 0.12, 0.28, 0.46);
+  out[3] = clamp(0.84 + sNorm * 0.14, 0.78, 1);
+}
+
+function jsEvalSwitchPlayerPriority(px, pz, pvx, pvz, bx, bz, bvx, bvz, goalX, defStat, behindBall, out) {
+  const predBx = bx + bvx * 0.25, predBz = bz + bvz * 0.25;
+  const dBall = Math.hypot(predBx - px, predBz - pz);
+  const sp = Math.max(5.2, Math.hypot(pvx, pvz) * 0.35 + 6.4);
+  const eta = dBall / sp;
+  const goalSide = Math.hypot(goalX - px, -pz * 0.45) < Math.hypot(goalX - bx, -bz * 0.45) + 1.5;
+  const defN = clamp(defStat / 100, 0.4, 0.99);
+  let score = 45 - dBall * 2.15 - eta * 5.2 + defN * 3.5;
+  if (goalSide) score += 6.8;
+  if (behindBall) score -= 4.2;
+  out[0] = score; out[1] = eta;
+}
+
+function jsEvalTacticalTempoShift(matchTimeNorm, scoreDiff, ownRed, oppRed, momentum, baseTempo, baseLine, basePress, out) {
+  let urgency = 0;
+  if (scoreDiff < 0) urgency = clamp((matchTimeNorm - 0.35) * 0.7 + Math.abs(scoreDiff) * 0.12, 0.05, 0.55);
+  else if (scoreDiff > 0) urgency = -clamp((matchTimeNorm - 0.55) * 0.65, 0, 0.35);
+  const shift = urgency + (oppRed - ownRed) * 0.14 + momentum * 0.10;
+  out[0] = clamp(baseTempo * (1 + shift * 0.45), 0.62, 1.48);
+  out[1] = clamp(baseLine * (1 + shift * 0.42), 0.58, 1.44);
+  out[2] = clamp(basePress * (1 + shift * 0.52), 0.55, 1.52);
+  out[3] = clamp(0.5 + shift * 0.65, 0.15, 0.98);
+}
+
+function jsSolveInjuryTimeUrgency(elapsedSec, halfLenSec, stoppageAccumSec, scoreDiffAbs, trailingAtkCorner, momentumAbs, out) {
+  const added = clamp(stoppageAccumSec + (halfLenSec > 180 ? 8 : 4), 3, 45);
+  const rem = (halfLenSec + added) - elapsedSec;
+  const lateFrac = clamp(1 - rem / Math.max(20, halfLenSec * 0.25), 0, 1);
+  out[0] = added;
+  out[1] = clamp(1 + lateFrac * (scoreDiffAbs <= 1 ? 0.55 : 0.20) + momentumAbs * 0.15, 1, 1.75);
+  out[2] = (trailingAtkCorner && rem < 26 && scoreDiffAbs === 1) ? 1 : 0;
+  out[3] = (lateFrac > 0.72 && scoreDiffAbs <= 1) ? 1 : 0;
+}
+
+function jsEvalNetRipplesImpulse(bx, by, bz, bvx, bvy, bvz, goalX, netDepth, out) {
+  const sp = Math.hypot(bvx, Math.hypot(bvy, bvz));
+  const pen = clamp((Math.abs(bx) - Math.abs(goalX)) / Math.max(0.5, netDepth), 0, 1);
+  const cornerBias = clamp(Math.abs(bz) / GOAL_HW, 0, 1) * clamp(by / GOAL_H, 0, 1);
+  const ripple = clamp((sp / 24) * (0.45 + pen * 0.55 + cornerBias * 0.25), 0, 1.45);
+  const damp = clamp(0.32 - pen * 0.18, 0.08, 0.36);
+  out[0] = ripple; out[1] = bvx * damp; out[2] = bvy * (damp * 1.15); out[3] = bvz * damp;
+}
+
+function jsSolveBallSpinRecovery(vx, vy, vz, wx, wy, wz, turfWear, moisture, eRest, out) {
+  const mu = clamp(KINETIC_MU * (1 - moisture * 0.32 + turfWear * 0.14), 0.10, 0.42);
+  const impN = (1 + clamp(eRest, 0.3, 0.78)) * Math.max(0, -vy);
+  const slipVx = vx - wz * R, slipVz = vz + wx * R, slipSp = Math.hypot(slipVx, slipVz);
+  let jx = 0, jz = 0;
+  if (slipSp > 1e-4) {
+    const jMag = Math.min(mu * impN, slipSp / 3.5);
+    jx = -(slipVx / slipSp) * jMag;
+    jz = -(slipVz / slipSp) * jMag;
+  }
+  const spinGain = 2.5 / R;
+  out[0] = vx + jx; out[1] = Math.max(0, -vy * clamp(eRest, 0.35, 0.76)); out[2] = vz + jz;
+  out[3] = wx + jz * spinGain * 0.35; out[4] = wy * (0.94 - moisture * 0.04); out[5] = wz - jx * spinGain * 0.35;
+}
+
+// Unified exports 21..50
+
+export function solveShotConversionProArr(sx, sz, goalX, aimZ, gkX, gkZ, gkVz, shooterFin, shooterPow, shooterCurv, power, finesse, outside, outBuf) {
+  if (native) native.solveShotConversionPro(sx, sz, goalX, aimZ, gkX, gkZ, gkVz, shooterFin, shooterPow, shooterCurv, power, finesse, outside, outBuf);
+  else jsSolveShotConversionPro(sx, sz, goalX, aimZ, gkX, gkZ, gkVz, shooterFin, shooterPow, shooterCurv, power, finesse, outside, outBuf);
+}
+
+export function evalOffsideTrapTimingArr(ballX, ballZ, atkDir, lineX, runnerX, runnerZ, runnerVx, runnerVz, passerKicking, passDist, tacLine, teamSync, outBuf) {
+  if (native) native.evalOffsideTrapTiming(ballX, ballZ, atkDir, lineX, runnerX, runnerZ, runnerVx, runnerVz, passerKicking, passDist, tacLine, teamSync, outBuf);
+  else jsEvalOffsideTrapTiming(ballX, ballZ, atkDir, lineX, runnerX, runnerZ, runnerVx, runnerVz, passerKicking, passDist, tacLine, teamSync, outBuf);
+}
+
+export function solveCrossTrajectoryProArr(sx, sz, tx, tz, tvx, tvz, gkX, gkZ, boxDefenders, crossStat, curveStat, crossMode, outBuf) {
+  if (native) native.solveCrossTrajectoryPro(sx, sz, tx, tz, tvx, tvz, gkX, gkZ, boxDefenders, crossStat, curveStat, crossMode, outBuf);
+  else jsSolveCrossTrajectoryPro(sx, sz, tx, tz, tvx, tvz, gkX, gkZ, boxDefenders, crossStat, curveStat, crossMode, outBuf);
+}
+
+export function evalDribbleEvasionConeArr(px, pz, vx, vz, atkDir, goalX, dribStat, agiStat, oppBuf, oppCount, outBuf) {
+  if (native) native.evalDribbleEvasionCone(px, pz, vx, vz, atkDir, goalX, dribStat, agiStat, oppBuf, oppCount, outBuf);
+  else jsEvalDribbleEvasionCone(px, pz, vx, vz, atkDir, goalX, dribStat, agiStat, oppBuf, oppCount, outBuf);
+}
+
+export function solveOneTwoWallPassArr(px, pz, mateX, mateZ, mateVx, mateVz, defX, defZ, atkDir, passStat, visionStat, outBuf) {
+  if (native) native.solveOneTwoWallPass(px, pz, mateX, mateZ, mateVx, mateVz, defX, defZ, atkDir, passStat, visionStat, outBuf);
+  else jsSolveOneTwoWallPass(px, pz, mateX, mateZ, mateVx, mateVz, defX, defZ, atkDir, passStat, visionStat, outBuf);
+}
+
+export function solveBodyLeanInertiaArr(vx, vz, wantVx, wantVz, mass, agiStat, balStat, turfGrip, curLean, dt, outBuf) {
+  if (native) native.solveBodyLeanInertia(vx, vz, wantVx, wantVz, mass, agiStat, balStat, turfGrip, curLean, dt, outBuf);
+  else jsSolveBodyLeanInertia(vx, vz, wantVx, wantVz, mass, agiStat, balStat, turfGrip, curLean, dt, outBuf);
+}
+
+export function evalAdvantagePlayProArr(foulX, foulZ, atkDir, carrierVx, carrierVz, severity, foulZoneDanger, nearbyAtk, nearbyDef, nearestDefDist, matchTimeNorm, outBuf) {
+  if (native) native.evalAdvantagePlayPro(foulX, foulZ, atkDir, carrierVx, carrierVz, severity, foulZoneDanger, nearbyAtk, nearbyDef, nearestDefDist, matchTimeNorm, outBuf);
+  else jsEvalAdvantagePlayPro(foulX, foulZ, atkDir, carrierVx, carrierVz, severity, foulZoneDanger, nearbyAtk, nearbyDef, nearestDefDist, matchTimeNorm, outBuf);
+}
+
+export function evalRefereePersonalityCallArr(strictness, matchTimeNorm, scoreDiffAbs, foulSeverity, prevFouls, prevYellows, inBox, lastMan, crowdHeat, outBuf) {
+  if (native) native.evalRefereePersonalityCall(strictness, matchTimeNorm, scoreDiffAbs, foulSeverity, prevFouls, prevYellows, inBox, lastMan, crowdHeat, outBuf);
+  else jsEvalRefereePersonalityCall(strictness, matchTimeNorm, scoreDiffAbs, foulSeverity, prevFouls, prevYellows, inBox, lastMan, crowdHeat, outBuf);
+}
+
+export function solveGkSweeperInterceptArr(gkX, gkZ, goalX, bx, bz, bvx, bvz, runnerX, runnerZ, runnerSp, gkSpeed, gkAnticip, outBuf) {
+  if (native) native.solveGkSweeperIntercept(gkX, gkZ, goalX, bx, bz, bvx, bvz, runnerX, runnerZ, runnerSp, gkSpeed, gkAnticip, outBuf);
+  else jsSolveGkSweeperIntercept(gkX, gkZ, goalX, bx, bz, bvx, bvz, runnerX, runnerZ, runnerSp, gkSpeed, gkAnticip, outBuf);
+}
+
+export function solveGkDistributionVisionArr(gkX, gkZ, atkDir, pressDist, mateBuf, mateCount, kickStat, visionStat, outBuf) {
+  if (native) native.solveGkDistributionVision(gkX, gkZ, atkDir, pressDist, mateBuf, mateCount, kickStat, visionStat, outBuf);
+  else jsSolveGkDistributionVision(gkX, gkZ, atkDir, pressDist, mateBuf, mateCount, kickStat, visionStat, outBuf);
+}
+
+export function solveCornerRoutineProArr(cornerX, cornerZ, goalX, atkDir, sideSign, gkX, gkZ, mateBuf, mateCount, cornerStat, outBuf) {
+  if (native) native.solveCornerRoutinePro(cornerX, cornerZ, goalX, atkDir, sideSign, gkX, gkZ, mateBuf, mateCount, cornerStat, outBuf);
+  else jsSolveCornerRoutinePro(cornerX, cornerZ, goalX, atkDir, sideSign, gkX, gkZ, mateBuf, mateCount, cornerStat, outBuf);
+}
+
+export function solvePenaltyMindgameArr(penStat, compStat, gkRefl, gkRead, matchPressure, stutter, aimBias, randU, outBuf) {
+  if (native) native.solvePenaltyMindgame(penStat, compStat, gkRefl, gkRead, matchPressure, stutter, aimBias, randU, outBuf);
+  else jsSolvePenaltyMindgame(penStat, compStat, gkRefl, gkRead, matchPressure, stutter, aimBias, randU, outBuf);
+}
+
+export function evalCounterAttackTriggerArr(ballX, ballZ, atkDir, atkAhead, defBehind, carrierSp, openLaneWidth, tacCounter, outBuf) {
+  if (native) native.evalCounterAttackTrigger(ballX, ballZ, atkDir, atkAhead, defBehind, carrierSp, openLaneWidth, tacCounter, outBuf);
+  else jsEvalCounterAttackTrigger(ballX, ballZ, atkDir, atkAhead, defBehind, carrierSp, openLaneWidth, tacCounter, outBuf);
+}
+
+export function solveDefensiveCompactnessArr(ballX, ballZ, atkDir, anchorX, anchorZ, lineX, widthScale, compactScale, ballSideWeight, outBuf) {
+  if (native) native.solveDefensiveCompactness(ballX, ballZ, atkDir, anchorX, anchorZ, lineX, widthScale, compactScale, ballSideWeight, outBuf);
+  else jsSolveDefensiveCompactness(ballX, ballZ, atkDir, anchorX, anchorZ, lineX, widthScale, compactScale, ballSideWeight, outBuf);
+}
+
+export function evalManMarkingShadowArr(defX, defZ, carrierX, carrierZ, markX, markZ, goalX, defStat, tacTightness, outBuf) {
+  if (native) native.evalManMarkingShadow(defX, defZ, carrierX, carrierZ, markX, markZ, goalX, defStat, tacTightness, outBuf);
+  else jsEvalManMarkingShadow(defX, defZ, carrierX, carrierZ, markX, markZ, goalX, defStat, tacTightness, outBuf);
+}
+
+export function solveHeaderRedirectProArr(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf) {
+  if (native) native.solveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf);
+  else jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf);
+}
+
+export function solveVolleyHalfvolleyProArr(ballY, ballVy, volStat, balStat, techStat, relAngle, power, outBuf) {
+  if (native) native.solveVolleyHalfvolleyPro(ballY, ballVy, volStat, balStat, techStat, relAngle, power, outBuf);
+  else jsSolveVolleyHalfvolleyPro(ballY, ballVy, volStat, balStat, techStat, relAngle, power, outBuf);
+}
+
+export function solveShieldingPivotProArr(px, pz, tx, tz, atkDir, strStat, balStat, stamina, pressForce, outBuf) {
+  if (native) native.solveShieldingPivotPro(px, pz, tx, tz, atkDir, strStat, balStat, stamina, pressForce, outBuf);
+  else jsSolveShieldingPivotPro(px, pz, tx, tz, atkDir, strStat, balStat, stamina, pressForce, outBuf);
+}
+
+export function evalSkillMoveOutcomeArr(skillId, dribStat, agiStat, defStat, defVx, defVz, px, pz, dx, dz, timingQ, outBuf) {
+  if (native) native.evalSkillMoveOutcome(skillId, dribStat, agiStat, defStat, defVx, defVz, px, pz, dx, dz, timingQ, outBuf);
+  else jsEvalSkillMoveOutcome(skillId, dribStat, agiStat, defStat, defVx, defVz, px, pz, dx, dz, timingQ, outBuf);
+}
+
+export function evalStaminaRecoveryBudgetArr(stamina, fatigue, matchTimeNorm, scoreDiff, teamStamAvg, tacPressing, inPossession, transition, outBuf) {
+  if (native) native.evalStaminaRecoveryBudget(stamina, fatigue, matchTimeNorm, scoreDiff, teamStamAvg, tacPressing, inPossession, transition, outBuf);
+  else jsEvalStaminaRecoveryBudget(stamina, fatigue, matchTimeNorm, scoreDiff, teamStamAvg, tacPressing, inPossession, transition, outBuf);
+}
+
+export function evalCrowdMomentumWaveArr(curMom, eventImp, homeAdvantage, timeNorm, scoreDiff, dt, outBuf) {
+  if (native) native.evalCrowdMomentumWave(curMom, eventImp, homeAdvantage, timeNorm, scoreDiff, dt, outBuf);
+  else jsEvalCrowdMomentumWave(curMom, eventImp, homeAdvantage, timeNorm, scoreDiff, dt, outBuf);
+}
+
+export function solveWeatherBallAeroArr(weatherCode, altitudeKm, tempC, baseWindX, baseWindZ, gustPhase, outBuf) {
+  if (native) native.solveWeatherBallAero(weatherCode, altitudeKm, tempC, baseWindX, baseWindZ, gustPhase, outBuf);
+  else jsSolveWeatherBallAero(weatherCode, altitudeKm, tempC, baseWindX, baseWindZ, gustPhase, outBuf);
+}
+
+export function evalGkWallCoordArr(fkX, fkZ, goalX, distToGoal, oppShooters, fkDanger, outBuf) {
+  if (native) native.evalGkWallCoord(fkX, fkZ, goalX, distToGoal, oppShooters, fkDanger, outBuf);
+  else jsEvalGkWallCoord(fkX, fkZ, goalX, distToGoal, oppShooters, fkDanger, outBuf);
+}
+
+export function solveThrowInTacticsArr(tx, tz, atkDir, mateBuf, mateCount, throwStat, outBuf) {
+  if (native) native.solveThrowInTactics(tx, tz, atkDir, mateBuf, mateCount, throwStat, outBuf);
+  else jsSolveThrowInTactics(tx, tz, atkDir, mateBuf, mateCount, throwStat, outBuf);
+}
+
+export function solveClearanceSafetyProArr(px, pz, goalX, atkDir, oppBuf, oppCount, strStat, outBuf) {
+  if (native) native.solveClearanceSafetyPro(px, pz, goalX, atkDir, oppBuf, oppCount, strStat, outBuf);
+  else jsSolveClearanceSafetyPro(px, pz, goalX, atkDir, oppBuf, oppCount, strStat, outBuf);
+}
+
+export function evalSwitchPlayerPriorityArr(px, pz, pvx, pvz, bx, bz, bvx, bvz, goalX, defStat, behindBall, outBuf) {
+  if (native) native.evalSwitchPlayerPriority(px, pz, pvx, pvz, bx, bz, bvx, bvz, goalX, defStat, behindBall, outBuf);
+  else jsEvalSwitchPlayerPriority(px, pz, pvx, pvz, bx, bz, bvx, bvz, goalX, defStat, behindBall, outBuf);
+}
+
+export function evalTacticalTempoShiftArr(matchTimeNorm, scoreDiff, ownRed, oppRed, momentum, baseTempo, baseLine, basePress, outBuf) {
+  if (native) native.evalTacticalTempoShift(matchTimeNorm, scoreDiff, ownRed, oppRed, momentum, baseTempo, baseLine, basePress, outBuf);
+  else jsEvalTacticalTempoShift(matchTimeNorm, scoreDiff, ownRed, oppRed, momentum, baseTempo, baseLine, basePress, outBuf);
+}
+
+export function solveInjuryTimeUrgencyArr(elapsedSec, halfLenSec, stoppageAccumSec, scoreDiffAbs, trailingAtkCorner, momentumAbs, outBuf) {
+  if (native) native.solveInjuryTimeUrgency(elapsedSec, halfLenSec, stoppageAccumSec, scoreDiffAbs, trailingAtkCorner, momentumAbs, outBuf);
+  else jsSolveInjuryTimeUrgency(elapsedSec, halfLenSec, stoppageAccumSec, scoreDiffAbs, trailingAtkCorner, momentumAbs, outBuf);
+}
+
+export function evalNetRipplesImpulseArr(bx, by, bz, bvx, bvy, bvz, goalX, netDepth, outBuf) {
+  if (native) native.evalNetRipplesImpulse(bx, by, bz, bvx, bvy, bvz, goalX, netDepth, outBuf);
+  else jsEvalNetRipplesImpulse(bx, by, bz, bvx, bvy, bvz, goalX, netDepth, outBuf);
+}
+
+export function solveBallSpinRecoveryArr(vx, vy, vz, wx, wy, wz, turfWear, moisture, eRest, outBuf) {
+  if (native) native.solveBallSpinRecovery(vx, vy, vz, wx, wy, wz, turfWear, moisture, eRest, outBuf);
+  else jsSolveBallSpinRecovery(vx, vy, vz, wx, wy, wz, turfWear, moisture, eRest, outBuf);
 }

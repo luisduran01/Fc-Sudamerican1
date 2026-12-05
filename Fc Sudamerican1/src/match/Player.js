@@ -4,10 +4,17 @@
 import { clamp, angDiff } from '../core/MathUtils.js';
 import { PITCH, resolveTurf } from '../core/Config.js';
 import { resolveTackle } from './Actions.js';
-import { solveLocomotionTractionArr, evalFatigueStepArr } from './PhysicsBridge.js';
+import {
+  solveLocomotionTractionArr,
+  evalFatigueStepArr,
+  solveBodyLeanInertiaArr,
+  solveShieldingPivotProArr,
+} from './PhysicsBridge.js';
 
 const _tracOut = new Float64Array(5);
 const _fatOut = new Float64Array(3);
+const _leanOut = new Float64Array(4);
+const _shieldOut = new Float64Array(4);
 
 export const PSTATE = {
   free: 0, kick: 1, tackle: 2, slide: 3, down: 4, jump: 5, dive: 6,
@@ -60,6 +67,8 @@ export class Player {
     this.softTouchT = 0;
     this.quickPassFollow = false;
     this.shielding = false;
+    this.bodyLean = 0;
+    this.shieldBlockMul = 1;
     this.agile = false;
     this.pending = null;        // golpeo pendiente de soltar
     this.kickAngle = 0;
@@ -112,6 +121,8 @@ export class Player {
     this.trapT = 0;
     this.trapDur = 0;
     this.agile = false;
+    this.bodyLean = 0;
+    this.shieldBlockMul = 1;
     this.dist = 0;
     this.benchLookIdx = benchLookIdx;
   }
@@ -155,6 +166,8 @@ export class Player {
     this.pending = null;
     this.queued = null;
     this.shielding = false;
+    this.bodyLean = 0;
+    this.shieldBlockMul = 1;
     this.agile = false;
     this.holdHigh = false;
     this.feintT = 0;
@@ -267,15 +280,50 @@ export class Player {
     this.crampRiskRate = _fatOut[2];
     const recRate = sp < 2.2 ? 0.92 : 0.48;
     this.balance = Math.min(1, this.balance + dt * recRate * (0.75 + (this.a.fuerza || 75) / 280));
+
+    // Inercia de inclinación corporal y deriva centrífuga en recortes (C++20 #26)
+    solveBodyLeanInertiaArr(
+      this.vx, this.vz, mx * target, mz * target,
+      this.mass, this.a.regate, clamp((this.balance ?? 1) * 85, 25, 95),
+      grip, this.bodyLean || 0, dt, _leanOut,
+    );
+    this.bodyLean = _leanOut[0];
+    this.vx += _leanOut[1] * dt * 0.4;
+    this.vz += _leanOut[2] * dt * 0.4;
+
+    // Cobertura corporal y pivote con balón (C++20 #38)
     let want = null;
     if (it.face !== null) want = it.face;
     else if (sp > 0.45) want = Math.atan2(this.vz, this.vx);
+    if (this.shielding && hasBall) {
+      let near = null, nd = 99;
+      for (const o of this.team.opponent.players) {
+        const dd = Math.hypot(o.x - this.x, o.z - this.z);
+        if (dd < nd) { nd = dd; near = o; }
+      }
+      if (near && nd < 3.2) {
+        solveShieldingPivotProArr(
+          this.x, this.z, near.x, near.z, this.team.dir,
+          this.a.fuerza || 75, clamp((this.balance ?? 1) * 92, 30, 96),
+          this.stamina, clamp(1.25 - nd / 2.6, 0.2, 1.3), _shieldOut,
+        );
+        this.shieldX = Math.cos(_shieldOut[0]);
+        this.shieldZ = Math.sin(_shieldOut[0]);
+        this.shieldBlockMul = _shieldOut[1];
+        want = _shieldOut[0];
+      } else {
+        this.shieldBlockMul = 1.08;
+      }
+    } else {
+      this.shieldBlockMul = 1;
+    }
+
     if (want !== null) {
       const spNorm = clamp(sp / 7.5, 0, 1);
       const baseRate = this.agile && hasBall ? 16.5 : this.shielding && !hasBall ? 14.0 : (14.2 - 5.8 * spNorm);
-      const rateMul = (this.agile && hasBall) || (this.shielding && !hasBall)
+      const rateMul = ((this.agile && hasBall) || (this.shielding && !hasBall)
         ? (baseRate + (this.a.control / 100) * 2.4) * (0.75 + 0.25 * grip)
-        : _tracOut[4];
+        : _tracOut[4]) * _leanOut[3];
       this.turnToward(want, rateMul, dt, true);
     }
     if (this.state === 'free' && this.feintT <= 0) {

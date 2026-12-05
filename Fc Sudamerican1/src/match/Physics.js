@@ -13,6 +13,9 @@ import {
   predictGoalCrossArr,
   predictTrajectoryArr,
   solveFootContactProArr,
+  solveWeatherBallAeroArr,
+  evalNetRipplesImpulseArr,
+  solveBallSpinRecoveryArr,
 } from './PhysicsBridge.js';
 
 const R = BALL.R;
@@ -25,6 +28,9 @@ const _aimOut = new Float64Array(6);
 const _shotOut = new Float64Array(3);
 const _crossIn = new Float64Array(8);
 const _crossOut = new Float64Array(3);
+const _aeroOut = new Float64Array(5);
+const _netOut = new Float64Array(4);
+const _spinRecOut = new Float64Array(6);
 
 /** Desgaste espacial del terreno (0 = intacto, 0..0.38 = zonas castigadas). */
 export function turfWearAt(x, z) {
@@ -80,12 +86,22 @@ export function computeFootBallContact(player, ball, aimAng, speed, elev, opts =
 }
 
 /**
- * Avanza el estado del balón un paso dt usando el solver C++20 #1.
+ * Avanza el estado del balón un paso dt usando los solvers C++20 #1 y #42.
  */
-export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto') {
+export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = null) {
   const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface);
   const sc = turf.moisture > 0.7 ? 1 : (typeof surface === 'string' ? surfaceCode(surface) : 0);
   if (s.wx === undefined || s.wy === undefined || s.wz === undefined) syncSpin3D(s);
+
+  solveWeatherBallAeroArr(
+    sc,
+    s.altitudeKm || 0,
+    s.tempC ?? 20,
+    wind ? (wind.x || 0) : 0,
+    wind ? (wind.z || 0) : 0,
+    wind ? (wind.phase || 0) : 0,
+    _aeroOut,
+  );
 
   _ballBuf[0] = s.x; _ballBuf[1] = s.y; _ballBuf[2] = s.z;
   _ballBuf[3] = s.vx; _ballBuf[4] = s.vy; _ballBuf[5] = s.vz;
@@ -96,7 +112,7 @@ export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto') {
   const localDrag = turf.bounceFric ? (turf.bounceFric / (sc === 1 ? 1.12 : sc === 2 ? 0.84 : 1)) : 1;
   const localRoll = turf.rollA ? (turf.rollA / (sc === 1 ? 0.78 : sc === 2 ? 1.48 : 1)) : 1;
 
-  const bounce = stepBallArr(_ballBuf, dt, sc, 0, 0, 1, localRest, localDrag, localRoll);
+  const bounce = stepBallArr(_ballBuf, dt, sc, _aeroOut[3], _aeroOut[4], _aeroOut[0], localRest, localDrag, localRoll);
 
   s.x = _ballBuf[0]; s.y = _ballBuf[1]; s.z = _ballBuf[2];
   s.vx = _ballBuf[3]; s.vy = _ballBuf[4]; s.vz = _ballBuf[5];
@@ -106,7 +122,29 @@ export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto') {
 }
 
 /**
- * Colisión continua barrida con postes, larguero y red (C++20 #2).
+ * Intercambio realista de giro/deslizamiento tras un bote significativo (C++20 #50).
+ */
+export function applyPostBounceSpinRecovery(b, bounceVy, surface = 'soleado', turfMode = 'auto') {
+  if (bounceVy <= 0.6) return;
+  const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface);
+  const wear = bridgeTurfWearAt(b.x, b.z);
+  const moisture = turf.moisture ?? (surface === 'lluvia' ? 0.85 : surface === 'nieve' ? 0.45 : 0.12);
+  const eRest = turf.rest ?? 0.62;
+  solveBallSpinRecoveryArr(
+    b.vx, -Math.abs(bounceVy), b.vz,
+    b.wx || 0, b.wy || 0, b.wz || 0,
+    wear, moisture, eRest, _spinRecOut,
+  );
+  b.vx = b.vx * 0.55 + _spinRecOut[0] * 0.45;
+  b.vz = b.vz * 0.55 + _spinRecOut[2] * 0.45;
+  b.wx = _spinRecOut[3];
+  b.wy = _spinRecOut[4];
+  b.wz = _spinRecOut[5];
+  b.spinY = b.wy / SPIN_RAD;
+}
+
+/**
+ * Colisión continua barrida con postes, larguero y red (C++20 #2 y #49).
  */
 export function collideGoal(b, px, py, pz, onNetHit = null) {
   _ballBuf[0] = b.x; _ballBuf[1] = b.y; _ballBuf[2] = b.z;
@@ -125,8 +163,16 @@ export function collideGoal(b, px, py, pz, onNetHit = null) {
   b.hit = _ballBuf[9];
   b.wy = b.spinY * SPIN_RAD;
 
-  if (ev === 3 && onNetHit) {
-    onNetHit(b.x, b.y, b.z, preVx, preVy, preVz);
+  if (ev === 3) {
+    evalNetRipplesImpulseArr(
+      b.x, b.y, b.z, preVx, preVy, preVz,
+      Math.sign(b.x || 1) * PITCH.HL, PITCH.GOAL_D || 2.1, _netOut,
+    );
+    b.netRipple = _netOut[0];
+    b.vx = b.vx * 0.65 + _netOut[1] * 0.35;
+    b.vy = b.vy * 0.65 + _netOut[2] * 0.35;
+    b.vz = b.vz * 0.65 + _netOut[3] * 0.35;
+    if (onNetHit) onNetHit(b.x, b.y, b.z, preVx, preVy, preVz, _netOut[0]);
   }
   return ev;
 }

@@ -8,10 +8,26 @@ import { predictGoalCross } from './Physics.js';
 import * as Act from './Actions.js';
 import { decide } from './PlayerAI.js';
 import { GESTURE } from './Referee.js';
-import { solveFreeKickWallArr } from './PhysicsBridge.js';
+import {
+  solveFreeKickWallArr,
+  evalAdvantagePlayProArr,
+  evalRefereePersonalityCallArr,
+  solveCornerRoutineProArr,
+  solvePenaltyMindgameArr,
+  evalGkWallCoordArr,
+  solveThrowInTacticsArr,
+} from './PhysicsBridge.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW, SIX_D, PEN_SPOT, CIRCLE_R } = PITCH;
 const _fkOut = new Float64Array(5);
+const _advOut = new Float64Array(3);
+const _refOut = new Float64Array(4);
+const _corBuf4 = new Float64Array(44);
+const _corOut = new Float64Array(5);
+const _penAtkOut = new Float64Array(4);
+const _wallOut = new Float64Array(4);
+const _thrBuf4 = new Float64Array(44);
+const _thrOut = new Float64Array(4);
 
 export class MatchRules {
   constructor(match) {
@@ -175,34 +191,63 @@ export class MatchRules {
     const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
     const sevBoost = info.cardSeverity ? Math.max(0, info.cardSeverity - 1) * 0.14 : 0;
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025 + sevBoost;
-    const pY = info.handball ? 0.14 : 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger;
-    const pR = info.handball ? 0 : (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0) + (info.cardSeverity >= 3 ? 0.08 : 0);
-    const r = rng.next();
-    let card = null;
-    if (r < pR) card = 'red';
-    else if (r < pR + pY || tactical) card = 'yellow';
-    if (card === 'yellow' && offender.yellow >= 1) card = 'second';
     const u = x * dir;
     const penalty = u < -HL + BOX_D && Math.abs(z) < BOX_HW;
+    const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
+    const timeNorm = clamp(((m.half - 1) * 0.5) + (m.time / Math.max(1, hl)) * 0.5, 0, 1);
+    const sevRaw = clamp((info.cardSeverity || (info.slide ? 2 : 1)) + (info.behind ? 0.65 : 0) + (info.late ? 0.35 : 0), 0.3, 3.6);
+    const refSideIdx = team.side === 1 ? 1 : 0;
+    const prevFouls = m.referee ? m.referee.teamFouls[refSideIdx] : team.stats.fouls;
+    const prevYellows = m.referee ? m.referee.teamYellows[refSideIdx] : team.stats.yellow;
+    evalRefereePersonalityCallArr(
+      m.referee ? m.referee.strictness : 0.55,
+      timeNorm,
+      Math.abs(m.teams[0].score - m.teams[1].score),
+      sevRaw,
+      prevFouls,
+      prevYellows,
+      penalty ? 1 : 0,
+      lastMan ? 1 : 0,
+      Math.abs(m.momentum || 0),
+      _refOut,
+    );
+    const strictMul = _refOut[0];
+    const pY = (info.handball ? 0.14 : 0.12 + (info.slide ? 0.26 : 0) + (info.behind ? 0.2 : 0) + (info.late ? 0.12 : 0) + (info.noBall ? 0.15 : 0) + danger) * strictMul;
+    const pR = (info.handball ? 0 : (info.slide && info.behind ? 0.07 : 0.004) + (info.late && !info.ballFirst ? 0.025 : 0) + (lastMan ? 0.3 : 0) + (info.cardSeverity >= 3 ? 0.08 : 0)) * strictMul;
+    const r = rng.next();
+    let card = null;
+    if (r < pR || (_refOut[1] >= 2.8 && lastMan)) card = 'red';
+    else if (r < pR + pY || tactical) card = 'yellow';
+    if (card === 'yellow' && offender.yellow >= 1) card = 'second';
+    if (m.referee) m.referee.recordFoul(team.side, !!card);
     const b = m.ball;
     const hard = !info.handball && !!(info.slide || info.behind || (info.relativeSpeed || 0) > 5.5);
 
-    // Ley de la ventaja si el equipo agredido mantiene o domina claramente el balón en jugada prometedora
+    // Ley de la ventaja evaluada con valor espacial/numérico (C++20 #27)
     if (!penalty && !info.handball && card !== 'red' && card !== 'second' && !m.advantage) {
-      let minMate = 99, minOpp = 99;
+      let minMate = 99, minOpp = 99, nearbyAtk = 0, nearbyDef = 0;
       for (const q of victim.team.players) {
         if (q === victim || q.isGK) continue;
         const d = Math.hypot(q.x - b.x, q.z - b.z);
         if (d < minMate) minMate = d;
+        if (d < 14) nearbyAtk++;
       }
       for (const o of team.players) {
         const d = Math.hypot(o.x - b.x, o.z - b.z);
         if (d < minOpp) minOpp = d;
+        if (d < 14) nearbyDef++;
       }
+      const carrier = (b.owner && b.owner.team === victim.team && b.owner !== victim) ? b.owner : victim;
+      const dangerZone = clamp((x * victim.team.dir + HL) / (2 * HL), 0, 1);
+      evalAdvantagePlayProArr(
+        x, z, victim.team.dir, carrier.vx, carrier.vz, sevRaw,
+        dangerZone, nearbyAtk, nearbyDef, minOpp, timeNorm, _advOut,
+      );
       const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.5 && minMate + 0.95 < minOpp);
-      if (keepsBall) {
+      if (keepsBall && _advOut[0] > 0.5) {
         victim.setState('stun', 0.48, 2);
-        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: 3.1, team: victim.team };
+        const advDur = clamp(_advOut[1], 1.8, Math.max(2.6, _refOut[2] || 3.1));
+        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: advDur, team: victim.team };
         m.referee.signal(GESTURE.advantage, 2.0);
         m.emit('advantage', { team: victim.team, offender, victim });
         return;
@@ -452,7 +497,8 @@ export class MatchRules {
       if (direct) {
         const desig = team.tactics.fkTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.fkTakerId);
         taker = desig || team.best((p) => p.a.tiro * 0.6 + p.a.pase * 0.4);
-        const wallCount = dGoal < 20.5 && Math.abs(bz) < 11 ? 5 : dGoal < 24.5 ? 4 : dGoal < 29 ? 3 : 2;
+        evalGkWallCoordArr(bx, bz, HL * dir, dGoal, 2, clamp(1 - dGoal / 38, 0.25, 0.95), _wallOut);
+        const wallCount = clamp(_wallOut[0] | 0, 2, 5);
         const wallInfo = this.buildWall(team.opponent, bx, bz, wallCount);
         sp.wall = wallInfo.players;
         m.sprayInfo = {
@@ -487,9 +533,9 @@ export class MatchRules {
             sp.runners.push(p);
           }
         }
-        // Portero rival perfilado hacia el palo largo
+        // Portero rival perfilado hacia el palo largo según coordinación con la barrera
         const defDir = team.opponent.dir;
-        const farZ = -Math.sign(bz || 1) * clamp(GOAL_HW * 0.44, 1.0, 1.75);
+        const farZ = _wallOut[3];
         team.opponent.gk.place((-HL + 1.1) * defDir, farZ, Math.atan2(bz - farZ, bx - (-HL * defDir)));
         // Árbitro vigilando la barrera en diagonal sin estorbar la línea de tiro
         const sideSign = bz >= 0 ? -1 : 1;
@@ -708,15 +754,21 @@ export class MatchRules {
         break;
       }
       case 'THROW_IN': {
-        let best = null, bs = -1e9;
+        const mates = [];
+        let ti = 0;
         for (const t of team.players) {
-          if (t === p || t.isGK) continue;
-          const d = Math.hypot(t.x - p.x, t.z - p.z);
-          if (d < 3 || d > 22) continue;
-          const s = Act.nearestOpponentDist(team, t.x, t.z) * 0.25 - d * 0.06 + (t.x - p.x) * dir * 0.03 + rng.next() * 0.5;
-          if (s > bs) { bs = s; best = t; }
+          if (t === p || t.isGK || ti >= 10) continue;
+          _thrBuf4[ti * 4] = t.x;
+          _thrBuf4[ti * 4 + 1] = t.z;
+          _thrBuf4[ti * 4 + 2] = t.vx;
+          _thrBuf4[ti * 4 + 3] = t.vz;
+          mates.push(t);
+          ti++;
         }
-        Act.throwIn(m, p, { target: best || undefined, long: best && Math.hypot(best.x - p.x, best.z - p.z) > 17 });
+        solveThrowInTacticsArr(p.x, p.z, dir, _thrBuf4, ti, p.a.fuerza || 72, _thrOut);
+        const bi = _thrOut[0] | 0;
+        const best = (bi >= 0 && bi < mates.length) ? mates[bi] : null;
+        Act.throwIn(m, p, { target: best || undefined, long: _thrOut[1] > 0.5 });
         break;
       }
       case 'GOAL_KICK':
@@ -726,17 +778,48 @@ export class MatchRules {
         if (sp.shortMate && rng.chance(0.16)) {
           Act.pass(m, p, { target: sp.shortMate, power: 0.28 });
         } else {
-          const zone = rng.pick(['near', 'spot', 'spot', 'far']);
-          const side = Math.sign(p.z * dir);
-          const inswing = rng.chance(0.62);
-          const driven = zone === 'near' && rng.chance(0.35);
-          Act.cross(m, p, { zone, driven, curl: (inswing ? 1 : -1) * side * 0.62 });
+          const mates = [];
+          let ci = 0;
+          for (const t of team.players) {
+            if (t === p || t.isGK || ci >= 10) continue;
+            _corBuf4[ci * 4] = t.x;
+            _corBuf4[ci * 4 + 1] = t.z;
+            _corBuf4[ci * 4 + 2] = t.a.tiro || 72;
+            _corBuf4[ci * 4 + 3] = t.a.fisico || 74;
+            mates.push(t);
+            ci++;
+          }
+          const oppGk = team.opponent.gk;
+          const sideSign = Math.sign(p.z * dir) || 1;
+          solveCornerRoutineProArr(
+            p.x, p.z, HL * dir, dir, sideSign,
+            oppGk ? oppGk.x : HL * dir, oppGk ? oppGk.z : 0,
+            _corBuf4, ci, p.a.pase || 75, _corOut,
+          );
+          const ciPick = _corOut[0] | 0;
+          const target = (ciPick >= 0 && ciPick < mates.length) ? mates[ciPick] : undefined;
+          const zone = Math.abs(_corOut[1]) > HL - 6.8 ? 'near' : Math.abs(_corOut[2]) > 3.2 ? 'far' : 'spot';
+          Act.cross(m, p, { target, zone, driven: _corOut[3] < 0.3, curl: _corOut[4] || sideSign * 0.62 });
         }
         break;
       }
       case 'PENALTY': {
-        const z = (rng.chance(0.5) ? 1 : -1) * (1.6 + rng.next() * 1.6);
-        Act.shoot(m, p, { power: 0.45 + rng.next() * 0.25, aimZ: z, aimY: 0.2 + rng.next() * 1.5, sigmaMul: 0.75 });
+        const oppGk = team.opponent.gk;
+        const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
+        const pressure = clamp(m.time / Math.max(1, hl), 0.3, 1);
+        solvePenaltyMindgameArr(
+          p.a.tiro || 75, p.a.control || 75,
+          oppGk ? (oppGk.a.porteria || 72) : 72,
+          team.opponent.profile.gkReach || 0.9,
+          pressure, 0, rng.chance(0.5) ? 1 : -1, rng.next() * 2 - 1,
+          _penAtkOut,
+        );
+        Act.shoot(m, p, {
+          power: clamp(_penAtkOut[2] * 0.56, 0.42, 0.88),
+          aimZ: clamp(_penAtkOut[0], -3.15, 3.15),
+          aimY: clamp(_penAtkOut[1], 0.18, 2.05),
+          sigmaMul: 0.72,
+        });
         break;
       }
       default: {

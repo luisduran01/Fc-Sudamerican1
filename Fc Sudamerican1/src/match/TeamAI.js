@@ -7,7 +7,16 @@ import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
-import { evalPressingTrapArr, scoreSupportRunsArr } from './PhysicsBridge.js';
+import {
+  evalPressingTrapArr,
+  scoreSupportRunsArr,
+  evalOffsideTrapTimingArr,
+  evalCounterAttackTriggerArr,
+  solveDefensiveCompactnessArr,
+  evalManMarkingShadowArr,
+  evalStaminaRecoveryBudgetArr,
+  evalTacticalTempoShiftArr,
+} from './PhysicsBridge.js';
 
 const { HL, HW } = PITCH;
 const FULLBACKS = new Set(['LB', 'RB', 'LWB', 'RWB']);
@@ -15,6 +24,12 @@ const HI = { x: 0, z: 0, t: 0 };
 const _trapOut = new Float64Array(4);
 const _supOppBuf = new Float64Array(24);
 const _supOut = new Float64Array(4);
+const _offOut = new Float64Array(3);
+const _caTeamOut = new Float64Array(3);
+const _compOut = new Float64Array(3);
+const _markOut = new Float64Array(3);
+const _stamOut = new Float64Array(3);
+const _tempoOut = new Float64Array(4);
 
 /** Primer punto de la trayectoria prevista al que el jugador llega antes que el balón. */
 export function interceptTime(p, pred, out, maxY = 2.0) {
@@ -56,6 +71,12 @@ export class TeamAI {
     this.offsideTrapT = 0;
     this.teamPressT = 0;
     this.trapCd = 6;
+    this.dynTempo = team.tactics.tempo;
+    this.dynLine = team.tactics.line;
+    this.dynPress = team.tactics.pressing;
+    this.sprintBudget = 1;
+    this.pressCap = 1;
+    this.counterBoost = 0;
   }
 
   update(dt) {
@@ -72,13 +93,45 @@ export class TeamAI {
     }
     this.lostT += dt;
     this.wonT += dt;
+
+    // Cambio dinámico de ritmo, altura y presión táctica + presupuesto energético (#47, #40)
+    const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
+    const timeNorm = clamp(((m.half - 1) * 0.5) + (m.time / Math.max(1, hl)) * 0.5, 0, 1);
+    const scoreDiff = team.score - opp.score;
+    const ownRed = Math.max(0, 11 - team.players.length);
+    const oppRed = Math.max(0, 11 - opp.players.length);
+    const momSign = team.side === 0 ? (m.momentum || 0) : -(m.momentum || 0);
+    evalTacticalTempoShiftArr(
+      timeNorm, scoreDiff, ownRed, oppRed, momSign,
+      team.tactics.tempo, team.tactics.line, team.tactics.pressing, _tempoOut,
+    );
+    this.dynTempo = _tempoOut[0];
+    this.dynLine = _tempoOut[1];
+    this.dynPress = _tempoOut[2];
+
+    let stamSum = 0, fatSum = 0, outCount = 0;
+    for (const p of team.players) {
+      if (p.isGK) continue;
+      stamSum += p.stamina;
+      fatSum += p.fatigue;
+      outCount++;
+    }
+    const stamAvg = outCount ? stamSum / outCount : 1;
+    const fatAvg = outCount ? fatSum / outCount : 0;
+    evalStaminaRecoveryBudgetArr(
+      stamAvg, fatAvg, timeNorm, scoreDiff, stamAvg,
+      this.dynPress, mine ? 1 : 0, (this.wonT < 4 || this.lostT < 4) ? 1 : 0, _stamOut,
+    );
+    this.sprintBudget = _stamOut[0];
+    this.pressCap = _stamOut[1];
+
     const target = mine ? 1 : theirs ? 0 : ball.x * team.dir > 0 ? 0.6 : 0.35;
     this.attackness += clamp(target - this.attackness, -dt * 1.6, dt * 1.6);
     this.computeShape();
-    if (!mine && theirs && m.live && this.trapCd <= 0 && team.tactics.line > 0.56 && team.tactics.pressing > 0.52
-      && ball.owner && ball.owner.team === opp && ball.owner.speed < 3.6 && this.ballU > -18 && this.ballU < 10
+    if (!mine && theirs && m.live && this.trapCd <= 0 && this.dynLine > 0.52 && this.dynPress > 0.48
+      && ball.owner && ball.owner.team === opp && this.ballU > -18 && this.ballU < 12
       && (!m.userTeam || m.userTeam !== team)) {
-      if (m.rng.next() < 0.22 * dt) {
+      if ((this.offsideTrapSuggested && m.rng.next() < 0.85 * dt) || (ball.owner.speed < 3.6 && m.rng.next() < 0.22 * dt)) {
         this.offsideTrapT = 2.4;
         this.trapCd = 16;
       }
@@ -95,19 +148,26 @@ export class TeamAI {
 
   computeShape() {
     const t = this.team, dir = t.dir, b = this.m.ball, tac = t.tactics;
+    const lineVal = this.dynLine ?? tac.line;
+    const pressVal = this.dynPress ?? tac.pressing;
     this.ballU = b.x * dir;
     this.ballV = b.z * dir;
     // Línea de fuera de juego para nuestros atacantes: penúltimo rival
     let a = -99, c = -99;
     const opp = t.opponent.players;
+    let leadRunner = null, leadU = -99;
     for (let i = 0; i < opp.length; i++) {
       const u = opp[i].x * dir;
       if (u > a) { c = a; a = u; } else if (u > c) c = u;
+      if (!opp[i].isGK && (-opp[i].x * dir) > leadU) {
+        leadU = -opp[i].x * dir;
+        leadRunner = opp[i];
+      }
     }
     this.offsideU = Math.max(c, this.ballU, 0);
     const m = tac.mentality, A = this.attackness;
     const carrier = b.owner && b.owner.team === t.opponent ? b.owner : null;
-    const counterpress = this.lostT < 4 && (tac.pressing > 0.45 || this.teamPressT > 0);
+    const counterpress = this.lostT < 4 && (pressVal > 0.45 || this.teamPressT > 0);
     let lineReact = 0;
     if (carrier) {
       const cPres = nearestOpponentDist(t.opponent, carrier.x, carrier.z);
@@ -117,8 +177,8 @@ export class TeamAI {
         facingAtk,
         carrier.speed,
         this.ballU,
-        tac.line,
-        tac.pressing,
+        lineVal,
+        pressVal,
         t.profile.pressers,
         counterpress ? 1 : 0,
         this.teamPressT > 0 ? 1 : 0,
@@ -129,14 +189,24 @@ export class TeamAI {
     } else {
       this.trapScore = 0;
     }
-    const defA = clamp(this.ballU - 30 + m * 3 + tac.line * 8, -38, 10 + tac.line * 12);
-    const defD = clamp(this.ballU - 13 - (1 - tac.line) * 9 + m * 1.5 + lineReact, -46.5, 5 + tac.line * 10);
+    // Ajuste fino del paso adelante (trampa del fuera de juego C++20 #22)
+    evalOffsideTrapTimingArr(
+      b.x, b.z, -dir, this.defLine * dir,
+      leadRunner ? leadRunner.x : b.x, leadRunner ? leadRunner.z : b.z,
+      leadRunner ? leadRunner.vx : 0, leadRunner ? leadRunner.vz : 0,
+      carrier && carrier.state === 'kick' ? 1 : 0,
+      carrier && leadRunner ? Math.hypot(leadRunner.x - carrier.x, leadRunner.z - carrier.z) : 14,
+      lineVal, t.profile.marking || 0.7, _offOut,
+    );
+    this.offsideTrapSuggested = _offOut[1] > 0.5;
+    const defA = clamp(this.ballU - 30 + m * 3 + lineVal * 8, -38, 10 + lineVal * 12);
+    const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5, -46.5, 5 + lineVal * 10);
     this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
     this.len = lerp(25 + tac.depth * 9, 33 + tac.depth * 13, A) * (1 + m * 0.03);
     this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A);
     this.vShift = this.ballV * lerp(0.42, 0.12, A);
     // Zona a partir de la cual el equipo sale a morder
-    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + tac.pressing * 55;
+    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + pressVal * 55;
     this.counterpress = counterpress;
   }
 
@@ -171,6 +241,18 @@ export class TeamAI {
       ai.nx += (ai.ntx - ai.nx) * 0.01;
       ai.nz += (ai.ntz - ai.nz) * 0.01;
       u += ai.nx; v += ai.nz;
+    }
+    if (A < 0.6) {
+      const b = this.m.ball;
+      const dir = this.team.dir;
+      solveDefensiveCompactnessArr(
+        b.x, b.z, dir, u * dir, v * dir,
+        this.defLine * dir, tac.width, clamp(0.65 + (1 - tac.width) * 0.4, 0.5, 1.15),
+        0.72, _compOut,
+      );
+      const compW = clamp((0.6 - A) * 0.7, 0.1, 0.42);
+      u = lerp(u, _compOut[0] * dir, compW);
+      v = lerp(v, _compOut[1] * dir, compW);
     }
     ai.au = clamp(u, -HL + 4, HL - 3);
     ai.av = clamp(v, -HW + 1.5, HW - 1.5);
@@ -376,7 +458,8 @@ export class TeamAI {
     }
     it.mx = dx / d; it.mz = dz / d;
     it.speed = clamp(d / arrive, 0.22, 1);
-    it.sprint = (sprint || d > 16) && p.stamina > 0.18;
+    const allowSprint = (this.sprintBudget ?? 1) > 0.34 || p.stamina > 0.36;
+    it.sprint = (sprint || d > 16) && p.stamina > 0.18 && allowSprint;
     it.face = (!it.sprint && d < 5.2) ? Math.atan2(ball.z - p.z, ball.x - p.x) : null;
   }
 
@@ -417,17 +500,14 @@ export class TeamAI {
     const line = LINE_OF[p.role];
 
     if (A < 0.55) {
-      // --- Defensa ---
+      // --- Defensa: sombra de pase + compacidad (C++20 #35) ---
       const o = ai.mark;
       if (o) {
         const gx = -HL * dir;
-        let gdx = gx - o.x, gdz = -o.z;
-        const gl = Math.hypot(gdx, gdz) || 1;
-        gdx /= gl; gdz /= gl;
-        const tight = 1.2 + (1 - prof.marking) * 2.5;
-        const mx = (o.x + gdx * tight + (ball.x - o.x) * 0.12) * dir;
-        const mv = (o.z + gdz * tight + (ball.z - o.z) * 0.12) * dir;
-        const w = (line === 'DEF' ? 0.8 : 0.55) * prof.marking * smoothstep(16, -22, o.x * dir);
+        evalManMarkingShadowArr(p.x, p.z, ball.x, ball.z, o.x, o.z, gx, p.a.defensa || 72, prof.marking || 0.7, _markOut);
+        const mx = _markOut[0] * dir;
+        const mv = _markOut[1] * dir;
+        const w = (line === 'DEF' ? 0.82 : 0.58) * prof.marking * smoothstep(16, -22, o.x * dir);
         tu = lerp(tu, mx, w);
         tv = lerp(tv, mv, w);
         // Seguir al que rompe a la espalda
@@ -462,8 +542,14 @@ export class TeamAI {
         tv = Math.sign(p.slot.w) * (HW - 3);
         sprint = tu - p.u > 5;
       } else if (line === 'ATT' || p.role === 'CAM') {
-        // Desmarques de ruptura condicionados por energía disponible
+        // Desmarques de ruptura y transición vertical (C++20 #33)
         ai.runT -= dt;
+        if (this.wonT < 4.5 && carrier) {
+          evalCounterAttackTriggerArr(carrier.x, carrier.z, dir, 3, 2, carrier.speed, 10, this.dynTempo ?? tac.tempo, _caTeamOut);
+          this.counterBoost = _caTeamOut[2];
+        } else {
+          this.counterBoost = 0;
+        }
         if (ai.runMode === 'run') {
           tu = Math.min(HL - 8, this.offsideU + 10);
           tv = ai.runV;
@@ -478,7 +564,7 @@ export class TeamAI {
             ai.runOff = m.rng.chance(1 - prof.offsideDiscipline) ? 1.3 : -0.3;
           } else ai.runT = 0.5;
         }
-        if (ai.runMode !== 'run' && this.wonT < 5 && tac.tempo > 0.6) sprint = tu - p.u > 6; // contraataque
+        if (ai.runMode !== 'run' && this.wonT < 5 && ((this.dynTempo ?? tac.tempo) > 0.6 || (this.counterBoost || 0) > 1.05)) sprint = tu - p.u > 5;
       } else if (ai.support && carrier && carrier !== p) {
         ai.supT -= dt;
         if (ai.supT <= 0 || !ai.sp) {

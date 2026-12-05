@@ -1350,7 +1350,8 @@ export class Game {
         this.crowdT -= dt;
         if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
           this.crowdT = 0.6;
-          const danger = Math.max(0, (Math.abs(m.ball.x) - 25) / 27);
+          const bx = Number.isFinite(m.ball.x) ? m.ball.x : 0;
+          const danger = Math.max(0, (Math.abs(bx) - 25) / 27);
           this.audio.crowdSet(0.35 + danger * 0.35);
         }
       }
@@ -1416,7 +1417,8 @@ export class Game {
       this.crowdT -= dt;
       if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
         this.crowdT = 0.6;
-        const danger = Math.max(0, (Math.abs(m.ball.x) - 25) / 27);
+        const bx = Number.isFinite(m.ball.x) ? m.ball.x : 0;
+        const danger = Math.max(0, (Math.abs(bx) - 25) / 27);
         this.audio.crowdSet(0.35 + danger * 0.35);
       }
 

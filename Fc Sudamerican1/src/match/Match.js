@@ -20,6 +20,11 @@ import {
   computeReceptionArr,
   solveFirstTouchProArr,
   solveAerialDuelProArr,
+  evalCrowdMomentumWaveArr,
+  solveWeatherBallAeroArr,
+  evalSwitchPlayerPriorityArr,
+  solveInjuryTimeUrgencyArr,
+  surfaceCode,
 } from './PhysicsBridge.js';
 
 const { HL, HW } = PITCH;
@@ -28,6 +33,10 @@ const _ftOut = new Float64Array(4);
 const _rcIn = new Float64Array(14);
 const _rcOut = new Float64Array(8);
 const _aerOut = new Float64Array(4);
+const _momOut = new Float64Array(3);
+const _wxOut = new Float64Array(5);
+const _swOut = new Float64Array(2);
+const _injOut = new Float64Array(4);
 const _MAX_COLL_P = 32;
 const _MAX_PAIRS = 48;
 const _pBuf = new Float64Array(_MAX_COLL_P * 16);
@@ -83,6 +92,12 @@ export class Match {
     this.roster = [...this.teams[0].players, ...this.teams[1].players];
     const weather = o.stadiumWeather || (o.night ? 'noche' : 'soleado');
     this.turf = o.turfCondition || 'auto';
+    this.weatherCode = surfaceCode(weather);
+    this.windBaseX = weather === 'lluvia' ? 2.1 : weather === 'nieve' ? -1.4 : 0.6;
+    this.windBaseZ = weather === 'lluvia' ? 1.5 : weather === 'nieve' ? 1.9 : 0.4;
+    this.crowdIntensity = 0.52;
+    this.urgencyMul = 1;
+    this.gkGoUpCorner = false;
     for (const player of this.roster) {
       player.surface = weather;
       player.turf = this.turf;
@@ -91,6 +106,8 @@ export class Match {
     this.ball = new Ball();
     this.ball.surface = weather;
     this.ball.turf = this.turf;
+    this.ball.wind.x = this.windBaseX;
+    this.ball.wind.z = this.windBaseZ;
     this.ballPrev = { x: 0, y: 0, z: 0 };
     this.rules = new MatchRules(this);
     this.referee = new Referee(this);
@@ -180,7 +197,14 @@ export class Match {
 
   shiftMomentum(side, amount) {
     const sign = side === 0 ? 1 : -1;
-    this.momentum = clamp(this.momentum + sign * amount, -1, 1);
+    const hl = this.currentHalfLen ? this.currentHalfLen() : 300;
+    const timeNorm = clamp(((this.half - 1) * 0.5) + (this.time / Math.max(1, hl)) * 0.5, 0, 1);
+    evalCrowdMomentumWaveArr(
+      this.momentum || 0, sign * amount, 0.14, timeNorm,
+      this.teams[0].score - this.teams[1].score, 0.12, _momOut,
+    );
+    this.momentum = _momOut[0];
+    this.crowdIntensity = _momOut[1];
   }
 
   currentHalfLen() {
@@ -250,13 +274,20 @@ export class Match {
     return best || team.players[0];
   }
 
-  /** Cambio manual de jugador estilo FIFA (prioriza cobertura entre balón y portería al defender). */
+  /** Cambio manual de jugador estilo FIFA/C++20 (prioriza cobertura e intersección real). */
   switchPlayer() {
     if (!this.userTeam) return;
     const b = this.ball, team = this.userTeam;
     if (b.owner && b.owner.team === team) { this.setControlled(b.owner); return; }
-    const defending = this.possession && this.possession !== team;
-    const score = (p) => p.ai.eta + (defending ? ((b.x - p.x) * team.dir < 1.2 ? -0.35 : 0.42) : 0);
+    const gx = -HL * team.dir;
+    const score = (p) => {
+      const behindBall = (b.x - p.x) * team.dir < 1.2 ? 1 : 0;
+      evalSwitchPlayerPriorityArr(
+        p.x, p.z, p.vx, p.vz, b.x, b.z, b.vx, b.vz,
+        gx, p.a.defensa || 72, behindBall, _swOut,
+      );
+      return -_swOut[0];
+    };
     const list = team.players.filter((p) => !p.isGK && !p.sentOff).sort((a, c) => score(a) - score(c));
     if (!list.length) return;
     if (this.switchT > 0.9) this.switchIdx = 0;
@@ -271,8 +302,15 @@ export class Match {
     if (!this.remoteTeam) return;
     const b = this.ball, team = this.remoteTeam;
     if (b.owner && b.owner.team === team) { this.setRemoteControlled(b.owner); return; }
-    const defending = this.possession && this.possession !== team;
-    const score = (p) => p.ai.eta + (defending ? ((b.x - p.x) * team.dir < 1.2 ? -0.35 : 0.42) : 0);
+    const gx = -HL * team.dir;
+    const score = (p) => {
+      const behindBall = (b.x - p.x) * team.dir < 1.2 ? 1 : 0;
+      evalSwitchPlayerPriorityArr(
+        p.x, p.z, p.vx, p.vz, b.x, b.z, b.vx, b.vz,
+        gx, p.a.defensa || 72, behindBall, _swOut,
+      );
+      return -_swOut[0];
+    };
     const list = team.players.filter((p) => !p.isGK && !p.sentOff).sort((a, c) => score(a) - score(c));
     if (!list.length) return;
     if (this.remoteSwitchT > 0.9) this.remoteSwitchIdx = 0;
@@ -718,6 +756,14 @@ export class Match {
     this.setPiece = this.rules.setup(next);
     this.setState(next.type);
     const sp = this.setPiece;
+    // Córner agónico en el descuento: el portero que va perdiendo sube a rematar (#48)
+    if (sp.type === 'CORNER' && this.half >= 2 && this.time > this.currentHalfLen() * 0.92
+      && sp.team.score + 1 === sp.team.opponent.score && sp.team.gk) {
+      const gk = sp.team.gk;
+      gk.place((HL - 11.5) * sp.team.dir, 1.5, Math.atan2(sp.bz - 1.5, sp.bx - (HL - 11.5) * sp.team.dir));
+      gk.ai.setRun = { tx: (HL - 6.2) * sp.team.dir, tz: -Math.sign(sp.bz || 1) * 1.6 };
+      sp.runners.push(gk);
+    }
     if (this.userTeam) this.setControlled(this.userTeam === sp.team ? sp.taker : null);
     if (this.remoteTeam) this.setRemoteControlled(this.remoteTeam === sp.team ? sp.taker : null);
     this.emit('setPiece', {
@@ -1331,8 +1377,8 @@ export class Match {
     this.emit('bounce', { v, x: this.ball.x, z: this.ball.z });
   }
 
-  onBallNetImpact(x, y, z, vx, vy, vz) {
-    this.emit('netImpact', { x, y, z, vx, vy, vz, side: x < 0 ? 'west' : 'east' });
+  onBallNetImpact(x, y, z, vx, vy, vz, ripple = 0) {
+    this.emit('netImpact', { x, y, z, vx, vy, vz, ripple, side: x < 0 ? 'west' : 'east' });
   }
 
   onBallFrame(kind, hit) {
@@ -1357,9 +1403,22 @@ export class Match {
     this.stateT += dt;
     this.switchT += dt;
     this.remoteSwitchT += dt;
-    this.momentum *= Math.exp(-dt * 0.03);
+    const hl = this.currentHalfLen();
+    const timeNorm = clamp(((this.half - 1) * 0.5) + (this.time / Math.max(1, hl)) * 0.5, 0, 1);
+    evalCrowdMomentumWaveArr(
+      this.momentum || 0, 0, 0.12, timeNorm,
+      this.teams[0].score - this.teams[1].score, dt, _momOut,
+    );
+    this.momentum = _momOut[0];
+    this.crowdIntensity = _momOut[1];
     const st = this.state;
     const b = this.ball;
+    if ((this.tick & 7) === 0) {
+      solveWeatherBallAeroArr(this.weatherCode, b.altitudeKm || 0, b.tempC ?? 20, this.windBaseX, this.windBaseZ, this.clock * 0.45, _wxOut);
+      b.wind.x = _wxOut[3];
+      b.wind.z = _wxOut[4];
+      b.wind.phase = this.clock * 0.45;
+    }
 
     if (st === STATE.SHOOTOUT) {
       this.stepShootout(dt);
@@ -1452,6 +1511,14 @@ export class Match {
       if (this.state === STATE.PLAYING && !this.training) {
         this.time += dt;
         const hl = this.currentHalfLen();
+        const trailCorner = !!(this.setPiece && this.setPiece.type === 'CORNER' && this.setPiece.team.score < this.setPiece.team.opponent.score);
+        solveInjuryTimeUrgencyArr(
+          this.time, hl, this.stoppageSec,
+          Math.abs(this.teams[0].score - this.teams[1].score),
+          trailCorner ? 1 : 0, Math.abs(this.momentum || 0), _injOut,
+        );
+        this.urgencyMul = _injOut[1];
+        this.gkGoUpCorner = _injOut[2] > 0.5;
         if (this.time >= hl) {
           if (!this.addedAnnounced) {
             this.addedAnnounced = true;
@@ -1459,7 +1526,7 @@ export class Match {
             this.addedMin = this.addedMinutes();
             this.emit('addedTime', { minutes: this.addedMin, half: this.half });
           }
-          const addedEnd = hl + Math.max(1.5, this.stoppageSec);
+          const addedEnd = hl + Math.max(1.5, _injOut[0] || this.stoppageSec);
           const lastAttack = Math.abs(b.x) > HL - 28 || b.kickType === 'shot' || !!b.inNet || !!this.advantage;
           if (this.time >= addedEnd && (!lastAttack || this.time >= addedEnd + 4.5)) {
             this.endHalf();

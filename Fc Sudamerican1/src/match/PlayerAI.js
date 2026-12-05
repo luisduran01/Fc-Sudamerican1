@@ -5,9 +5,12 @@ import { clamp, pointSeg } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
-import { evalPitchXt } from './PhysicsBridge.js';
+import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr } from './PhysicsBridge.js';
 
 const { HL, HW, BOX_D, BOX_HW } = PITCH;
+const _oppBuf4 = new Float64Array(48);
+const _dribOut = new Float64Array(4);
+const _caOut = new Float64Array(3);
 
 /** Valor posicional de un punto del campo para el equipo atacante (0..1+). */
 export function fieldValue(u, v) {
@@ -22,13 +25,25 @@ function inOwnBox(p) {
   return p.u < -HL + BOX_D && Math.abs(p.v) < BOX_HW;
 }
 
-/** Mejor dirección para conducir: hacia portería pero evitando rivales. */
+/** Mejor dirección para conducir: hacia portería evitando rivales (C++20 #24). */
 function bestDribble(m, p, press) {
   const dir = p.team.dir;
   const gx = HL * dir;
   const base = Math.atan2(-p.z * 0.5, gx - p.x);
   const opp = p.team.opponent.players;
-  let best = { score: -9, dx: Math.cos(base), dz: Math.sin(base), space: 0, cos: 1 };
+  const n = Math.min(opp.length, 12);
+  for (let i = 0; i < n; i++) {
+    _oppBuf4[i * 4] = opp[i].x;
+    _oppBuf4[i * 4 + 1] = opp[i].z;
+    _oppBuf4[i * 4 + 2] = opp[i].vx;
+    _oppBuf4[i * 4 + 3] = opp[i].vz;
+  }
+  evalDribbleEvasionConeArr(
+    p.x, p.z, p.vx, p.vz, dir, gx,
+    p.a.regate || 72, p.a.aceleracion || 72,
+    _oppBuf4, n, _dribOut,
+  );
+  let best = { score: -9, dx: _dribOut[0], dz: _dribOut[1], space: 0, cos: 1, feintUrgency: _dribOut[2] };
   const angles = [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.5, -2.5];
   for (let i = 0; i < angles.length; i++) {
     const a = base + angles[i];
@@ -46,8 +61,9 @@ function bestDribble(m, p, press) {
     const ax = p.x + dx * 7, az = p.z + dz * 7;
     if (Math.abs(ax) > HL - 1.5 || Math.abs(az) > HW - 1.5) space = Math.min(space, 1);
     const c = Math.cos(angles[i]);
-    const score = space * 0.03 + c * 0.12;
-    if (score > best.score) best = { score, dx, dz, space, cos: c };
+    const coneAlign = dx * _dribOut[0] + dz * _dribOut[1];
+    const score = space * 0.03 + c * 0.10 + coneAlign * 0.08;
+    if (score > best.score) best = { score, dx, dz, space, cos: c, feintUrgency: _dribOut[2] };
   }
   return best;
 }
@@ -59,6 +75,14 @@ export function decide(m, p, tai, press) {
   const u = p.u, v = p.v;
   const dGoal = Math.hypot(HL * dir - p.x, p.z);
   const myVal = fieldValue(u, v);
+
+  // Detección de transición rápida / contragolpe (C++20 #33)
+  let atkAhead = 0, defBehind = 0;
+  for (const t of team.players) if (!t.isGK && t.u > u + 4) atkAhead++;
+  for (const o of team.opponent.players) if (!o.isGK && o.u < -u + 2) defBehind++;
+  evalCounterAttackTriggerArr(p.x, p.z, dir, atkAhead, defBehind, p.speed, Math.max(2, 16 - press * 8), tac.tempo, _caOut);
+  const counterBoost = _caOut[0] > 0.55 ? _caOut[1] : 0;
+
   let best = null, bestScore = -1e9;
   const consider = (score, act) => {
     score += rng.gauss() * prof.decisionNoise;
@@ -82,7 +106,7 @@ export function decide(m, p, tai, press) {
 
   // Pases
   const mates = team.players;
-  const tempoK = 0.6 + tac.tempo * 0.8;
+  const tempoK = 0.6 + tac.tempo * 0.8 + counterBoost * 0.28;
   for (let i = 0; i < mates.length; i++) {
     const t = mates[i];
     if (t === p) continue;
@@ -113,7 +137,7 @@ export function decide(m, p, tai, press) {
         const plr = Act.laneRisk(team, p.x, p.z, plan.x, plan.z, 17);
         const pg = fieldValue(pu, pv) - myVal;
         const run = t.ai.runMode === 'run' ? 0.12 : 0;
-        consider(0.44 + Math.min(plan.adv, 1.2) * 0.3 + pg * 1.5 * tempoK - plr * 0.75 + run, { type: 'through', plan });
+        consider(0.44 + Math.min(plan.adv, 1.2) * 0.3 + pg * 1.5 * tempoK - plr * 0.75 + run + counterBoost * 0.18, { type: 'through', plan });
       }
     }
   }
@@ -147,9 +171,15 @@ export function decide(m, p, tai, press) {
 
   // Conducción / regate
   const dr = bestDribble(m, p, press);
-  let ds = 0.38 + dr.space * 0.03 + (p.a.regate - 75) * 0.004 + dr.cos * 0.1 - press * 0.18 - tac.tempo * 0.06;
+  let ds = 0.38 + dr.space * 0.03 + (p.a.regate - 75) * 0.004 + dr.cos * 0.1 - press * 0.18 - tac.tempo * 0.06 + counterBoost * 0.08;
   if (u < -HL + 30) ds -= 0.1;
-  consider(ds, { type: 'dribble', dx: dr.dx, dz: dr.dz, sprint: dr.space > 7 && dr.cos > 0.3 && p.stamina > 0.28, feint: press > 0.7 && dr.space > 3 });
+  consider(ds, {
+    type: 'dribble',
+    dx: dr.dx,
+    dz: dr.dz,
+    sprint: (dr.space > 7 || counterBoost > 0.45) && dr.cos > 0.3 && p.stamina > 0.28,
+    feint: (press > 0.7 || (dr.feintUrgency || 0) > 0.58) && dr.space > 3,
+  });
 
   return best;
 }

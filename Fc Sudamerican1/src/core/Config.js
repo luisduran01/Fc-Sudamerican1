@@ -27,6 +27,8 @@ export const BALL = {
   MAGNUS_3D: 0.032,   // acoplamiento (ω × v) desde velocidad angular en rad/s
   LIFT: 0.25,         // sustentación o caída por topspin
   SPIN_DECAY: 0.46,
+  ROLL_CURL: 0.085,   // curvatura al rodar con efecto
+  BOUNCE_SPIN_TRANSFER: 0.24, // transferencia de spin lateral en el bote
 };
 
 export const TURF_CONDITIONS = {
