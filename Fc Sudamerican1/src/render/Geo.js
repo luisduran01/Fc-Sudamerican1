@@ -341,22 +341,23 @@ export function unitForearm() {
   ], 10, true, true);
 }
 
-/** Mano o guante de portero anatómico (pulgar + dedos). */
+/** Mano o guante de portero anatómico (muñeca, palma, pulgar y dedos articulados). */
 export function unitHand(glove = false) {
   const b = new MeshBuilder();
   if (glove) {
     b.color(0.16, 0.18, 0.22, 0);
-    b.cylinder(0, -0.12, 0, 0.96, 0.36, 10, 0.98, true);
+    b.cylinder(0, -0.14, 0, 0.96, 0.36, 10, 0.98, true);
     b.color(1, 1, 1, 1);
-    b.sphere(0, -0.52, 0.04, 0.98, 0.64, 0.62, 10, 6);
-    b.sphere(0, -0.92, 0.06, 0.92, 0.42, 0.48, 8, 5);
-    b.sphere(0.86, -0.45, 0.28, 0.34, 0.38, 0.28, 6, 5);
+    b.sphere(0, -0.52, 0.04, 0.98, 0.62, 0.58, 10, 6);
+    b.sphere(0, -0.92, 0.08, 0.92, 0.44, 0.44, 8, 5);
+    b.sphere(0.62, -0.46, 0.38, 0.34, 0.36, 0.30, 6, 5);
   } else {
-    b.color(1, 1, 1, 1);
-    b.sphere(0, -0.42, 0.02, 0.88, 0.52, 0.48, 8, 6);
-    b.color(0.95, 0.95, 0.95, 1);
-    b.sphere(0, -0.82, 0.04, 0.78, 0.36, 0.38, 8, 5);
-    b.sphere(0.76, -0.42, 0.22, 0.28, 0.32, 0.24, 6, 5);
+    b.color(0.96, 0.96, 0.96, 1);
+    b.sphere(0, -0.34, 0.02, 0.88, 0.46, 0.44, 10, 6); // palma
+    b.color(0.93, 0.93, 0.93, 1);
+    b.sphere(0, -0.76, 0.08, 0.78, 0.42, 0.34, 8, 5);  // dedos agrupados
+    b.sphere(0, -1.04, 0.14, 0.62, 0.24, 0.26, 8, 4);  // punta de dedos
+    b.sphere(0.56, -0.38, 0.34, 0.28, 0.32, 0.26, 6, 5); // pulgar adelantado
   }
   return b.data();
 }

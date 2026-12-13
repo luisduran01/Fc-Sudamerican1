@@ -130,7 +130,8 @@ export class TeamAI {
     this.computeShape();
     if (!mine && theirs && m.live && this.trapCd <= 0 && this.dynLine > 0.52 && this.dynPress > 0.48
       && ball.owner && ball.owner.team === opp && this.ballU > -18 && this.ballU < 12
-      && (!m.userTeam || m.userTeam !== team)) {
+      && (!m.userTeam || m.userTeam !== team)
+      && (!m.remoteTeam || m.remoteTeam !== team)) {
       if ((this.offsideTrapSuggested && m.rng.next() < 0.85 * dt) || (ball.owner.speed < 3.6 && m.rng.next() < 0.22 * dt)) {
         this.offsideTrapT = 2.4;
         this.trapCd = 16;
@@ -141,7 +142,7 @@ export class TeamAI {
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (p.isGK) continue;
-      if (p === m.controlled && !m.assist(p)) continue;
+      if ((p === m.controlled || p === m.remoteControlled) && !m.assist(p)) continue;
       this.steer(p, dt);
     }
   }
@@ -291,7 +292,8 @@ export class TeamAI {
     this.second = null;
     this.pressers.length = 0;
     const poss = m.possession;
-    const userHere = m.controlled && m.controlled.team === team ? m.controlled : null;
+    const userHere = (m.controlled && m.controlled.team === team) ? m.controlled
+      : (m.remoteControlled && m.remoteControlled.team === team) ? m.remoteControlled : null;
 
     if (!m.live) {
       // Balón parado: nadie lo persigue, todos vuelven a su sitio
@@ -467,6 +469,17 @@ export class TeamAI {
     const m = this.m, ball = m.ball, team = this.team, dir = team.dir, prof = team.profile;
     const ai = p.ai;
     if (p.state !== 'free') return;
+
+    // Nunca invadir al jugador humano controlado (solo asistencia suave al recibir un pase)
+    const isHuman = p === m.controlled || p === m.remoteControlled;
+    if (isHuman) {
+      if (!m.assist(p)) return;
+      const ic = ai.icept;
+      const dIcept = Math.hypot(ic.x - p.x, ic.z - p.z);
+      const easyReceive = ball.passTarget === p && dIcept < 2.2;
+      this.goTo(p, ic.x, ic.z, !easyReceive, easyReceive ? 1.35 : 0.9);
+      return;
+    }
 
     // 1. Lleva el balón
     if (ball.owner === p) {

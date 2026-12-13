@@ -152,6 +152,9 @@ export class Player {
     this.animVar = animVar;
     if (state !== 'kick' && state !== 'throw') this.pending = null;
     if (state !== 'jump') this.manualJump = false;
+    if (state === 'tackle' || state === 'slide' || state === 'down' || state === 'stun' || state === 'celeb') {
+      this.queued = null;
+    }
   }
 
   place(x, z, facing) {
@@ -396,7 +399,7 @@ export class Player {
       case 'throw': {
         const keep = this.intent.face;
         const releaseDone = !this.pending;
-        const followOut = this.state === 'kick' && releaseDone && p > 0.62;
+        const followOut = this.state === 'kick' && releaseDone && p > 0.54;
         this.intent.face = followOut ? keep : this.kickAngle;
         const isPassKick = this.state === 'kick' && (this.aux === 0 || this.aux === 3 || this.aux === 6);
         const kickLimit = this.state === 'throw' ? 0 : isPassKick ? (releaseDone ? 0.92 : 0.74) : 0.6;
@@ -415,7 +418,7 @@ export class Player {
           this.pending = null;
           fn();
         }
-        if (this.state === 'kick' && this.quickPassFollow && releaseDone && p > 0.66) {
+        if (this.state === 'kick' && this.quickPassFollow && releaseDone && p > 0.84) {
           this.y = 0;
           this.quickPassFollow = false;
           this.setState('free');

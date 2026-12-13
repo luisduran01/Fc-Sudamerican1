@@ -25,7 +25,17 @@ app.get('/', (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+server.on('connection', (socket) => {
+  socket.setNoDelay(true);
+});
+const wss = new WebSocketServer({ server, path: '/ws', perMessageDeflate: false });
+
+const VALID_ACTIONS = new Set([
+  'up', 'down', 'left', 'right', 'sprint', 'pass', 'through', 'shoot',
+  'powerShot', 'outsideShot', 'lob', 'chip', 'shield', 'feint', 'skill',
+  'switch', 'callRun', 'jump', 'oneTwo', 'gkRush', 'mentDown', 'mentUp',
+  'offsideTrap', 'teamPress', 'tacticPreset', 'resetDrill',
+]);
 
 class ServerInput {
   constructor() {
@@ -39,13 +49,35 @@ class ServerInput {
     this._move = { x: 0, z: 0 };
     this._rsDir = { x: 0, z: 0 };
     this._rsSkill = false;
+    this.lastSeq = 0;
   }
 
   apply(msg) {
     if (!msg) return;
-    if (Array.isArray(msg.keys)) this.keys = new Set(msg.keys);
-    if (Array.isArray(msg.pressed)) for (const a of msg.pressed) this.pressedQ.add(a);
-    if (Array.isArray(msg.released)) for (const a of msg.released) this.releasedQ.add(a);
+    if (typeof msg.seq === 'number' && Number.isFinite(msg.seq)) {
+      if (msg.seq < this.lastSeq) return;
+      this.lastSeq = msg.seq;
+    }
+    if (Array.isArray(msg.keys)) {
+      const next = new Set();
+      for (let i = 0; i < msg.keys.length && i < 24; i++) {
+        const a = msg.keys[i];
+        if (VALID_ACTIONS.has(a)) next.add(a);
+      }
+      this.keys = next;
+    }
+    if (Array.isArray(msg.pressed)) {
+      for (let i = 0; i < msg.pressed.length && i < 16; i++) {
+        const a = msg.pressed[i];
+        if (VALID_ACTIONS.has(a)) this.pressedQ.add(a);
+      }
+    }
+    if (Array.isArray(msg.released)) {
+      for (let i = 0; i < msg.released.length && i < 16; i++) {
+        const a = msg.released[i];
+        if (VALID_ACTIONS.has(a)) this.releasedQ.add(a);
+      }
+    }
     if (Array.isArray(msg.mv) && msg.mv.length >= 2) {
       const mx = Number(msg.mv[0]) || 0;
       const mz = Number(msg.mv[1]) || 0;
@@ -57,8 +89,8 @@ class ServerInput {
       this.padUsing = !!msg.pad;
     }
     if (Array.isArray(msg.rs) && msg.rs.length >= 2) {
-      this._rsDir.x = Number(msg.rs[0]) || 0;
-      this._rsDir.z = Number(msg.rs[1]) || 0;
+      this._rsDir.x = Math.max(-1, Math.min(1, Number(msg.rs[0]) || 0));
+      this._rsDir.z = Math.max(-1, Math.min(1, Number(msg.rs[1]) || 0));
       this._rsSkill = true;
     }
   }
@@ -69,6 +101,7 @@ class ServerInput {
     this.releasedQ.clear();
     this.mv = [0, 0];
     this._rsSkill = false;
+    this.lastSeq = 0;
   }
 
   down(a) { return this.enabled && this.keys.has(a); }
@@ -174,6 +207,7 @@ function broadcastRoom(r, msg) {
 
 function stopMatchLoop(r) {
   if (r.timer) {
+    clearTimeout(r.timer);
     clearInterval(r.timer);
     r.timer = null;
   }
@@ -336,11 +370,17 @@ function startMatchInRoom(r) {
 
   let lastHr = process.hrtime.bigint();
   let acc = 0;
+  let lastStatsKey = '';
+  let lastScorersLen = -1;
+  const STEP_NS = BigInt(Math.round(SIM_DT * 1e9));
+  let nextTickHr = lastHr + STEP_NS;
 
-  r.timer = setInterval(() => {
+  const canSendSnap = (ws) => ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 65536;
+
+  const tickLoop = () => {
     if (!r.match) return;
     const nowHr = process.hrtime.bigint();
-    const elapsed = Math.min(0.1, Number(nowHr - lastHr) / 1e9);
+    const elapsed = Math.min(0.08, Math.max(0, Number(nowHr - lastHr) / 1e9));
     lastHr = nowHr;
     acc += elapsed;
 
@@ -355,7 +395,7 @@ function startMatchInRoom(r) {
     }
     if (stepped === 4) acc = 0;
 
-    if (stepped > 0 && (r.tickCount % 2 === 0 || r.eventQueue.length > 0)) {
+    if (stepped > 0) {
       m.writeFrame(r.frameBuf, 0);
       const frame = new Array(FRAME_SIZE);
       for (let i = 0; i < FRAME_SIZE; i++) frame[i] = Math.round(r.frameBuf[i] * 1000) / 1000;
@@ -375,8 +415,14 @@ function startMatchInRoom(r) {
         if (t) pt1 = idx(t);
       }
 
+      const s0 = m.teams[0].stats, s1 = m.teams[1].stats;
+      const statsKey = `${s0.shots},${s0.onTarget},${s0.passes},${s0.passesOk},${s0.tackles},${s0.fouls},${s0.corners},${s0.offsides}|${s1.shots},${s1.onTarget},${s1.passes},${s1.passesOk},${s1.tackles},${s1.fouls},${s1.corners},${s1.offsides}|${Math.round(s0.possT)},${Math.round(s1.possT)}`;
+
       const payload = {
         type: 'match:snapshot',
+        seq: r.tickCount,
+        stepped,
+        stMs: Math.round(m.clock * 1000),
         frame,
         clock: Math.round(m.clock * 1000) / 1000,
         time: Math.round(m.time * 1000) / 1000,
@@ -392,26 +438,49 @@ function startMatchInRoom(r) {
         hero: idx(m.celebHero),
         pt0,
         pt1,
+        ack0: r.host ? r.host.input.lastSeq : 0,
+        ack1: r.guest ? r.guest.input.lastSeq : 0,
         ch0: m.user && m.user.charge ? { type: m.user.charge.type, power: Math.round(m.user.power * 100) / 100, kind: m.user.lastKind, perfect: !!m.user.inSweetSpot } : null,
         ch1: m.remoteUser && m.remoteUser.charge ? { type: m.remoteUser.charge.type, power: Math.round(m.remoteUser.power * 100) / 100, kind: m.remoteUser.lastKind, perfect: !!m.remoteUser.inSweetSpot } : null,
         sp: m.setPiece ? { type: m.setPiece.type, side: m.setPiece.team.side, taker: idx(m.setPiece.taker), intro: !!m.setPiece.intro, direct: !!m.setPiece.direct, bx: m.setPiece.bx, bz: m.setPiece.bz } : null,
         momentum: Math.round(m.momentum * 1000) / 1000,
         adv: !!m.advantage,
-        shootout: m.shootout ? {
+        events: r.eventQueue.splice(0),
+      };
+      if (m.shootout) {
+        payload.shootout = {
           round: m.shootout.round,
           turn: m.shootout.turn,
           score: m.shootout.score,
           kicks: m.shootout.kicks,
           takerShort: m.shootout.taker ? m.shootout.taker.data.short : '',
-        } : null,
-        poss: [Math.round(m.teams[0].stats.possT * 10) / 10, Math.round(m.teams[1].stats.possT * 10) / 10],
-        stats: [m.teams[0].stats, m.teams[1].stats],
-        scorers: m.scorers.map((s) => ({ side: s.team.side, short: s.scorer.data.short, minute: s.minute, own: !!s.own })),
-        events: r.eventQueue.splice(0),
-      };
-      broadcastRoom(r, payload);
+        };
+      }
+      if (statsKey !== lastStatsKey) {
+        lastStatsKey = statsKey;
+        payload.stats = [s0, s1];
+      }
+      if (m.scorers.length !== lastScorersLen) {
+        lastScorersLen = m.scorers.length;
+        payload.scorers = m.scorers.map((s) => ({ side: s.team.side, short: s.scorer.data.short, minute: s.minute, own: !!s.own }));
+      }
+      const raw = JSON.stringify(payload);
+      const hasEvents = payload.events.length > 0;
+      if (r.host && r.host.ws && r.host.ws.readyState === WebSocket.OPEN && (hasEvents || canSendSnap(r.host.ws))) {
+        r.host.ws.send(raw);
+      }
+      if (r.guest && r.guest.ws && r.guest.ws.readyState === WebSocket.OPEN && (hasEvents || canSendSnap(r.guest.ws))) {
+        r.guest.ws.send(raw);
+      }
     }
-  }, 16);
+
+    nextTickHr += STEP_NS;
+    const nowAfter = process.hrtime.bigint();
+    if (nextTickHr < nowAfter - STEP_NS * 2n) nextTickHr = nowAfter + STEP_NS;
+    const waitMs = Math.max(1, Math.floor(Number(nextTickHr - nowAfter) / 1e6));
+    r.timer = setTimeout(tickLoop, waitMs);
+  };
+  r.timer = setTimeout(tickLoop, 16);
 }
 
 function leaveRoom(ws) {
@@ -442,9 +511,13 @@ function leaveRoom(ws) {
   broadcastRoomsList();
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  req?.socket?.setNoDelay?.(true);
+  ws._socket?.setNoDelay?.(true);
   ws._roomId = null;
   ws._role = null;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
 
   send(ws, { type: 'hello', serverTime: Date.now() });
 
@@ -653,6 +726,19 @@ wss.on('connection', (ws) => {
     leaveRoom(ws);
   });
 });
+
+const wsHeartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      leaveRoom(ws);
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    try { ws.ping(); } catch { /* noop */ }
+  }
+}, 15000);
+wsHeartbeat.unref?.();
 
 server.listen(port, '0.0.0.0', () => {
   console.log(`FC Sudamerican1 server listening on http://0.0.0.0:${port}`);

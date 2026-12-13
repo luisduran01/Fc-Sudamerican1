@@ -1065,6 +1065,106 @@ napi_value js_solve_ball_spin_recovery(napi_env env, napi_callback_info info) {
   return make_undef(env);
 }
 
+napi_value js_solve_locomotion_gait_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 19;
+  napi_value args[19];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out32 = get_f64_ptr(env, args[17], 32);
+  double* extra4 = get_f64_ptr(env, args[18], 4);
+  if (!out32 || !extra4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=32) & Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_locomotion_gait_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]), get_double(env, args[3]),
+    get_double(env, args[4]), get_double(env, args[5]), get_double(env, args[6]),
+    get_double(env, args[7]), get_double(env, args[8]), get_double(env, args[9]),
+    get_double(env, args[10]), get_double(env, args[11]),
+    get_bool(env, args[12]), get_bool(env, args[13]), get_bool(env, args[14]), get_bool(env, args[15]), get_bool(env, args[16]),
+    out32, extra4
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_jump_airborne_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 6;
+  napi_value args[6];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out32 = get_f64_ptr(env, args[4], 32);
+  double* extra4 = get_f64_ptr(env, args[5], 4);
+  if (!out32 || !extra4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=32) & Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_jump_airborne_pro(
+    get_double(env, args[0]), get_int(env, args[1]), get_int(env, args[2]), get_double(env, args[3]),
+    out32, extra4
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_kick_biomechanics_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 6;
+  napi_value args[6];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out32 = get_f64_ptr(env, args[4], 32);
+  double* extra4 = get_f64_ptr(env, args[5], 4);
+  if (!out32 || !extra4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=32) & Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_kick_biomechanics_pro(
+    get_double(env, args[0]), get_int(env, args[1]), get_int(env, args[2]), get_double(env, args[3]),
+    out32, extra4
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_pass_kinematics_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 6;
+  napi_value args[6];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out32 = get_f64_ptr(env, args[4], 32);
+  double* extra4 = get_f64_ptr(env, args[5], 4);
+  if (!out32 || !extra4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=32) & Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_pass_kinematics_pro(
+    get_double(env, args[0]), get_int(env, args[1]), get_int(env, args[2]), get_double(env, args[3]),
+    out32, extra4
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_tackle_kinematics_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out32 = get_f64_ptr(env, args[7], 32);
+  double* extra4 = get_f64_ptr(env, args[8], 4);
+  if (!out32 || !extra4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=32) & Float64Array(>=4)"); return nullptr; }
+  fc_physics::solve_tackle_kinematics_pro(
+    get_double(env, args[0]), get_int(env, args[1]), get_int(env, args[2]), get_int(env, args[3]),
+    get_int(env, args[4]), get_double(env, args[5]), get_double(env, args[6]),
+    out32, extra4
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_limb_spring_ik_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 17;
+  napi_value args[17];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const double* target32 = get_f64_ptr(env, args[0], 32);
+  double* state32 = get_f64_ptr(env, args[1], 32);
+  double* spring16 = get_f64_ptr(env, args[2], 16);
+  const double* extra4 = get_f64_ptr(env, args[3], 4);
+  double* out32 = get_f64_ptr(env, args[15], 32);
+  double* ikOut4 = get_f64_ptr(env, args[16], 4);
+  if (!target32 || !state32 || !spring16 || !extra4 || !out32 || !ikOut4) {
+    napi_throw_type_error(env, nullptr, "Expected Float64Array pose/spring/IK buffers");
+    return nullptr;
+  }
+  fc_physics::solve_limb_spring_ik_pro(
+    target32, state32, spring16, extra4,
+    get_double(env, args[4]), get_double(env, args[5]),
+    get_int(env, args[6]), get_int(env, args[7]), get_int(env, args[8]),
+    get_bool(env, args[9]), get_double(env, args[10]), get_double(env, args[11]),
+    get_int(env, args[12]), get_double(env, args[13]), get_bool(env, args[14]),
+    out32, ikOut4
+  );
+  return make_undef(env);
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor desc[] = {
     { "stepBall", nullptr, js_step_ball, nullptr, nullptr, nullptr, napi_default, nullptr },
@@ -1125,6 +1225,12 @@ napi_value Init(napi_env env, napi_value exports) {
     { "solveInjuryTimeUrgency", nullptr, js_solve_injury_time_urgency, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "evalNetRipplesImpulse", nullptr, js_eval_net_ripples_impulse, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "solveBallSpinRecovery", nullptr, js_solve_ball_spin_recovery, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveLocomotionGaitPro", nullptr, js_solve_locomotion_gait_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveJumpAirbornePro", nullptr, js_solve_jump_airborne_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveKickBiomechanicsPro", nullptr, js_solve_kick_biomechanics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solvePassKinematicsPro", nullptr, js_solve_pass_kinematics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveTackleKinematicsPro", nullptr, js_solve_tackle_kinematics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveLimbSpringIkPro", nullptr, js_solve_limb_spring_ik_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
   };
   napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
   return exports;

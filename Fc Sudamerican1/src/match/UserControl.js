@@ -202,8 +202,12 @@ export class UserControl {
     // Presión del 2.º jugador: R1/RB en mando o Y/ALT en teclado
     m.ais[p.team.side].teammatePress = !attacking && (isPad ? padDown('feint') : inp.down('through'));
 
-    if (attacking) this.attackInput(p, taking, dt, superCanceled, isPad, padDown);
-    else this.defenseInput(p);
+    if (attacking) {
+      this.attackInput(p, taking, dt, superCanceled, isPad, padDown);
+    } else {
+      if (m.possession && m.possession !== p.team && p.queued && b.owner) p.queued = null;
+      this.defenseInput(p);
+    }
     inp.endStep();
   }
 
@@ -402,24 +406,28 @@ export class UserControl {
     const m = this.m, inp = this.input, mv = inp.move, b = m.ball;
     this.charge = null;
     const dBall = Math.hypot(b.x - p.x, b.z - p.z);
-    const aerial = !b.owner && b.y > 1.22 && dBall < 4.8;
+    const aerial = !b.owner && b.y > 1.22 && dBall < 3.6;
+    const c = b.owner;
+    const shotBlock = !!(c && c.team !== p.team && c.state === 'kick' && Math.hypot(c.x - p.x, c.z - p.z) < 3.4);
 
     if (inp.pressed('lob')) {
-      p.queued = { type: 'lob', power: 0.68, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
-      if (!b.owner && (b.y > 1.05 || b.vy > 1.2) && dBall < 5.5) this.tryManualJump(p, mv.x, mv.z);
+      if (!b.owner && dBall < 3.6 && (b.y > 1.05 || b.vy > 1.2)) {
+        p.queued = { type: 'lob', power: 0.68, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
+        this.tryManualJump(p, mv.x, mv.z);
+      } else {
+        Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield'), shotBlock });
+      }
     }
     if (aerial) {
       if (inp.pressed('pass')) {
-        p.queued = { type: 'pass', power: 0.55, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
+        p.queued = { type: 'pass', power: 0.55, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
         this.tryManualJump(p, mv.x, mv.z);
       } else if (inp.pressed('shoot')) {
-        p.queued = { type: 'lob', power: 0.82, finesse: false, x: mv.x, z: mv.z, t: 0.92 };
+        p.queued = { type: 'lob', power: 0.82, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
         this.tryManualJump(p, mv.x, mv.z);
       }
       return;
     }
-    const c = b.owner;
-    const shotBlock = !!(c && c.team !== p.team && c.state === 'kick' && Math.hypot(c.x - p.x, c.z - p.z) < 3.4);
     if (inp.pressed('pass')) Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield'), shotBlock });
     else if (inp.pressed('shoot')) Act.startTackle(m, p, true, mv.x, mv.z, { shotBlock });
   }
@@ -427,14 +435,17 @@ export class UserControl {
   fire(p, type, power, finesse, style = '', perfect = false, extra = {}) {
     const m = this.m, ball = m.ball, mv = this.input.move;
     if (!this.canPlay(p)) {
-      p.queued = {
-        type, power, finesse, style, perfect,
-        driven: !!extra.driven,
-        dink: !!extra.dink, drivenCross: !!extra.drivenCross,
-        oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
-        x: mv.x, z: mv.z, t: 0.96,
-      };
       const dBall = Math.hypot(ball.x - p.x, ball.z - p.z);
+      const looseOrOwnTeam = !ball.owner || ball.owner.team === p.team;
+      if (looseOrOwnTeam && dBall < 10.5) {
+        p.queued = {
+          type, power, finesse, style, perfect,
+          driven: !!extra.driven,
+          dink: !!extra.dink, drivenCross: !!extra.drivenCross,
+          oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
+          x: mv.x, z: mv.z, t: 0.38,
+        };
+      }
       if (!ball.owner && (ball.y > 1.15 || ball.vy > 1.4) && dBall < 4.5 && p.state === 'free') {
         this.tryManualJump(p, mv.x, mv.z);
       }

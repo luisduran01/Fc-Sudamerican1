@@ -80,7 +80,7 @@ export class Match {
     const diff = DIFFICULTIES[o.difficulty] || DIFFICULTIES.normal;
     const kits = resolveKits(o.home, o.away, o.homeKit, o.awayKit);
     this.kits = kits;
-    const prof = (side) => (o.profiles ? DIFFICULTIES[o.profiles[side]] : o.userSide === side ? TEAMMATE_PROFILE : diff);
+    const prof = (side) => (o.profiles ? DIFFICULTIES[o.profiles[side]] : (o.userSide === side || o.remoteSide === side) ? TEAMMATE_PROFILE : diff);
     this.teams = [
       new Team(o.home, 0, o.homeTactics, kits.home, kits.homeGk, prof(0)),
       new Team(o.away, 1, o.awayTactics, kits.away, kits.awayGk, prof(1)),
@@ -247,7 +247,11 @@ export class Match {
     if (!this.userTeam) { this.controlled = null; return; }
     if (!p || p.team !== this.userTeam || p.sentOff) p = this.bestToControl(null);
     if (this.controlled !== p) {
-      if (this.controlled) this.controlled.shielding = false;
+      if (this.controlled) {
+        this.controlled.shielding = false;
+        this.controlled.agile = false;
+        this.controlled.queued = null;
+      }
       this.controlled = p;
       this.emit('controlChange', { player: p });
     }
@@ -257,7 +261,11 @@ export class Match {
     if (!this.remoteTeam) { this.remoteControlled = null; return; }
     if (!p || p.team !== this.remoteTeam || p.sentOff) p = this.bestToControl(null, this.remoteTeam);
     if (this.remoteControlled !== p) {
-      if (this.remoteControlled) this.remoteControlled.shielding = false;
+      if (this.remoteControlled) {
+        this.remoteControlled.shielding = false;
+        this.remoteControlled.agile = false;
+        this.remoteControlled.queued = null;
+      }
       this.remoteControlled = p;
       this.emit('remoteControlChange', { player: p });
     }
@@ -429,9 +437,12 @@ export class Match {
     if (this.rules.onTouch(p)) return;
     if (p.queued) {
       const u = this.user && p === this.controlled ? this.user : (this.remoteUser && p === this.remoteControlled ? this.remoteUser : null);
-      if (u) {
+      const fromOpponent = !!(kteam && kteam !== p.team);
+      if (u && (!fromOpponent || p.queued.t > 0.12)) {
         this.giveBall(p, false);
         if (u.fireQueued(p)) return;
+      } else {
+        p.queued = null;
       }
     }
     const rel = Math.hypot(b.vx - p.vx, b.vy, b.vz - p.vz);

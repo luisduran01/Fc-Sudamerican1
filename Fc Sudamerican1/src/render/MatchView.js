@@ -103,6 +103,7 @@ export class MatchView {
     this.prevStates = new Int8Array(ENTITIES);
     this.kin = Array.from({ length: ENTITIES }, () => ({
       has: false, x: 0, z: 0, facing: 0, fwd: 1, lat: 0, turn: 0, accel: 0, prevSp: 0,
+      prevY: 0, wasAir: false, landImpact: 0, prevState: 0,
     }));
 
     // Sombras de contacto y marcas sobre el césped
@@ -212,6 +213,13 @@ export class MatchView {
     if (!this.hasPrev) { this.prev.set(this.cur); this.hasPrev = true; }
   }
 
+  /** Asigna directamente dos fotogramas de red para interpolación por tiempo real. */
+  setOnlineFrames(frameA, frameB) {
+    this.prev.set(frameA);
+    this.cur.set(frameB);
+    this.hasPrev = true;
+  }
+
   /** Reacción del público: valores 0..1 para afición local y visitante. */
   excite(home, away, hold = 0) {
     this.exciteTarget[0] = home;
@@ -229,20 +237,25 @@ export class MatchView {
 
   interpolate(alpha) {
     const a = this.prev, b = this.cur, f = this.f;
-    f[0] = lerp(a[0], b[0], alpha); f[1] = lerp(a[1], b[1], alpha); f[2] = lerp(a[2], b[2], alpha);
+    const extAlpha = Math.max(0, Math.min(1.25, alpha));
+    const clampedAlpha = Math.max(0, Math.min(1, alpha));
+    const ballJump = Math.abs(b[0] - a[0]) > 4 || Math.abs(b[2] - a[2]) > 4;
+    const bt = ballJump ? 1 : extAlpha;
+    f[0] = lerp(a[0], b[0], bt); f[1] = Math.max(0.11, lerp(a[1], b[1], bt)); f[2] = lerp(a[2], b[2], bt);
     for (let e = 0, k = HEADER; e < ENTITIES; e++, k += STRIDE) {
       const sa = a[k + 6], sb = b[k + 6];
       f[k + 6] = sb;
       if (sb < 0) continue;
       const jump = sa < 0 || Math.abs(b[k] - a[k]) > 3 || Math.abs(b[k + 2] - a[k + 2]) > 3; // recolocación
-      const t = jump ? 1 : alpha;
+      const t = jump ? 1 : extAlpha;
+      const tc = jump ? 1 : clampedAlpha;
       f[k] = lerp(a[k], b[k], t);
-      f[k + 1] = lerp(a[k + 1], b[k + 1], t);
+      f[k + 1] = Math.max(0, lerp(a[k + 1], b[k + 1], tc));
       f[k + 2] = lerp(a[k + 2], b[k + 2], t);
-      f[k + 3] = lerpAngle(a[k + 3], b[k + 3], t);
-      f[k + 4] = lerp(a[k + 4], b[k + 4], t);
-      f[k + 5] = lerp(a[k + 5], b[k + 5], t);
-      f[k + 7] = sa === sb && b[k + 7] >= a[k + 7] ? lerp(a[k + 7], b[k + 7], t) : b[k + 7];
+      f[k + 3] = lerpAngle(a[k + 3], b[k + 3], tc);
+      f[k + 4] = lerp(a[k + 4], b[k + 4], tc);
+      f[k + 5] = lerp(a[k + 5], b[k + 5], tc);
+      f[k + 7] = sa === sb && b[k + 7] >= a[k + 7] ? lerp(a[k + 7], b[k + 7], tc) : b[k + 7];
       f[k + 8] = b[k + 8];
     }
     return f;
@@ -278,6 +291,7 @@ export class MatchView {
         kin.has = true;
         kin.x = x; kin.z = z; kin.facing = facing;
         kin.fwd = 1; kin.lat = 0; kin.turn = 0; kin.accel = 0; kin.prevSp = sp;
+        kin.prevY = y; kin.wasAir = false; kin.landImpact = 0; kin.prevState = st;
       } else {
         const simDx = b[k] - a[k], simDz = b[k + 2] - a[k + 2];
         const simDist = Math.hypot(simDx, simDz);
@@ -291,6 +305,15 @@ export class MatchView {
         const dFace = angDiff(kin.facing, facing);
         const rawTurn = dt > 0.001 ? clamp(dFace / dt, -10, 10) : 0;
         const rawAccel = dt > 0.001 ? clamp((sp - kin.prevSp) / dt, -18, 18) : 0;
+        const vy = dt > 0.001 ? clamp((y - kin.prevY) / dt, -15, 15) : 0;
+        const inAirNow = y > 0.08 || st === 5 || st === 6;
+        if (kin.wasAir && !inAirNow && st !== 5 && st !== 6) {
+          kin.landImpact = clamp(Math.max(0.75, -vy * 0.25), 0.75, 1.55);
+        } else if ((kin.prevState === 5 && st === 0) || (kin.prevState === 6 && st === 4)) {
+          kin.landImpact = Math.max(kin.landImpact, 1.15);
+        } else {
+          kin.landImpact = Math.max(0, kin.landImpact - dt * 5.0);
+        }
         const kKin = 1 - Math.exp(-14 * dt);
         const kTurn = 1 - Math.exp(-11 * dt);
         kin.fwd += (targetFwd - kin.fwd) * kKin;
@@ -298,6 +321,7 @@ export class MatchView {
         kin.turn += (rawTurn - kin.turn) * kTurn;
         kin.accel += (rawAccel - kin.accel) * kTurn;
         kin.x = x; kin.z = z; kin.facing = facing; kin.prevSp = sp;
+        kin.prevY = y; kin.wasAir = inAirNow; kin.prevState = st;
       }
       const bdx = bx0 - x, bdz = bz0 - z;
       const ballDist = Math.hypot(bdx, bdz);
@@ -315,6 +339,7 @@ export class MatchView {
         ballPitch,
         ballDist,
         cutForce,
+        landImpact: kin.landImpact,
         windX,
         windZ,
         seed: e,

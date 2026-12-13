@@ -55,6 +55,11 @@ export class Game {
     this.local2p = false;
     this.onlineMeta = null;
     this.onlineSnapAt = 0;
+    this.onlineLastSeq = 0;
+    this.onlineSnaps = [];
+    this.onlineClockOffset = null;
+    this.onlineInterpDelay = 22;
+    this.onlineJitter = 0;
     this.onlineMvp = null;
     this.mode = 'splash';
     this.match = null;
@@ -212,6 +217,11 @@ export class Game {
     this.paused = false;
     this.onlineMeta = null;
     this.onlineMvp = null;
+    this.onlineLastSeq = 0;
+    this.onlineSnaps = [];
+    this.onlineClockOffset = null;
+    this.onlineInterpDelay = 22;
+    this.onlineJitter = 0;
     this.trailGoldT = 0;
     this.onlineSpray = null;
     this.halftimeBehind = false;
@@ -391,6 +401,11 @@ export class Game {
     this.acc = 0;
     this.introT = 0;
     this.onlineSnapAt = performance.now();
+    this.onlineLastSeq = 0;
+    this.onlineSnaps = [];
+    this.onlineClockOffset = null;
+    this.onlineInterpDelay = 22;
+    this.onlineJitter = 0;
     this.input.reset();
     this.input.enabled = true;
     this.audio.music(null);
@@ -405,6 +420,8 @@ export class Game {
   applyOnlineSnapshot(s) {
     const m = this.match, view = this.view;
     if (!m || !view || this.mode !== 'match') return;
+    if (s.seq && s.seq <= this.onlineLastSeq) return;
+    if (s.seq) this.onlineLastSeq = s.seq;
 
     const prevState = m.state;
     m.clock = s.clock;
@@ -463,15 +480,32 @@ export class Game {
     };
 
     if (Array.isArray(s.frame)) {
-      view.pushFrame(s.frame);
+      const now = performance.now();
+      const stMs = Number.isFinite(s.stMs) ? s.stMs : Math.round((s.clock || 0) * 1000);
+      const rawOffset = now - stMs;
+      if (this.onlineClockOffset === null || Math.abs(rawOffset - this.onlineClockOffset) > 160) {
+        this.onlineClockOffset = rawOffset;
+        this.onlineJitter = 0;
+      } else {
+        const err = Math.abs(rawOffset - this.onlineClockOffset);
+        this.onlineJitter = this.onlineJitter * 0.85 + err * 0.15;
+        // Sigue suavemente la deriva de reloj o picos mínimos de llegada sin saltar
+        this.onlineClockOffset += (rawOffset - this.onlineClockOffset) * (rawOffset < this.onlineClockOffset ? 0.25 : 0.06);
+      }
+      this.onlineInterpDelay = Math.max(18, Math.min(68, 18 + this.onlineJitter * 1.4));
+      this.onlineSnaps.push({ seq: s.seq || 0, stMs, frame: s.frame });
+      if (this.onlineSnaps.length > 14) this.onlineSnaps.splice(0, this.onlineSnaps.length - 14);
+      if (this.onlineSnaps.length === 1) view.pushFrame(s.frame);
+
       m.ball.x = s.frame[0]; m.ball.y = s.frame[1]; m.ball.z = s.frame[2];
       const rep = m.replay;
-      for (let dup = 0; dup < 2; dup++) {
+      const repSteps = Math.max(1, Math.min(3, s.stepped || 1));
+      for (let dup = 0; dup < repSteps; dup++) {
         rep.buf.set(s.frame, rep.head * FRAME_SIZE);
         rep.head = (rep.head + 1) % rep.cap;
         if (rep.count < rep.cap) rep.count++;
       }
-      this.onlineSnapAt = performance.now();
+      this.onlineSnapAt = now;
     }
 
     if (prevState === STATE.INTRO && s.state !== STATE.INTRO) {
@@ -1192,7 +1226,8 @@ export class Game {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
     const elapsed = now - this.last;
-    if (elapsed < this.frameMs - 0.5) return;
+    const minMs = this.frameMs > 25 ? this.frameMs - 2.5 : 13.0;
+    if (elapsed < minMs) return;
     const dt = Math.min(0.1, Math.max(0, elapsed / 1000));
     this.last = now;
     this.time += dt;
@@ -1422,7 +1457,23 @@ export class Game {
         this.audio.crowdSet(0.35 + danger * 0.35);
       }
 
-      const alpha = Math.min(1, (performance.now() - this.onlineSnapAt) / 33.3);
+      let alpha = 1;
+      const snaps = this.onlineSnaps;
+      if (snaps.length >= 2 && this.onlineClockOffset !== null) {
+        const renderStMs = (performance.now() - this.onlineClockOffset) - this.onlineInterpDelay;
+        let idx = 0;
+        while (idx < snaps.length - 2 && snaps[idx + 1].stMs <= renderStMs) idx++;
+        const a = snaps[idx], b = snaps[idx + 1];
+        if (idx > 0) snaps.splice(0, idx);
+        view.setOnlineFrames(a.frame, b.frame);
+        const span = Math.max(1, b.stMs - a.stMs);
+        alpha = Math.max(0, Math.min(1.22, (renderStMs - a.stMs) / span));
+      } else if (snaps.length === 1) {
+        view.setOnlineFrames(snaps[0].frame, snaps[0].frame);
+        alpha = 1;
+      } else {
+        alpha = Math.min(1, (performance.now() - this.onlineSnapAt) / 16.67);
+      }
       const isGuest = this.networkMode === 'guest';
       const meta = this.onlineMeta || {};
       const myPlayer = isGuest ? m.remoteControlled : m.controlled;

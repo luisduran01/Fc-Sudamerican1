@@ -60,6 +60,7 @@ export const P1_KEYMAP = {
   Digit4: 'teamPress',
   Digit5: 'tacticPreset',
   Escape: 'pause',
+  Enter: 'confirm',
 };
 
 export const P2_KEYMAP = {
@@ -259,13 +260,16 @@ export class Input {
     this._rsSkill = false;
     this._prevRawPad = new Uint8Array(20);
     this._lastPadPoll = -1;
+    this._focusedAt = typeof performance !== 'undefined' ? performance.now() : 0;
     this.listeners = [];
     this._down = (e) => this.onKey(e, true);
     this._up = (e) => this.onKey(e, false);
     this._mouseDown = (e) => { if (this.allowMouse && !this.splitMode) this.onMouse(e, true); };
     this._mouseUp = (e) => { if (this.allowMouse && !this.splitMode) this.onMouse(e, false); };
     this._contextMenu = (e) => { if (this.allowMouse) e.preventDefault(); };
+    this._focus = () => { this._focusedAt = typeof performance !== 'undefined' ? performance.now() : 0; };
     this._blur = () => this.reset();
+    this._vis = () => { if (typeof document !== 'undefined' && document.hidden) this.reset(); };
     window.addEventListener('keydown', this._down);
     window.addEventListener('keyup', this._up);
     if (this.allowMouse) {
@@ -273,7 +277,9 @@ export class Input {
       window.addEventListener('mouseup', this._mouseUp);
       window.addEventListener('contextmenu', this._contextMenu);
     }
+    window.addEventListener('focus', this._focus);
     window.addEventListener('blur', this._blur);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this._vis);
   }
 
   applyBindings() {
@@ -380,7 +386,7 @@ export class Input {
     if (!pads) return null;
     const direct = pads[this.padIndex];
     if (direct && direct.connected) return direct;
-    if (this.padIndex === 0) {
+    if (this.padIndex === 0 && !this.splitMode) {
       for (let i = 0; i < pads.length; i++) {
         if (pads[i] && pads[i].connected) return pads[i];
       }
@@ -434,6 +440,11 @@ export class Input {
     if (e.button !== 0 && e.button !== 2) return;
     const t = e.target;
     if (t && t.closest && t.closest('input, textarea, select, label, button, #ui:not([hidden])')) return;
+    if (down) {
+      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      if ((typeof document !== 'undefined' && !document.hasFocus()) || now - this._focusedAt < 220) return;
+      if (t && t.id !== 'gl') return;
+    }
     const code = e.button === 0 ? 'MouseLeft' : 'MouseRight';
     this.onKey({
       code,
@@ -513,8 +524,8 @@ export class Input {
     const rawZ = gp.axes[1] || 0;
     const rawMag = Math.hypot(rawX, rawZ);
     let mx = 0, mz = 0;
-    if (rawMag > 0.18) {
-      const scaled = Math.min(1, (rawMag - 0.18) / 0.82);
+    if (rawMag > 0.20) {
+      const scaled = Math.min(1, (rawMag - 0.20) / 0.80);
       mx = (rawX / rawMag) * scaled;
       mz = (rawZ / rawMag) * scaled;
       this.padUsing = true;
@@ -656,6 +667,8 @@ export class Input {
       window.removeEventListener('mouseup', this._mouseUp);
       window.removeEventListener('contextmenu', this._contextMenu);
     }
+    window.removeEventListener('focus', this._focus);
     window.removeEventListener('blur', this._blur);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this._vis);
   }
 }

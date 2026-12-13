@@ -2284,4 +2284,1091 @@ inline void solve_ball_spin_recovery(double vx, double vy, double vz,
   out[3] = nwx; out[4] = nwy; out[5] = nwz;
 }
 
+// ---------------------------------------------------------------------------
+// 51-56. Full-Body Biomechanical Kinematics & 32-DOF Analytical IK (C++20)
+// out32 layout:
+//  0:thL, 1:thR, 2:knL, 3:knR, 4:hipLz, 5:hipRz, 6:hipYawL, 7:hipYawR,
+//  8:footL, 9:footR, 10:footRollL, 11:footRollR,
+//  12:shLx, 13:shRx, 14:shLz, 15:shRz, 16:shLy, 17:shRy,
+//  18:elL, 19:elR, 20:elRollL, 21:elRollR,
+//  22:wristL, 23:wristR, 24:wristRollL, 25:wristRollR,
+//  26:lean, 27:torsoYaw, 28:roll, 29:head, 30:headYaw, 31:headRoll
+// extra4 layout: [yOff, pitch, hipOff, groundFlag]
+// ---------------------------------------------------------------------------
+[[nodiscard]] constexpr double smoothstep_kin(double e0, double e1, double x) noexcept {
+  const double span = e1 - e0;
+  const double t = span > 1e-9 ? clamp_val((x - e0) / span, 0.0, 1.0) : (x >= e1 ? 1.0 : 0.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+inline void reset_pose32(double* out32, double* extra4) noexcept {
+  for (int i = 0; i < 32; ++i) out32[i] = 0.0;
+  out32[2] = 0.14; out32[3] = 0.14;   // natural relaxed knee bend
+  out32[14] = 0.09; out32[15] = 0.09; // natural shoulder clearance
+  out32[18] = 0.24; out32[19] = 0.24; // natural elbow relax
+  extra4[0] = 0.0; extra4[1] = 0.0; extra4[2] = 0.0; extra4[3] = 1.0;
+}
+
+// 51. Locomotion Biomechanical Gait (Walk / Jog / Sprint / Backpedal / Strafe / Cut / Dribble)
+inline void solve_locomotion_gait_pro(double speed, double phase, double fwdDot, double latDot,
+                                      double turnRate, double accel, double cutForce,
+                                      double ballYaw, double ballPitch, double ballDist,
+                                      double timeSec, double seed, bool dribble, bool agile,
+                                      bool knockOn, bool useDir, bool tired, double* out32, double* extra4) noexcept {
+  reset_pose32(out32, extra4);
+
+  const double wMove = smoothstep_kin(0.12, 1.05, speed);
+  const double wJog = smoothstep_kin(2.00, 4.45, speed);
+  const double wRun = smoothstep_kin(4.90, 7.65, speed);
+  const double burstW = smoothstep_kin(2.6, 7.0, accel) * smoothstep_kin(0.6, 5.2, speed);
+  const double brakeW = smoothstep_kin(-3.0, -9.2, accel) * smoothstep_kin(1.2, 5.4, speed);
+  const double spNorm = clamp_val(speed / 7.5, 0.0, 1.0);
+
+  const double backW = useDir ? smoothstep_kin(-0.14, -0.64, fwdDot) * wMove : 0.0;
+  const double strafeW = useDir ? smoothstep_kin(0.32, 0.78, std::abs(latDot)) * (1.0 - smoothstep_kin(0.50, 0.85, std::abs(fwdDot))) * wMove : 0.0;
+
+  const double legSpan = lerp_val(lerp_val(0.48, 0.78, wJog), 1.06, wRun) * (1.0 + 0.08 * burstW) * (1.0 - 0.50 * strafeW) * (1.0 - 0.24 * backW) * (1.0 - 0.18 * brakeW);
+  const double kneeFlex = lerp_val(lerp_val(0.50, 0.96, wJog), 1.46, wRun) * (1.0 + 0.08 * burstW) * (1.0 - 0.34 * strafeW);
+  const double armSpan = lerp_val(lerp_val(0.36, 0.68, wJog), 1.02, wRun) * (1.0 + 0.14 * burstW) * (1.0 - 0.42 * strafeW) * (1.0 - 0.28 * backW);
+  const double elBase = lerp_val(0.26, lerp_val(lerp_val(0.66, 1.16, wJog), 1.54, wRun), wMove) + 0.16 * burstW - 0.20 * brakeW;
+  const double armElSwing = 0.28 * wMove * (0.45 + 0.55 * wRun);
+
+  const double s = std::sin(phase);
+  const double c = std::cos(phase);
+  const double sDir = s * (1.0 - 1.76 * backW);
+  const double cDir = c * (1.0 - 1.56 * backW);
+
+  // Smooth C1/C2 leg phase envelopes (eliminating sharp half-wave kinks)
+  const double swingL = 0.5 * (cDir + std::sqrt(cDir * cDir + 0.04));
+  const double swingR = 0.5 * (-cDir + std::sqrt(cDir * cDir + 0.04));
+  const double stanceL = 0.5 * (sDir + std::sqrt(sDir * sDir + 0.05)) * std::max(0.0, -cDir * 0.5 + 0.5);
+  const double stanceR = 0.5 * (-sDir + std::sqrt(sDir * sDir + 0.05)) * std::max(0.0, cDir * 0.5 + 0.5);
+  const double toeOffL = std::max(0.0, -sDir) * std::max(0.0, -cDir);
+  const double toeOffR = std::max(0.0, sDir) * std::max(0.0, cDir);
+
+  // Asymmetric hip drive (greater forward drive than rear extension at sprint)
+  const double fwdBiasL = sDir > 0.0 ? sDir * (1.0 + 0.12 * wRun) : sDir * (1.0 - 0.08 * wRun);
+  const double fwdBiasR = -sDir > 0.0 ? -sDir * (1.0 + 0.12 * wRun) : -sDir * (1.0 - 0.08 * wRun);
+
+  double thL = fwdBiasL * legSpan * wMove;
+  double thR = fwdBiasR * legSpan * wMove;
+  const double stanceYield = (0.14 * wJog + 0.17 * wRun) * (1.0 - backW * 0.5);
+  double knL = 0.09 + (kneeFlex * swingL + stanceYield * stanceL + 0.16 * backW * std::max(0.0, -sDir) + 0.26 * strafeW) * wMove + 0.06 * (1.0 - wMove) + 0.24 * brakeW;
+  double knR = 0.09 + (kneeFlex * swingR + stanceYield * stanceR + 0.16 * backW * std::max(0.0, sDir) + 0.26 * strafeW) * wMove + 0.06 * (1.0 - wMove) + 0.24 * brakeW;
+
+  // Natural pelvic weight-shift & counter-rotation in walk/jog/sprint
+  const double pelvicDrop = (0.045 * (1.0 - wRun * 0.45) + 0.025 * wJog) * wMove * (1.0 - strafeW);
+  double hipLz = pelvicDrop * std::max(0.0, sDir);
+  double hipRz = pelvicDrop * std::max(0.0, -sDir);
+  double hipYawL = -0.04 * (1.0 - wMove) - sDir * (0.055 + 0.045 * wRun) * wMove;
+  double hipYawR = -0.04 * (1.0 - wMove) + sDir * (0.055 + 0.045 * wRun) * wMove;
+  if (strafeW > 0.01) {
+    const double shuf = 0.5 + 0.5 * s;
+    hipLz += strafeW * (0.08 + 0.24 * shuf);
+    hipRz += strafeW * (0.08 + 0.24 * (1.0 - shuf));
+    hipYawL -= strafeW * 0.14 * shuf;
+    hipYawR -= strafeW * 0.14 * (1.0 - shuf);
+  }
+
+  // Heel strike dorsiflexion (+), toe-off plantarflexion push (-), and natural ankle inversion sway
+  double footL = (swingL * 0.24 - toeOffL * (0.28 + 0.18 * wRun) - 0.09 * wRun + 0.18 * brakeW) * wMove;
+  double footR = (swingR * 0.24 - toeOffR * (0.28 + 0.18 * wRun) - 0.09 * wRun + 0.18 * brakeW) * wMove;
+  double footRollL = (-0.05 * sDir + 0.04 * swingL) * wMove;
+  double footRollR = (0.05 * sDir + 0.04 * swingR) * wMove;
+
+  // Arms: humeral forward pump, inward cross-body yaw, phase-lagged elbow whip, forearm pronation, wrist lag
+  double shLx = -sDir * armSpan * wMove;
+  double shRx = sDir * armSpan * wMove;
+  double shLz = 0.10 + 0.07 * wRun + 0.03 * std::abs(sDir) * wMove + 0.15 * strafeW + 0.25 * brakeW;
+  double shRz = 0.10 + 0.07 * wRun + 0.03 * std::abs(sDir) * wMove + 0.15 * strafeW + 0.25 * brakeW;
+  double shLy = clamp_val(-sDir * 0.22 * wRun - sDir * 0.09 * wJog, -0.36, 0.36) * wMove;
+  double shRy = clamp_val(sDir * 0.22 * wRun + sDir * 0.09 * wJog, -0.36, 0.36) * wMove;
+  double elL = elBase - (sDir * 0.88 - cDir * 0.22) * armElSwing;
+  double elR = elBase + (sDir * 0.88 - cDir * 0.22) * armElSwing;
+  double elRollL = (0.18 + 0.22 * wRun) * wMove - sDir * 0.14 * wRun;
+  double elRollR = (0.18 + 0.22 * wRun) * wMove + sDir * 0.14 * wRun;
+  double wristL = (-0.07 + (sDir * 0.72 + cDir * 0.35) * (0.11 + 0.12 * wRun) - 0.16 * brakeW) * wMove;
+  double wristR = (-0.07 - (sDir * 0.72 + cDir * 0.35) * (0.11 + 0.12 * wRun) - 0.16 * brakeW) * wMove;
+  double wristRollL = (0.06 * cDir) * wMove + 0.14 * brakeW + 0.06 * strafeW;
+  double wristRollR = (-0.06 * cDir) * wMove + 0.14 * brakeW + 0.06 * strafeW;
+
+  const double accelLean = (clamp_val(accel * 0.015, -0.10, 0.12) * wMove) + 0.13 * burstW - 0.14 * brakeW;
+  double lean = lerp_val(0.035, lerp_val(0.09, 0.26, wRun), wMove) * (1.0 - 0.55 * backW) + accelLean;
+  double roll = 0.0, torsoYaw = 0.0, head = 0.0, headYaw = 0.0, headRoll = 0.0;
+
+  if (wMove > 0.01) {
+    torsoYaw = sDir * lerp_val(0.05, lerp_val(0.13, 0.24, wRun), wMove) * wMove * (1.0 - 0.5 * strafeW);
+    roll = s * lerp_val(0.024, 0.048, wRun) * wMove + latDot * 0.09 * strafeW;
+    head -= 0.036 * wRun - 0.042 * backW + 0.04 * burstW;
+    headRoll = -roll * 0.45; // vestibular horizon stabilization
+  }
+
+  // Smooth C-infinity step wave (1 smooth cycle per footstep, zero V-cusp jitter)
+  const double stepWave = 0.5 * (1.0 - std::cos(phase * 2.0));
+  const double bounceAmp = lerp_val(0.008, lerp_val(0.018, 0.034, wRun), wJog);
+  double yOff = stepWave * bounceAmp * wMove - 0.03 * strafeW - 0.045 * brakeW;
+  lean += std::sin(phase * 2.0) * lerp_val(0.006, 0.016, wRun) * wMove;
+  head -= stepWave * 0.016 * wRun;
+
+  // Natural idle weight-shift, asymmetric stance & subtle breathing micro-motion
+  const double idleW = 1.0 - wMove;
+  const double br = std::sin(timeSec * 1.75 + seed * 1.3);
+  const double wShift = std::sin(timeSec * 0.68 + seed * 1.9);
+  if (idleW > 0.01) {
+    const double shiftL = std::max(0.0, wShift);
+    const double shiftR = std::max(0.0, -wShift);
+    hipLz += shiftL * 0.055 * idleW;
+    hipRz += shiftR * 0.055 * idleW;
+    knL += shiftR * 0.11 * idleW;
+    knR += shiftL * 0.11 * idleW;
+    thL -= shiftR * 0.04 * idleW;
+    thR -= shiftL * 0.04 * idleW;
+    roll += wShift * 0.035 * idleW;
+    torsoYaw += std::sin(timeSec * 0.85 + seed * 1.1) * 0.045 * idleW;
+    shLx += (br * 0.032 + wShift * 0.025) * idleW;
+    shRx -= (br * 0.032 - wShift * 0.025) * idleW;
+    elL += (0.04 + br * 0.03) * idleW;
+    elR += (0.04 - br * 0.03) * idleW;
+    wristL += br * 0.025 * idleW;
+    wristR -= br * 0.025 * idleW;
+    lean += br * 0.010 * idleW;
+  }
+
+  const double scanWeight = 1.0 - wJog;
+  const double ambientScan = std::sin(timeSec * 0.92 + seed * 1.7) * 0.14 * scanWeight;
+  const double trackW = !dribble ? clamp_val(1.12 - ballDist / 36.0, 0.22, 0.92) : 0.0;
+  const double targetHeadYaw = clamp_val(ballYaw, -0.68, 0.68) * trackW;
+  headYaw = lerp_val(ambientScan, targetHeadYaw, trackW > 0.35 ? 0.78 : 0.40);
+  head += clamp_val(-ballPitch * 0.28, -0.18, 0.16) * trackW * (1.0 - wRun * 0.65);
+
+  // Banking & 180-deg deceleration cut articulation (hip yaw + ankle inversion + balancing wrist flare)
+  const double bankSignal = clamp_val((turnRate * std::min(speed, 7.5)) / 17.5, -1.0, 1.0) * smoothstep_kin(1.9, 5.0, speed);
+  roll += bankSignal * 0.25;
+  headRoll -= bankSignal * 0.14;
+  lean += std::abs(bankSignal) * 0.07;
+  yOff -= std::abs(bankSignal) * 0.028 + cutForce * 0.036;
+  shLz += std::abs(bankSignal) * 0.20 + cutForce * 0.15;
+  shRz += std::abs(bankSignal) * 0.20 + cutForce * 0.15;
+  footRollL += bankSignal * 0.24;
+  footRollR += bankSignal * 0.24;
+  wristRollL += std::abs(bankSignal) * 0.18;
+  wristRollR += std::abs(bankSignal) * 0.18;
+
+  if (cutForce > 0.18) {
+    const double cf = smoothstep_kin(0.18, 0.95, cutForce);
+    torsoYaw -= clamp_val(latDot, -1.0, 1.0) * 0.26 * cf;
+    knL += 0.20 * cf;
+    knR += 0.20 * cf;
+    hipLz += 0.10 * cf;
+    hipRz += 0.10 * cf;
+    hipYawL -= clamp_val(latDot, -1.0, 1.0) * 0.22 * cf;
+    hipYawR -= clamp_val(latDot, -1.0, 1.0) * 0.22 * cf;
+    footRollL += clamp_val(latDot, -1.0, 1.0) * 0.22 * cf;
+    footRollR += clamp_val(latDot, -1.0, 1.0) * 0.22 * cf;
+    wristL -= 0.18 * cf;
+    wristR -= 0.18 * cf;
+  }
+
+  // Dribbling close control / Agile finesse / Explosive Knock-On
+  if (dribble) {
+    const double dribBlend = std::min(1.0, speed / 0.9);
+    const double tapR = std::max(0.0, s);
+    const double tapL = std::max(0.0, -s);
+    const double closeCtrl = 1.0 - smoothstep_kin(4.2, 7.8, speed) * 0.45;
+    yOff -= 0.026 * dribBlend;
+    hipLz += 0.07 * dribBlend;
+    hipRz += 0.07 * dribBlend;
+    hipYawR -= 0.18 * tapR * dribBlend;
+    hipYawL += 0.18 * tapL * dribBlend;
+    footRollR += 0.18 * tapR * dribBlend;
+    footRollL -= 0.18 * tapL * dribBlend;
+    const double strideScale = 1.0 - 0.16 * closeCtrl * dribBlend;
+    thL *= strideScale; thR *= strideScale;
+    knL += (0.24 * closeCtrl + 0.14 * tapL) * dribBlend;
+    knR += (0.24 * closeCtrl + 0.14 * tapR) * dribBlend;
+    footR += (-0.28 * tapR + 0.14 * tapL) * dribBlend;
+    footL += (-0.26 * tapL + 0.14 * tapR) * dribBlend;
+    lean += (0.12 + 0.07 * spNorm) * dribBlend;
+    roll += s * (0.055 * closeCtrl + 0.025) * dribBlend;
+    torsoYaw += s * 0.095 * dribBlend;
+    const double scan = std::sin(timeSec * 2.6 + seed * 0.7);
+    head += (0.14 - std::max(0.0, scan) * 0.08) * dribBlend;
+    headYaw += scan * 0.14 * dribBlend;
+    shLx *= 0.72; shRx *= 0.72;
+    shLz += (0.26 + 0.10 * spNorm) * dribBlend;
+    shRz += (0.26 + 0.10 * spNorm) * dribBlend;
+    elL += 0.32 * dribBlend; elR += 0.32 * dribBlend;
+    wristL -= 0.14 * dribBlend; wristR -= 0.14 * dribBlend;
+  }
+
+  if (agile && dribble) {
+    const double sway = std::sin(timeSec * 14.5);
+    yOff -= 0.05;
+    hipLz += 0.16; hipRz += 0.16;
+    thL *= 0.70; thR *= 0.70;
+    knL += 0.38; knR += 0.38;
+    lean += 0.18;
+    roll += sway * 0.095;
+    headRoll -= sway * 0.06;
+    torsoYaw += std::cos(timeSec * 14.5) * 0.14;
+    shLz += 0.40; shRz += 0.40;
+    elL += 0.46; elR += 0.46;
+    wristRollL += 0.22; wristRollR += 0.22;
+  }
+
+  if (knockOn) {
+    lean += 0.17;
+    thL *= 1.14; thR *= 1.14;
+    knL += 0.19 * swingL; knR += 0.19 * swingR;
+    shLx *= 1.24; shRx *= 1.24;
+    head -= 0.06;
+    wristL += 0.12; wristR += 0.12;
+  }
+
+  // Fatigue & Panting posture
+  if (tired) {
+    const double restT = 1.0 - smoothstep_kin(0.35, 1.4, speed);
+    const double pant = std::sin(timeSec * 4.4 + seed);
+    if (restT > 0.01) {
+      lean = lerp_val(lean, 0.42 + pant * 0.035, restT);
+      head = lerp_val(head, -0.18 + pant * 0.02, restT);
+      shLx = lerp_val(shLx, 0.54, restT); shRx = lerp_val(shRx, 0.54, restT);
+      shLz = lerp_val(shLz, 0.28, restT); shRz = lerp_val(shRz, 0.28, restT);
+      elL = lerp_val(elL, 1.18, restT); elR = lerp_val(elR, 1.18, restT);
+      wristL = lerp_val(wristL, 0.36, restT); wristR = lerp_val(wristR, 0.36, restT);
+      thL = lerp_val(thL, 0.14, restT); thR = lerp_val(thR, 0.08, restT);
+      knL = lerp_val(knL, 0.30, restT); knR = lerp_val(knR, 0.24, restT);
+    }
+    const double jogT = 1.0 - restT;
+    if (jogT > 0.01) {
+      lean += 0.15 * jogT;
+      head += 0.11 * jogT;
+      roll += s * 0.055 * jogT;
+      thL *= 1.0 - 0.15 * jogT;
+    }
+  }
+
+  out32[0] = thL; out32[1] = thR; out32[2] = knL; out32[3] = knR;
+  out32[4] = hipLz; out32[5] = hipRz; out32[6] = hipYawL; out32[7] = hipYawR;
+  out32[8] = footL; out32[9] = footR; out32[10] = footRollL; out32[11] = footRollR;
+  out32[12] = shLx; out32[13] = shRx; out32[14] = shLz; out32[15] = shRz;
+  out32[16] = shLy; out32[17] = shRy;
+  out32[18] = elL; out32[19] = elR; out32[20] = elRollL; out32[21] = elRollR;
+  out32[22] = wristL; out32[23] = wristR; out32[24] = wristRollL; out32[25] = wristRollR;
+  out32[26] = lean; out32[27] = torsoYaw; out32[28] = roll;
+  out32[29] = head; out32[30] = headYaw; out32[31] = headRoll;
+  extra4[0] = yOff; extra4[1] = 0.0; extra4[2] = 0.0; extra4[3] = 1.0;
+}
+
+// 52. Jump & Aerial Biomechanics (Continuous Takeoff Extension -> Mid-Air Arch/Drive -> Cushioned Landing Reach)
+inline void solve_jump_airborne_pro(double prog, int aux, int holds, double facingSign,
+                                    double* out32, double* extra4) noexcept {
+  reset_pose32(out32, extra4);
+  const double p = clamp_val(prog, 0.0, 1.0);
+  const double pi = std::numbers::pi_v<double>;
+  // Continuous smooth envelopes (no hard if/else branch switch)
+  const double takeOff = (1.0 - smoothstep_kin(0.0, 0.22, p));
+  const double pushOff = std::sin(clamp_val(p / 0.24, 0.0, 1.0) * pi);
+  const double landPrep = smoothstep_kin(0.74, 1.0, p);
+  const double cr = std::max(takeOff, landPrep);
+  const double up = std::sin(clamp_val((p - 0.06) / 0.88, 0.0, 1.0) * pi);
+  const double air = smoothstep_kin(0.06, 0.30, p) * (1.0 - smoothstep_kin(0.72, 0.96, p));
+  double groundFlag = (p < 0.06 || p > 0.92) ? 1.0 : 0.0;
+
+  double thL = 0.0, thR = 0.0, knL = 0.14, knR = 0.14, hipLz = 0.0, hipRz = 0.0;
+  double hipYawL = 0.0, hipYawR = 0.0, footL = 0.0, footR = 0.0, footRollL = 0.0, footRollR = 0.0;
+  double shLx = 0.0, shRx = 0.0, shLz = 0.12, shRz = 0.12, shLy = 0.0, shRy = 0.0;
+  double elL = 0.42, elR = 0.42, elRollL = 0.0, elRollR = 0.0;
+  double wristL = 0.0, wristR = 0.0, wristRollL = 0.0, wristRollR = 0.0;
+  double lean = 0.0, pitch = 0.0, roll = 0.0, torsoYaw = 0.0;
+  double head = 0.0, headYaw = 0.0, headRoll = 0.0, yOff = 0.0, hipOff = 0.0;
+
+  if (aux == 1) {
+    // GK High Diamond Catch Jump
+    yOff = -takeOff * 0.08 - landPrep * 0.10;
+    lean = 0.20 * cr + 0.06 * air;
+    shLx = lerp_val(0.45, holds == 1 ? 2.48 : 2.94, air) + landPrep * 0.25;
+    shRx = lerp_val(0.45, holds == 1 ? 2.42 : 2.88, air) + landPrep * 0.25;
+    shLz = lerp_val(0.32, holds == 1 ? 0.14 : 0.22, air);
+    shRz = lerp_val(0.32, holds == 1 ? 0.14 : 0.22, air);
+    shLy = 0.25 * air; shRy = 0.25 * air;
+    elL = lerp_val(0.86, holds == 1 ? 0.42 : 0.22, air);
+    elR = lerp_val(0.86, holds == 1 ? 0.48 : 0.26, air);
+    elRollL = -0.35 * air; elRollR = -0.35 * air;
+    wristL = -0.28 * air; wristR = -0.28 * air;
+    wristRollL = -0.18 * air; wristRollR = -0.18 * air;
+    thL = 0.34 * cr + 0.42 * up; knL = 0.72 * cr + 0.86 * up + 0.12;
+    thR = 0.34 * cr - 0.10 * up; knR = 0.72 * cr + 0.42 * up + 0.12;
+    footL = -0.26 * up - 0.12 * pushOff; footR = -0.22 * up - 0.12 * pushOff;
+    head = -0.24 * air;
+  } else if (aux == 4) {
+    // GK Flying Fist Punch Clearance
+    const double punch = smoothstep_kin(0.24, 0.56, p) * (1.0 - smoothstep_kin(0.76, 1.0, p));
+    yOff = -takeOff * 0.08 - landPrep * 0.10;
+    lean = 0.16 * air + 0.20 * cr;
+    torsoYaw = -0.24 * air + 0.48 * punch;
+    shRx = lerp_val(0.55, 3.06, air * (0.65 + 0.35 * punch)); shRz = lerp_val(0.34, 0.16, air);
+    elR = lerp_val(0.75, 0.12, air);
+    shRy = 0.38 * punch; elRollR = 0.48 * punch; wristR = 0.06;
+    shLx = lerp_val(0.55, 1.32, air); shLz = 0.62 * air + 0.18; elL = 1.18 * air + 0.45; wristL = 0.18 * air;
+    thL = 0.94 * air + 0.30 * cr; knL = 1.46 * air + 0.65 * cr + 0.10;
+    thR = -0.18 * air + 0.30 * cr; knR = 0.44 * air + 0.65 * cr + 0.10;
+    footL = -0.32 * air; footR = -0.24 * air;
+    head = -0.26 * air; headRoll = -0.10 * facingSign * punch;
+  } else if (aux == 5) {
+    // Dynamic Hurdle Jump over Slide Tackle
+    groundFlag = (p < 0.06 || p > 0.92) ? 1.0 : 0.0;
+    yOff = 0.22 * up - landPrep * 0.08;
+    lean = 0.28 * up + 0.14 * landPrep;
+    thL = 1.06 * up + 0.22 * landPrep; knL = 1.54 * up + 0.36 * landPrep + 0.14; hipLz = 0.14 * up;
+    thR = 0.92 * up + 0.22 * landPrep; knR = 1.46 * up + 0.36 * landPrep + 0.14; hipRz = 0.14 * up;
+    footL = 0.24 * up - 0.12 * landPrep; footR = 0.22 * up - 0.12 * landPrep;
+    shLx = 0.78 * up + 0.25 * landPrep; shRx = -0.45 * up + 0.25 * landPrep;
+    shLz = 0.78 * up + 0.18; shRz = 0.78 * up + 0.18;
+    elL = 0.62; elR = 0.72;
+    wristL = -0.24 * up; wristR = -0.24 * up;
+    wristRollL = 0.24 * up; wristRollR = 0.24 * up;
+    head = 0.16 * up;
+  } else if (aux == 2) {
+    // Diving Header ("Plancha")
+    groundFlag = 0.0;
+    const double whip = smoothstep_kin(0.30, 0.56, p) * (1.0 - smoothstep_kin(0.68, 0.92, p));
+    pitch = 1.14 * up;
+    hipOff = -0.18 * up;
+    lean = 0.18 * up + 0.14 * whip;
+    shLx = -0.64 * up + 0.45 * landPrep; shRx = -0.64 * up + 0.45 * landPrep;
+    shLz = 0.52; shRz = 0.52;
+    shLy = -0.22 * up; shRy = -0.22 * up;
+    elL = 0.36 + 0.45 * landPrep; elR = 0.36 + 0.45 * landPrep;
+    elRollL = 0.32 * air; elRollR = 0.32 * air;
+    wristL = 0.24 * up; wristR = 0.24 * up;
+    thL = -0.26 * up + 0.35 * landPrep; thR = -0.18 * up + 0.35 * landPrep;
+    knL = 0.86 * up + 0.55 * landPrep; knR = 0.72 * up + 0.55 * landPrep;
+    footL = -0.28 * up; footR = -0.28 * up;
+    head = lerp_val(-0.40, 0.36, whip) * air;
+  } else if (aux == 3) {
+    // Contested Aerial Box-Out Jump (continuous takeoff & cushioned landing)
+    yOff = -takeOff * 0.07 - landPrep * 0.10;
+    thL = 0.74 * up + 0.32 * cr; knL = 1.18 * up + 0.62 * cr + 0.12;
+    thR = 0.54 * up + 0.32 * cr; knR = 0.98 * up + 0.62 * cr + 0.12;
+    footL = -0.22 * up - 0.14 * landPrep; footR = -0.22 * up - 0.14 * landPrep;
+    shLx = 0.58 * air - 0.28 * takeOff + 0.32 * landPrep;
+    shRx = 0.58 * air - 0.28 * takeOff + 0.32 * landPrep;
+    shLz = 0.84 * up + 0.24; shRz = 0.84 * up + 0.24;
+    elL = 0.72 + 0.20 * landPrep; elR = 0.72 + 0.20 * landPrep;
+    elRollL = 0.24 * air; elRollR = 0.24 * air;
+    wristL = 0.16 * air - 0.18 * landPrep; wristR = 0.16 * air - 0.18 * landPrep;
+    lean = 0.22 * up + 0.24 * cr;
+    head = -0.14 * air;
+  } else {
+    // Standard High Header Jump: Smooth Countermovement -> Split-Leg Takeoff -> Arch & Neck Snap -> Cushioned Landing Reach
+    const double arch = smoothstep_kin(0.14, 0.42, p) * (1.0 - smoothstep_kin(0.40, 0.60, p));
+    const double whip = smoothstep_kin(0.38, 0.62, p) * (1.0 - smoothstep_kin(0.68, 0.92, p));
+    const double split = smoothstep_kin(0.08, 0.36, p) * (1.0 - smoothstep_kin(0.66, 0.92, p));
+    yOff = -takeOff * 0.08 - landPrep * 0.11;
+
+    // Arms sweep back at takeoff -> rise explosively to drive upward -> pull softly through header -> widen for landing
+    shLx = -0.48 * takeOff + 1.24 * air - 0.26 * whip + 0.36 * landPrep;
+    shRx = -0.48 * takeOff + 1.16 * air - 0.26 * whip + 0.36 * landPrep;
+    shLz = 0.24 * takeOff + 0.68 * air + 0.44 * landPrep;
+    shRz = 0.24 * takeOff + 0.68 * air + 0.44 * landPrep;
+    shLy = 0.24 * arch - 0.18 * whip; shRy = 0.24 * arch - 0.18 * whip;
+    elL = 0.46 * takeOff + 0.84 * air + 0.22 * whip + 0.72 * landPrep;
+    elR = 0.46 * takeOff + 0.84 * air + 0.22 * whip + 0.72 * landPrep;
+    wristL = 0.22 * takeOff + 0.22 * whip - 0.16 * arch - 0.22 * landPrep;
+    wristR = 0.22 * takeOff + 0.22 * whip - 0.16 * arch - 0.22 * landPrep;
+    wristRollL = 0.14 * up; wristRollR = 0.14 * up;
+
+    head = -0.10 * takeOff - 0.34 * arch + 0.52 * whip - 0.12 * (air * (1.0 - arch - whip));
+    lean = 0.24 * takeOff - 0.14 * arch + 0.24 * whip + 0.08 * up + 0.24 * landPrep;
+    roll = 0.07 * split * facingSign;
+    headRoll = -roll * 0.5;
+
+    // Asymmetric knee drive at takeoff transitioning into symmetric cushioned landing reach
+    thL = 0.34 * takeOff + 0.56 * split + 0.34 * landPrep;
+    knL = 0.66 * takeOff + 0.98 * split + 0.72 * landPrep + 0.12;
+    thR = 0.28 * takeOff - 0.16 * split + 0.34 * landPrep;
+    knR = 0.62 * takeOff + 0.56 * split + 0.72 * landPrep + 0.12;
+    footL = -0.26 * pushOff - 0.22 * air - 0.14 * landPrep;
+    footR = -0.26 * pushOff - 0.18 * air - 0.14 * landPrep;
+  }
+
+  out32[0] = thL; out32[1] = thR; out32[2] = knL; out32[3] = knR;
+  out32[4] = hipLz; out32[5] = hipRz; out32[6] = hipYawL; out32[7] = hipYawR;
+  out32[8] = footL; out32[9] = footR; out32[10] = footRollL; out32[11] = footRollR;
+  out32[12] = shLx; out32[13] = shRx; out32[14] = shLz; out32[15] = shRz;
+  out32[16] = shLy; out32[17] = shRy;
+  out32[18] = elL; out32[19] = elR; out32[20] = elRollL; out32[21] = elRollR;
+  out32[22] = wristL; out32[23] = wristR; out32[24] = wristRollL; out32[25] = wristRollR;
+  out32[26] = lean; out32[27] = torsoYaw; out32[28] = roll;
+  out32[29] = head; out32[30] = headYaw; out32[31] = headRoll;
+  extra4[0] = yOff; extra4[1] = pitch; extra4[2] = hipOff; extra4[3] = groundFlag;
+}
+
+// 53. Shooting & Acrobatic Volley Biomechanics (Power / Finesse / Trivela / Overhead / Scissor / Scorpion)
+inline void solve_kick_biomechanics_pro(double prog, int aux, int varCode, double facingSign,
+                                        double* out32, double* extra4) noexcept {
+  reset_pose32(out32, extra4);
+  const double p = clamp_val(prog, 0.0, 1.0);
+  const double pi = std::numbers::pi_v<double>;
+
+  double thL = 0.0, thR = 0.0, knL = 0.14, knR = 0.14, hipLz = 0.0, hipRz = 0.0;
+  double hipYawL = 0.0, hipYawR = 0.0, footL = 0.0, footR = 0.0, footRollL = 0.0, footRollR = 0.0;
+  double shLx = 0.0, shRx = 0.0, shLz = 0.14, shRz = 0.14, shLy = 0.0, shRy = 0.0;
+  double elL = 0.45, elR = 0.45, elRollL = 0.0, elRollR = 0.0;
+  double wristL = 0.0, wristR = 0.0, wristRollL = 0.0, wristRollR = 0.0;
+  double lean = 0.0, pitch = 0.0, roll = 0.0, torsoYaw = 0.0;
+  double head = 0.0, headYaw = 0.0, headRoll = 0.0, yOff = 0.0, hipOff = 0.0;
+  double groundFlag = 1.0;
+
+  if (aux == -2 && varCode == 1) {
+    // Scorpion Kick
+    const double air = std::sin(p * pi);
+    const double wKick = smoothstep_kin(0.22, 0.56, p) * (1.0 - smoothstep_kin(0.68, 1.0, p));
+    groundFlag = 0.0;
+    yOff = 0.34 * air;
+    pitch = 1.04 * air;
+    lean = 0.42 * air;
+    head = -0.52 * air;
+    thL = -0.34 * air; knL = 1.12 * air + 0.12;
+    thR = -1.16 * wKick - 0.14 * air;
+    knR = 1.68 * wKick + 0.34 * air;
+    footR = 0.54 * air;
+    shLx = 1.14 * air; shRx = 1.14 * air; shLz = 0.90 * air + 0.12; shRz = 0.90 * air + 0.12;
+    elL = 0.42; elR = 0.42;
+    wristL = 0.30 * air; wristR = 0.30 * air;
+    wristRollL = 0.24 * air; wristRollR = 0.24 * air;
+  } else if (aux == 4 && varCode == 1) {
+    // Full Overhead Inverted Bicycle Kick
+    const double air = std::sin(p * pi);
+    const double wUp = smoothstep_kin(0.0, 0.30, p);
+    const double wKick = smoothstep_kin(0.26, 0.58, p);
+    const double rec = 1.0 - smoothstep_kin(0.70, 1.0, p);
+    groundFlag = 0.0;
+    yOff = 0.54 * air;
+    pitch = -1.64 * air;
+    roll = -0.22 * air;
+    torsoYaw = (-0.24 + p * 0.78) * air;
+    head = 0.34 * air;
+    thL = lerp_val(1.14 * wUp, -0.34 * air, wKick); knL = 0.40 * air + 0.10;
+    thR = lerp_val(-0.60 * wUp, 1.76 * rec, wKick);
+    knR = lerp_val(0.86 * wUp, 0.10 + 0.26 * (1.0 - rec), wKick);
+    footR = -0.46 * air;
+    hipYawR = -0.14 * wKick * rec;
+    shLx = -0.52 * air; shRx = -0.64 * air; shLz = 0.90 * air + 0.12; shRz = 0.90 * air + 0.12;
+    elL = 0.48; elR = 0.48;
+    wristL = 0.26 * air; wristR = 0.26 * air;
+  } else if (aux == 4) {
+    // Side Volley
+    const double air = std::sin(p * pi);
+    const double wUp = smoothstep_kin(0.0, 0.34, p);
+    const double wKick = smoothstep_kin(0.26, 0.56, p);
+    const double rec = 1.0 - smoothstep_kin(0.68, 1.0, p);
+    groundFlag = 0.0;
+    yOff = 0.28 * air;
+    roll = -0.92 * air;
+    pitch = -0.46 * air;
+    torsoYaw = (-0.38 + p * 1.08) * air;
+    thL = -0.34 * air; knL = 0.84 * air + 0.12;
+    thR = lerp_val(-1.12 * wUp, 1.24 * rec, wKick);
+    knR = lerp_val(1.22 * wUp, 0.14 + 0.22 * (1.0 - rec), wKick);
+    footR = lerp_val(-0.28, -0.44, wKick) * air;
+    hipYawR = -0.22 * wKick * rec;
+    footRollR = 0.22 * wKick * rec;
+    shLx = 0.60 * air; shRx = -0.68 * air; shLz = 0.80 * air + 0.12; shRz = 0.70 * air + 0.12;
+    elL = 0.50; elR = 0.50;
+    wristL = -0.22 * air; wristR = 0.18 * air;
+    head = 0.16 * air; headRoll = 0.36 * air;
+  } else if (aux == 7) {
+    // Acrobatic Scissor Volley
+    const double air = std::sin(p * pi);
+    const double wUp = smoothstep_kin(0.0, 0.34, p);
+    const double wKick = smoothstep_kin(0.26, 0.56, p);
+    const double rec = 1.0 - smoothstep_kin(0.68, 1.0, p);
+    groundFlag = 0.0;
+    yOff = 0.24 * air;
+    roll = 0.94 * air * facingSign;
+    pitch = -0.18 * air;
+    torsoYaw = (-0.42 + p * 1.18) * air;
+    thL = 0.34 * air; knL = 0.96 * air + 0.12;
+    thR = lerp_val(-0.84 * wUp, 1.24 * rec, wKick);
+    knR = lerp_val(1.14 * wUp, 0.14 + 0.22 * (1.0 - rec), wKick);
+    footR = -0.42 * air;
+    hipYawR = -0.20 * wKick * rec;
+    shLx = 0.70 * air; shRx = -0.56 * air; shLz = 0.84 * air + 0.12; shRz = 0.78 * air + 0.12;
+    elL = 0.45; elR = 0.45;
+    wristL = -0.20 * air; wristR = 0.18 * air;
+    headRoll = -0.32 * air * facingSign;
+  } else {
+    // Grounded Strike Biomechanics: 1=Power Shot, 3=Finesse Curler, 5=Knuckle/Driven Power, 6=Trivela
+    const double k = aux == 5 ? 1.22 : aux == 6 ? 1.06 : aux == 3 ? 0.88 : 1.02;
+    const double wUp = smoothstep_kin(0.0, 0.30, p);
+    const double wWhip = smoothstep_kin(0.24, 0.50, p);
+    const double wFollow = smoothstep_kin(0.44, 0.78, p);
+    const double wRec = smoothstep_kin(0.66, 1.0, p);
+    const double actEnv = std::sin(p * pi);
+
+    thR = -1.12 * k * wUp * (1.0 - wWhip) + (1.16 * k * wWhip) * (1.0 - 0.68 * wRec);
+    knR = (1.34 * k * wUp * (1.0 - wWhip * 0.90)) + (0.12 + 0.30 * wFollow * (1.0 - 0.45 * wRec));
+    footR = lerp_val(-0.20 * wUp, aux == 3 ? -0.10 : -0.38, wWhip) * (1.0 - 0.54 * wRec);
+
+    // Plant leg yields smoothly on load and pushes forward on follow-through
+    thL = -0.15 * actEnv + 0.12 * wFollow * (1.0 - wRec);
+    knL = 0.18 + 0.34 * actEnv;
+    footL = 0.06 * actEnv;
+    hipYawL = -0.16 * actEnv;
+    footRollL = 0.10 * actEnv;
+
+    lean = (0.14 * wUp * (1.0 - wWhip) + (aux == 5 ? 0.32 : -0.16 * k) * wWhip) * (1.0 - 0.64 * wRec);
+    torsoYaw = (-0.36 * k * wUp + (aux == 6 ? -0.58 : 0.74 * k) * wWhip) * (1.0 - 0.52 * wRec);
+
+    if (aux == 3) {
+      roll = -0.28 * actEnv;
+      hipRz = 0.34 * actEnv;
+      hipYawR = -0.56 * actEnv;
+      footRollR = 0.34 * actEnv;
+    } else if (aux == 6) {
+      roll = 0.24 * actEnv;
+      hipRz = -0.34 * actEnv;
+      hipLz = 0.14 * actEnv;
+      hipYawR = 0.48 * actEnv;
+      footRollR = -0.38 * actEnv;
+    } else {
+      roll = -0.16 * k * actEnv;
+      hipYawR = -0.18 * actEnv;
+      footRollR = 0.14 * actEnv;
+    }
+
+    // Counter-torque balancing arms + flared left wrist + trailing right hand
+    shLx = 0.82 * k * actEnv;
+    shLz = 0.56 * k * actEnv + 0.12;
+    shLy = 0.30 * actEnv;
+    shRx = -0.64 * k * actEnv;
+    shRz = 0.36 * k * actEnv + 0.12;
+    shRy = -0.24 * actEnv;
+    elL = lerp_val(0.55, 0.44, actEnv);
+    elR = lerp_val(0.55, 0.58, actEnv);
+    elRollL = -0.30 * actEnv;
+    elRollR = 0.26 * actEnv;
+    wristL = -0.24 * actEnv;
+    wristRollL = 0.26 * actEnv;
+    wristR = 0.16 * actEnv;
+    wristRollR = -0.12 * actEnv;
+
+    head = 0.15 * wUp - 0.12 * wFollow;
+    headYaw = -0.11 * wUp + 0.13 * wFollow;
+    headRoll = -roll * 0.42;
+  }
+
+  out32[0] = thL; out32[1] = thR; out32[2] = knL; out32[3] = knR;
+  out32[4] = hipLz; out32[5] = hipRz; out32[6] = hipYawL; out32[7] = hipYawR;
+  out32[8] = footL; out32[9] = footR; out32[10] = footRollL; out32[11] = footRollR;
+  out32[12] = shLx; out32[13] = shRx; out32[14] = shLz; out32[15] = shRz;
+  out32[16] = shLy; out32[17] = shRy;
+  out32[18] = elL; out32[19] = elR; out32[20] = elRollL; out32[21] = elRollR;
+  out32[22] = wristL; out32[23] = wristR; out32[24] = wristRollL; out32[25] = wristRollR;
+  out32[26] = lean; out32[27] = torsoYaw; out32[28] = roll;
+  out32[29] = head; out32[30] = headYaw; out32[31] = headRoll;
+  extra4[0] = yOff; extra4[1] = pitch; extra4[2] = hipOff; extra4[3] = groundFlag;
+}
+
+// 54. Passing Biomechanics (Inside Push / Cross / No-Look / Rabona / Backheel)
+inline void solve_pass_kinematics_pro(double prog, int aux, int varCode, double facingSign,
+                                      double* out32, double* extra4) noexcept {
+  reset_pose32(out32, extra4);
+  const double p = clamp_val(prog, 0.0, 1.0);
+  const double pi = std::numbers::pi_v<double>;
+  const double env = std::sin(p * pi);
+  (void)facingSign;
+
+  double thL = 0.0, thR = 0.0, knL = 0.14, knR = 0.14, hipLz = 0.0, hipRz = 0.0;
+  double hipYawL = 0.0, hipYawR = 0.0, footL = 0.0, footR = 0.0, footRollL = 0.0, footRollR = 0.0;
+  double shLx = 0.0, shRx = 0.0, shLz = 0.14, shRz = 0.14, shLy = 0.0, shRy = 0.0;
+  double elL = 0.45, elR = 0.45, elRollL = 0.0, elRollR = 0.0;
+  double wristL = 0.0, wristR = 0.0, wristRollL = 0.0, wristRollR = 0.0;
+  double lean = 0.0, roll = 0.0, torsoYaw = 0.0, head = 0.0, headYaw = 0.0, headRoll = 0.0;
+
+  if (aux == -2) {
+    // Backheel Pass: quick glance back, sharp rear heel flick, soft glide recovery
+    const double wind = smoothstep_kin(0.0, 0.34, p) * (1.0 - smoothstep_kin(0.30, 0.56, p));
+    const double kickBack = smoothstep_kin(0.28, 0.58, p) * (1.0 - smoothstep_kin(0.62, 1.0, p));
+    headYaw = 0.56 * env;
+    headRoll = -0.10 * env;
+    lean = 0.22 * env;
+    thL = 0.28 * env; knL = 0.42 * env + 0.10; footL = 0.05 * env;
+    thR = 0.34 * wind - 0.86 * kickBack;
+    knR = 0.26 * wind + 0.90 * kickBack + 0.12;
+    footR = 0.36 * kickBack;
+    hipYawR = 0.20 * kickBack;
+    shLx = 0.54 * env; shRx = -0.42 * env; shLz = 0.46 * env + 0.10; shRz = 0.46 * env + 0.10;
+    wristL = -0.18 * env; wristR = 0.18 * env;
+  } else if (aux == -1) {
+    // Rabona Pass / Cross
+    const double whip = smoothstep_kin(0.24, 0.54, p);
+    const double rec = 1.0 - smoothstep_kin(0.62, 1.0, p);
+    lean = 0.20 * env;
+    roll = 0.26 * env;
+    torsoYaw = -0.50 * env;
+    thL = 0.12 * env; knL = 0.48 * env + 0.10; hipLz = 0.18 * env; hipYawL = -0.18 * env;
+    hipRz = -0.60 * env; hipYawR = 0.36 * env;
+    thR = lerp_val(-0.40 * smoothstep_kin(0.0, 0.34, p), 0.70 * rec, whip);
+    knR = 0.74 * env + 0.14; footR = -0.24 * env; footRollR = -0.26 * env;
+    shLz = 0.74 * env + 0.12; shRz = 0.62 * env + 0.12; shLx = 0.44 * env; shRx = -0.34 * env;
+    elRollL = -0.24 * env; elRollR = 0.24 * env;
+    wristL = -0.20 * env; wristR = 0.18 * env;
+    head = 0.12 * env; headRoll = -0.14 * env;
+  } else if (aux == 2) {
+    // Lofted Cross / Long Driven Pass with graceful follow-through
+    const double wUp = smoothstep_kin(0.0, 0.30, p);
+    const double wWhip = smoothstep_kin(0.22, 0.50, p);
+    const double wFollow = smoothstep_kin(0.44, 0.78, p);
+    const double wRec = smoothstep_kin(0.64, 1.0, p);
+
+    thR = -1.02 * wUp * (1.0 - wWhip) + (1.06 * wWhip) * (1.0 - 0.66 * wRec);
+    knR = (1.22 * wUp * (1.0 - wWhip * 0.88)) + (0.14 + 0.28 * wFollow * (1.0 - 0.46 * wRec));
+    footR = lerp_val(-0.18 * wUp, -0.28, wWhip) * (1.0 - 0.55 * wRec);
+    hipRz = 0.22 * env;
+    hipYawR = -0.42 * env;
+    footRollR = 0.24 * env;
+
+    thL = -0.14 * env + 0.10 * wFollow * (1.0 - wRec);
+    knL = 0.18 + 0.30 * env; footL = 0.06 * env; hipYawL = -0.14 * env;
+    lean = (0.10 * wUp * (1.0 - wWhip) - 0.15 * wWhip) * (1.0 - 0.66 * wRec);
+    roll = -0.22 * env;
+    torsoYaw = (-0.28 * wUp + 0.58 * wWhip) * (1.0 - 0.52 * wRec);
+
+    shLx = 0.72 * env; shLz = 0.54 * env + 0.12; shLy = 0.22 * env;
+    shRx = -0.56 * env; shRz = 0.36 * env + 0.12; shRy = -0.18 * env;
+    elL = lerp_val(0.55, 0.46, env); elR = lerp_val(0.55, 0.54, env);
+    wristL = -0.20 * env; wristRollL = 0.22 * env; wristR = 0.14 * env;
+    head = 0.12 * wUp - 0.10 * wFollow;
+    headRoll = 0.10 * env;
+  } else {
+    // Crisp Inside-Foot Push Pass (aux == 0, varCode == 1 triggers No-Look Pass)
+    const double wUp = smoothstep_kin(0.0, 0.28, p);
+    const double wWhip = smoothstep_kin(0.18, 0.48, p);
+    const double wFollow = smoothstep_kin(0.40, 0.78, p);
+    const double wRec = smoothstep_kin(0.62, 1.0, p);
+
+    thR = -0.56 * wUp * (1.0 - wWhip) + (0.64 * wWhip) * (1.0 - 0.70 * wRec);
+    knR = (0.72 * wUp * (1.0 - wWhip * 0.84)) + (0.16 + 0.24 * wFollow * (1.0 - 0.46 * wRec));
+    footR = lerp_val(-0.08 * wUp, -0.04, wWhip) * (1.0 - 0.55 * wRec);
+    hipRz = (varCode == 1 ? 0.38 : 0.26) * env;
+    hipYawR = -0.62 * env;
+    footRollR = 0.24 * env;
+
+    thL = -0.12 * env + 0.10 * wFollow * (1.0 - wRec);
+    knL = 0.20 + 0.26 * env; footL = 0.05 * env; hipYawL = -0.12 * env;
+    lean = (0.08 * wUp * (1.0 - wWhip) + 0.04 * wWhip) * (1.0 - 0.65 * wRec);
+    roll = -0.12 * env;
+    torsoYaw = (varCode == 1 ? -0.28 * env : (-0.18 * wUp + 0.34 * wWhip) * (1.0 - 0.52 * wRec));
+
+    shLx = 0.44 * env; shLz = 0.42 * env + 0.12; shLy = 0.14 * env;
+    shRx = -0.34 * env; shRz = 0.30 * env + 0.12; shRy = -0.14 * env;
+    elL = lerp_val(0.60, 0.50, env); elR = lerp_val(0.60, 0.54, env);
+    elRollL = -0.18 * env; elRollR = 0.16 * env;
+    wristL = -0.16 * env; wristRollL = 0.16 * env; wristR = 0.12 * env;
+
+    head = 0.12 * wUp - 0.06 * wFollow;
+    if (varCode == 1) {
+      headYaw = -0.74 * env;
+      headRoll = 0.12 * env;
+    } else {
+      headRoll = 0.07 * env;
+    }
+  }
+
+  out32[0] = thL; out32[1] = thR; out32[2] = knL; out32[3] = knR;
+  out32[4] = hipLz; out32[5] = hipRz; out32[6] = hipYawL; out32[7] = hipYawR;
+  out32[8] = footL; out32[9] = footR; out32[10] = footRollL; out32[11] = footRollR;
+  out32[12] = shLx; out32[13] = shRx; out32[14] = shLz; out32[15] = shRz;
+  out32[16] = shLy; out32[17] = shRy;
+  out32[18] = elL; out32[19] = elR; out32[20] = elRollL; out32[21] = elRollR;
+  out32[22] = wristL; out32[23] = wristR; out32[24] = wristRollL; out32[25] = wristRollR;
+  out32[26] = lean; out32[27] = torsoYaw; out32[28] = roll;
+  out32[29] = head; out32[30] = headYaw; out32[31] = headRoll;
+  extra4[0] = 0.0; extra4[1] = 0.0; extra4[2] = 0.0; extra4[3] = 1.0;
+}
+
+// 55. Tackles, Slide Tackles, Blocks & Turf Recovery Biomechanics (States 2, 3, 4)
+inline void solve_tackle_kinematics_pro(double prog, int mode, int aux, int holds, int varCode,
+                                        double facingSign, double timeSec, double* out32, double* extra4) noexcept {
+  reset_pose32(out32, extra4);
+  const double p = clamp_val(prog, 0.0, 1.0);
+  const double pi = std::numbers::pi_v<double>;
+
+  double thL = 0.0, thR = 0.0, knL = 0.14, knR = 0.14, hipLz = 0.0, hipRz = 0.0;
+  double hipYawL = 0.0, hipYawR = 0.0, footL = 0.0, footR = 0.0, footRollL = 0.0, footRollR = 0.0;
+  double shLx = 0.0, shRx = 0.0, shLz = 0.14, shRz = 0.14, shLy = 0.0, shRy = 0.0;
+  double elL = 0.45, elR = 0.45, elRollL = 0.0, elRollR = 0.0;
+  double wristL = 0.0, wristR = 0.0, wristRollL = 0.0, wristRollR = 0.0;
+  double lean = 0.0, pitch = 0.0, roll = 0.0, torsoYaw = 0.0;
+  double head = 0.0, headYaw = 0.0, headRoll = 0.0, yOff = 0.0, hipOff = 0.0;
+  double groundFlag = 1.0;
+
+  if (mode == 2) {
+    const double drop = smoothstep_kin(0.0, 0.18, p) * (1.0 - smoothstep_kin(0.26, 0.54, p));
+    const double snap = smoothstep_kin(0.12, 0.46, p) * (1.0 - smoothstep_kin(0.64, 1.0, p));
+    const double rec = smoothstep_kin(0.64, 1.0, p);
+
+    if (aux == 1) {
+      yOff = -0.08 * (drop + snap * 0.7);
+      roll = 0.42 * snap - 0.12 * drop; lean = 0.24 * (drop + snap); torsoYaw = -0.44 * snap;
+      thL = 0.28 * snap + 0.18 * drop; thR = 0.44 * snap + 0.18 * drop;
+      knL = 0.56 * snap + 0.28 * drop + 0.10; knR = 0.48 * snap + 0.28 * drop + 0.10;
+      hipLz = 0.22 * snap; hipRz = -0.24 * snap;
+      shLx = 0.42; elL = 1.54; shLz = 0.10; elRollL = 0.56; wristL = 0.12;
+      shRx = -0.28; elR = 0.85; shRz = 0.54; wristR = -0.18;
+      headRoll = -0.18 * snap;
+    } else if (aux == 2) {
+      hipOff = -0.25 * snap - 0.08 * drop;
+      thR = 1.40 * snap - 0.34 * drop; knR = 0.06 + 0.24 * rec; footR = 0.40 * snap;
+      thL = -0.76 * snap + 0.24 * drop; knL = 0.96 * snap + 0.32 * drop; footL = -0.26 * snap;
+      lean = 0.52 * snap + 0.16 * drop; torsoYaw = 0.42 * snap;
+      shLz = 0.90 * snap + 0.12; shRz = 0.90 * snap + 0.12; shLx = -0.40 * snap; shRx = -0.40 * snap;
+      wristL = -0.26 * snap; wristR = -0.26 * snap; wristRollL = 0.22 * snap; wristRollR = 0.22 * snap;
+      head = -0.18 * snap;
+    } else if (aux == 3) {
+      yOff = -0.07 * snap;
+      torsoYaw = -0.60 * snap + 0.16 * drop;
+      roll = 0.24 * snap; lean = 0.30 * snap;
+      hipRz = -0.58 * snap; hipYawR = -0.60 * snap; footRollR = 0.34 * snap;
+      thR = 0.94 * snap - 0.20 * drop; knR = 0.86 * snap; footR = -0.32 * snap;
+      thL = -0.18 * snap; knL = 0.64 * (drop + snap) + 0.10; hipYawL = -0.18 * snap;
+      shLx = 0.64 * snap; shRx = -0.44 * snap; shLz = 0.80 * snap + 0.12; shRz = 0.72 * snap + 0.12;
+      wristL = -0.22 * snap; wristR = 0.18 * snap;
+    } else if (aux == 4) {
+      yOff = -0.14 * (drop + snap * 0.8);
+      hipLz = 0.38 * snap; hipRz = 0.38 * snap; hipYawL = -0.24 * snap; hipYawR = -0.24 * snap;
+      torsoYaw = 0.66 * snap; roll = -0.16 * snap; lean = 0.22 * snap;
+      thR = 0.62 * snap; knR = 0.34 * snap; footR = -0.24 * snap;
+      thL = 0.12 * snap; knL = 0.78 * snap + 0.15;
+      shLx = -0.26 * (drop + snap); shRx = -0.26 * (drop + snap);
+      shLz = -0.08 * (drop + snap) + 0.12 * rec; shRz = -0.08 * (drop + snap) + 0.12 * rec;
+      elL = lerp_val(0.45, 1.50, drop + snap); elR = elL;
+      elRollL = 0.44 * (drop + snap); elRollR = elRollL;
+      wristL = 0.22 * (drop + snap); wristR = wristL;
+    } else {
+      yOff = -0.08 * drop;
+      thR = 1.24 * snap - 0.26 * drop; knR = 0.08 + 0.24 * drop + 0.24 * rec; footR = 0.34 * snap;
+      thL = -0.60 * snap + 0.18 * drop; knL = 1.04 * snap + 0.34 * drop; footL = -0.24 * snap;
+      lean = 0.44 * snap + 0.18 * drop; torsoYaw = 0.38 * snap;
+      shLz = 0.84 * snap + 0.12; shRz = 0.84 * snap + 0.12; shLx = -0.34 * snap; shRx = -0.34 * snap;
+      wristL = -0.22 * snap; wristR = -0.22 * snap;
+      head = -0.16 * snap;
+    }
+  } else if (mode == 3) {
+    const double e = smoothstep_kin(0.0, 0.16, p);
+    const double mid = smoothstep_kin(0.16, 0.52, p);
+    const double settle = smoothstep_kin(0.64, 1.0, p);
+    groundFlag = 0.0;
+
+    if (aux == 1) {
+      pitch = -1.30 * e + settle * 0.48;
+      roll = 0.32 * std::sin(p * pi);
+      hipOff = -0.68 * e + settle * 0.24;
+      thR = 0.56 * e + 0.22 * std::sin(mid * pi); knR = 0.06; footR = -0.32 * e; hipRz = -0.28 * e;
+      hipYawR = -0.24 * e; footRollR = 0.26 * e;
+      thL = 0.42 * mid; knL = 1.20 * e; hipLz = 0.38 * e;
+      lean = 0.34 * e; torsoYaw = 0.42 * e;
+      shLx = -1.10 * e + settle * 0.84; shRx = 0.72 * e;
+      shLz = 0.76 * e + 0.12; shRz = 0.76 * e + 0.12; elL = 0.38; elR = 0.64;
+      elRollL = 0.52 * e; wristL = 0.92 * e * (1.0 - settle * 0.6);
+      wristR = -0.22 * e;
+      head = -0.24 * e;
+    } else if (aux == 2) {
+      pitch = -0.94 * e + settle * 0.38;
+      roll = -0.44 * e;
+      hipOff = -0.60 * e + settle * 0.20;
+      thR = 0.44 * e; knR = 0.06; footR = -0.22 * e; hipRz = -0.18 * e;
+      thL = 0.18 * e; knL = 1.30 * e; hipLz = 0.32 * e;
+      lean = 0.18 * e; torsoYaw = 0.56 * e;
+      shLx = -0.28 * e; shRx = -0.28 * e; shLz = -0.06 * e; shRz = -0.06 * e; elL = lerp_val(0.45, 1.52, e); elR = elL;
+      wristL = 0.20 * e; wristR = 0.20 * e;
+    } else {
+      pitch = -1.24 * e + settle * 0.44;
+      hipOff = -0.66 * e + settle * 0.24;
+      thR = 0.42 * e; knR = 0.05; footR = -0.28 * e; hipRz = -0.16 * e;
+      hipYawR = -0.18 * e; footRollR = 0.18 * e;
+      thL = 0.08; knL = 1.42 * e; hipLz = 0.28 * e;
+      lean = 0.36 * e; torsoYaw = 0.26 * e;
+      shLx = -1.04 * e + settle * 0.84; shRx = -0.60 * e + settle * 0.56;
+      shLz = 0.56 * e + settle * 0.34 + 0.10; shRz = 0.56 * e + settle * 0.34 + 0.10; elL = 0.40; elR = 0.54;
+      elRollL = 0.55 * e; wristL = 0.94 * e * (1.0 - settle * 0.65);
+      wristR = -0.20 * e;
+      roll = std::sin(p * pi) * 0.18;
+      head = -0.22 * e;
+    }
+  } else {
+    groundFlag = 0.0;
+    if (aux == 1) {
+      const double e = 1.0 - smoothstep_kin(0.16, 1.0, p);
+      const double push = std::sin(p * pi);
+      pitch = -1.20 * e; hipOff = -0.64 * e; lean = 0.36 * e + 0.18 * push;
+      thL = 0.14 + 0.36 * push; knL = 0.86 * e + 0.44 * push + 0.10;
+      thR = 0.32 * e; knR = 0.12 + (1.0 - e) * 0.34;
+      shLx = -0.80 * e + 0.50 * push; shRx = -0.56 * e + 0.40 * push;
+      wristL = 0.80 * e; wristR = 0.40 * push;
+      head = -0.16 * e;
+    } else if (aux >= 2) {
+      const double land = 1.0 - smoothstep_kin(0.08, 0.44, p);
+      const double pushUp = smoothstep_kin(0.16, 0.56, p) * (1.0 - smoothstep_kin(0.68, 1.0, p));
+      const double stand = smoothstep_kin(0.56, 1.0, p);
+      if (aux == 4) {
+        pitch = 0.92 * land + 0.34 * pushUp;
+        roll = 0.26 * land * facingSign;
+        hipOff = -0.56 * land - 0.32 * pushUp;
+        lean = 0.28 * pushUp + 0.10 * (1.0 - stand);
+        head = -0.24 * land - 0.12 * pushUp;
+        thL = 0.25 * land + 0.60 * pushUp; knL = 0.42 * land + 1.12 * pushUp + 0.14 * (1.0 - stand);
+        thR = -0.10 * land + 0.12 * pushUp; knR = 0.36 * land + 0.84 * pushUp + 0.14 * (1.0 - stand);
+        if (holds == 1) {
+          shLx = 1.32 * land + 1.10 * pushUp + 0.96 * stand; shRx = shLx;
+          shLz = 0.14; shRz = 0.14; elL = 1.28; elR = 1.28;
+        } else {
+          shLx = 1.70 * land + 1.26 * pushUp + 0.30 * stand;
+          shRx = 1.48 * land + 1.14 * pushUp + 0.30 * stand;
+          shLz = 0.28 * land + 0.20 * pushUp + 0.10; shRz = 0.26 * land + 0.20 * pushUp + 0.10;
+          elL = 0.85 * land + 0.38 * pushUp + 0.24; elR = 0.72 * land + 0.42 * pushUp + 0.24;
+          wristL = 0.70 * pushUp; wristR = 0.70 * pushUp;
+        }
+      } else {
+        const double sLoc = (aux == 2 ? 1.0 : -1.0) * facingSign;
+        const bool isRLead = sLoc > 0.0;
+        roll = sLoc * (1.36 * land + 0.38 * pushUp);
+        torsoYaw = sLoc * (0.24 * land - 0.18 * pushUp);
+        hipOff = -0.54 * land - 0.30 * pushUp;
+        lean = 0.34 * pushUp + 0.14 * (1.0 - stand);
+        head = -0.22 * land - 0.12 * pushUp;
+        headYaw = -sLoc * 0.22 * land;
+        const double leadTh = -0.12 * land + 0.22 * pushUp;
+        const double leadKn = 0.34 * land + 0.92 * pushUp + 0.14 * (1.0 - stand);
+        const double topTh = 0.26 * land + 0.66 * pushUp;
+        const double topKn = 0.62 * land + 1.16 * pushUp + 0.14 * (1.0 - stand);
+        if (isRLead) { thR = leadTh; knR = leadKn; thL = topTh; knL = topKn; }
+        else { thL = leadTh; knL = leadKn; thR = topTh; knR = topKn; }
+        if (holds == 1) {
+          shLx = 1.62 * land + 1.06 * pushUp + 0.96 * stand; shRx = shLx;
+          shLz = 0.16; shRz = 0.16;
+          elL = 1.15 * land + 1.32 * (1.0 - land); elR = elL;
+        } else {
+          const double leadSx = 2.00 * land + 1.16 * pushUp + 0.28 * stand;
+          const double leadSz = 0.12 * land + 0.26 * pushUp + 0.10;
+          const double leadEl = 0.52 * land + 0.28 * pushUp + 0.24;
+          const double topSx = 1.90 * land + 0.90 * pushUp + 0.28 * stand;
+          const double topSz = 0.18 * land + 0.42 * pushUp + 0.10;
+          const double topEl = 0.62 * land + 0.72 * pushUp + 0.24;
+          if (isRLead) {
+            shRx = leadSx; shRz = leadSz; elR = leadEl; wristR = 0.66 * pushUp;
+            shLx = topSx; shLz = topSz; elL = topEl; wristL = 0.50 * pushUp;
+          } else {
+            shLx = leadSx; shLz = leadSz; elL = leadEl; wristL = 0.66 * pushUp;
+            shRx = topSx; shRz = topSz; elR = topEl; wristR = 0.50 * pushUp;
+          }
+        }
+      }
+    } else if (varCode == 1) {
+      const double trip = smoothstep_kin(0.0, 0.28, p);
+      const double writhe = smoothstep_kin(0.28, 0.72, p) * (1.0 - smoothstep_kin(0.72, 1.0, p));
+      const double stand = smoothstep_kin(0.68, 1.0, p);
+      pitch = (1.42 * trip - 0.18 * writhe) * (1.0 - stand);
+      hipOff = (-0.70 * trip - 0.04 * writhe) * (1.0 - stand);
+      lean = -0.26 * (1.0 - trip) + 0.22 * stand;
+      head = -0.34 * trip;
+      headYaw = 0.56 * writhe;
+      thL = -0.22 * trip + 0.46 * stand; knL = 0.35 * trip + 0.92 * stand + 0.12;
+      thR = 0.18 * trip; knR = 0.84 * writhe + 0.20 * stand + 0.12;
+      shLx = 1.16 * trip + 0.92 * stand; shRx = 1.06 * trip + 0.92 * stand;
+      shLz = 0.54 * trip + 0.10; shRz = 0.54 * trip + 0.10; elL = 0.72; elR = 0.72;
+      wristL = 0.44 * stand; wristR = 0.44 * stand;
+    } else if (varCode == 2) {
+      const double rollT = smoothstep_kin(0.0, 0.42, p);
+      const double appeal = smoothstep_kin(0.36, 0.78, p) * (1.0 - smoothstep_kin(0.82, 1.0, p));
+      const double stand = smoothstep_kin(0.76, 1.0, p);
+      pitch = (1.12 * std::sin(clamp_val(p * 1.45, 0.0, 1.0) * pi)) * (1.0 - stand);
+      roll = 1.30 * rollT * (1.0 - stand);
+      hipOff = -0.62 * (1.0 - stand * 0.85);
+      thL = 0.54 * appeal; knL = 1.14 * appeal + 0.20;
+      thR = 0.25 * rollT; knR = 0.66 * appeal + 0.12;
+      shRx = 1.92 * appeal + 0.44 * stand; shRz = 0.82 * appeal + 0.10; elR = 0.26;
+      shLx = 1.12 * rollT; shLz = 0.44; elL = 0.84;
+      wristR = -0.32 * appeal; wristL = 0.40 * stand;
+      headYaw = -0.38 * appeal;
+    } else {
+      const double trip = smoothstep_kin(0.0, 0.24, p);
+      const double clutch = smoothstep_kin(0.24, 0.68, p) * (1.0 - smoothstep_kin(0.68, 1.0, p));
+      const double stand = smoothstep_kin(0.68, 1.0, p);
+      const double pulse = std::sin(timeSec * 10.0) * 0.08 * clutch;
+      pitch = (1.36 * trip) * (1.0 - stand) + 0.26 * clutch;
+      roll = 0.36 * trip * (1.0 - stand) + pulse;
+      hipOff = (-0.70 * trip) * (1.0 - stand) - 0.28 * clutch;
+      thR = 0.80 * clutch + 0.14 * trip; knR = 1.34 * clutch + 0.24 * trip + 0.12;
+      thL = 0.12 * trip + 0.50 * stand; knL = 0.38 * trip + 0.90 * stand + 0.12;
+      shLx = 1.22 * trip + 1.12 * clutch + 0.82 * stand;
+      shRx = 1.16 * trip + 1.12 * clutch + 0.82 * stand;
+      shLz = 0.48 * trip - 0.18 * clutch + 0.10; shRz = 0.48 * trip - 0.18 * clutch + 0.10;
+      elL = 0.82 + 0.44 * clutch; elR = 0.82 + 0.44 * clutch;
+      wristL = 0.34 * clutch; wristR = 0.34 * clutch;
+      head = -0.28 * trip + 0.22 * clutch;
+    }
+  }
+
+  out32[0] = thL; out32[1] = thR; out32[2] = knL; out32[3] = knR;
+  out32[4] = hipLz; out32[5] = hipRz; out32[6] = hipYawL; out32[7] = hipYawR;
+  out32[8] = footL; out32[9] = footR; out32[10] = footRollL; out32[11] = footRollR;
+  out32[12] = shLx; out32[13] = shRx; out32[14] = shLz; out32[15] = shRz;
+  out32[16] = shLy; out32[17] = shRy;
+  out32[18] = elL; out32[19] = elR; out32[20] = elRollL; out32[21] = elRollR;
+  out32[22] = wristL; out32[23] = wristR; out32[24] = wristRollL; out32[25] = wristRollR;
+  out32[26] = lean; out32[27] = torsoYaw; out32[28] = roll;
+  out32[29] = head; out32[30] = headYaw; out32[31] = headRoll;
+  extra4[0] = yOff; extra4[1] = pitch; extra4[2] = hipOff; extra4[3] = groundFlag;
+}
+
+// 56. 32-DOF Hierarchical Rate-Matched Pose Blend + 7 Coupled Springs + Ground-Foot Contact IK
+// springBuf16: [lean, leanV, roll, rollV, yaw, yawV, head, headV, arm, armV, leg, legV, squat, squatV, prevAccel, prevTurn]
+// ikOut4: [yOffFinal, hipY, pitchFinal, hipOffFinal]
+inline void solve_limb_spring_ik_pro(const double* target32, double* state32, double* spring16,
+                                     const double* extra4, double dt, double h, int state, int prevState,
+                                     int aux, bool skillOrTrap, double accel, double turnRate,
+                                     int seed, double landImpact, bool snap,
+                                     double* out32, double* ikOut4) noexcept {
+  const double targetYOff = extra4[0];
+  const double targetPitch = extra4[1];
+  const double targetHipOff = extra4[2];
+  const bool ground = extra4[3] > 0.5;
+
+  const double thighL = 0.44 * h, shinL = 0.465 * h;
+  auto compute_hip_y = [&](double thL, double knL, double thR, double knR) noexcept {
+    if (ground) {
+      const double fl = thighL * std::cos(thL) + shinL * std::cos(thL - knL);
+      const double fr = thighL * std::cos(thR) + shinL * std::cos(thR - knR);
+      return std::max(fl, fr) + 0.025 * h;
+    }
+    double hy = 0.93 * h + targetHipOff * h;
+    if (state == 4 || state == 3 || (state == 6 && aux != 0)) {
+      hy = std::max(0.24 * h, hy);
+    }
+    return hy;
+  };
+
+  if (snap || dt <= 0.0) {
+    for (int i = 0; i < 32; ++i) {
+      state32[i] = target32[i];
+      out32[i] = target32[i];
+    }
+    for (int i = 0; i < 14; ++i) spring16[i] = 0.0;
+    spring16[14] = accel;
+    spring16[15] = turnRate;
+    ikOut4[0] = targetYOff;
+    ikOut4[1] = compute_hip_y(target32[0], target32[2], target32[1], target32[3]);
+    ikOut4[2] = targetPitch;
+    ikOut4[3] = targetHipOff;
+    return;
+  }
+
+  const bool explosive = (state == 1 || state == 2 || state == 3 || state == 6 || state == 8);
+  const bool airOrSkill = (state == 5 || (state == 0 && (aux >= 1 || skillOrTrap)));
+  const bool recovering = (state == 4);
+  const bool leavingAction = (prevState != 0 && state == 0);
+
+  // Hierarchical biomechanical tracking rates: proximal (hips/torso) lead; distal (wrists/ankles/head) overlap smoothly
+  const double coreRate = explosive ? 20.5 : airOrSkill ? 17.5 : recovering ? 14.0 : leavingAction ? 12.5 : 17.0;
+  const double limbRate = explosive ? 19.5 : airOrSkill ? 17.0 : recovering ? 13.5 : leavingAction ? 13.0 : 16.5;
+  const double distalRate = explosive ? 15.5 : airOrSkill ? 14.0 : recovering ? 11.5 : leavingAction ? 11.0 : 13.5;
+  const double hipRate = explosive ? 18.0 : recovering ? 13.5 : leavingAction ? 12.0 : 16.0;
+
+  const double aCore = 1.0 - std::exp(-coreRate * dt);
+  const double aLimb = 1.0 - std::exp(-limbRate * dt);
+  const double aDist = 1.0 - std::exp(-distalRate * dt);
+  const double ah = 1.0 - std::exp(-hipRate * dt);
+
+  for (int i = 0; i < 32; ++i) {
+    double a = aLimb;
+    if (i == 0 || i == 1 || i == 4 || i == 5 || i == 6 || i == 7 || i == 26 || i == 27 || i == 28) a = aCore;
+    else if ((i >= 8 && i <= 11) || (i >= 18 && i <= 25) || i >= 29) a = aDist;
+
+    if (i == 27 && std::abs(target32[i] - state32[i]) > std::numbers::pi_v<double>) {
+      state32[i] += ang_diff_c20(state32[i], target32[i]) * a;
+    } else {
+      state32[i] += (target32[i] - state32[i]) * a;
+    }
+  }
+
+  // Secondary spring-damper channels (impacts, jumps, tackles, abrupt cuts, kick whip)
+  const double stepDt = std::min(dt, 0.033);
+  const double dAccel = accel - spring16[14];
+  const double dTurn = turnRate - spring16[15];
+  spring16[14] = accel;
+  spring16[15] = turnRate;
+
+  if (std::abs(dAccel) > 5.2) spring16[1] += clamp_val(-dAccel * 0.042, -1.45, 1.45);
+  if (std::abs(dTurn) > 4.6) spring16[5] += clamp_val(dTurn * 0.055, -1.4, 1.4);
+  if (state == 1 && prevState != 1) {
+    spring16[9] += 1.05;  // natural shoulder-wrist counter-snap on kick entry
+    spring16[11] += 0.65;
+  }
+  if (state == 10 && prevState != 10) {
+    spring16[1] += 2.0;
+    spring16[3] += (seed % 2 ? 1.0 : -1.0) * 1.9;
+    spring16[7] += 2.4;
+    spring16[9] += 2.3;
+  }
+  const double impact = std::max(0.0, landImpact);
+  if ((prevState == 6 && state == 4) || (prevState == 5 && state == 0) || (prevState != 4 && state == 4) || impact > 0.15) {
+    const double mul = impact > 0.15 ? clamp_val(impact, 0.55, 1.55) : 1.0;
+    spring16[1] += 1.45 * mul;
+    spring16[7] += 2.1 * mul;
+    spring16[9] += 2.0 * mul;
+    spring16[11] += 1.85 * mul;
+    spring16[13] += 2.35 * mul; // soft cushioned landing squat
+  }
+
+  auto step_spring = [&](int idx, double w2, double damp, double lim) noexcept {
+    double nv = spring16[idx + 1] + (-w2 * spring16[idx] - damp * spring16[idx + 1]) * stepDt;
+    double nk = clamp_val(spring16[idx] + nv * stepDt, -lim, lim);
+    spring16[idx] = nk;
+    spring16[idx + 1] = nv;
+  };
+  step_spring(0, 52.0, 11.2, 0.30); // lean (critically smoothed)
+  step_spring(2, 48.0, 10.6, 0.30); // roll
+  step_spring(4, 54.0, 11.4, 0.30); // yaw
+  step_spring(6, 62.0, 12.0, 0.28); // head
+  step_spring(8, 46.0, 10.2, 0.30); // arm + distal follow-through
+  step_spring(10, 56.0, 11.6, 0.30); // leg + ankle follow-through
+  step_spring(12, 58.0, 12.6, 0.28); // squat / landing shock absorption
+
+  const double squat = std::max(0.0, spring16[12]);
+
+  for (int i = 0; i < 32; ++i) out32[i] = state32[i];
+  out32[0] += squat * 0.46;
+  out32[1] += squat * 0.46;
+  out32[2] = std::max(0.02, out32[2] + spring16[10] * 0.48 + squat * 0.94);
+  out32[3] = std::max(0.02, out32[3] + spring16[10] * 0.48 + squat * 0.94);
+  out32[8] += spring16[10] * 0.20 + squat * 0.26;
+  out32[9] += spring16[10] * 0.20 + squat * 0.26;
+  out32[12] += spring16[8] * 0.42;
+  out32[13] += spring16[8] * 0.32;
+  out32[14] += std::abs(spring16[8]) * 0.34 + squat * 0.32;
+  out32[15] += std::abs(spring16[8]) * 0.34 + squat * 0.32;
+  out32[18] += spring16[8] * 0.26 + squat * 0.18;
+  out32[19] += spring16[8] * 0.26 + squat * 0.18;
+  out32[22] += spring16[8] * 0.22 - squat * 0.34;
+  out32[23] += spring16[8] * 0.22 - squat * 0.34;
+  out32[26] += spring16[0] + squat * 0.30;
+  out32[27] += spring16[4];
+  out32[28] += spring16[2];
+  out32[29] += spring16[6] - squat * 0.14;
+
+  const double targetHy = compute_hip_y(out32[0], out32[2], out32[1], out32[3]);
+  ikOut4[0] = ikOut4[0] + (targetYOff - squat * 0.16 - ikOut4[0]) * ah;
+  ikOut4[1] = ikOut4[1] + (targetHy - ikOut4[1]) * ah;
+  if (std::abs(targetPitch - ikOut4[2]) > std::numbers::pi_v<double>) {
+    ikOut4[2] += ang_diff_c20(ikOut4[2], targetPitch) * aCore;
+  } else {
+    ikOut4[2] += (targetPitch - ikOut4[2]) * aCore;
+  }
+  ikOut4[3] = targetHipOff;
+}
+
 } // namespace fc_physics

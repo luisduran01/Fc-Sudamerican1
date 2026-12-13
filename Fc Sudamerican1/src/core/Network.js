@@ -10,9 +10,12 @@ export class Network {
     this.rooms = [];
     this.connected = false;
     this.pingMs = null;
+    this.jitterMs = 0;
+    this._lastPingSample = null;
     this.status = 'Desconectado';
     this.lastSend = 0;
     this.pingTimer = null;
+    this.inputSeq = 0;
     this.pendingPressed = new Set();
     this.pendingReleased = new Set();
     this.lastKeysKey = '';
@@ -128,7 +131,7 @@ export class Network {
     this.stopPing();
     const beat = () => this.send({ type: 'ping', t: performance.now() });
     beat();
-    this.pingTimer = setInterval(beat, 2500);
+    this.pingTimer = setInterval(beat, 1200);
   }
 
   stopPing() {
@@ -146,7 +149,18 @@ export class Network {
 
   handle(msg) {
     if (msg.type === 'pong') {
-      this.pingMs = Math.max(1, Math.round(performance.now() - msg.t));
+      const rtt = Math.max(1, performance.now() - msg.t);
+      if (this._lastPingSample === null) {
+        this._lastPingSample = rtt;
+        this.pingMs = Math.round(rtt);
+      } else {
+        const diff = Math.abs(rtt - this._lastPingSample);
+        this.jitterMs = this.jitterMs * 0.75 + diff * 0.25;
+        // Ignora picos puntuales de GC local frente a la media reciente
+        const clamped = rtt > this._lastPingSample * 2.5 + 25 ? this._lastPingSample + 15 : rtt;
+        this._lastPingSample = this._lastPingSample * 0.68 + clamped * 0.32;
+        this.pingMs = Math.max(1, Math.round(this._lastPingSample));
+      }
       return;
     }
     if (msg.type === 'rooms:list') {
@@ -161,6 +175,7 @@ export class Network {
       this.room = null;
       this.role = null;
     } else if (msg.type === 'match:started') {
+      this.inputSeq = 0;
       this.pendingPressed.clear();
       this.pendingReleased.clear();
       this.lastKeysKey = '';
@@ -257,15 +272,17 @@ export class Network {
     const mz = Math.round((mv.z || 0) * 100) / 100;
     const mvKey = `${mx},${mz}`;
     const keysKey = keys.join(',');
-    const hasEdges = this.pendingPressed.size > 0 || this.pendingReleased.size > 0;
-    if (!hasEdges && keysKey === this.lastKeysKey && mvKey === this.lastMvKey && now - this.lastSend < 80) return;
-    if (!hasEdges && now - this.lastSend < 32) return;
+    const hasEdges = this.pendingPressed.size > 0 || this.pendingReleased.size > 0 || !!this._pendingRs;
+    const changed = keysKey !== this.lastKeysKey || mvKey !== this.lastMvKey;
+    if (!hasEdges && !changed && now - this.lastSend < 120) return;
+    if (!hasEdges && this.ws.bufferedAmount > 32768) return;
 
     this.lastSend = now;
     this.lastKeysKey = keysKey;
     this.lastMvKey = mvKey;
     const payload = {
       type: 'match:input',
+      seq: ++this.inputSeq,
       keys,
       pressed: Array.from(this.pendingPressed),
       released: Array.from(this.pendingReleased),
@@ -285,6 +302,10 @@ export class Network {
     }
     this.role = null;
     this.room = null;
+    this.inputSeq = 0;
+    this._lastPingSample = null;
+    this.pingMs = null;
+    this.jitterMs = 0;
     this.pendingPressed.clear();
     this.pendingReleased.clear();
     this.lastKeysKey = '';
