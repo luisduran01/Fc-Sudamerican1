@@ -889,24 +889,25 @@ export class Figures {
     }
 
     // Cuello y cabeza 3-DOF (yaw, cabeceo, inclinación lateral)
+    const hsHead = meta && meta.headScale ? meta.headScale : 1;
     M.translate(T, SP, 0, 0.625 * h, -0.005 * h);
     M.scale(T, T, 0.046 * h * bw, 0.092 * h, 0.048 * h);
     L.push(T, sk[0], sk[1], sk[2]);
 
-    M.translate(H, SP, 0, 0.72 * h, 0.014 * h);
+    M.translate(H, SP, 0, (0.72 + (hsHead - 1) * 0.095) * h, 0.014 * h);
     if (headYaw) M.rotateY(H, H, headYaw);
     if (headRoll) M.rotateZ(H, H, headRoll);
     if (head) M.rotateX(H, H, head);
-    M.scale(T, H, 0.098 * h, 0.122 * h, 0.108 * h);
+    M.scale(T, H, 0.098 * h * hsHead, 0.122 * h * hsHead, 0.108 * h * hsHead);
     this.heads.push(T, sk[0], sk[1], sk[2]);
     if (look.beard) {
-      M.translate(T, H, 0, -0.058 * h, 0.028 * h);
-      M.scale(T, T, 0.08 * h, 0.06 * h, 0.082 * h);
+      M.translate(T, H, 0, -0.058 * h * hsHead, 0.028 * h * hsHead);
+      M.scale(T, T, 0.08 * h * hsHead, 0.06 * h * hsHead, 0.082 * h * hsHead);
       S.push(T, look.beardCol[0], look.beardCol[1], look.beardCol[2]);
     }
     if (look.hairStyle < 4) {
       const hs = clamp(look.hairStyle, 0, 3);
-      M.scale(T, H, 0.098 * h, 0.122 * h, 0.108 * h);
+      M.scale(T, H, 0.098 * h * hsHead, 0.122 * h * hsHead, 0.108 * h * hsHead);
       this.hairs[hs].push(T, look.hair[0], look.hair[1], look.hair[2]);
     }
 

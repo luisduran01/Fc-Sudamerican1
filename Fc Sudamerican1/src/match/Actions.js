@@ -20,7 +20,7 @@ import {
 } from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
 
-const { HL, HW, GOAL_HW } = PITCH;
+const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
 const _oppBuf2 = new Float64Array(24);
 const _oppBuf3 = new Float64Array(36);
@@ -144,13 +144,16 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   p.holdHigh = false;
   p.shielding = false;
   if (b.y < BALL.R) b.y = BALL.R;
-  b.vx = vx; b.vy = vy; b.vz = vz;
-  b.spinY = spinY || 0;
+  const sp = b.stylePhysics;
+  const pMul = sp ? (sp.powerMul || 1) : 1;
+  const sMul = sp ? (sp.spinMul || 1) : 1;
+  b.vx = vx * pMul; b.vy = vy * pMul; b.vz = vz * pMul;
+  b.spinY = (spinY || 0) * sMul;
   b.lift = lift || 0;
   if (meta && meta.wx !== undefined) {
-    b.wx = meta.wx;
-    b.wy = meta.wy ?? (b.spinY * 14.0);
-    b.wz = meta.wz;
+    b.wx = meta.wx * sMul;
+    b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
+    b.wz = meta.wz * sMul;
   } else {
     b.wx = 0; b.wy = 0; b.wz = 0;
     syncSpin3D(b);
@@ -621,7 +624,12 @@ export function shoot(match, p, o = {}) {
   const D = Math.hypot(gx - b.x, zT - b.z);
   let ang = Math.atan2(zT - b.z, gx - b.x);
   const pen = kickPenalty(p, ang);
-  let speed = (15.2 + 14.2 * power) * (0.8 + (0.28 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.92, 1.09);
+  const cannonMul = p.powerup && p.powerup.kind === 'cannon' ? 1.28 : 1;
+  const fireShotMul = p.onFire > 0 ? 1.09 : 1;
+  const legendMul = (match.ultimateActive && match.ultimateActive[p.team.side] > 0) ? 1.18 : 1;
+  const perfect = !!o.perfect;
+  const superNova = !!(perfect && (legendMul > 1 || p.onFire > 0 || cannonMul > 1));
+  let speed = (15.2 + 14.2 * power) * (0.8 + (0.28 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.92, 1.09) * cannonMul * fireShotMul * legendMul;
   let yT;
   if (o.aimY !== undefined) yT = o.aimY;
   else if (finesse || style === 'outside') yT = 0.45 + power * 1.65;
@@ -658,8 +666,8 @@ export function shoot(match, p, o = {}) {
     spin = o.curl ?? (-Math.sign(zT || 1) * dir * 0.82 * tech);
     lift = o.lift ?? (o.overWall ? -0.26 : -0.14);
   }
-  const perfect = !!o.perfect;
   if (perfect) speed *= 1.12;
+  if (superNova) speed *= 1.14;
   if (isFK) p.fixed = false;
   let volleyBonusErr = 1;
   if (first && b.y > 0.22) {
@@ -676,6 +684,7 @@ export function shoot(match, p, o = {}) {
   let sigma = 0.062 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.6) * pen.err *
     (1 + Math.max(0, power - 0.82) * 2.8) * p.team.profile.shotError * (first ? 1.32 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
+  if (superNova) sigma *= 0.62;
   if (isFK) sigma *= 0.68;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
@@ -701,12 +710,16 @@ export function shoot(match, p, o = {}) {
   const wxOut = isKnuckle ? contact.wx * 0.15 : contact.wx;
   const wzOut = isKnuckle ? contact.wz * 0.15 : contact.wz;
   const wyOut = isKnuckle ? spin * 4 : spin * 14;
+  const outsideBox = (b.x * dir) < (HL - BOX_D) || Math.abs(b.z) > BOX_HW;
   startKick(p, kickAnim, wind, total, ang, () => {
-    release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, lift, {
+    const ok = release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, lift, {
       type: 'shot',
       wx: wxOut, wy: wyOut, wz: wzOut,
-      shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, time: match.clock },
+      shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, superNova, outsideBox, time: match.clock },
     });
+    if (ok && superNova) {
+      match.emit('superNova', { player: p, team: p.team, speedKmh: Math.round(speed * 3.6) });
+    }
   }, kickVar);
   return true;
 }

@@ -333,6 +333,101 @@ export const TEAMS = TEAM_DEFS.map((def) => {
   };
 });
 
+export const CUSTOM_CLUB_DEFAULT = {
+  name: 'Club Atlético Sudamericano',
+  short: 'CAS',
+  tagline: 'Tu club fundado desde cero',
+  country: 'Sudamérica',
+  flavor: 'es',
+  shirt: '#0ea5e9',
+  accent: '#fbbf24',
+  shorts: '#0f172a',
+  pattern: 'sash',
+  shape: 'shield',
+  emblem: 'crown',
+  formation: '4-3-3',
+  att: 83,
+  mid: 82,
+  def: 81,
+};
+
+export function sanitizeCustomClub(raw) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const str = (v, fb, max) => {
+    const s = String(v || '').trim();
+    return s ? s.slice(0, max) : fb;
+  };
+  const hex = (v, fb) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : fb);
+  const name = str(c.name, CUSTOM_CLUB_DEFAULT.name, 26);
+  const shortRaw = str(c.short, CUSTOM_CLUB_DEFAULT.short, 3).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const short = (shortRaw || 'CAS').slice(0, 3);
+  return {
+    ...CUSTOM_CLUB_DEFAULT,
+    ...c,
+    name,
+    short,
+    tagline: str(c.tagline, CUSTOM_CLUB_DEFAULT.tagline, 36),
+    shirt: hex(c.shirt, CUSTOM_CLUB_DEFAULT.shirt),
+    accent: hex(c.accent, CUSTOM_CLUB_DEFAULT.accent),
+    shorts: hex(c.shorts, CUSTOM_CLUB_DEFAULT.shorts),
+    pattern: c.pattern === 'half'
+      ? 'halves'
+      : (['solid', 'stripes', 'pinstripes', 'hoops', 'sash', 'halves', 'band', 'sleeves'].includes(c.pattern) ? c.pattern : 'sash'),
+    shape: c.shape === 'circle'
+      ? 'round'
+      : (['shield', 'round', 'diamond', 'hex', 'pennant'].includes(c.shape) ? c.shape : 'shield'),
+    emblem: ['star', 'stars', 'crown', 'wings', 'tower', 'bolt', 'wave', 'ball', 'chevrons', 'cross'].includes(c.emblem) ? c.emblem : 'crown',
+    formation: ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2'].includes(c.formation) ? c.formation : '4-3-3',
+    att: clamp(Number(c.att) || CUSTOM_CLUB_DEFAULT.att, 72, 92),
+    mid: clamp(Number(c.mid) || CUSTOM_CLUB_DEFAULT.mid, 72, 92),
+    def: clamp(Number(c.def) || CUSTOM_CLUB_DEFAULT.def, 72, 92),
+  };
+}
+
+export function buildCustomClubTeam(raw) {
+  const c = sanitizeCustomClub(raw);
+  const numCol = (c.shirt.toLowerCase() === '#f8fafc' || c.shirt.toLowerCase() === '#ffffff') ? '#111827' : '#f8fafc';
+  const def = {
+    id: 'custom-club',
+    isCustom: true,
+    name: c.name,
+    short: c.short,
+    country: c.country || 'Sudamérica',
+    flavor: c.flavor === 'pt' ? 'pt' : 'es',
+    att: c.att,
+    mid: c.mid,
+    def: c.def,
+    home: kit(c.shirt, c.accent, c.pattern, c.shorts, c.shirt, numCol),
+    away: kit(c.accent, c.shirt, c.pattern === 'solid' ? 'band' : 'solid', c.accent, c.accent, '#f8fafc'),
+    crest: { shape: c.shape, emblem: c.emblem, mono: c.short.slice(0, 2) },
+    style: {
+      formation: c.formation,
+      mentality: 0,
+      width: 0.6,
+      depth: 0.6,
+      pressing: 0.65,
+      tempo: 0.65,
+      line: 0.58,
+    },
+    tagline: c.tagline,
+  };
+  const squad = buildSquad(def);
+  return {
+    ...def,
+    squad,
+    ovr: Math.round((def.att + def.mid + def.def) / 3),
+  };
+}
+
+export function syncCustomClub(raw) {
+  if (!raw) return null;
+  const team = buildCustomClubTeam(raw);
+  const idx = TEAMS.findIndex((t) => t.id === 'custom-club');
+  if (idx >= 0) TEAMS[idx] = team;
+  else TEAMS.unshift(team);
+  return team;
+}
+
 export function getTeam(id) {
   return TEAMS.find((t) => t.id === id) || TEAMS[0];
 }

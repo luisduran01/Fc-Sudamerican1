@@ -22,7 +22,17 @@ export class Team {
     this.data = data;
     this.side = side;
     this.dir = side === 0 ? 1 : -1; // sentido de ataque en el eje X
-    this.tactics = { ...tactics };
+    const st = (data && data.style) || {};
+    this.tactics = {
+      formation: st.formation || '4-3-3',
+      mentality: st.mentality ?? 0,
+      width: st.width ?? 0.5,
+      depth: st.depth ?? 0.5,
+      pressing: st.pressing ?? 0.5,
+      tempo: st.tempo ?? 0.5,
+      line: st.line ?? 0.5,
+      ...(tactics || {}),
+    };
     this.kit = kit;
     this.gkKit = gkKit;
     this.profile = profile;

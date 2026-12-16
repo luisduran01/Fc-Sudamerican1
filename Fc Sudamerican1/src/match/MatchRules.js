@@ -133,6 +133,7 @@ export class MatchRules {
   // -------------------------------------------------------------------------
   checkBall() {
     const m = this.m, b = m.ball;
+    if (m.targetMode) return;
     if (b.held) return;
     const R = BALL.R;
     if (b.entering) {
@@ -178,7 +179,7 @@ export class MatchRules {
   // -------------------------------------------------------------------------
   foul(offender, victim, info) {
     const m = this.m, rng = m.rng;
-    if (m.state !== STATE.PLAYING) return;
+    if (m.state !== STATE.PLAYING || m.arcadeMode === 'nofoul' || m.targetMode) return;
     const team = offender.team;
     const x = clamp(victim.x, -HL + 0.5, HL - 0.5), z = clamp(victim.z, -HW + 0.5, HW - 0.5);
     const dir = team.dir;

@@ -1,7 +1,10 @@
 // Menús del juego: menú principal, selección de equipos, formación y tácticas,
 // ajustes del partido, multijugador (online WebSocket + 2 jugadores local), pausa, descanso y final.
 
-import { TEAMS, POS_LABEL, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
+import {
+  TEAMS, POS_LABEL, ATTR_KEYS, ATTR_LABELS,
+  CUSTOM_CLUB_DEFAULT, sanitizeCustomClub, buildCustomClubTeam, syncCustomClub,
+} from '../data/TeamsData.js';
 import { TURF_CONDITIONS } from '../core/Config.js';
 import { FORMATIONS, FORMATION_NAMES, pickLineup } from '../data/Formations.js';
 import { MENTALITIES, SLIDERS, DIFFICULTIES, DIFFICULTY_ORDER, tacticsFromStyle, presetForMentality } from '../match/Tactics.js';
@@ -14,9 +17,16 @@ import {
 import { FUTSAL_CATEGORIES, FUTSAL_SKILLS } from '../match/FutsalSkills.js';
 import { CAMERA_STYLES } from '../render/Camera.js';
 import { ACHIEVEMENTS } from '../core/SaveSystem.js';
-import { crestURL } from '../render/Crests.js';
+import { crestURL, clearCrestCache } from '../render/Crests.js';
 import { clamp } from '../core/MathUtils.js';
 import { renderCareerHub } from './CareerUI.js';
+import {
+  ARCADE_MODES, MUTATORS, getArcadeMode, BALLS, getBallDef, SHOP_THEMES,
+  SKILL_NODES, STREAK_REWARDS, PACKS, RARITY_LABEL, CARDS_CATALOG,
+  levelFromXp, ensureMetaState, getDailyChallenge, canClaimDailyStreak,
+  claimDailyStreak, buyBall, buyTheme, upgradeSkill, openPack, claimMission,
+  getNemesisInfo,
+} from '../core/Progression.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURATIONS = [2, 3, 5, 8, 10];
@@ -31,7 +41,7 @@ const TOUCH_OPTS = [['auto', 'AUTOMÁTICO'], ['on', 'ACTIVADO'], ['off', 'DESACT
 const REPLAY_SPEEDS = [[0.35, '0.35x LENTA'], [0.75, '0.75x NORMAL'], [1.0, '1.0x DIRECTO']];
 const WEATHER = [
   ['dia', 'DÍA'], ['despejado', 'DESPEJADO'], ['soleado', 'SOLEADO'], ['tarde', 'TARDE'],
-  ['noche', 'NOCHE'], ['lluvia', 'LLUVIA'], ['nieve', 'NIEVE'],
+  ['noche', 'NOCHE'], ['lluvia', 'LLUVIA'], ['nieve', 'NIEVE'], ['dinamico', 'DINÁMICO (CLIMA VIVO)'],
 ];
 
 function bar(label, value) {
@@ -250,17 +260,32 @@ export class UI {
 
   // ----------------------------------------------------------- Menú principal
   main(notice) {
-    const last = this.game.save.data.last;
+    const g = this.game;
+    if (g.save.data.customClub) syncCustomClub(g.save.data.customClub);
+    const last = g.save.data.last;
     const home = TEAMS.find((t) => t.id === last.home) || TEAMS[0];
     const away = TEAMS.find((t) => t.id === last.away) || TEAMS[1];
-    const progress = this.game.save.data.progress;
-    const careerSave = this.game.save.data.career;
+    const progress = g.save.data.progress;
+    const meta = ensureMetaState(g.save);
+    const lvlInfo = levelFromXp(meta.xp);
+    const xpPct = Math.round((lvlInfo.curXp / Math.max(1, lvlInfo.needXp)) * 100);
+    const claimable = canClaimDailyStreak(g.save);
+    const dc = getDailyChallenge(g.save);
+    const readyMissions = [...(meta.dailyMissions?.items || []), ...(meta.weeklyMissions?.items || [])]
+      .filter((x) => !x.claimed && x.progress >= x.target).length;
+    const careerSave = g.save.data.career;
     const careerNote = careerSave
       ? `Temp. ${careerSave.season} · Fecha ${Math.min(careerSave.dateIdx + 1, careerSave.dates?.length || 14)}`
       : 'Dirige un club';
     const unlockedCount = Object.keys(progress.achievements || {}).length;
     const items = [
-      ['play', 'Jugar partido', 'Elegir equipos y ajustes'],
+      ['play', 'Jugar partido', 'Amistoso, modos arcade y mutadores'],
+      ['daily', 'Desafío del día', dc.doneToday ? 'Completado hoy ✓' : `${dc.title} · ×2 XP`],
+      ['targets', 'Tiro al Blanco', 'Minijuego de 10 rondas'],
+      ['freekickChallenge', 'Maestro de Faltas', '8 tiros libres · Bonus escuadra'],
+      ['gkChallenge', 'Portero Heroico', '8 disparos · Controla al arquero'],
+      ['customClub', 'Crear Mi Club', g.save.data.customClub ? `Editar: ${g.save.data.customClub.name}` : 'Escudo, equipación y plantel'],
+      ['clubHub', 'Club, Tienda y Sobres', `${meta.coins} Cr · ${Object.keys(meta.cards).length}/${CARDS_CATALOG.length} cartas${readyMissions ? ` · ${readyMissions} para reclamar` : ''}`],
       ['careerMode', 'Modo carrera', careerNote],
       ['quick', 'Partido rápido', `${home.short} vs ${away.short}`],
       ['cup', 'Copa Sudamericana', 'Torneo de 8 clubes'],
@@ -268,7 +293,7 @@ export class UI {
       ['training', 'Entrenamiento', 'Ataque, faltas y penaltis'],
       ['multiplayer', 'Multijugador', 'Online y 1v1 local'],
       ['career', 'Logros e historial', `${unlockedCount}/${ACHIEVEMENTS.length} logros · ${(progress.trophies || []).length} trofeos`],
-      ['settings', 'Ajustes', 'Sonido, gráficos y controles'],
+      ['settings', 'Ajustes', 'Sonido, relator y controles'],
     ];
     this.render('main', `
       <div class="sm-wrap">
@@ -276,6 +301,15 @@ export class UI {
           <h1>FC <em>SUDAMERICAN1</em></h1>
           <p class="sm-meta">${progress.played} PJ · ${progress.won}G ${progress.drawn}E ${progress.lost}P · Racha ${progress.streak || 0}V</p>
         </header>
+        <div class="sm-profile">
+          <div class="sm-prof-top">
+            <span class="sm-rank" style="--rc:${lvlInfo.rank.color}">NV ${lvlInfo.level} · ${esc(lvlInfo.rank.name)}</span>
+            <span class="sm-coins">🪙 ${meta.coins} CR</span>
+            <span class="sm-streak">🔥 ${meta.streakDays}D</span>
+          </div>
+          <div class="sm-xp"><i style="width:${xpPct}%"></i><span>${lvlInfo.curXp} / ${lvlInfo.needXp} XP</span></div>
+          ${claimable ? `<button class="btn go sm-claim" data-nav data-act="claimStreak">🎁 RECLAMAR RECOMPENSA DÍA ${claimable.nextDay} (+${claimable.reward.coins} Cr)</button>` : ''}
+        </div>
         ${notice ? `<div class="mp-notice">${esc(notice)}</div>` : ''}
         <nav class="sm-list" aria-label="Menú principal">
           ${items.map(([act, label, note], i) => `
@@ -291,13 +325,28 @@ export class UI {
       </div>
       ${this.hint([['↑ ↓', 'Moverse'], ['ENTER', 'Elegir']])}
     `, {
-      play: () => { this._mainIdx = 0; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'match' }); },
-      careerMode: () => { this._mainIdx = 1; this.game.audio.ui('ok'); this.careerHub(); },
+      claimStreak: () => {
+        const res = claimDailyStreak(g.save);
+        if (res) {
+          g.audio.coinClink();
+          if (res.leveledUp) g.audio.levelUpFanfare();
+          const cardTxt = res.pulledCards?.length ? ` + ${res.pulledCards.length} carta(s)` : '';
+          this.main(`¡Racha Día ${res.day} reclamada! +${res.reward.coins} Cr · +${res.reward.xp} XP${cardTxt}`);
+        }
+      },
+      play: () => { this._mainIdx = 0; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'match' }); },
+      daily: () => { this._mainIdx = 1; g.audio.ui('ok'); this.launchDailyChallenge(dc); },
+      targets: () => { this._mainIdx = 2; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'targets' }); },
+      freekickChallenge: () => { this._mainIdx = 3; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'freekick_challenge' }); },
+      gkChallenge: () => { this._mainIdx = 4; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'gk_challenge' }); },
+      customClub: () => { this._mainIdx = 5; g.audio.ui('ok'); this.clubCreator(); },
+      clubHub: () => { this._mainIdx = 6; g.audio.ui('ok'); this.clubHub('missions'); },
+      careerMode: () => { this._mainIdx = 7; g.audio.ui('ok'); this.careerHub(); },
       quick: () => {
-        this._mainIdx = 2;
-        this.game.audio.ui('ok');
-        const s = this.game.save.settings;
-        this.game.startMatch({
+        this._mainIdx = 8;
+        g.audio.ui('ok');
+        const s = g.save.settings;
+        g.startMatch({
           home, away,
           homeTactics: this.tacticsFor(home),
           awayTactics: this.tacticsFor(away),
@@ -308,19 +357,132 @@ export class UI {
           stadiumWeather: s.stadiumWeather || (s.night ? 'noche' : 'soleado'),
           turfCondition: s.turfCondition || 'auto',
           tiebreaker: s.tiebreaker || 'none',
+          ballStyle: meta.equippedBall || 'clasico',
           userSide: last.side === 1 ? 1 : 0,
           night: s.night,
         });
       },
-      cup: () => { this._mainIdx = 3; this.game.audio.ui('ok'); this.cup(); },
-      penalties: () => { this._mainIdx = 4; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'shootout' }); },
-      training: () => { this._mainIdx = 5; this.game.audio.ui('ok'); this.teams({ local2p: false, startMode: 'training' }); },
-      multiplayer: () => { this._mainIdx = 6; this.game.audio.ui('ok'); this.multiplayer(); },
-      career: () => { this._mainIdx = 7; this.game.audio.ui('ok'); this.career(); },
-      settings: () => { this._mainIdx = 8; this.game.audio.ui('ok'); this.settings(() => this.main()); },
+      cup: () => { this._mainIdx = 9; g.audio.ui('ok'); this.cup(); },
+      penalties: () => { this._mainIdx = 10; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'shootout' }); },
+      training: () => { this._mainIdx = 11; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'training' }); },
+      multiplayer: () => { this._mainIdx = 12; g.audio.ui('ok'); this.multiplayer(); },
+      career: () => { this._mainIdx = 13; g.audio.ui('ok'); this.career(); },
+      settings: () => { this._mainIdx = 14; g.audio.ui('ok'); this.settings(() => this.main()); },
     });
     if (this._mainIdx) this.focus(this._mainIdx, true);
-    this.game.audio.music('menu');
+    g.audio.music('menu');
+  }
+
+  // ----------------------------------------------------------- Creador de Club
+  clubCreator() {
+    const g = this.game;
+    const draft = this.state.clubDraft || (this.state.clubDraft = sanitizeCustomClub(g.save.data.customClub || CUSTOM_CLUB_DEFAULT));
+    const previewBase = buildCustomClubTeam(draft);
+    const previewTeam = {
+      ...previewBase,
+      id: `preview-${draft.shirt}-${draft.accent}-${draft.pattern}-${draft.shape}-${draft.emblem}-${draft.short}`,
+    };
+    const palette = ['#0ea5e9', '#ef4444', '#10b981', '#fbbf24', '#8b5cf6', '#f97316', '#f8fafc', '#0f172a', '#ec4899', '#14b8a6'];
+    const patterns = [['sash', 'Banda diag.'], ['stripes', 'Rayas'], ['hoops', 'Aros'], ['halves', 'Mitades'], ['band', 'Franja'], ['solid', 'Lisa']];
+    const shapes = [['shield', 'Escudo'], ['round', 'Circular'], ['diamond', 'Rombo'], ['hex', 'Hexágono'], ['pennant', 'Banderín']];
+    const emblems = [['crown', 'Corona'], ['star', 'Estrella'], ['stars', '3 Estrellas'], ['bolt', 'Rayo'], ['wings', 'Alas'], ['ball', 'Balón'], ['wave', 'Olas'], ['tower', 'Torre']];
+    const cyc = (arr, cur, d) => {
+      const ids = arr.map((x) => x[0]);
+      return ids[(ids.indexOf(cur) + Number(d) + ids.length) % ids.length];
+    };
+    const redraw = () => this.clubCreator();
+    this.render('club-creator', `
+      <header class="head"><span class="head-step">EDITOR</span><h1>CREAR MI CLUB</h1></header>
+      <div class="club-editor">
+        <div class="club-preview" style="--tc:${draft.shirt};--ta:${draft.accent}">
+          <img class="crest" src="${crestURL(previewTeam, 200)}" alt="">
+          <h2>${esc(previewTeam.name)}</h2>
+          <p class="mute">${esc(previewTeam.tagline)}</p>
+          <div class="cp-kits">${kitSwatch(previewTeam.home)}<span class="cp-tag">${esc(previewTeam.short)} · MED ${previewTeam.ovr}</span>${kitSwatch(previewTeam.away)}</div>
+          <div class="stats">${bar('ATAQUE', draft.att)}${bar('MEDIO', draft.mid)}${bar('DEFENSA', draft.def)}</div>
+        </div>
+        <div class="opts">
+          <label class="cr-field"><span>NOMBRE DEL CLUB</span><input type="text" maxlength="26" value="${esc(draft.name)}" data-input="name"></label>
+          <div class="club-row-2">
+            <label class="cr-field"><span>SIGLAS (3 LETRAS)</span><input type="text" maxlength="3" value="${esc(draft.short)}" data-input="short"></label>
+            <label class="cr-field"><span>LEMA</span><input type="text" maxlength="36" value="${esc(draft.tagline)}" data-input="tagline"></label>
+          </div>
+          <div class="row"><span class="row-l">COLOR PRINCIPAL</span><span class="color-swatches">${palette.map((c) => `<button class="sw${draft.shirt.toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-act="colShirt" data-arg="${c}" aria-label="${c}"></button>`).join('')}</span></div>
+          <div class="row"><span class="row-l">COLOR SECUNDARIO</span><span class="color-swatches">${palette.map((c) => `<button class="sw${draft.accent.toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-act="colAccent" data-arg="${c}" aria-label="${c}"></button>`).join('')}</span></div>
+          <div class="row" data-nav data-adj="pat"><span class="row-l">DISEÑO CAMISETA</span><span class="row-v"><button class="arrow sm" data-act="pat" data-arg="-1">◀</button><b>${(patterns.find((p) => p[0] === draft.pattern) || patterns[0])[1]}</b><button class="arrow sm" data-act="pat" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="shape"><span class="row-l">FORMA DEL ESCUDO</span><span class="row-v"><button class="arrow sm" data-act="shape" data-arg="-1">◀</button><b>${(shapes.find((p) => p[0] === draft.shape) || shapes[0])[1]}</b><button class="arrow sm" data-act="shape" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="emblem"><span class="row-l">EMBLEMA</span><span class="row-v"><button class="arrow sm" data-act="emblem" data-arg="-1">◀</button><b>${(emblems.find((p) => p[0] === draft.emblem) || emblems[0])[1]}</b><button class="arrow sm" data-act="emblem" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="att"><span class="row-l">ATAQUE (${draft.att})</span><span class="row-v"><button class="arrow sm" data-act="att" data-arg="-1">◀</button><b>${draft.att}</b><button class="arrow sm" data-act="att" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="mid"><span class="row-l">MEDIOCAMPO (${draft.mid})</span><span class="row-v"><button class="arrow sm" data-act="mid" data-arg="-1">◀</button><b>${draft.mid}</b><button class="arrow sm" data-act="mid" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="def"><span class="row-l">DEFENSA (${draft.def})</span><span class="row-v"><button class="arrow sm" data-act="def" data-arg="-1">◀</button><b>${draft.def}</b><button class="arrow sm" data-act="def" data-arg="1">▶</button></span></div>
+          <div class="club-actions">
+            <button class="btn" data-nav data-act="rand">ALEATORIO 🎲</button>
+            <button class="btn go big" data-nav data-default data-act="save">GUARDAR CLUB ✓</button>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><button class="btn" data-nav data-act="back">CANCELAR</button></div>
+    `, {
+      name: (v) => { draft.name = v; const h2 = this.root.querySelector('.club-preview h2'); if (h2) h2.textContent = v || CUSTOM_CLUB_DEFAULT.name; },
+      short: (v) => { draft.short = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3); },
+      tagline: (v) => { draft.tagline = v; },
+      colShirt: (c) => { draft.shirt = c; redraw(); },
+      colAccent: (c) => { draft.accent = c; redraw(); },
+      pat: (d) => { draft.pattern = cyc(patterns, draft.pattern, d); redraw(); },
+      shape: (d) => { draft.shape = cyc(shapes, draft.shape, d); redraw(); },
+      emblem: (d) => { draft.emblem = cyc(emblems, draft.emblem, d); redraw(); },
+      att: (d) => { draft.att = clamp(draft.att + Number(d), 72, 92); redraw(); },
+      mid: (d) => { draft.mid = clamp(draft.mid + Number(d), 72, 92); redraw(); },
+      def: (d) => { draft.def = clamp(draft.def + Number(d), 72, 92); redraw(); },
+      rand: () => {
+        draft.shirt = palette[Math.floor(Math.random() * palette.length)];
+        draft.accent = palette[Math.floor(Math.random() * palette.length)];
+        if (draft.accent === draft.shirt) draft.accent = '#fbbf24';
+        draft.pattern = patterns[Math.floor(Math.random() * patterns.length)][0];
+        draft.shape = shapes[Math.floor(Math.random() * shapes.length)][0];
+        draft.emblem = emblems[Math.floor(Math.random() * emblems.length)][0];
+        redraw();
+      },
+      save: () => {
+        const clean = sanitizeCustomClub(draft);
+        this.state.clubDraft = clean;
+        g.save.data.customClub = clean;
+        clearCrestCache('custom-club');
+        syncCustomClub(clean);
+        g.save.data.last.home = 'custom-club';
+        g.unlockAch('custom_club');
+        g.save.save();
+        this.state.teams = null;
+        g.audio.levelUpFanfare();
+        this.main(`¡${clean.name} (${clean.short}) fundado y listo para saltar al campo!`);
+      },
+      back: () => { this.state.clubDraft = null; this.main(); },
+    }, () => { this.state.clubDraft = null; this.main(); }, true);
+  }
+
+  launchDailyChallenge(dc) {
+    const g = this.game, last = g.save.data.last;
+    const meta = ensureMetaState(g.save);
+    const away = dc.rival || TEAMS[1];
+    let home = TEAMS.find((t) => t.id === last.home && t.id !== away.id);
+    if (!home) home = TEAMS.find((t) => t.id !== away.id) || TEAMS[0];
+    this.render('loading', `<div class="loading"><div class="load-vs">
+        <img src="${crestURL(home, 200)}" alt=""><b>VS</b><img src="${crestURL(away, 200)}" alt=""></div>
+        <h2>${esc(dc.title)}</h2><p>${esc(dc.desc)}</p></div>`, {});
+    setTimeout(() => g.startMatch({
+      home, away,
+      homeTactics: this.tacticsFor(home),
+      awayTactics: this.tacticsFor(away),
+      homeKit: 'home',
+      difficulty: dc.difficulty,
+      halfMinutes: 3,
+      stadiumWeather: dc.weather,
+      arcadeMode: dc.arcadeMode || 'classic',
+      ballStyle: meta.equippedBall || 'clasico',
+      challenge: dc,
+      dailyChallenge: dc,
+      userSide: 0,
+    }), 60);
   }
 
   // ------------------------------------------------------- Copa Sudamericana
@@ -825,6 +987,7 @@ export class UI {
     if (opts && opts.startMode !== undefined) this.state.startMode = opts.startMode;
     const is2p = !!this.state.local2p;
     const startMode = this.state.startMode || 'match';
+    const nemesis = (!is2p && startMode === 'match') ? getNemesisInfo(g.save) : null;
     const st = this.state.teams || (this.state.teams = {
       home: Math.max(0, TEAMS.findIndex((t) => t.id === last.home)),
       away: Math.max(0, TEAMS.findIndex((t) => t.id === last.away)),
@@ -836,9 +999,10 @@ export class UI {
     const panel = (which, idx) => {
       const t = TEAMS[idx];
       const mine = is2p ? true : st.side === (which === 'home' ? 0 : 1);
+      const isNem = !!(nemesis && nemesis.team.id === t.id && !mine && st.side !== null);
       const badge = is2p
         ? (which === 'home' ? '<b>J1</b>' : '<b class="p2-tag">J2</b>')
-        : (mine ? '<b>TÚ</b>' : st.side === null ? '' : '<i>IA</i>');
+        : (mine ? '<b>TÚ</b>' : st.side === null ? '' : isNem ? '<b class="badge-nemesis">🔥 NÉMÉSIS +50%</b>' : '<i>IA</i>');
       const kitSel = which === 'home' ? st.homeKit : st.awayKit;
       const kits = which === 'home' ? [['home', '1ª'], ['away', '2ª']] : [['auto', 'AUTO'], ['home', '1ª'], ['away', '2ª']];
       return `
@@ -867,7 +1031,28 @@ export class UI {
       </section>`;
     };
     const sideName = st.side === 0 ? 'LOCAL' : st.side === 1 ? 'VISITANTE' : 'ESPECTADOR (IA vs IA)';
-    const modeTitle = startMode === 'shootout' ? 'TANDA DE PENALTIS' : startMode === 'training' ? 'ENTRENAMIENTO' : (is2p ? 'MODO 2 JUGADORES LOCAL (1v1)' : 'MATCH CENTER / PREPARTIDO');
+    const modeTitle = startMode === 'shootout'
+      ? 'TANDA DE PENALTIS'
+      : startMode === 'targets'
+        ? 'TIRO AL BLANCO'
+        : startMode === 'freekick_challenge'
+          ? 'MAESTRO DE FALTAS'
+          : startMode === 'gk_challenge'
+            ? 'PORTERO HEROICO'
+            : startMode === 'training'
+              ? 'ENTRENAMIENTO'
+              : (is2p ? 'MODO 2 JUGADORES LOCAL (1v1)' : 'MATCH CENTER / PREPARTIDO');
+    const modeSub = startMode === 'shootout'
+      ? 'DUELO DESDE LOS 11 METROS'
+      : startMode === 'targets'
+        ? '10 RONDAS DE PRECISIÓN CONTRA DIANAS 3D'
+        : startMode === 'freekick_challenge'
+          ? '8 TIROS LIBRES CON BARRERA Y BONUS ESCUADRA'
+          : startMode === 'gk_challenge'
+            ? '8 DISPAROS AL ARCO · ¡ATÁJALOS COMO GUARDAMETA!'
+            : startMode === 'training'
+              ? 'PRÁCTICA EN EL CAMPO'
+              : is2p ? '1 VS 1 MISMO TECLADO' : 'PARTIDO AMISTOSO';
     const redraw = () => this.teams();
     const cyc = (key, d) => {
       const other = key === 'home' ? 'away' : 'home';
@@ -882,7 +1067,7 @@ export class UI {
     };
     this.render('teams', `
       <header class="head teams-head"><div class="teams-kicker">${modeTitle}</div><span class="head-step">${startMode === 'match' ? '01 — 03' : 'MODO DIRECTO'}</span><h1>ELIGE EQUIPOS</h1><div class="teams-status">◆ PREVIA DE CLUBES</div></header>
-      <div class="match-context"><span>${startMode === 'shootout' ? 'DUELO DESDE LOS 11 METROS' : startMode === 'training' ? 'PRÁCTICA EN EL CAMPO' : is2p ? '1 VS 1 MISMO TECLADO' : 'PARTIDO AMISTOSO'}</span><b>ESTADIO SUDAMERICANO · FÚTBOL EN VIVO</b><em>2026 / FECHA 01</em></div>
+      <div class="match-context"><span>${modeSub}</span><b>ESTADIO SUDAMERICANO · FÚTBOL EN VIVO</b><em>2026 / FECHA 01</em></div>
       <div class="vs-wrap">
         ${panel('home', st.home)}
         <div class="vs">VS</div>
@@ -1083,15 +1268,24 @@ export class UI {
   // -------------------------------------------------------- Ajustes de partido
   matchSetup() {
     const g = this.game, s = g.save.settings;
+    const meta = ensureMetaState(g.save);
+    if (!this.state.arcadeMode) this.state.arcadeMode = 'classic';
+    if (!this.state.mutators) this.state.mutators = {};
+    if (!this.state.ballStyle || !meta.unlockedBalls.includes(this.state.ballStyle)) {
+      this.state.ballStyle = meta.equippedBall || 'clasico';
+    }
     const redraw = () => this.matchSetup();
     const set = (k, v) => { g.save.setSetting(k, v); redraw(); };
     const cyc = (list, cur, d) => list[(list.indexOf(cur) + Number(d) + list.length) % list.length];
     const camIds = Object.keys(CAMERA_STYLES);
     const turfKeys = Object.keys(TURF_CONDITIONS);
     const curTurf = s.turfCondition || 'auto';
+    const arcadeDef = getArcadeMode(this.state.arcadeMode);
+    const ballDef = getBallDef(this.state.ballStyle);
+    const muts = this.state.mutators;
     this.render('setup', `
       <header class="head setup-head"><div class="setup-kicker">MATCH CENTER / ÚLTIMA DECISIÓN</div><span class="head-step">03 — 03</span><h1>CONFIGURA EL PARTIDO</h1><div class="setup-status">◆ LISTO PARA SALIR</div></header>
-      <div class="setup-context"><span>PARÁMETROS DE ENCUENTRO</span><b>ELIGE EL NIVEL DE RETO Y EL AMBIENTE DEL ESTADIO</b><em>FC SUDAMERICAN1 / 2026</em></div>
+      <div class="setup-context"><span>PARÁMETROS DE ENCUENTRO</span><b>ELIGE EL NIVEL DE RETO, MUTADORES Y AMBIENTE</b><em>FC SUDAMERICAN1 / 2026</em></div>
       <div class="setup">
         <div class="diffs">
           ${DIFFICULTY_ORDER.map((id, i) => {
@@ -1101,6 +1295,15 @@ export class UI {
           }).join('')}
         </div>
         <div class="opts">
+          <div class="row" data-nav data-adj="arcade"><span class="row-l">REGLAS DEL PARTIDO</span><span class="row-v"><button class="arrow sm" data-act="arcade" data-arg="-1">◀</button><b>${esc(arcadeDef.name)}</b><button class="arrow sm" data-act="arcade" data-arg="1">▶</button></span></div>
+          <p class="mute sm" style="margin:-4px 0 6px">${esc(arcadeDef.desc)}</p>
+          <div class="mut-box">
+            <span class="row-l">MUTADORES COMBINABLES</span>
+            <div class="mut-grid">
+              ${MUTATORS.map((m) => `<button class="mut-chip${muts[m.id] ? ' on' : ''}" data-nav data-act="mut" data-arg="${m.id}" title="${esc(m.desc)}"><span>${m.icon} ${esc(m.name)}</span></button>`).join('')}
+            </div>
+          </div>
+          <div class="row" data-nav data-adj="ball"><span class="row-l">BALÓN</span><span class="row-v"><button class="arrow sm" data-act="ball" data-arg="-1">◀</button><b>${esc(ballDef.name)}</b><button class="arrow sm" data-act="ball" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="dur"><span class="row-l">DURACIÓN</span><span class="row-v"><button class="arrow sm" data-act="dur" data-arg="-1">◀</button><b>${s.halfMinutes} MIN POR PARTE</b><button class="arrow sm" data-act="dur" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="weather"><span class="row-l">ESTADIO / CLIMA</span><span class="row-v"><button class="arrow sm" data-act="weather" data-arg="-1">◀</button><b>${(WEATHER.find((w) => w[0] === (s.stadiumWeather || (s.night ? 'noche' : 'soleado'))) || WEATHER[2])[1]}</b><button class="arrow sm" data-act="weather" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="turf"><span class="row-l">ESTADO DEL CÉSPED</span><span class="row-v"><button class="arrow sm" data-act="turf" data-arg="-1">◀</button><b>${(TURF_CONDITIONS[curTurf] || TURF_CONDITIONS.auto).name}</b><button class="arrow sm" data-act="turf" data-arg="1">▶</button></span></div>
@@ -1112,6 +1315,9 @@ export class UI {
       ${this.hint([['↑ ↓', 'Moverse'], ['← →', 'Cambiar'], ['ENTER', 'Elegir'], ['ESC', 'Volver']])}
     `, {
       diff: (id) => set('difficulty', id),
+      arcade: (d) => { this.state.arcadeMode = cyc(ARCADE_MODES.map((m) => m.id), this.state.arcadeMode, d); redraw(); },
+      mut: (id) => { muts[id] = !muts[id]; g.audio.ui(muts[id] ? 'ok' : 'move'); redraw(); },
+      ball: (d) => { this.state.ballStyle = cyc(meta.unlockedBalls, this.state.ballStyle, d); redraw(); },
       dur: (d) => set('halfMinutes', cyc(DURATIONS, s.halfMinutes, d)),
       night: () => set('night', !s.night),
       weather: (d) => set('stadiumWeather', cyc(WEATHER.map((w) => w[0]), s.stadiumWeather || (s.night ? 'noche' : 'soleado'), d)),
@@ -1124,6 +1330,7 @@ export class UI {
 
   launch() {
     const g = this.game, sel = this.state.teams, s = g.save.settings;
+    const meta = ensureMetaState(g.save);
     const is2p = !!this.state.local2p;
     const startMode = this.state.startMode || 'match';
     const home = TEAMS[sel.home], away = TEAMS[sel.away];
@@ -1143,6 +1350,9 @@ export class UI {
       difficulty: s.difficulty, halfMinutes: s.halfMinutes, stadiumWeather: s.stadiumWeather || (s.night ? 'noche' : 'soleado'),
       turfCondition: s.turfCondition || 'auto',
       tiebreaker: s.tiebreaker || 'none',
+      arcadeMode: startMode === 'match' ? (this.state.arcadeMode || 'classic') : 'classic',
+      mutators: startMode === 'match' ? { ...(this.state.mutators || {}) } : {},
+      ballStyle: this.state.ballStyle || meta.equippedBall || 'clasico',
       startMode,
       userSide: is2p ? 0 : sel.side, night: s.night,
       local2p: is2p,
@@ -1182,15 +1392,17 @@ export class UI {
       acts[`v:${k}`] = (d) => { g.save.setSetting(k, clamp(Math.round((s[k] + Number(d) * 0.1) * 10) / 10, 0, 1)); g.applySettings(); g.audio.ui('move'); redraw(); };
     }
     acts['t:radar'] = () => { g.save.setSetting('radar', !s.radar); g.applySettings(); redraw(); };
+    acts['t:voiceCommentary'] = () => { g.save.setSetting('voiceCommentary', !s.voiceCommentary); redraw(); };
     const touchLbl = (TOUCH_OPTS.find((x) => x[0] === (s.touchControls || 'auto')) || TOUCH_OPTS[0])[1];
     const repLbl = (REPLAY_SPEEDS.find((x) => x[0] === (Number(s.replaySpeed) || 0.75)) || REPLAY_SPEEDS[1])[1];
     this.render('settings', `
       <header class="head"><h1>AJUSTES</h1></header>
       <div class="cols">
         <div class="col">
-          <h3>SONIDO</h3>
+          <h3>SONIDO Y RELATO</h3>
           ${vol('master', 'VOLUMEN GENERAL')}${vol('music', 'MÚSICA')}${vol('sfx', 'EFECTOS')}${vol('crowd', 'PÚBLICO')}
-          <p class="mute sm">Ambiente del estadio, efectos de golpeo y música original sin relatores.</p>
+          ${toggle('voiceCommentary', 'RELATOR POR VOZ')}
+          <p class="mute sm">Ambiente del estadio, efectos de golpeo y narración en vivo opcional por voz.</p>
         </div>
         <div class="col">
           <h3>IMAGEN Y CONTROLES</h3>
@@ -1661,10 +1873,23 @@ export class UI {
     const [h, a] = m.teams;
     const isOnline = !!g.networkMode;
     const isHost = g.networkMode === 'host';
+    const isTargets = !!m.targetMode;
+    const tg = m.targetGame;
+    const isFreekick = !!(m.freekickMode && m.freekickGame);
+    const fk = m.freekickGame;
+    const isGk = !!(m.gkChallengeMode && m.gkChallenge);
+    const gc = m.gkChallenge;
+    const isSpecial = isTargets || isFreekick || isGk;
     const so = m.shootout;
     const soWin = m.shootoutWinner;
     let verdict = 'FINAL DEL PARTIDO';
-    if (soWin) {
+    if (isTargets && tg) {
+      verdict = tg.score >= 1800 ? '¡FRANCOTIRADOR DE ÉLITE!' : tg.score >= 1100 ? '¡GRAN PUNTERÍA!' : 'DESAFÍO COMPLETADO';
+    } else if (isFreekick && fk) {
+      verdict = fk.score >= 1500 ? '¡MAESTRO DE LA ESCUADRA!' : fk.goals >= 4 ? '¡GRAN COBRADOR!' : 'DESAFÍO COMPLETADO';
+    } else if (isGk && gc) {
+      verdict = gc.saves >= 6 ? '¡MURALLA IMPENETRABLE!' : gc.saves >= 3 ? '¡BUENAS ATAJADAS!' : 'DESAFÍO COMPLETADO';
+    } else if (soWin) {
       if (g.local2p) verdict = soWin === h ? `GANA J1 POR PENALTIS (${so.score[0]}-${so.score[1]})` : `GANA J2 POR PENALTIS (${so.score[1]}-${so.score[0]})`;
       else if (isOnline) {
         const u = m.teams[g.networkMode === 'guest' ? 1 : 0];
@@ -1683,26 +1908,75 @@ export class UI {
       verdict = u.score > o.score ? '¡VICTORIA!' : u.score < o.score ? 'DERROTA' : 'EMPATE';
     } else if (h.score !== a.score) verdict = `GANA ${(h.score > a.score ? h : a).name.toUpperCase()}`;
 
-    const mvp = isOnline ? g.onlineMvp : (m.manOfTheMatch ? m.manOfTheMatch() : null);
+    const sum = g.lastMatchSummary;
+    const summaryHtml = sum ? `
+      <div class="summary-card">
+        <div class="grade-badge g-${sum.grade}"><b>${sum.grade}</b><span>NOTA ${sum.rating}</span></div>
+        <div class="summary-main">
+          <div class="summary-top">
+            <span>+${sum.xpEarned} XP</span>
+            <span>+🪙 ${sum.coinsEarned} CRÉDITOS</span>
+            <span>NV ${sum.levelInfo.level} · ${esc(sum.levelInfo.rank.name)}</span>
+          </div>
+          <div class="summary-chips">
+            ${sum.leveledUp ? `<em class="chip-lv">▲ ¡SUBISTE AL NIVEL ${sum.levelInfo.level}!</em>` : ''}
+            ${sum.nemesisBonus ? '<em class="chip-nem">🔥 BONUS NÉMÉSIS ×1.5</em>' : ''}
+            ${sum.dailyChallengeCompleted ? '<em class="chip-dc">⚡ ¡DESAFÍO DEL DÍA COMPLETADO!</em>' : ''}
+            ${sum.newRecords.map((r) => `<em class="chip-rec">🏅 RÉCORD ${esc(r.label)}: ${r.val} ${esc(r.unit)}</em>`).join('')}
+            ${sum.newlyCompletedMissions.map((mi) => `<em class="chip-mis">✓ MISIÓN: ${esc(mi.title)}</em>`).join('')}
+          </div>
+        </div>
+      </div>` : '';
+
+    const mvp = (!isSpecial && (isOnline ? g.onlineMvp : (m.manOfTheMatch ? m.manOfTheMatch() : null))) || null;
     const mvpHtml = mvp
       ? `<div class="mvp-card"><span>FIGURA DEL PARTIDO</span><b>#${mvp.number} ${esc(mvp.name)}</b><em>${esc(mvp.team)} · ${mvp.ovr} MED${mvp.goals ? ` · ${mvp.goals} ${mvp.goals === 1 ? 'GOL' : 'GOLES'}` : ''}</em></div>`
       : '';
+    const awards = (!isSpecial && !isOnline && m.computeMatchAwards) ? m.computeMatchAwards() : [];
+    const awardsHtml = awards.length ? `
+      <div class="awards-box">
+        <span class="awards-title">PREMIOS DEL PARTIDO</span>
+        <div class="awards-grid">
+          ${awards.map((aw) => `<div class="award-card"><span>${aw.icon} ${esc(aw.title)}</span><b>${esc(aw.player)}</b><em>${esc(aw.team)} · ${esc(aw.stat)}</em></div>`).join('')}
+        </div>
+      </div>` : '';
     const soHtml = so ? `<div class="mp-notice">Tanda de penaltis: ${esc(h.short)} ${so.score[0]} - ${so.score[1]} ${esc(a.short)}</div>` : '';
+    const targetStatsHtml = isTargets && tg ? `
+      <div class="target-summary">
+        <div><b>${tg.score}</b><span>PUNTOS TOTALES</span></div>
+        <div><b>${tg.hits} / ${tg.maxRounds}</b><span>DIANAS ACERTADAS</span></div>
+        <div><b>${Math.round(m.maxShotKmh || 0)} km/h</b><span>TIRO MÁS POTENTE</span></div>
+      </div>` : isFreekick && fk ? `
+      <div class="target-summary">
+        <div><b>${fk.score}</b><span>PUNTOS TOTALES</span></div>
+        <div><b>${fk.goals} / ${fk.maxRounds}</b><span>GOLES DE FALTA</span></div>
+        <div><b>${fk.topBins}</b><span>ESCUADRAS EXACTAS</span></div>
+      </div>` : isGk && gc ? `
+      <div class="target-summary">
+        <div><b>${gc.score}</b><span>PUNTOS TOTALES</span></div>
+        <div><b>${gc.saves} / ${gc.maxRounds}</b><span>ATAJADAS</span></div>
+        <div><b>${gc.conceded}</b><span>GOLES RECIBIDOS</span></div>
+      </div>` : '';
     const isCup = !!(g.lastCfg && g.lastCfg.tournament);
     const isCareer = !!(g.lastCfg && g.lastCfg.career);
+    const modeTag = isTargets ? 'TIRO AL BLANCO' : isFreekick ? 'MAESTRO DE FALTAS' : isGk ? 'PORTERO HEROICO' : isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO';
 
     this.render('full', `
       <div class="report">
-        <div class="report-tag">${isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO'}</div>
+        <div class="report-tag">${modeTag}</div>
         <h1 class="verdict">${esc(verdict)}</h1>
-        <div class="pause-score big">${this.scoreLine(m)}</div>
+        ${!isSpecial ? `<div class="pause-score big">${this.scoreLine(m)}</div>` : ''}
+        ${summaryHtml}
         ${soHtml}
-        ${this.scorers(m)}
+        ${targetStatsHtml}
+        ${!isSpecial ? this.scorers(m) : ''}
         ${mvpHtml}
-        ${this.statsTable(m)}
+        ${awardsHtml}
+        ${!isSpecial ? this.statsTable(m) : ''}
         <div class="report-btns">
           ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}
           ${isCup ? '<button class="btn go big" data-nav data-default data-act="cup">VER CUADRO DE COPA ▶</button>' : ''}
+          ${sum ? '<button class="btn" data-nav data-act="club">CLUB Y SOBRES</button>' : ''}
           ${(!isCup && !isCareer && (!isOnline || isHost)) ? '<button class="btn" data-nav data-act="again">REVANCHA</button>' : ''}
           ${isHost ? '<button class="btn" data-nav data-act="lobby">VOLVER A LA SALA</button>' : ''}
           <button class="btn ${(isCup || isCareer) ? '' : 'go'}" data-nav ${(isCup || isCareer) ? '' : 'data-default'} data-act="menu">VOLVER AL MENÚ</button>
@@ -1711,10 +1985,313 @@ export class UI {
     `, {
       careerHub: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.careerHub(); },
       cup: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.cup(); },
+      club: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.clubHub('missions'); },
       again: () => g.restartMatch(),
       lobby: () => g.network.returnToLobby(),
       menu: () => g.quitToMenu(),
     });
+  }
+
+  // --------------------------------------------------- Centro de Club, Tienda y Álbum
+  clubHub(tab = 'missions', feedback = '', packResult = null) {
+    const g = this.game;
+    const meta = ensureMetaState(g.save);
+    const lvlInfo = levelFromXp(meta.xp);
+    const xpPct = Math.round((lvlInfo.curXp / Math.max(1, lvlInfo.needXp)) * 100);
+    const nemesis = getNemesisInfo(g.save);
+    const claimable = canClaimDailyStreak(g.save);
+    const dc = getDailyChallenge(g.save);
+    const collectedCount = Object.keys(meta.cards || {}).length;
+
+    const tabs = [
+      ['missions', 'MISIONES'],
+      ['streak', 'RACHA Y RÉCORDS'],
+      ['hall', `SALÓN DE GOLES (${(meta.hallOfFame || []).length})`],
+      ['shop', 'TIENDA'],
+      ['skills', 'ÁRBOL DE CLUB'],
+      ['packs', `SOBRES Y ÁLBUM (${collectedCount}/${CARDS_CATALOG.length})`],
+    ];
+
+    const renderMissionList = (items, scope) => items.map((mi) => {
+      const done = mi.progress >= mi.target;
+      const pct = Math.min(100, Math.round((mi.progress / Math.max(1, mi.target)) * 100));
+      return `<div class="mission-card${mi.claimed ? ' claimed' : done ? ' ready' : ''}">
+        <div class="mc-top"><b>${esc(mi.title)}</b><span>+${mi.coins} Cr · +${mi.xp} XP</span></div>
+        <div class="mc-bar"><i style="width:${pct}%"></i><em>${mi.progress} / ${mi.target}</em></div>
+        ${mi.claimed
+          ? '<span class="mc-done">RECLAMADA ✓</span>'
+          : done
+            ? `<button class="btn go sm" data-nav data-act="claimMission" data-arg="${scope}:${esc(mi.id)}">RECLAMAR</button>`
+            : '<span class="mc-pend">EN PROGRESO</span>'}
+      </div>`;
+    }).join('');
+
+    let bodyHtml = '';
+    if (tab === 'missions') {
+      bodyHtml = `
+        <div class="dc-banner">
+          <div>
+            <span class="eyebrow">DESAFÍO DEL DÍA · RECOMPENSA ×2</span>
+            <h3>${esc(dc.title)}</h3>
+            <p>${esc(dc.desc)} · Recompensa: +${dc.rewardCoins} Cr · +${dc.rewardXp} XP</p>
+          </div>
+          ${dc.doneToday
+            ? '<span class="mc-done">COMPLETADO HOY ✓</span>'
+            : '<button class="btn go" data-nav data-act="playDaily">JUGAR DESAFÍO ▶</button>'}
+        </div>
+        <div class="club-cols">
+          <section class="career-box"><h3>MISIONES DIARIAS (3)</h3>${renderMissionList(meta.dailyMissions.items, 'daily')}</section>
+          <section class="career-box"><h3>MISIONES SEMANALES (2)</h3>${renderMissionList(meta.weeklyMissions.items, 'weekly')}</section>
+        </div>`;
+    } else if (tab === 'streak') {
+      const nextIdx = claimable ? claimable.nextDay : meta.streakDays;
+      const rec = meta.records || {};
+      bodyHtml = `
+        <section class="career-box">
+          <div class="club-row-head">
+            <h3>RACHA DE CONEXIÓN (7 DÍAS)</h3>
+            ${claimable
+              ? `<button class="btn go" data-nav data-act="claimStreak">🎁 RECLAMAR DÍA ${claimable.nextDay}</button>`
+              : `<span class="mc-done">DÍA ${meta.streakDays}/7 RECLAMADO HOY ✓</span>`}
+          </div>
+          <div class="streak-grid">
+            ${STREAK_REWARDS.map((r, idx) => {
+              const d = idx + 1;
+              const got = !claimable && d <= meta.streakDays || (claimable && d < nextIdx);
+              const cur = claimable && d === nextIdx;
+              return `<div class="streak-day${got ? ' got' : ''}${cur ? ' cur' : ''}">
+                <span>DÍA ${d}</span><b>🪙 ${r.coins}</b><em>+${r.xp} XP${r.pack ? ' + SOBRE' : ''}</em>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>
+        <div class="club-cols" style="margin-top:14px">
+          <section class="career-box">
+            <h3>RÉCORDS PERSONALES</h3>
+            <div class="rec-grid">
+              <div><b>${rec.maxShotKmh || 0} km/h</b><span>TIRO MÁS POTENTE</span></div>
+              <div><b>${rec.longestGoalM || 0} m</b><span>GOL MÁS LEJANO</span></div>
+              <div><b>${rec.bestCombo || 0}</b><span>COMBO JOGO BONITO</span></div>
+              <div><b>${rec.biggestWinDiff || 0}</b><span>MAYOR GOLEADA</span></div>
+              <div><b>${rec.mostGoalsMatch || 0}</b><span>GOLES EN UN PARTIDO</span></div>
+              <div><b>${rec.bestTargetsScore || 0} pts</b><span>TIRO AL BLANCO</span></div>
+              <div><b>${rec.bestFreekickScore || 0} pts</b><span>MAESTRO DE FALTAS</span></div>
+              <div><b>${rec.bestGkScore || 0} pts</b><span>PORTERO HEROICO</span></div>
+            </div>
+          </section>
+          <section class="career-box">
+            <h3>RIVAL NÉMÉSIS (+50% XP/CR)</h3>
+            ${nemesis ? `
+              <div class="nem-box">
+                <img src="${crestURL(nemesis.team, 128)}" alt="">
+                <div>
+                  <b>${esc(nemesis.team.name)}</b>
+                  <p>Historial vs rival: ${nemesis.record.w}G · ${nemesis.record.d}E · ${nemesis.record.l}P</p>
+                  <span class="badge-nemesis">VÉNCELO PARA GANAR ×1.5 RECOMPENSA</span>
+                </div>
+              </div>
+            ` : '<p class="mute sm">Juega partidos contra los clubes para forjar tu primera gran rivalidad sudamericana.</p>'}
+          </section>
+        </div>`;
+    } else if (tab === 'hall') {
+      const hof = meta.hallOfFame || [];
+      bodyHtml = `
+        <section class="career-box">
+          <h3>SALÓN DE LA FAMA · MEJORES GOLAZOS (${hof.length} / 20)</h3>
+          <div class="hof-list">
+            ${hof.length ? hof.map((entry, idx) => `
+              <div class="hof-row">
+                <span class="hof-rank">#${idx + 1}</span>
+                <div class="hof-main">
+                  <b>${esc(entry.scorer)} (${esc(entry.team)})${entry.rival ? ` vs ${esc(entry.rival)}` : ''} · ${entry.minute}'</b>
+                  <span>${entry.speedKmh} km/h · ${entry.distM} m${entry.kind ? ` · ${esc(entry.kind)}` : ''}</span>
+                </div>
+                <em class="hof-badge">${entry.superNova ? '⚡ SUPERNOVA' : entry.topBins ? '🎯 ESCUADRA' : '★ GOLAZO'}</em>
+              </div>
+            `).join('') : '<p class="mute sm">Marca golazos desde lejos, a la escuadra o con tiro Supernova para inmortalizarlos aquí.</p>'}
+          </div>
+        </section>`;
+    } else if (tab === 'shop') {
+      bodyHtml = `
+        <section class="career-box">
+          <h3>BALONES DESBLOQUEABLES (FÍSICA Y ESTELA ÚNICA)</h3>
+          <div class="shop-grid">
+            ${BALLS.map((b) => {
+              const owned = meta.unlockedBalls.includes(b.id);
+              const eq = meta.equippedBall === b.id;
+              return `<div class="shop-card${eq ? ' eq' : ''}">
+                <div class="ball-swatch" style="--bs:${b.color}"></div>
+                <b>${esc(b.name)}</b>
+                <p>${esc(b.desc)}</p>
+                <button class="btn ${eq ? '' : owned ? 'go' : 'go'}" data-nav data-act="buyBall" data-arg="${b.id}" ${eq ? 'disabled' : ''}>
+                  ${eq ? 'EQUIPADO ✓' : owned ? 'EQUIPAR' : `COMPRAR · 🪙 ${b.price}`}
+                </button>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>
+        <section class="career-box" style="margin-top:14px">
+          <h3>EQUIPACIONES ESPECIALES DEL CLUB</h3>
+          <div class="shop-grid">
+            ${SHOP_THEMES.map((th) => {
+              const owned = meta.unlockedThemes.includes(th.id);
+              const eq = meta.equippedTheme === th.id;
+              return `<div class="shop-card${eq ? ' eq' : ''}">
+                <div class="theme-swatch" style="background:${th.preview || '#1e293b'}"></div>
+                <b>${esc(th.name)}</b>
+                <p>${esc(th.desc)}</p>
+                <button class="btn ${eq ? '' : 'go'}" data-nav data-act="buyTheme" data-arg="${th.id}" ${eq ? 'disabled' : ''}>
+                  ${eq ? 'EQUIPADO ✓' : owned ? 'EQUIPAR' : `COMPRAR · 🪙 ${th.price}`}
+                </button>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>`;
+    } else if (tab === 'skills') {
+      bodyHtml = `
+        <section class="career-box">
+          <h3>ÁRBOL DE MEJORAS DEL CLUB (SE APLICA A TU EQUIPO EN SOLITARIO)</h3>
+          <div class="skill-grid">
+            ${SKILL_NODES.map((node) => {
+              const lv = meta.skills[node.id] || 0;
+              const maxed = lv >= 5;
+              const cost = maxed ? 0 : node.costs[lv];
+              return `<div class="skill-card${maxed ? ' maxed' : ''}">
+                <div class="sk-head"><b>${esc(node.name)}</b><span>NV ${lv} / 5</span></div>
+                <p>${esc(node.desc)}</p>
+                <div class="sk-pips">${[1, 2, 3, 4, 5].map((n) => `<i class="${n <= lv ? 'on' : ''}"></i>`).join('')}</div>
+                <button class="btn ${maxed ? '' : 'go'}" data-nav data-act="upSkill" data-arg="${node.id}" ${maxed ? 'disabled' : ''}>
+                  ${maxed ? 'NIVEL MÁXIMO ✓' : `MEJORAR · 🪙 ${cost}`}
+                </button>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>`;
+    } else {
+      const rarityOrder = { idolo: 0, epica: 1, rara: 2, comun: 3 };
+      const sortedCards = [...CARDS_CATALOG].sort((a, b) => rarityOrder[a.rarity] - rarityOrder[b.rarity] || b.ovr - a.ovr);
+      bodyHtml = `
+        <div class="pack-row">
+          ${PACKS.map((pk) => `
+            <div class="pack-card p-${pk.id}">
+              <b>${esc(pk.name)}</b>
+              <p>${esc(pk.desc)}</p>
+              <button class="btn go" data-nav data-act="openPack" data-arg="${pk.id}">ABRIR · 🪙 ${pk.price}</button>
+            </div>
+          `).join('')}
+        </div>
+        ${packResult ? `
+          <div class="pack-reveal">
+            <h3>¡SOBRE ABIERTO: ${esc(packResult.pack.name)}!</h3>
+            <div class="album-grid">
+              ${packResult.pulled.map((p) => `
+                <div class="card-tile r-${p.card.rarity} owned">
+                  <span class="ct-rar">${esc(RARITY_LABEL[p.card.rarity] || p.card.rarity)}</span>
+                  <b>${p.card.ovr}</b>
+                  <em>${esc(p.card.name)}</em>
+                  <small>${esc(p.card.club)} · ${p.isNew ? '¡NUEVA!' : `REP (+${p.duplicateCoins} Cr)`}</small>
+                </div>
+              `).join('')}
+            </div>
+          </div>` : ''}
+        <section class="career-box" style="margin-top:12px">
+          <h3>ÁLBUM DE COLECCIÓN (${collectedCount} / ${CARDS_CATALOG.length})</h3>
+          <div class="album-grid">
+            ${sortedCards.map((c) => {
+              const count = meta.cards[c.id] || 0;
+              return `<div class="card-tile r-${c.rarity}${count ? ' owned' : ' locked'}">
+                <span class="ct-rar">${esc(RARITY_LABEL[c.rarity] || c.rarity)}</span>
+                <b>${count ? c.ovr : '??'}</b>
+                <em>${count ? esc(c.name) : 'BLOQUEADA'}</em>
+                <small>${count ? `${esc(c.club)} · ×${count}` : esc(c.pos)}</small>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>`;
+    }
+
+    this.render('club', `
+      <header class="head club-head">
+        <div><span class="head-step">PROGRESIÓN</span><h1>CENTRO DEL CLUB</h1></div>
+        <div class="sm-profile inline">
+          <div class="sm-prof-top">
+            <span class="sm-rank" style="--rc:${lvlInfo.rank.color}">NV ${lvlInfo.level} · ${esc(lvlInfo.rank.name)}</span>
+            <span class="sm-coins">🪙 ${meta.coins} CR</span>
+          </div>
+          <div class="sm-xp"><i style="width:${xpPct}%"></i><span>${lvlInfo.curXp} / ${lvlInfo.needXp} XP</span></div>
+        </div>
+      </header>
+      <div class="club-tabs">
+        ${tabs.map(([id, label]) => `<button class="btn${tab === id ? ' go' : ''}" data-nav data-act="tab" data-arg="${id}">${label}</button>`).join('')}
+      </div>
+      ${feedback ? `<div class="mp-notice">${esc(feedback)}</div>` : ''}
+      <div class="club-body">${bodyHtml}</div>
+      <div class="foot"><button class="btn go" data-nav data-default data-act="back">VOLVER AL MENÚ</button></div>
+      ${this.hint([['ESC', 'Volver']])}
+    `, {
+      tab: (id) => { g.audio.ui('move'); this.clubHub(id); },
+      back: () => this.main(),
+      playDaily: () => this.launchDailyChallenge(dc),
+      claimStreak: () => {
+        const res = claimDailyStreak(g.save);
+        if (res) {
+          g.audio.coinClink();
+          if (res.leveledUp) g.audio.levelUpFanfare();
+          this.clubHub('streak', `¡Racha Día ${res.day}! +${res.reward.coins} Cr · +${res.reward.xp} XP`);
+        }
+      },
+      claimMission: (arg) => {
+        const [scope, id] = String(arg || '').split(':');
+        const res = claimMission(g.save, scope, id);
+        if (res) {
+          g.audio.coinClink();
+          if (res.leveledUp) g.audio.levelUpFanfare();
+          this.clubHub('missions', `¡Misión completada! +${res.coins} Cr · +${res.xp} XP`);
+        }
+      },
+      buyBall: (id) => {
+        const res = buyBall(g.save, id);
+        if (res.ok) {
+          g.audio.coinClink();
+          this.clubHub('shop', res.purchased ? '¡Balón comprado y equipado!' : '¡Balón equipado!');
+        } else {
+          g.audio.ui('back');
+          this.clubHub('shop', res.reason || 'No se pudo completar');
+        }
+      },
+      buyTheme: (id) => {
+        const res = buyTheme(g.save, id);
+        if (res.ok) {
+          g.audio.coinClink();
+          this.clubHub('shop', res.purchased ? '¡Equipación desbloqueada y equipada!' : '¡Equipación equipada!');
+        } else {
+          g.audio.ui('back');
+          this.clubHub('shop', res.reason || 'No se pudo completar');
+        }
+      },
+      upSkill: (id) => {
+        const res = upgradeSkill(g.save, id);
+        if (res.ok) {
+          g.audio.levelUpFanfare();
+          this.clubHub('skills', `¡Mejora subida a Nivel ${res.level}!`);
+        } else {
+          g.audio.ui('back');
+          this.clubHub('skills', res.reason || 'No disponible');
+        }
+      },
+      openPack: (id) => {
+        const res = openPack(g.save, id);
+        if (res.ok) {
+          const order = ['comun', 'rara', 'epica', 'idolo'];
+          const best = res.pulled.reduce((a, b) => (order.indexOf(b.card.rarity) > order.indexOf(a) ? b.card.rarity : a), 'comun');
+          g.audio.packOpen(best === 'idolo' ? 'leyenda' : best === 'epica' ? 'oro' : 'comun');
+          this.clubHub('packs', `¡Sobre ${res.pack.name} abierto!`, res);
+        } else {
+          g.audio.ui('back');
+          this.clubHub('packs', res.reason || 'Créditos insuficientes');
+        }
+      },
+    }, () => this.main(), true);
   }
 
   attrsHTML(p) {

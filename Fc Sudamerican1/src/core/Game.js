@@ -4,7 +4,7 @@
 import { PITCH, SIM_DT, STATE } from './Config.js';
 import { Input, P2_KEYMAP } from './Input.js';
 import { SaveSystem } from './SaveSystem.js';
-import { getTeam, TEAMS } from '../data/TeamsData.js';
+import { getTeam, TEAMS, syncCustomClub } from '../data/TeamsData.js';
 import { MENTALITIES, tacticsFromStyle } from '../match/Tactics.js';
 import { Match } from '../match/Match.js';
 import { UserControl } from '../match/UserControl.js';
@@ -19,6 +19,10 @@ import { UI } from '../ui/UI.js';
 import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
 import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
+import {
+  ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
+  applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
+} from './Progression.js';
 
 const QUALITY = {
   baja: { dpr: 0.8, shadows: 0, crowd: 0.5 },
@@ -83,6 +87,11 @@ export class Game {
     this.halftimeBehind = false;
     this.replayAngleIdx = 0;
     this.replaySpeedIdx = Math.max(0, REPLAY_SPEEDS.indexOf(Number(this.save.settings.replaySpeed) || 0.75));
+    this.lastMatchSummary = null;
+    this._lastVoiceAt = 0;
+    this.goalSlowMoT = 0;
+    syncCustomClub(this.save.data.customClub);
+    ensureMetaState(this.save);
     this.input.onAction((a, e) => this.onAction(a, e));
     this.hud.bindControls({
       input: this.input,
@@ -91,6 +100,9 @@ export class Game {
       onReplaySpeed: () => this.cycleReplaySpeed(),
       onReplaySkip: () => { if (this.replay) this.endReplay(); },
       onTrainingDrill: (drill) => this.setTrainingDrill(drill),
+      onCelebPick: (idx) => this.setInteractiveCelebration(idx),
+      onUltimate: () => this.triggerUltimate(),
+      onCoach: (kind) => this.coachAction(kind),
     });
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
@@ -99,6 +111,13 @@ export class Game {
     const unlock = () => this.audio.init();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    window.addEventListener('keydown', (e) => {
+      if (this.mode !== 'match' || this.paused || this.ui.visible || this.replay) return;
+      if (this.match && this.match.state === STATE.GOAL && !this.networkMode) {
+        const m = /^Digit([1-6])$/.exec(e.code);
+        if (m) this.setInteractiveCelebration(Number(m[1]) - 1);
+      }
+    });
 
     this.network.onMessage((msg) => {
       if ((msg.type === 'room:closed' || msg.type === 'network:disconnected') && this.mode === 'match') {
@@ -223,12 +242,43 @@ export class Game {
     this.onlineInterpDelay = 22;
     this.onlineJitter = 0;
     this.trailGoldT = 0;
+    this.goalSlowMoT = 0;
     this.onlineSpray = null;
     this.halftimeBehind = false;
     this.disposeInput2();
     this.input.setSplitMode(false);
     this.input.enabled = true;
     this.hud.setVisible(false);
+    try {
+      if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel();
+    } catch { /* noop */ }
+  }
+
+  setInteractiveCelebration(idx) {
+    if (this.mode !== 'match' || !this.match || this.networkMode) return;
+    this.match.setInteractiveCelebration(idx);
+  }
+
+  speakCommentary(text, kind = '', forceVoice = false) {
+    if (!text) return;
+    if (this.hud && this.mode === 'match') this.hud.comment(text, kind);
+    if (!this.save.settings.voiceCommentary) return;
+    try {
+      if (typeof window === 'undefined' || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+      const now = performance.now();
+      if (!forceVoice && now - this._lastVoiceAt < 3800) return;
+      this._lastVoiceAt = now;
+      if (forceVoice) window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const esVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+      if (esVoice) u.voice = esVoice;
+      u.lang = (esVoice && esVoice.lang) || 'es-ES';
+      u.rate = 1.12;
+      u.pitch = 1.02;
+      u.volume = Math.min(1, Math.max(0.1, this.save.settings.master ?? 0.8));
+      window.speechSynthesis.speak(u);
+    } catch { /* síntesis no disponible */ }
   }
 
   // ----------------------------------------------------------------- Menú
@@ -264,19 +314,38 @@ export class Game {
   startMatch(cfg) {
     this.clearTimers();
     this.lastCfg = cfg;
+    this.lastMatchSummary = null;
     this.networkMode = null;
     this.local2p = !!cfg.local2p;
     this.onlineMeta = null;
     this.onlineMvp = null;
     this.trailGoldT = 0;
+    this.goalSlowMoT = 0;
     this.halftimeBehind = false;
     this.disposeInput2();
     this.renderer.releaseAll();
 
+    syncCustomClub(this.save.data.customClub);
+    const meta = ensureMetaState(this.save);
+    const hasHuman = !this.local2p && cfg.userSide !== null && cfg.userSide !== undefined;
+    const skillBonuses = hasHuman ? getSkillBonuses(this.save) : null;
+    const userKitOverride = (hasHuman && !cfg.career && !cfg.tournament)
+      ? (getShopTheme(meta.equippedTheme)?.override || null)
+      : null;
+
     this.input.setSplitMode(this.local2p);
+    const baseCfg = {
+      ...cfg,
+      ballStyle: cfg.ballStyle || meta.equippedBall || 'clasico',
+      arcadeMode: cfg.arcadeMode || 'classic',
+      mutators: cfg.mutators || {},
+      skillBonuses,
+      userKitOverride,
+      external: true,
+    };
     const matchCfg = this.local2p
-      ? { ...cfg, userSide: 0, remoteSide: 1, external: true }
-      : { ...cfg, external: true };
+      ? { ...baseCfg, userSide: 0, remoteSide: 1 }
+      : baseCfg;
 
     const match = new Match(matchCfg);
     this.match = match;
@@ -298,7 +367,7 @@ export class Game {
       match.remoteUser = this.user2;
     }
 
-    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality.crowd));
+    this.view = new MatchView(this.renderer, viewSetup(match, match.currentWeather || cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality.crowd));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -321,19 +390,31 @@ export class Game {
     this.updateScoreboard();
     this.cut();
     const [h, a] = match.teams;
+    const arcadeDef = getArcadeMode(match.arcadeMode);
     const sub = cfg.startMode === 'shootout'
       ? 'TANDA DE PENALTIS · ENTER o ESPACIO para empezar'
-      : cfg.startMode === 'training'
-        ? 'ENTRENAMIENTO · ENTER o ESPACIO para empezar'
-        : this.local2p
-          ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
-          : 'ENTER o ESPACIO para empezar';
+      : cfg.startMode === 'targets'
+        ? 'TIRO AL BLANCO · 10 RONDAS · ENTER o ESPACIO para empezar'
+        : cfg.startMode === 'freekick_challenge'
+          ? 'MAESTRO DE FALTAS · 8 TIROS LIBRES · ENTER o ESPACIO para empezar'
+          : cfg.startMode === 'gk_challenge'
+            ? 'PORTERO HEROICO · 8 ATAJADAS · ENTER o ESPACIO para empezar'
+            : cfg.startMode === 'training'
+              ? 'ENTRENAMIENTO · ENTER o ESPACIO para empezar'
+              : cfg.dailyChallenge
+                ? `DESAFÍO DEL DÍA: ${cfg.dailyChallenge.title.toUpperCase()} · ENTER para empezar`
+                : this.local2p
+                  ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
+                  : match.arcadeMode !== 'classic'
+                    ? `${arcadeDef.name} · ENTER o ESPACIO para empezar`
+                    : 'ENTER o ESPACIO para empezar';
     this.hud.banner(`${h.name}  ·  ${a.name}`, sub, 5.5, 'intro');
   }
 
   // -------------------------------------------------------------- Partido Online (WS)
   startOnlineMatch(cfg) {
     this.clearTimers();
+    this.lastMatchSummary = null;
     this.disposeInput2();
     this.input.setSplitMode(false);
     this.local2p = false;
@@ -739,6 +820,16 @@ export class Game {
         const shootoutWin = !!(d.shootout && d.winnerSide === mySide);
         const shootoutLoss = !!(d.shootout && d.winnerSide !== null && d.winnerSide !== mySide);
         this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: 'online', shootoutWin, shootoutLoss, online: true });
+        this.lastMatchSummary = applyMatchProgression(this.save, {
+          mode: 'match',
+          gf: u.score,
+          ga: o.score,
+          shootoutWin,
+          shootoutLoss,
+          opponentId: o.data.id,
+          arcadeMode: 'classic',
+        });
+        if (this.lastMatchSummary?.leveledUp) a.levelUpFanfare();
         this.checkMatchAchievements(u, o, shootoutWin, true);
         this.later(2.8, () => {
           if (this.match !== m) return;
@@ -780,6 +871,20 @@ export class Game {
     if (!text) return;
     if (this.networkMode) this.network.sendEmote(idx);
     this.hud.emotePop('TÚ', text);
+  }
+
+  triggerUltimate() {
+    const m = this.match;
+    if (!m || this.paused || this.networkMode) return false;
+    const side = m.userTeam ? m.userTeam.side : 0;
+    return m.activateUltimate(side);
+  }
+
+  coachAction(kind = 'cheer') {
+    const m = this.match;
+    if (!m || this.paused || this.networkMode) return false;
+    const side = m.userTeam ? m.userTeam.side : 0;
+    return m.coachBoost(side, kind);
   }
 
   setTrainingDrill(drill) {
@@ -917,7 +1022,10 @@ export class Game {
         a.ooh(0.9);
         this.view.excite(0.5, 0.5, 0.6);
         this.view.director.shake(0.32, 0.25);
-        if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
+        if (d.speed > 10) {
+          hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
+          this.speakCommentary(d.bar ? '¡Estremeció el travesaño!' : '¡Al palo! ¡Qué cerca estuvo!');
+        }
       }
     });
     m.on('whistle', (d) => a.whistle(d.kind));
@@ -939,9 +1047,17 @@ export class Game {
         a.cheer(0.2, 1.4);
         a.clapPattern();
         this.view.excite(homeIs(d.team) ? 0.45 : 0.1, homeIs(d.team) ? 0.1 : 0.45, 0.8);
+        this.speakCommentary(`¡Remate peligroso de ${d.shooter ? d.shooter.data.short : d.team.short}!`);
       }
     });
-    m.on('save', (d) => { if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } });
+    m.on('save', (d) => {
+      if (!d.claim) {
+        a.ooh(0.7);
+        this.view.excite(0.35, 0.35, 0.5);
+        this.view.director.shake(0.18, 0.14);
+        if (d.speed > 16) this.speakCommentary(`¡Atajadón monumental de ${d.gk ? d.gk.data.short : 'arquero'}!`);
+      }
+    });
     m.on('gkPunch', () => {
       a.block();
       a.ooh(0.35);
@@ -952,6 +1068,7 @@ export class Game {
       this.view.excite(0.45, 0.45, 0.65);
       this.view.director.shake(0.24, 0.2);
       hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
+      this.speakCommentary('¡La sacó sobre la línea! ¡Milagro en el área!');
     });
     m.on('addedTime', (d) => {
       hud.toast(`TIEMPO AÑADIDO: +${d.minutes} MIN`, 'tac', 3.0);
@@ -960,6 +1077,10 @@ export class Game {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
+      this.view.launchFireworks(m.ball.x, m.ball.z, [d.team.kit.shirt, d.team.kit.accent || '#fbbf24', '#38bdf8']);
+      this.view.confettiBurst(m.ball.x, m.ball.z, d.team.kit.shirt);
+      a.goalHorn();
+      a.fireworkPop();
       a.cheer(home ? 1 : 0.45, home ? 6 : 3.5);
       a.drumPattern(home ? 1 : 0.7);
       a.chantPattern(home ? 1 : 0.7);
@@ -967,9 +1088,156 @@ export class Game {
       a.crowdSet(home ? 0.9 : 0.3);
       this.view.excite(home ? 1 : 0.02, home ? 0.02 : 1, 7);
       this.view.director.shake(0.45, 0.35);
+      if (d.spectacular) {
+        this.goalSlowMoT = 1.25;
+        a.vuvuzelaBurst();
+        hud.toast('🎬 ¡GOL DE MUSEO! CÁMARA LENTA', 'adv', 2.4);
+      }
+      if (d.goldEventBonus && !d.own) {
+        const meta = ensureMetaState(this.save);
+        meta.coins += 200;
+        this.save.save();
+        a.coinClink();
+        hud.toast('🪙 ¡GOL DE ORO! +200 CRÉDITOS', 'adv', 2.5);
+      }
+      if ((!m.userTeam || d.team === m.userTeam) && !d.own) {
+        recordGoalHallOfFame(this.save, {
+          scorer: d.scorer ? d.scorer.data.short : d.team.short,
+          team: d.team.name,
+          rival: d.team.opponent.name,
+          minute: d.minute,
+          distM: Math.round(d.distM || 0),
+          speedKmh: Math.round(d.speedKmh || 0),
+          kind: d.superNova ? 'SUPERNOVA' : d.topBins ? 'ESCUADRA' : d.kind || 'GOL',
+          spectacular: !!d.spectacular,
+        });
+      }
       hud.goal(d);
       this.updateScoreboard('¡GOL DE ' + d.team.name.toUpperCase() + '!');
       this.view.director.setMode('goal', {}, false);
+      const who = d.scorer ? d.scorer.data.short : d.team.short;
+      this.speakCommentary(
+        d.doubleValue
+          ? `¡GOOOOOLAZO DE ${who} DESDE FUERA DEL ÁREA! ¡Vale doble!`
+          : d.topBins
+            ? `¡GOOOOLAZO DE ${who} A LA MISMA ESCUADRA!`
+            : `¡GOOOOL de ${who} para ${d.team.name}!`,
+        'hot',
+        true,
+      );
+    });
+    m.on('superNova', () => {
+      a.superNovaKick();
+      this.trailGoldT = 1.9;
+      this.view.director.shake(0.28, 0.22);
+      hud.toast('☄️ ¡DISPARO SUPERNOVA!', 'warn', 1.8);
+    });
+    m.on('topBins', (d) => {
+      if (!m.userTeam || d.team === m.userTeam) this.unlockAch('top_bins');
+      hud.toast('🎯 ¡A LA ESCUADRA!', 'adv', 2.0);
+      this.speakCommentary('¡Directo al ángulo! ¡Imposible para el arquero!', 'hot');
+    });
+    m.on('ultimateReady', (d) => {
+      if (!m.userTeam || d.side === m.userTeam.side) {
+        a.coinClink();
+        hud.toast('⚡ MODO LEYENDA LISTO (TECLA 6)', 'adv', 2.6);
+      }
+    });
+    m.on('ultimate', (d) => {
+      a.ultimateActivate();
+      this.view.launchFireworks(m.ball.x, m.ball.z, ['#fde047', '#38bdf8']);
+      if (!m.userTeam || d.side === m.userTeam.side) {
+        m.ultimateUsedUser = (m.ultimateUsedUser || 0) + 1;
+        this.unlockAch('ultimate_hero');
+      }
+      hud.banner('⚡ ¡MODO LEYENDA!', d.team.name, 2.2, 'yellow');
+      this.speakCommentary(`¡${d.team.name} activa el Modo Leyenda! Energía y velocidad al máximo.`, 'hot', true);
+    });
+    m.on('rouletteSpin', (d) => {
+      a.rouletteWin();
+      hud.banner('🎰 RULETA LOCA', d.label, 2.6, 'yellow');
+      this.speakCommentary(d.label, 'tac');
+    });
+    m.on('liveEvent', (d) => {
+      a.tacticPing();
+      hud.banner('⚡ EVENTO EN VIVO', d.label, 2.8, 'tac');
+      this.speakCommentary(d.label, 'tac');
+    });
+    m.on('coachBoost', (d) => {
+      a.tacticPing();
+      hud.toast(d.label, 'adv', 2.2);
+    });
+    m.on('freekickRound', (d) => {
+      if (d.round > 1) hud.toast(`🎯 FALTA RONDA ${d.round}/${d.maxRounds}`, 'tac', 1.7);
+    });
+    m.on('freekickResult', (d) => {
+      if (d.hit) {
+        a.targetHit(d.topBins);
+        this.view.confettiBurst(m.ball.x, m.ball.z, '#fbbf24');
+        hud.toast(`${d.topBins ? '🎯 ¡A LA ESCUADRA!' : '⚽ ¡GOLAZO DE FALTA!'} +${d.pts} PTS`, 'adv', 1.8);
+      } else if (d.post) {
+        a.ooh(0.7);
+        hud.toast('🥅 ¡AL PALO! +60 PTS', 'warn', 1.5);
+      } else {
+        a.ooh(0.5);
+        hud.toast('BLOQUEADA / FUERA · RACHA 0', 'warn', 1.5);
+      }
+    });
+    m.on('gkRound', (d) => {
+      if (d.round > 1) hud.toast(`🧤 ATAJADA ${d.round}/${d.maxRounds}`, 'tac', 1.5);
+    });
+    m.on('gkResult', (d) => {
+      if (d.saved) {
+        a.targetHit(!d.wide);
+        hud.toast(`${d.wide ? '🧤 DESVIADA FUERA' : '🧤 ¡ATAJADÓN!'} +${d.pts} PTS`, 'adv', 1.6);
+      } else {
+        a.ooh(0.8);
+        hud.toast('⚽ GOL RIVAL · RACHA 0', 'warn', 1.5);
+      }
+    });
+    m.on('weatherChange', (d) => {
+      this.view.setWeather(d.weather);
+      const rain = d.weather === 'lluvia';
+      hud.banner('CAMBIO CLIMÁTICO', rain ? '¡Se desata la lluvia en la segunda parte!' : 'Cae la noche sobre el estadio', 2.8, 'tac');
+      this.speakCommentary(rain ? '¡Se desata la lluvia sobre el estadio para el segundo tiempo!' : '¡Se encienden los reflectores! Cae la noche en el complemento.', 'tac', true);
+    });
+    m.on('powerupPickup', (d) => {
+      a.powerupPickup(d.kind);
+      const names = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
+      const label = names[d.kind] || d.kind;
+      hud.toast(`${label} · ${d.player.data.short}`, 'adv', 2.2);
+      this.speakCommentary(`¡${d.player.data.short} activa ${label}!`);
+    });
+    m.on('combo', (d) => {
+      a.comboTick(d.count);
+      if (d.count >= 4) {
+        this.speakCommentary(`¡Jogo Bonito! ${d.count} toques consecutivos de ${d.team.short}.`);
+      }
+    });
+    m.on('onFire', (d) => {
+      a.onFireIgnite();
+      hud.toast(`🔥 ${d.player.data.short} EN RACHA`, 'warn', 2.4);
+      this.speakCommentary(`¡Atención! ¡${d.player.data.short} está encendido, en racha imparable!`, 'hot');
+    });
+    m.on('epicTime', () => {
+      a.crowdSet(0.98, 1.0);
+      hud.banner('⚡ ¡TIEMPO ÉPICO!', 'Últimos minutos de infarto', 2.8, 'yellow');
+      this.speakCommentary('¡Entramos en Tiempo Épico! Todo puede definirse en el suspiro final.', 'hot', true);
+    });
+    m.on('celebSwitch', (d) => {
+      hud.toast(`CELEBRACIÓN: ${d.name}`, 'tac', 1.6);
+    });
+    m.on('targetRound', (d) => {
+      if (d.round > 1) hud.toast(`DIANA RONDA ${d.round}/${d.maxRounds}`, 'tac', 1.6);
+    });
+    m.on('targetHit', (d) => {
+      a.targetHit(d.bullseye);
+      hud.toast(`${d.bullseye ? '🎯 ¡DIANA DORADA!' : '🎯 ¡IMPACTO!'} +${d.pts} PTS`, d.bullseye ? 'adv' : 'tac', 1.6);
+      this.speakCommentary(d.bullseye ? `¡Clavada en el blanco dorado! +${d.pts} puntos.` : `¡Impacto certero! +${d.pts} puntos.`);
+    });
+    m.on('targetMiss', () => {
+      a.ooh(0.4);
+      hud.toast('FALLO · RACHA REINICIADA', 'warn', 1.4);
     });
     m.on('out', (d) => {
       const names = { CORNER: '¡CÓRNER!', THROW_IN: 'SAQUE DE BANDA', GOAL_KICK: 'SAQUE DE PUERTA' };
@@ -1002,6 +1270,7 @@ export class Game {
       a.ooh(0.5);
       this.view.excite(0.4, 0.4, 0.4);
       hud.toast('¡CAÑO!', 'adv', 1.8);
+      this.speakCommentary('¡Qué caño espectacular! ¡Pura fantasía!');
     });
     m.on('shootoutReady', (d) => {
       this.cut();
@@ -1016,11 +1285,13 @@ export class Game {
       const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
       hud.banner(title, `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
       if (!homeIs(d.offender.team)) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
+      if (d.penalty) this.speakCommentary(`¡Penal sancionado contra ${d.offender.team.short}!`, 'hot', true);
     });
     m.on('card', (d) => {
       a.cardSting(d.card !== 'yellow');
       hud.card(d.player, d.card);
       hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
+      this.speakCommentary(d.card === 'yellow' ? `Amarilla para ${d.player.data.short}.` : `¡Tarjeta roja directa para ${d.player.data.short}!`, 'warn', true);
     });
     m.on('offside', (d) => hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8));
     m.on('setPiece', (d) => {
@@ -1049,15 +1320,54 @@ export class Game {
     m.on('halfTime', (d) => {
       if (d.half === 1 && m.userTeam && m.userTeam.score < m.userTeam.opponent.score) this.halftimeBehind = true;
       hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5);
+      this.speakCommentary(d.extraTime ? '¡Nos vamos a la prórroga!' : '¡Fin de la primera parte, descanso en el estadio!');
       this.later(2.2, () => { if (this.match === m) { this.audio.music('select'); this.hud.setVisible(false); this.ui.halfTime(); } });
     });
     m.on('fullTime', (d) => {
-      hud.banner('FINAL DEL PARTIDO', '', 3);
+      const isSpecial = m.targetMode || m.freekickMode || m.gkChallengeMode;
+      hud.banner(isSpecial ? 'DESAFÍO COMPLETADO' : 'FINAL DEL PARTIDO', '', 3);
       a.cheer(0.7, 5);
       this.view.excite(0.8, 0.5, 6);
+      this.speakCommentary(
+        m.targetMode
+          ? '¡Se terminó la serie de Tiro al Blanco!'
+          : m.freekickMode
+            ? '¡Se cerró el Desafío de Faltas!'
+            : m.gkChallengeMode
+              ? '¡Fin de la serie bajo los tres palos!'
+              : '¡Pitazo final del árbitro!',
+        'hot',
+        true,
+      );
       const shootoutWin = !!(d.shootout && m.userTeam && d.winner === m.userTeam);
       const shootoutLoss = !!(d.shootout && m.userTeam && d.winner && d.winner !== m.userTeam);
-      if (m.userTeam && !this.local2p && !m.training) {
+      if (m.targetMode) {
+        this.lastMatchSummary = applyMatchProgression(this.save, {
+          mode: 'targets',
+          targetScore: m.targetGame ? m.targetGame.score : 0,
+          targetHits: m.targetGame ? m.targetGame.hits : 0,
+          maxShotKmh: m.maxShotKmh || 0,
+        });
+        if (this.lastMatchSummary?.leveledUp) a.levelUpFanfare();
+      } else if (m.freekickMode) {
+        const fk = m.freekickGame || {};
+        if ((fk.goals || 0) >= 5 || (fk.topBins || 0) >= 2) this.unlockAch('fk_master');
+        this.lastMatchSummary = applyMatchProgression(this.save, {
+          mode: 'freekick_challenge',
+          freekickScore: fk.score || 0,
+          topBinsCount: fk.topBins || 0,
+          maxShotKmh: m.maxShotKmh || 0,
+        });
+        if (this.lastMatchSummary?.leveledUp) a.levelUpFanfare();
+      } else if (m.gkChallengeMode) {
+        const gc = m.gkChallenge || {};
+        if ((gc.saves || 0) >= 5) this.unlockAch('gk_hero');
+        this.lastMatchSummary = applyMatchProgression(this.save, {
+          mode: 'gk_challenge',
+          gkScore: gc.score || 0,
+        });
+        if (this.lastMatchSummary?.leveledUp) a.levelUpFanfare();
+      } else if (m.userTeam && !this.local2p && !m.training) {
         const u = m.userTeam, o = u.opponent;
         if (this.lastCfg.startMode === 'shootout') {
           this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: this.lastCfg.difficulty, shootoutWin, shootoutLoss });
@@ -1066,6 +1376,26 @@ export class Game {
           this.save.recordMatch({ team: u.name, rival: o.name, gf: u.score, ga: o.score, difficulty: this.lastCfg.difficulty, shootoutWin, shootoutLoss });
           this.checkMatchAchievements(u, o, shootoutWin, false);
         }
+        this.lastMatchSummary = applyMatchProgression(this.save, {
+          mode: 'match',
+          gf: u.score,
+          ga: o.score,
+          shootoutWin,
+          shootoutLoss,
+          opponentId: o.data.id,
+          maxCombo: m.maxCombo || 0,
+          outsideGoals: m.outsideGoalsUser || 0,
+          perfectShots: m.perfectShotsUser || 0,
+          topBinsCount: m.topBinsCount || 0,
+          onFireCount: m.onFireCount || 0,
+          maxShotKmh: m.maxShotKmh || 0,
+          longestGoalM: m.longestGoalM || 0,
+          celebrationBonus: !!m.celebrationBonus,
+          goldenHour: !!m.isGoldenHour,
+          arcadeMode: m.arcadeMode || 'classic',
+          dailyChallenge: this.lastCfg?.dailyChallenge || null,
+        });
+        if (this.lastMatchSummary?.leveledUp) a.levelUpFanfare();
         if (this.lastCfg.tournament) {
           this.advanceTournament(d.winner ? d.winner.side : null);
         }
@@ -1087,10 +1417,13 @@ export class Game {
           this.save.save();
         }
       }
-      this.later(3, () => {
+      this.later(isSpecial ? 1.8 : 3, () => {
         if (this.match !== m) return;
         let track = 'draw';
-        if (m.userTeam && !this.local2p && d.winner) track = d.winner === m.userTeam ? 'win' : 'lose';
+        if (m.targetMode) track = (m.targetGame?.score || 0) >= 1000 ? 'win' : 'draw';
+        else if (m.freekickMode) track = (m.freekickGame?.goals || 0) >= 4 ? 'win' : 'draw';
+        else if (m.gkChallengeMode) track = (m.gkChallenge?.saves || 0) >= 4 ? 'win' : 'draw';
+        else if (m.userTeam && !this.local2p && d.winner) track = d.winner === m.userTeam ? 'win' : 'lose';
         else if (d.winner) track = 'win';
         this.audio.music(track);
         this.hud.setVisible(false);
@@ -1153,6 +1486,10 @@ export class Game {
       this.input.endStep();
       return;
     }
+    if (a === 'emote1' || a === 'emote2' || a === 'emote3' || a === 'emote4') {
+      if (m.state !== STATE.INTRO) this.sendEmote(Number(a.slice(5)) - 1);
+      return;
+    }
     if (a === 'resetDrill' && m.training) {
       this.setTrainingDrill('reset');
       this.input.endStep();
@@ -1176,8 +1513,12 @@ export class Game {
     if (!m || m.state !== STATE.INTRO) return;
     this.hud.el.banner.hidden = true;
     this.cut();
-    this.view.director.setMode(m.startMode === 'shootout' ? 'penalty' : 'tv', m.startMode === 'shootout' ? { side: 1 } : {}, true);
+    const camMode = m.targetMode ? 'targets' : (m.startMode === 'shootout' ? 'penalty' : 'tv');
+    this.view.director.setMode(camMode, m.startMode === 'shootout' ? { side: 1 } : {}, true);
     m.beginPlay();
+    if (m.freekickMode) {
+      this.view.director.setMode('freekick', { bx: m.ball.x, bz: m.ball.z, dir: 1 }, true);
+    }
   }
 
   // ---------------------------------------------------------- Repeticiones
@@ -1213,7 +1554,8 @@ export class Game {
     this.view.hasPrev = false;
     this.view.ballLast = null;
     if (!this.networkMode) this.view.capture(m);
-    this.view.director.setMode(m.state === STATE.SHOOTOUT ? 'penalty' : 'tv', m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
+    const camMode = m.targetMode ? 'targets' : (m.state === STATE.SHOOTOUT ? 'penalty' : 'tv');
+    this.view.director.setMode(camMode, m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
     this.view.focusOverride = null;
     this.audio.crowdSet(0.4);
     this.acc = 0;
@@ -1343,6 +1685,16 @@ export class Game {
         a: (1 - u * 0.42) * 0.85,
       });
     }
+    const underWall = m.state === STATE.FREE_KICK && chargeType === 'shoot' && pow < 0.25 && !isFinesse && !isPower && !isOutside;
+    pts.color = underWall
+      ? [0.95, 0.97, 1.0]
+      : isOutside
+        ? [0.98, 0.78, 0.2]
+        : isPower
+          ? [0.98, 0.3, 0.38]
+          : isFinesse
+            ? [0.22, 0.74, 0.97]
+            : [1, 0.86, 0.2];
     return pts;
   }
 
@@ -1355,6 +1707,9 @@ export class Game {
       return;
     }
 
+    if (this.goalSlowMoT > 0) this.goalSlowMoT = Math.max(0, this.goalSlowMoT - dt);
+    const simDt = !this.paused && !this.replay && this.goalSlowMoT > 0 && m.state === STATE.GOAL ? dt * 0.38 : dt;
+
     let alpha = 1;
     if (this.replay) {
       this.frameReplay(dt);
@@ -1364,7 +1719,7 @@ export class Game {
           this.introT += dt;
           if (this.introT > 6) this.beginPlay();
         }
-        this.acc += dt;
+        this.acc += simDt;
         let n = 0;
         while (this.acc >= SIM_DT && n < 4) {
           m.step(SIM_DT);
@@ -1391,10 +1746,28 @@ export class Game {
         }
       }
 
+      const ballDef = getBallDef(m.ballStyle || 'clasico');
+      const onFirePlayers = [];
+      const ultimatePlayers = [];
+      for (let i = 0; i < m.roster.length; i++) {
+        const rp = m.roster[i];
+        if (rp.onFire > 0) onFirePlayers.push(i);
+        if (!rp.sentOff && ((m.ultimateActive && (m.ultimateActive[rp.team.side] || 0) > 0) || rp.legendActive)) {
+          ultimatePlayers.push(i);
+        }
+      }
       const overlay = {
         controlled: -1,
         controlled2: -1,
         trailGold: this.trailGoldT > 0,
+        ballTrailColor: ballDef.trail || null,
+        powerups: m.powerups,
+        targets: m.targetGame ? m.targetGame.targets : null,
+        onFirePlayers,
+        ultimatePlayers,
+        bigHead: !!m.isBigHead,
+        ballScale: m.ball ? (m.ball.radiusScale || 1) : 1,
+        topBinsActive: !!(m.freekickMode || m.state === STATE.FREE_KICK),
         spray: this.buildSprayOverlay(m),
       };
       const buildOverlay = (p, user, inp, isP2) => {
@@ -1427,11 +1800,14 @@ export class Game {
         buildOverlay(m.remoteControlled, this.user2, this.input2, true);
       }
 
+      if (view.director.mode === 'tv') {
+        view.director.params.fovDelta = m.epicTime ? -2.2 : 0;
+      }
       if (m.state === STATE.GOAL && m.celebHero) {
         const h = m.celebHero;
         view.focusOverride = { x: h.x, y: 1, z: h.z };
       } else view.focusOverride = null;
-      view.draw(this.paused ? 1 : alpha, this.paused ? 0 : dt, this.time, overlay);
+      view.draw(this.paused ? 1 : alpha, this.paused ? 0 : simDt, this.time, overlay);
     }
     this.afterFrame(dt);
   }
@@ -1526,6 +1902,7 @@ export class Game {
       pingMs: this.network.pingMs,
       onlineCharge: this.networkMode ? (isGuest ? meta.ch1 : meta.ch0) : null,
       touchOn: this.isTouchControlsOn(),
+      slowMoSpectacular: this.goalSlowMoT > 0,
       replayMeta: this.replay ? `${REPLAY_ANGLE_NAMES[angle] || angle} · ${speed}x` : '',
     });
     if (Math.floor(this.time) !== this.sbSec) { this.sbSec = Math.floor(this.time); this.updateScoreboard(); }

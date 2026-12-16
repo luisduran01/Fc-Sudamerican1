@@ -29,7 +29,7 @@ export function levelFromXp(totalXp = 0) {
   for (const r of RANKS) {
     if (level >= r.minLevel) rank = r;
   }
-  return { level, xpInLevel: xp, xpNeeded: needed, pct: needed > 0 ? xp / needed : 0, rank };
+  return { level, xpInLevel: xp, xpNeeded: needed, curXp: xp, needXp: needed, pct: needed > 0 ? xp / needed : 0, rank };
 }
 
 export const ARCADE_MODES = [
@@ -63,6 +63,38 @@ export const ARCADE_MODES = [
     badge: 'BARRA LIBRE',
     desc: 'Sin faltas ni tarjetas: juego físico extremo y entradas sin freno.',
   },
+  {
+    id: 'lowgrav',
+    name: 'Gravedad Lunar',
+    badge: '0.46× GRAVEDAD',
+    desc: 'Saltos estratosféricos y disparos parabólicos flotantes estilo espacial.',
+  },
+  {
+    id: 'giantball',
+    name: 'Balón Gigante',
+    badge: 'BALÓN ×2.2',
+    desc: 'Un esférico colosal de rebote impredecible y choques espectaculares.',
+  },
+  {
+    id: 'roulette',
+    name: 'Ruleta Fiesta',
+    badge: 'MUTADOR VIVO',
+    desc: 'Cada 20 s o tras un gol gira la ruleta: Cabezones, Luna, Gigante o Turbo.',
+  },
+  {
+    id: 'rush5v5',
+    name: 'Ráfaga 5v5',
+    badge: 'RITMO FÚTBOL SALA',
+    desc: 'Equipos reducidos de 5 contra 5, energía ilimitada y ritmo frenético.',
+  },
+];
+
+export const MUTATORS = [
+  { id: 'bigHead', name: 'Cabezones', icon: '🗿', desc: 'Cabezas gigantes estilo arcade en todos los jugadores.' },
+  { id: 'lowGrav', name: 'Gravedad Lunar', icon: '🌙', desc: 'Reduce la gravedad del balón para vuelos espectaculares.' },
+  { id: 'giantBall', name: 'Balón Gigante', icon: '⚽', desc: 'Aumenta el tamaño y rebote del balón ×2.2.' },
+  { id: 'windChaos', name: 'Viento Extremo', icon: '🌬️', desc: 'Ráfagas constantes que desvían pases y centros con rosca.' },
+  { id: 'goldenHour', name: 'Hora del Oro', icon: '🪙', desc: 'Duplica los Créditos y XP ganados al finalizar el partido.' },
 ];
 
 export function getArcadeMode(id) {
@@ -259,6 +291,7 @@ export const CARDS_CATALOG = (() => {
         teamId: team.id,
         teamName: team.name,
         teamShort: team.short,
+        club: team.short,
         country: team.country,
         colors: { shirt: team.home.shirt, accent: team.home.accent, num: team.home.num },
         motto: MOTTOS[idx % MOTTOS.length],
@@ -347,8 +380,11 @@ export function ensureMetaState(save) {
     biggestWinDiff: 0,
     bestCombo: 0,
     bestTargetsScore: 0,
+    bestFreekickScore: 0,
+    bestGkScore: 0,
     mostGoalsMatch: 0,
   }, m.records || {});
+  m.hallOfFame = Array.isArray(m.hallOfFame) ? m.hallOfFame : [];
   m.rivalries = m.rivalries && typeof m.rivalries === 'object' ? m.rivalries : {};
   m.dailyChallengeDoneDate = m.dailyChallengeDoneDate || null;
   m.voiceCommentary = !!m.voiceCommentary;
@@ -364,7 +400,10 @@ export function ensureMetaState(save) {
   return m;
 }
 
-export function getDailyChallenge(dateStr = todayKey()) {
+export function getDailyChallenge(saveOrDate = todayKey()) {
+  const saveObj = saveOrDate && typeof saveOrDate === 'object' ? saveOrDate : null;
+  const dateStr = typeof saveOrDate === 'string' ? saveOrDate : todayKey();
+  const meta = saveObj ? ensureMetaState(saveObj) : null;
   const rng = new RNG(hashString(`daily-challenge-${dateStr}`));
   const homeIdx = rng.int(0, TEAMS.length - 1);
   let awayIdx = rng.int(0, TEAMS.length - 1);
@@ -376,6 +415,7 @@ export function getDailyChallenge(dateStr = todayKey()) {
       id: 'remontada_lluvia',
       title: 'Remontada Bajo Lluvia',
       desc: `Empiezas 0-2 en el minuto 55' contra ${away.name}. ¡Dale la vuelta bajo la tormenta!`,
+      difficulty: 'dificil',
       startMinute: 55,
       startScore: [0, 2],
       weather: 'lluvia',
@@ -389,6 +429,7 @@ export function getDailyChallenge(dateStr = todayKey()) {
       id: 'bombazos_noche',
       title: 'Noche de Bombazos ×2',
       desc: `Empate 1-1 desde el min 60'. Los goles desde fuera del área valen doble ante ${away.name}.`,
+      difficulty: 'normal',
       startMinute: 60,
       startScore: [1, 1],
       weather: 'noche',
@@ -402,6 +443,7 @@ export function getDailyChallenge(dateStr = todayKey()) {
       id: 'gol_oro_clasico',
       title: 'Muerte Súbita Continental',
       desc: `0-0 en el minuto 72'. Modo Gol de Oro: quien marque primero frente a ${away.name} gana.`,
+      difficulty: 'normal',
       startMinute: 72,
       startScore: [0, 0],
       weather: 'despejado',
@@ -415,6 +457,7 @@ export function getDailyChallenge(dateStr = todayKey()) {
       id: 'caos_estelar',
       title: 'Tormenta Arcade Caos',
       desc: `Pierdes 1-2 en el min 58'. Aprovecha los orbes potenciadores 3D para remontar a ${away.name}.`,
+      difficulty: 'dificil',
       startMinute: 58,
       startScore: [1, 2],
       weather: 'dinamico',
@@ -426,12 +469,27 @@ export function getDailyChallenge(dateStr = todayKey()) {
     },
   ];
   const sc = scenarios[rng.int(0, scenarios.length - 1)];
-  return { ...sc, date: dateStr, homeId: home.id, awayId: away.id, home, away };
+  return {
+    ...sc,
+    date: dateStr,
+    homeId: home.id,
+    awayId: away.id,
+    home,
+    away,
+    rival: away,
+    doneToday: meta ? meta.dailyChallengeDoneDate === dateStr : false,
+  };
 }
 
-export function canClaimDailyStreak(meta) {
+export function canClaimDailyStreak(saveOrMeta) {
+  const m = (saveOrMeta && saveOrMeta.data) ? ensureMetaState(saveOrMeta) : saveOrMeta;
+  if (!m) return null;
   const tk = todayKey();
-  return meta.lastStreakClaimDate !== tk;
+  if (m.lastStreakClaimDate === tk) return null;
+  const yk = yesterdayKey();
+  const nextDay = m.lastStreakClaimDate === yk ? ((m.streakDays % 7) + 1) : 1;
+  const reward = STREAK_REWARDS[clamp(nextDay - 1, 0, 6)];
+  return { nextDay, reward };
 }
 
 export function claimDailyStreak(save) {
@@ -602,6 +660,33 @@ export function getNemesisInfo(save) {
   return team ? { team, record: rec, intensity: bestScore } : null;
 }
 
+/** Guarda un gol destacado en el Salón de la Fama del usuario (máximo 15 mejores). */
+export function recordGoalHallOfFame(save, entry) {
+  if (!save || !entry) return null;
+  const m = ensureMetaState(save);
+  const speed = Math.round(Number(entry.speedKmh) || 0);
+  const dist = Math.round((Number(entry.distM) || 0) * 10) / 10;
+  const score = speed + dist * 2.2 + (entry.topBins ? 45 : 0) + (entry.superNova ? 40 : 0);
+  const item = {
+    scorer: String(entry.scorer || 'Jugador').slice(0, 22),
+    team: String(entry.team || 'Club').slice(0, 20),
+    rival: entry.rival ? String(entry.rival).slice(0, 20) : '',
+    minute: Math.max(1, Math.round(Number(entry.minute) || 1)),
+    kind: String(entry.kind || 'Golazo').slice(0, 28),
+    speedKmh: speed,
+    distM: dist,
+    topBins: !!entry.topBins,
+    superNova: !!entry.superNova,
+    score: Math.round(score),
+    date: todayKey(),
+  };
+  m.hallOfFame.push(item);
+  m.hallOfFame.sort((a, b) => (b.score || 0) - (a.score || 0));
+  if (m.hallOfFame.length > 15) m.hallOfFame.length = 15;
+  save.save();
+  return item;
+}
+
 /** Calcula rating S/A/B/C, XP, Créditos, Misiones, Récords y Rivalidad tras un partido o minijuego. */
 export function applyMatchProgression(save, report) {
   const m = ensureMetaState(save);
@@ -613,12 +698,19 @@ export function applyMatchProgression(save, report) {
   const drawn = !won && gf === ga && !report.shootoutLoss;
   const diff = gf - ga;
   const isTargets = report.mode === 'targets';
+  const isFreekick = report.mode === 'freekick_challenge';
+  const isGk = report.mode === 'gk_challenge';
+  const isChallenge = isTargets || isFreekick || isGk;
+  const challengeScore = isFreekick
+    ? (report.freekickScore ?? report.targetScore ?? 0)
+    : isGk
+      ? (report.gkScore ?? report.targetScore ?? 0)
+      : (report.targetScore ?? 0);
 
   // Calificación de rendimiento (1.0 - 10.0) -> S / A / B / C
   let rating = 6.0;
-  if (isTargets) {
-    const pts = report.targetScore || 0;
-    rating = clamp(5.0 + pts / 420, 4.5, 10.0);
+  if (isChallenge) {
+    rating = clamp(5.0 + challengeScore / (isGk ? 260 : isFreekick ? 340 : 420), 4.5, 10.0);
   } else {
     rating += won ? 1.6 : drawn ? 0.5 : -0.6;
     rating += clamp(diff * 0.45, -1.5, 1.8);
@@ -631,16 +723,17 @@ export function applyMatchProgression(save, report) {
   const grade = rating >= 8.8 ? 'S' : rating >= 7.5 ? 'A' : rating >= 6.2 ? 'B' : 'C';
 
   // XP & Créditos
-  let xp = isTargets ? Math.round(45 + (report.targetScore || 0) * 0.08) : (won ? 120 : drawn ? 70 : 45);
-  let coins = isTargets ? Math.round(50 + (report.targetScore || 0) * 0.1) : (won ? 140 : drawn ? 80 : 50);
+  let xp = isChallenge ? Math.round(50 + challengeScore * 0.09) : (won ? 120 : drawn ? 70 : 45);
+  let coins = isChallenge ? Math.round(55 + challengeScore * 0.11) : (won ? 140 : drawn ? 80 : 50);
 
-  xp += gf * 18 + (report.outsideGoals || 0) * 20 + (report.perfectShots || 0) * 12 + (report.celebrationBonus ? 25 : 0);
-  coins += gf * 16 + (report.outsideGoals || 0) * 24 + (report.onFireCount || 0) * 20 + (report.maxCombo >= 4 ? report.maxCombo * 6 : 0);
-  if (ga === 0 && won && !isTargets) { xp += 30; coins += 40; }
+  xp += gf * 18 + (report.outsideGoals || 0) * 20 + (report.perfectShots || 0) * 12 + (report.topBinsCount || 0) * 35 + (report.celebrationBonus ? 25 : 0);
+  coins += gf * 16 + (report.outsideGoals || 0) * 24 + (report.onFireCount || 0) * 20 + (report.topBinsCount || 0) * 60 + (report.maxCombo >= 4 ? report.maxCombo * 6 : 0);
+  if (ga === 0 && won && !isChallenge) { xp += 30; coins += 40; }
+  if (report.goldenHour) { xp *= 2; coins *= 2; }
 
   // Bonus Némésis
   let nemesisBonus = false;
-  if (!isTargets && report.opponentId) {
+  if (!isChallenge && report.opponentId) {
     const nem = getNemesisInfo(save);
     if (nem && nem.team.id === report.opponentId && won) {
       nemesisBonus = true;
@@ -680,23 +773,25 @@ export function applyMatchProgression(save, report) {
   };
   if ((report.maxShotKmh || 0) > 0) checkRec('maxShotKmh', report.maxShotKmh, 'Tiro más potente', 'km/h');
   if ((report.longestGoalM || 0) > 0) checkRec('longestGoalM', report.longestGoalM, 'Gol más lejano', 'm');
-  if (!isTargets && diff > 0) checkRec('biggestWinDiff', diff, 'Mayor goleada', 'goles');
+  if (!isChallenge && diff > 0) checkRec('biggestWinDiff', diff, 'Mayor goleada', 'goles');
   if ((report.maxCombo || 0) >= 3) checkRec('bestCombo', report.maxCombo, 'Combo Jogo Bonito', 'pases');
-  if (!isTargets && gf > 0) checkRec('mostGoalsMatch', gf, 'Goles en 1 partido', 'goles');
-  if (isTargets && (report.targetScore || 0) > 0) checkRec('bestTargetsScore', report.targetScore, 'Tiro al Blanco', 'pts');
+  if (!isChallenge && gf > 0) checkRec('mostGoalsMatch', gf, 'Goles en 1 partido', 'goles');
+  if (isTargets && challengeScore > 0) checkRec('bestTargetsScore', challengeScore, 'Tiro al Blanco', 'pts');
+  if (isFreekick && challengeScore > 0) checkRec('bestFreekickScore', challengeScore, 'Maestro de Faltas', 'pts');
+  if (isGk && challengeScore > 0) checkRec('bestGkScore', challengeScore, 'Portero Heroico', 'pts');
 
   // Avance de Misiones Diarias y Semanales
   const deltas = {
     goals: gf,
-    wins: won && !isTargets ? 1 : 0,
+    wins: won && !isChallenge ? 1 : 0,
     outsideGoals: report.outsideGoals || 0,
     combo4: (report.maxCombo || 0) >= 4 ? 1 : 0,
     onFire: (report.onFireCount || 0) > 0 ? 1 : 0,
-    targetsRun: isTargets ? 1 : 0,
-    targets1200: isTargets && (report.targetScore || 0) >= 1200 ? 1 : 0,
+    targetsRun: isChallenge ? 1 : 0,
+    targets1200: isChallenge && challengeScore >= 1200 ? 1 : 0,
     arcadeWin: won && report.arcadeMode && report.arcadeMode !== 'classic' ? 1 : 0,
     perfectShots: report.perfectShots || 0,
-    cleanSheets: won && !isTargets && ga === 0 ? 1 : 0,
+    cleanSheets: won && !isChallenge && ga === 0 ? 1 : 0,
   };
   const newlyCompletedMissions = [];
   for (const box of [m.dailyMissions.items, m.weeklyMissions.items]) {

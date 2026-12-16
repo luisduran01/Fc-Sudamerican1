@@ -22,6 +22,11 @@ export const ACHIEVEMENTS = [
   { id: 'cup_champ', name: 'REY DE COPAS', desc: 'Gana la Copa Sudamericana dentro del Modo Carrera.' },
   { id: 'promotion_champ', name: 'PASAPORTE A PRIMERA', desc: 'Consigue el ascenso a Primera División en Modo Carrera.' },
   { id: 'transfer_master', name: 'DIRECTOR DEPORTIVO', desc: 'Completa 5 fichajes o cesiones en tu Modo Carrera.' },
+  { id: 'top_bins', name: 'EN TODA LA ESCUADRA', desc: 'Clava un gol imparable justo en la escuadra.' },
+  { id: 'ultimate_hero', name: 'MODO LEYENDA', desc: 'Activa el poder Modo Leyenda durante un partido.' },
+  { id: 'gk_hero', name: 'ARQUERO HEROICO', desc: 'Completa el desafío Portero Heroico con 3 o más atajadas.' },
+  { id: 'fk_master', name: 'ESPECIALISTA EN FALTAS', desc: 'Supera 450 puntos en el desafío Maestro de Faltas.' },
+  { id: 'custom_club', name: 'PRESIDENTE DE CLUB', desc: 'Funda y guarda tu propio club personalizado.' },
 ];
 
 function defaults() {
@@ -52,6 +57,8 @@ function defaults() {
     },
     tournament: null,
     career: null,
+    meta: null,
+    customClub: null,
   };
 }
 
@@ -64,7 +71,8 @@ export class SaveSystem {
   load() {
     const d = defaults();
     try {
-      const raw = window.localStorage.getItem(KEY);
+      const storage = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+      const raw = storage ? storage.getItem(KEY) : null;
       if (raw) {
         const s = JSON.parse(raw);
         Object.assign(d.settings, s.settings || {});
@@ -76,6 +84,8 @@ export class SaveSystem {
         d.tactics = s.tactics || {};
         d.tournament = s.tournament || null;
         d.career = s.career || null;
+        d.meta = s.meta && typeof s.meta === 'object' ? s.meta : null;
+        d.customClub = s.customClub && typeof s.customClub === 'object' ? s.customClub : null;
       }
     } catch (e) {
       this.ok = false;
@@ -85,7 +95,9 @@ export class SaveSystem {
 
   save() {
     try {
-      window.localStorage.setItem(KEY, JSON.stringify(this.data));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(KEY, JSON.stringify(this.data));
+      }
     } catch (e) {
       this.ok = false;
     }

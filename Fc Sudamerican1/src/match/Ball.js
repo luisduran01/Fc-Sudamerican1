@@ -21,6 +21,9 @@ export class Ball {
     this.altitudeKm = 0;
     this.tempC = 20;
     this.netRipple = 0;
+    this.gravityScale = 1;
+    this.radiusScale = 1;
+    this.stylePhysics = { spinMul: 1, dragMul: 1, bounceMul: 1, powerMul: 1 };
     this.reset(0, 0);
   }
 
@@ -80,13 +83,39 @@ export class Ball {
     }
     const n = this.speed > 24 ? 10 : BALL.SUBSTEPS;
     const h = dt / n;
+    const gScale = clampGravity(this.gravityScale);
+    const rScale = this.radiusScale > 0 ? this.radiusScale : 1;
+    const effR = R * rScale;
     const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
     const onNetHit = match && match.onBallNetImpact
       ? (hx, hy, hz, hvx, hvy, hvz, ripple) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz, ripple)
       : null;
     for (let i = 0; i < n; i++) {
       const px = this.x, py = this.y, pz = this.z;
-      const bounce = stepBall(this, h, this.surface, this.turf, this.wind);
+      let bounce = stepBall(this, h, this.surface, this.turf, this.wind);
+      if (gScale !== 1 && this.y > effR + 0.01) {
+        this.vy += (1 - gScale) * 9.81 * h;
+      }
+      if (rScale > 1.05 && this.y < effR) {
+        this.y = effR;
+        if (this.vy < -0.5) {
+          bounce = Math.max(bounce, -this.vy);
+          this.vy = -this.vy * 0.78;
+        } else if (this.vy < 0) {
+          this.vy = 0;
+        }
+      }
+      const sp = this.stylePhysics;
+      if (sp) {
+        if (sp.dragMul !== 1 && this.y > effR + 0.04) {
+          const df = Math.exp(-(sp.dragMul - 1) * 0.45 * h);
+          this.vx *= df;
+          this.vz *= df;
+        }
+        if (bounce > 0.6 && sp.bounceMul !== 1 && this.vy > 0) {
+          this.vy = Math.min(28, this.vy * sp.bounceMul);
+        }
+      }
       if (bounce > 0.6) applyPostBounceSpinRecovery(this, bounce, this.surface, this.turf);
       if (bounce > 2.2) match.onBallBounce(bounce);
       const g = collideGoal(this, px, py, pz, onNetHit);
@@ -161,10 +190,11 @@ export class Ball {
       return;
     }
     const sp = o.speed;
+    const effR = R * (this.radiusScale > 0 ? this.radiusScale : 1);
     const sprinting = o.intent.sprint && o.sprintBlend > 0.55 && sp > 5.2;
     const strideSin = Math.sin(o.runPhase * 2);
     const touch = 0.5 + 0.5 * strideSin;
-    let tx, tz, ty = R;
+    let tx, tz, ty = effR;
     const fx = Math.cos(o.facing), fz = Math.sin(o.facing);
     if (o.shielding && o.shieldX !== undefined) {
       tx = o.x + o.shieldX * 0.5;
@@ -311,7 +341,8 @@ export class Ball {
     this.vx = (nx - this.x) / dt;
     this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
-    this.y = this.y + (ty - this.y) * (1 - Math.exp(-20 * dt));
+    const minY = R * (this.radiusScale > 0 ? this.radiusScale : 1);
+    this.y = this.y + (Math.max(ty, minY) - this.y) * (1 - Math.exp(-20 * dt));
     this.vy = 0;
     this.wz = this.vx / R;
     this.wx = -this.vz / R;
@@ -327,4 +358,8 @@ export class Ball {
     predictTrajectory(this, PRED_N, PRED_DT, 5, p.x, p.y, p.z, this.surface);
     return p;
   }
+}
+
+function clampGravity(g) {
+  return Number.isFinite(g) && g > 0.15 && g < 3 ? g : 1;
 }

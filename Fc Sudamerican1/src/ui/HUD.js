@@ -34,10 +34,22 @@ export class HUD {
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
         <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-added" hidden></em><em class="sb-half">1ª</em></div>
       </div>
+      <div class="epic-badge" hidden>⚡ TIEMPO ÉPICO · TENSIÓN MÁXIMA</div>
+      <div class="event-pill" hidden></div>
+      <div class="slowmo-pill" hidden>🎬 GOL DE MUSEO · CÁMARA LENTA</div>
       <div class="mom-bar" hidden><span class="mom-h"></span><i class="mom-fill"></i><span class="mom-a"></span></div>
       <div class="net-pill" hidden><i></i><span>ONLINE</span></div>
       <div class="tac-pill" hidden></div>
       <div class="shot-pill" hidden></div>
+      <div class="combo-pill" hidden></div>
+      <div class="pu-pill" hidden></div>
+      <div class="target-pill" hidden></div>
+      <button type="button" class="ult-pill" data-ult hidden><i class="ult-bar"></i><span class="ult-txt">⚡ LEYENDA 0%</span></button>
+      <div class="dt-bar" hidden>
+        <button type="button" class="dt-cheer" data-coach="cheer">📣 M: ALENTAR</button>
+        <button type="button" class="dt-press" data-coach="press">⚡ PRESIÓN</button>
+      </div>
+      <div class="ticker" hidden><b>🎙️ EN VIVO</b><span></span></div>
       <div class="so-track" hidden>
         <div class="so-head"><b>TANDA DE PENALTIS</b><span class="so-who"></span></div>
         <div class="so-rows">
@@ -55,7 +67,18 @@ export class HUD {
         </div>
       </div>
       <div class="banner" hidden><div class="banner-in"><b></b><span></span></div></div>
-      <div class="goal" hidden><div class="goal-word">¡GOL!</div><div class="goal-who"></div></div>
+      <div class="goal" hidden>
+        <div class="goal-word">¡GOL!</div>
+        <div class="goal-who"></div>
+        <div class="celeb-pick">
+          <button type="button" data-celeb="0">1 DESLIZ.</button>
+          <button type="button" data-celeb="1">2 SIUUU</button>
+          <button type="button" data-celeb="2">3 AVIÓN</button>
+          <button type="button" data-celeb="3">4 VOLTERETA</button>
+          <button type="button" data-celeb="4">5 SAMBA</button>
+          <button type="button" data-celeb="5">6 GRADA</button>
+        </div>
+      </div>
       <div class="replay" hidden>
         <b>REPETICIÓN</b>
         <em class="rep-meta"></em>
@@ -103,12 +126,17 @@ export class HUD {
       momBar: q('.mom-bar'), momFill: q('.mom-fill'),
       netPill: q('.net-pill'), netText: q('.net-pill span'),
       tacPill: q('.tac-pill'), shotPill: q('.shot-pill'),
+      epicBadge: q('.epic-badge'), eventPill: q('.event-pill'), slowmoPill: q('.slowmo-pill'),
+      comboPill: q('.combo-pill'), puPill: q('.pu-pill'), targetPill: q('.target-pill'),
+      ultPill: q('.ult-pill'), ultBar: q('.ult-bar'), ultTxt: q('.ult-txt'),
+      dtBar: q('.dt-bar'), dtCheer: q('.dt-cheer'), dtPress: q('.dt-press'),
+      ticker: q('.ticker'), tickerTxt: q('.ticker span'),
       soTrack: q('.so-track'), soWho: q('.so-who'),
       soNameH: q('.so-row.h .so-n'), soDotsH: q('.so-row.h .so-dots'), soScH: q('.so-row.h .so-sc'),
       soNameA: q('.so-row.a .so-n'), soDotsA: q('.so-row.a .so-dots'), soScA: q('.so-row.a .so-sc'),
       trainPill: q('.train-pill'), trainStat: q('.tr-stat'),
       banner: q('.banner'), bannerT: q('.banner b'), bannerS: q('.banner span'),
-      goal: q('.goal'), goalWho: q('.goal-who'),
+      goal: q('.goal'), goalWho: q('.goal-who'), celebPick: q('.celeb-pick'),
       replay: q('.replay'), repMeta: q('.rep-meta'),
       me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meSt: q('.me:not(.me-p2) .me-st i'),
       me2: q('.me-p2'), me2Num: q('.me-p2 .me-num'), me2Name: q('.me-p2 .me-name'), me2Pos: q('.me-p2 .me-pos'), me2St: q('.me-p2 .me-st i'),
@@ -124,6 +152,7 @@ export class HUD {
     this.goalT = 0;
     this.toastT = 0;
     this.shotT = 0;
+    this.tickerT = 0;
     this.last = {};
     this.showRadar = true;
     this._handlers = {};
@@ -144,6 +173,21 @@ export class HUD {
         if (k === 'angle' && this._handlers.onReplayAngle) this._handlers.onReplayAngle();
         else if (k === 'speed' && this._handlers.onReplaySpeed) this._handlers.onReplaySpeed();
         else if (k === 'skip' && this._handlers.onReplaySkip) this._handlers.onReplaySkip();
+        return;
+      }
+      const cel = e.target.closest('[data-celeb]');
+      if (cel && this._handlers.onCelebPick) {
+        this._handlers.onCelebPick(Number(cel.dataset.celeb));
+        return;
+      }
+      const ult = e.target.closest('[data-ult]');
+      if (ult && this._handlers.onUltimate) {
+        this._handlers.onUltimate();
+        return;
+      }
+      const coach = e.target.closest('[data-coach]');
+      if (coach && this._handlers.onCoach) {
+        this._handlers.onCoach(coach.dataset.coach);
         return;
       }
       const tr = e.target.closest('[data-train]');
@@ -217,12 +261,20 @@ export class HUD {
     this.last = {};
     this.toastT = 0;
     this.shotT = 0;
+    this.tickerT = 0;
     e.cards.innerHTML = '';
     e.emotePops.innerHTML = '';
+    e.sb.classList.remove('epic');
+    e.me.classList.remove('on-fire');
+    e.me2.classList.remove('on-fire');
     e.goal.hidden = true; e.banner.hidden = true; e.replay.hidden = true;
     e.me2.hidden = true; e.power2.hidden = true; e.netPill.hidden = true;
     e.tacPill.hidden = true; e.shotPill.hidden = true; e.soTrack.hidden = true;
     e.trainPill.hidden = true; e.emotes.hidden = true; e.touchPad.hidden = true;
+    e.epicBadge.hidden = true; e.eventPill.hidden = true; e.slowmoPill.hidden = true;
+    e.ultPill.hidden = true; e.dtBar.hidden = true;
+    e.comboPill.hidden = true; e.puPill.hidden = true;
+    e.targetPill.hidden = true; e.ticker.hidden = true;
   }
 
   banner(title, sub = '', dur = 2.2, kind = '') {
@@ -264,12 +316,22 @@ export class HUD {
     setTimeout(() => d.remove(), 3200);
   }
 
+  comment(text, kind = '') {
+    if (!text) return;
+    const e = this.el;
+    e.tickerTxt.textContent = text;
+    e.ticker.className = 'ticker' + (kind ? ' ' + kind : '');
+    e.ticker.hidden = false;
+    this.tickerT = 4.6;
+  }
+
   goal(info) {
     const e = this.el;
     const short = info.scorerShort || (info.scorer && info.scorer.data.short) || '';
     const teamName = info.teamName || (info.team && info.team.name) || '';
     const kitShirt = info.kitShirt || (info.team && info.team.kit.shirt) || '#e3263f';
-    e.goalWho.innerHTML = `<b>${esc(short)}</b> ${info.minute}'${info.own ? ' (en propia puerta)' : ''} · ${esc(teamName)}`;
+    const x2 = info.doubleValue ? ' · ★ BOMBAZO ×2' : '';
+    e.goalWho.innerHTML = `<b>${esc(short)}</b> ${info.minute}'${info.own ? ' (en propia puerta)' : ''} · ${esc(teamName)}${x2}`;
     e.goal.hidden = false;
     e.goal.style.setProperty('--gc', kitShirt);
     this.goalT = 4.2;
@@ -319,6 +381,7 @@ export class HUD {
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) e.banner.hidden = true;
     if (this.goalT > 0 && (this.goalT -= dt) <= 0) e.goal.hidden = true;
     if (this.shotT > 0 && (this.shotT -= dt) <= 0) e.shotPill.hidden = true;
+    if (this.tickerT > 0 && (this.tickerT -= dt) <= 0) e.ticker.hidden = true;
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0 && !m.advantage) e.tacPill.hidden = true;
@@ -330,8 +393,24 @@ export class HUD {
       e.tacPill.hidden = true;
     }
 
+    // Tiempo Épico
+    const isEpic = !!m.epicTime && !inReplay && m.state !== 'FULL_TIME';
+    if (L.epic !== isEpic) {
+      L.epic = isEpic;
+      e.sb.classList.toggle('epic', isEpic);
+      e.epicBadge.hidden = !isEpic;
+    }
+
+    // Combo Jogo Bonito
+    const comboOn = !inReplay && m.state === 'PLAYING' && m.combo && m.combo.count >= 3 && m.clock <= m.combo.expiresAt;
+    if (e.comboPill.hidden === comboOn) e.comboPill.hidden = !comboOn;
+    if (comboOn) {
+      const cTxt = `✨ JOGO BONITO ×${m.combo.count}`;
+      if (L.combo !== cTxt) { L.combo = cTxt; e.comboPill.textContent = cTxt; }
+    }
+
     // Barra de impulso (momentum)
-    const showMom = !inReplay && (m.state === 'PLAYING' || m.state === 'GOAL');
+    const showMom = !inReplay && !m.targetMode && (m.state === 'PLAYING' || m.state === 'GOAL');
     if (e.momBar.hidden === showMom) e.momBar.hidden = !showMom;
     if (showMom) {
       const mom = Math.max(-1, Math.min(1, m.momentum || 0));
@@ -389,6 +468,7 @@ export class HUD {
     }
 
     const onlineRole = extraState.onlineRole || null;
+    if (e.celebPick) e.celebPick.hidden = !!onlineRole || m.state !== 'GOAL';
     if (onlineRole) {
       if (e.netPill.hidden) e.netPill.hidden = false;
       const ms = extraState.pingMs;
@@ -398,8 +478,69 @@ export class HUD {
       e.netPill.hidden = true;
     }
 
-    const showEmotes = !!onlineRole && !inReplay && m.state !== 'INTRO';
+    const showEmotes = !inReplay && m.state !== 'INTRO' && !m.targetMode && !m.freekickMode && !m.gkChallengeMode && !extraState.touchOn;
     if (e.emotes.hidden === showEmotes) e.emotes.hidden = !showEmotes;
+
+    // Slow-Mo Gol de Museo
+    const showSlowMo = !!(extraState.slowMoSpectacular && !inReplay);
+    if (e.slowmoPill.hidden === showSlowMo) e.slowmoPill.hidden = !showSlowMo;
+
+    // Evento en vivo / Ruleta Loca / Mutadores activos
+    let evTxt = '';
+    if (!inReplay && m.state === 'PLAYING') {
+      if (m.liveEvent) {
+        evTxt = `${m.liveEvent.label} · ${Math.max(1, Math.ceil(m.liveEvent.t))}s`;
+      } else if (m.arcadeMode === 'roulette' && m.rouletteMod) {
+        const rLabels = {
+          bigHead: '🗿 CABEZONES',
+          lowGrav: '🌙 GRAVEDAD LUNAR',
+          giantBall: '⚽ BALÓN GIGANTE',
+          windChaos: '🌬️ HURACÁN',
+          turboAll: '⚡ TURBO TOTAL',
+        };
+        evTxt = `🎰 ${rLabels[m.rouletteMod] || m.rouletteMod} · ${Math.max(1, Math.ceil(m.rouletteT || 0))}s`;
+      } else {
+        const mutTags = [];
+        if (m.isBigHead) mutTags.push('🗿 CABEZONES');
+        if (m.isLowGrav) mutTags.push('🌙 GRAVEDAD LUNAR');
+        if (m.isGiantBall) mutTags.push('⚽ BALÓN GIGANTE');
+        if (m.isWindChaos) mutTags.push('🌬️ HURACÁN');
+        if (m.isGoldenHour) mutTags.push('🪙 HORA DORADA ×2');
+        if (mutTags.length) evTxt = mutTags.join(' · ');
+      }
+    }
+    if (e.eventPill.hidden === !!evTxt) e.eventPill.hidden = !evTxt;
+    if (evTxt && L.evTxt !== evTxt) { L.evTxt = evTxt; e.eventPill.textContent = evTxt; }
+
+    // Modo Leyenda + Banquillo DT
+    const uSide = m.userTeam ? m.userTeam.side : 0;
+    const isSpecialChallenge = !!(m.targetMode || m.freekickMode || m.gkChallengeMode);
+    const showUlt = !inReplay && !onlineRole && !isSpecialChallenge && !m.training
+      && (m.state === 'PLAYING' || m.state === 'FREE_KICK' || m.state === 'CORNER');
+    if (e.ultPill.hidden === showUlt) e.ultPill.hidden = !showUlt;
+    if (showUlt) {
+      const actT = m.ultimateActive ? (m.ultimateActive[uSide] || 0) : 0;
+      const meter = m.ultimateMeter ? (m.ultimateMeter[uSide] || 0) : 0;
+      const pct = actT > 0 ? Math.round((actT / 9) * 100) : Math.round(meter);
+      const uCls = actT > 0 ? 'ult-pill active' : meter >= 100 ? 'ult-pill ready' : 'ult-pill';
+      const uTxt = actT > 0 ? `⚡ LEYENDA ACTIVA · ${Math.ceil(actT)}s` : meter >= 100 ? '⚡ ¡ACTIVA LEYENDA! (6)' : `⚡ LEYENDA ${pct}%`;
+      if (L.uCls !== uCls) { L.uCls = uCls; e.ultPill.className = uCls; }
+      if (L.uPct !== pct) { L.uPct = pct; e.ultBar.style.width = `${pct}%`; }
+      if (L.uTxt !== uTxt) { L.uTxt = uTxt; e.ultTxt.textContent = uTxt; }
+    }
+
+    const showDt = !inReplay && !onlineRole && !isSpecialChallenge && !m.training && m.state === 'PLAYING';
+    if (e.dtBar.hidden === showDt) e.dtBar.hidden = !showDt;
+    if (showDt) {
+      const cd = Math.ceil(m.coachCd ? (m.coachCd[uSide] || 0) : 0);
+      if (L.dtCd !== cd) {
+        L.dtCd = cd;
+        e.dtCheer.disabled = cd > 0;
+        e.dtPress.disabled = cd > 0;
+        e.dtCheer.textContent = cd > 0 ? `📣 ${cd}s` : '📣 M: ALENTAR';
+        e.dtPress.textContent = cd > 0 ? `⚡ ${cd}s` : '⚡ PRESIÓN';
+      }
+    }
 
     const isLocal2P = !!extraState.local2p;
     const mainPlayer = onlineRole === 'guest' ? m.remoteControlled : m.controlled;
@@ -408,28 +549,60 @@ export class HUD {
     if (showMe) {
       const prefix = isLocal2P ? 'J1 · ' : onlineRole === 'guest' ? 'VISITANTE · ' : onlineRole === 'host' ? 'LOCAL · ' : '';
       const crampTxt = mainPlayer.crampT > 0 ? ' · CALAMBRE' : '';
-      if (L.p !== mainPlayer || L.prefix !== prefix || L.cramp !== crampTxt) {
+      const fireTxt = mainPlayer.onFire > 0 ? ' · 🔥 EN RACHA' : '';
+      e.me.classList.toggle('on-fire', mainPlayer.onFire > 0);
+      if (L.p !== mainPlayer || L.prefix !== prefix || L.cramp !== crampTxt || L.fire !== fireTxt) {
         L.p = mainPlayer;
         L.prefix = prefix;
         L.cramp = crampTxt;
+        L.fire = fireTxt;
         e.meNum.textContent = mainPlayer.data.number;
         e.meName.textContent = mainPlayer.data.name;
-        e.mePos.textContent = `${prefix}${POS_LABEL[mainPlayer.role] || mainPlayer.role} · ${mainPlayer.data.ovr}${crampTxt}`;
+        e.mePos.textContent = `${prefix}${POS_LABEL[mainPlayer.role] || mainPlayer.role} · ${mainPlayer.data.ovr}${crampTxt}${fireTxt}`;
       }
       const st = Math.round(mainPlayer.stamina * 100);
       if (L.st !== st) { L.st = st; e.meSt.style.width = st + '%'; e.meSt.className = st < 25 ? 'low' : ''; }
     }
+
+    // Power-up activo del jugador principal
+    const pu = !inReplay && mainPlayer && mainPlayer.powerup && mainPlayer.powerup.t > 0 ? mainPlayer.powerup : null;
+    if (e.puPill.hidden === !!pu) e.puPill.hidden = !pu;
+    if (pu) {
+      const puMap = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
+      const puTxt = `${puMap[pu.kind] || pu.kind} · ${Math.ceil(pu.t)}s`;
+      if (L.pu !== puTxt) { L.pu = puTxt; e.puPill.textContent = puTxt; e.puPill.className = 'pu-pill ' + pu.kind; }
+    }
+
+    // Marcador de desafíos arcade (Tiro al Blanco, Maestro de Faltas, Portero Heroico)
+    let chalTxt = '';
+    if (!inReplay) {
+      if (m.targetMode && m.targetGame) {
+        const tg = m.targetGame;
+        chalTxt = `🎯 DIANA ${tg.round}/${tg.maxRounds} · ${tg.score} PTS${tg.streak >= 2 ? ` · RACHA ×${tg.streak}` : ''}`;
+      } else if (m.freekickMode && m.freekickGame) {
+        const fk = m.freekickGame;
+        chalTxt = `🎯 FALTA ${fk.round}/${fk.maxRounds} · ${fk.score} PTS · ${fk.goals}⚽${fk.streak >= 2 ? ` · ×${fk.streak}` : ''}`;
+      } else if (m.gkChallengeMode && m.gkChallenge) {
+        const gc = m.gkChallenge;
+        chalTxt = `🧤 PORTERO ${gc.round}/${gc.maxRounds} · ${gc.score} PTS · ${gc.saves}✋${gc.streak >= 2 ? ` · ×${gc.streak}` : ''}`;
+      }
+    }
+    if (e.targetPill.hidden === !!chalTxt) e.targetPill.hidden = !chalTxt;
+    if (chalTxt && L.tg !== chalTxt) { L.tg = chalTxt; e.targetPill.textContent = chalTxt; }
 
     // Jugador 2 en modo 2 jugadores local
     const p2 = isLocal2P ? m.remoteControlled : null;
     const showMe2 = !!p2 && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
     if (e.me2.hidden === showMe2) e.me2.hidden = !showMe2;
     if (showMe2) {
-      if (L.p2 !== p2) {
+      const fireTxt2 = p2.onFire > 0 ? ' · 🔥 EN RACHA' : '';
+      e.me2.classList.toggle('on-fire', p2.onFire > 0);
+      if (L.p2 !== p2 || L.fire2 !== fireTxt2) {
         L.p2 = p2;
+        L.fire2 = fireTxt2;
         e.me2Num.textContent = p2.data.number;
         e.me2Name.textContent = p2.data.name;
-        e.me2Pos.textContent = `J2 · ${POS_LABEL[p2.role] || p2.role} · ${p2.data.ovr}`;
+        e.me2Pos.textContent = `J2 · ${POS_LABEL[p2.role] || p2.role} · ${p2.data.ovr}${fireTxt2}`;
       }
       const st2 = Math.round(p2.stamina * 100);
       if (L.st2 !== st2) { L.st2 = st2; e.me2St.style.width = st2 + '%'; e.me2St.className = st2 < 25 ? 'low' : ''; }
@@ -464,7 +637,13 @@ export class HUD {
     const mySide = onlineRole === 'guest' ? 1 : (m.userTeam ? m.userTeam.side : null);
     const mySp = sp && !sp.intro && ((mySide !== null && sp.team.side === mySide) || (isLocal2P && m.remoteTeam && sp.team === m.remoteTeam));
     let help = m.state === 'SHOOTOUT' ? SET_PIECE_HELP.SHOOTOUT : (mySp && !inReplay ? SET_PIECE_HELP[sp.type] : '');
-    if (m.state === 'INTRO' && (m.userTeam || onlineRole)) help = isLocal2P ? QUICK_HELP_2P : QUICK_HELP;
+    if (m.targetMode && !inReplay && (m.state === 'INTRO' || m.targetGame?.phase === 'aim')) {
+      help = 'WASD mover · E disparar a las dianas (mantén = más altura) · Q+E rosca';
+    } else if (m.freekickMode && !inReplay && m.state !== 'INTRO') {
+      help = 'WASD apuntar · E tiro (suave = por abajo) · Q+E rosca · G folha seca · B trivela · ¡Apunta a las escuadras!';
+    } else if (m.gkChallengeMode && !inReplay && m.state !== 'INTRO') {
+      help = 'W / S moverte en la línea · E / ESPACIO estirarte hacia el lado elegido';
+    } else if (m.state === 'INTRO' && (m.userTeam || onlineRole)) help = isLocal2P ? QUICK_HELP_2P : QUICK_HELP;
     else if (!help && mainPlayer && mainPlayer.isGK && m.ball.owner === mainPlayer && m.ball.held && !inReplay) {
       help = 'ESPACIO: saque rápido con la mano · R / E: despeje de volea · WASD: apuntar';
     }
@@ -475,7 +654,7 @@ export class HUD {
     if (e.touchPad.hidden === showTouch) e.touchPad.hidden = !showTouch;
 
     // Radar
-    const showRadar = this.showRadar && !inReplay && m.state !== 'GOAL' && m.state !== 'INTRO' && m.state !== 'SHOOTOUT';
+    const showRadar = this.showRadar && !isSpecialChallenge && !inReplay && m.state !== 'GOAL' && m.state !== 'INTRO' && m.state !== 'SHOOTOUT';
     if (e.radar.hidden === showRadar) e.radar.hidden = !showRadar;
     if (showRadar) this.drawRadar(m, onlineRole, isLocal2P);
   }

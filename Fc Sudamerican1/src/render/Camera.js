@@ -167,6 +167,17 @@ export class CameraDirector {
         rate = 4.4;
         break;
       }
+      case 'targets': {
+        px = clamp(fx - 8.5, -2, HL - 11);
+        py = 2.65;
+        pz = fz * 0.72 + (fz >= 0 ? 1.2 : -1.2);
+        tx = HL;
+        ty = 1.35;
+        tz = fz * 0.2;
+        fov = 36;
+        rate = 6;
+        break;
+      }
       default: {
         // Retransmisión: lateral elevada con anticipación suave hacia el espacio libre
         const s = this.style;
@@ -176,7 +187,7 @@ export class CameraDirector {
         const cz = clamp(fz + leadZ, -HW, HW);
         tx = cx; ty = 0.5; tz = cz * (p.zk ?? 0.6) - 1.5;
         px = cx * 0.82; py = s.h; pz = s.d + clamp(fz + leadZ * 0.5, -HW, HW) * 0.12;
-        fov = s.fov - (fz < -15 ? 1.2 : 0) + (p.zoom || 0);
+        fov = s.fov - (fz < -15 ? 1.2 : 0) + (p.zoom || 0) + (p.fovDelta || 0);
         rate = 3.8;
       }
     }

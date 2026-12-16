@@ -108,7 +108,7 @@ const COMPAT = {
  * Devuelve una lista de 11 entradas { slot, player }; la primera es el portero.
  */
 export function pickLineup(squad, formationName) {
-  const slots = [{ role: 'GK', d: -0.5, w: 0 }, ...FORMATIONS[formationName]];
+  const slots = [{ role: 'GK', d: -0.5, w: 0 }, ...(FORMATIONS[formationName] || FORMATIONS['4-3-3'])];
   // Con expulsados hay menos jugadores que huecos: se sacrifican los más adelantados.
   while (slots.length > squad.length) slots.pop();
   const taken = new Set();

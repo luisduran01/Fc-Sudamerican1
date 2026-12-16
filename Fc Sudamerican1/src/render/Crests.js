@@ -184,6 +184,12 @@ export function drawCrest(ctx, team, cx, cy, size) {
 
 const cache = new Map();
 
+export function clearCrestCache(teamId = 'custom-club') {
+  for (const key of Array.from(cache.keys())) {
+    if (key.startsWith(`${teamId}:`)) cache.delete(key);
+  }
+}
+
 /** Escudo como imagen (data URL) para usar en la interfaz. */
 export function crestURL(team, size = 160) {
   const key = team.id + ':' + size;
@@ -195,3 +201,4 @@ export function crestURL(team, size = 160) {
   cache.set(key, url);
   return url;
 }
+

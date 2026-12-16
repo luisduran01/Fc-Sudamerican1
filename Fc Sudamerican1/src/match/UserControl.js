@@ -57,13 +57,33 @@ export class UserControl {
     const mv = inp.move;
     this.idle = !(mv.x || mv.z);
 
-    // Atajos tácticos en directo
+    // Atajos tácticos y habilidades en directo
     if (m.state === STATE.PLAYING || m.isSetPiece) {
       if (inp.pressed('mentDown')) m.adjustMentality(this.side, -1);
       if (inp.pressed('mentUp')) m.adjustMentality(this.side, 1);
       if (inp.pressed('offsideTrap')) m.triggerOffsideTrap(this.side);
       if (inp.pressed('teamPress')) m.triggerTeamPress(this.side);
       if (inp.pressed('tacticPreset')) m.cycleTacticPreset(this.side);
+      if (inp.pressed('ultimate')) m.activateUltimate(this.side);
+      if (inp.pressed('coachCheer')) m.coachBoost(this.side, 'cheer');
+    }
+
+    // Desafío Portero Heroico: control directo del guardameta bajo palos
+    if (m.gkChallengeMode && m.gkChallenge && m.state === STATE.PLAYING) {
+      const gk = m.controlled;
+      if (gk && gk.isGK) {
+        gk.intent.mx = mv.x * 0.4;
+        gk.intent.mz = mv.z;
+        gk.intent.speed = Math.hypot(mv.x * 0.4, mv.z) > 0.1 ? 1 : 0;
+        gk.intent.sprint = inp.down('sprint');
+        gk.intent.face = 0;
+        if (gk.state === 'free' && (inp.pressed('shoot') || inp.pressed('jump') || inp.pressed('pass'))) {
+          const diveDir = Math.abs(mv.z) > 0.2 ? Math.sign(mv.z) : (m.ball.z > gk.z ? 1 : -1);
+          m.gkChallengeDive(diveDir);
+        }
+      }
+      inp.endStep();
+      return;
     }
 
     // Modo Tanda de penaltis
@@ -205,7 +225,7 @@ export class UserControl {
     if (attacking) {
       this.attackInput(p, taking, dt, superCanceled, isPad, padDown);
     } else {
-      if (m.possession && m.possession !== p.team && p.queued && b.owner) p.queued = null;
+      if (m.possession && m.possession !== p.team && p.queued && ball.owner) p.queued = null;
       this.defenseInput(p);
     }
     inp.endStep();

@@ -340,6 +340,103 @@ export class AudioEngine {
     });
   }
 
+  powerupPickup(kind = 'turbo') {
+    if (!this.ctx) return;
+    const base = kind === 'cannon' ? 380 : kind === 'magnet' ? 520 : kind === 'shield' ? 440 : 600;
+    this.tone(this.sfxBus, { freq: base, f2: base * 1.45, d: 0.13, peak: 0.22, type: 'triangle' });
+    this.tone(this.sfxBus, { freq: base * 1.5, f2: base * 2, d: 0.16, peak: 0.18, type: 'sine', delay: 0.06 });
+  }
+
+  comboTick(count = 2) {
+    if (!this.ctx) return;
+    const f = Math.min(1180, 460 + Math.max(0, count - 2) * 58);
+    this.tone(this.sfxBus, { freq: f, d: 0.09, peak: 0.14, type: 'sine' });
+  }
+
+  onFireIgnite() {
+    if (!this.ctx) return;
+    this.burst(this.sfxBus, { freq: 900, f2: 2600, q: 1.1, a: 0.02, d: 0.26, peak: 0.24, type: 'bandpass' });
+    this.tone(this.sfxBus, { freq: 330, f2: 660, d: 0.22, peak: 0.22, type: 'triangle' });
+  }
+
+  targetHit(bullseye = false) {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: bullseye ? 784 : 620, d: 0.1, peak: 0.22, type: 'triangle' });
+    if (bullseye) {
+      this.tone(this.sfxBus, { freq: 1174, d: 0.18, peak: 0.24, type: 'triangle', delay: 0.06 });
+    }
+  }
+
+  levelUpFanfare() {
+    if (!this.ctx) return;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this.tone(this.sfxBus, { freq: f, d: i === 4 ? 0.42 : 0.14, peak: 0.2, type: 'triangle', delay: i * 0.075 });
+    });
+  }
+
+  packOpen(bestRarity = 'comun') {
+    if (!this.ctx) return;
+    this.burst(this.sfxBus, { freq: 1200, f2: 3400, q: 0.8, a: 0.02, d: 0.24, peak: 0.22, type: 'bandpass' });
+    const top = bestRarity === 'leyenda' ? 1174 : bestRarity === 'oro' ? 987 : 784;
+    this.tone(this.sfxBus, { freq: 440, d: 0.12, peak: 0.18, type: 'triangle', delay: 0.08 });
+    this.tone(this.sfxBus, { freq: 587, d: 0.14, peak: 0.2, type: 'triangle', delay: 0.16 });
+    this.tone(this.sfxBus, { freq: top, d: 0.38, peak: 0.24, type: 'triangle', delay: 0.25 });
+  }
+
+  coinClink() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 1320, d: 0.06, peak: 0.14, type: 'sine' });
+    this.tone(this.sfxBus, { freq: 1760, d: 0.12, peak: 0.14, type: 'sine', delay: 0.05 });
+  }
+
+  goalHorn() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 146.8, f2: 144, d: 0.85, peak: 0.22, type: 'sawtooth' });
+    this.tone(this.sfxBus, { freq: 220.0, f2: 218, d: 0.85, peak: 0.18, type: 'sawtooth', delay: 0.02 });
+    this.tone(this.sfxBus, { freq: 293.7, f2: 290, d: 0.75, peak: 0.14, type: 'triangle', delay: 0.04 });
+  }
+
+  vuvuzelaBurst() {
+    if (!this.ctx) return;
+    this.tone(this.crowdBus, { freq: 233, f2: 236, a: 0.06, d: 0.65, peak: 0.16, type: 'sawtooth' });
+    this.tone(this.crowdBus, { freq: 466, f2: 470, a: 0.08, d: 0.6, peak: 0.09, type: 'sawtooth', delay: 0.03 });
+  }
+
+  fireworkPop() {
+    if (!this.ctx) return;
+    [0, 0.22, 0.48].forEach((delay, idx) => {
+      this.tone(this.sfxBus, { freq: 260 + idx * 90, f2: 760 + idx * 140, d: 0.14, peak: 0.12, type: 'sine', delay });
+      this.burst(this.sfxBus, { freq: 1400 + idx * 350, q: 0.7, a: 0.005, d: 0.18, peak: 0.22, delay: delay + 0.12 });
+    });
+  }
+
+  superNovaKick() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 180, f2: 52, d: 0.24, peak: 0.34, type: 'triangle' });
+    this.burst(this.sfxBus, { freq: 2200, f2: 450, q: 0.6, a: 0.005, d: 0.25, peak: 0.28 });
+    this.tone(this.sfxBus, { freq: 880, f2: 1420, d: 0.22, peak: 0.18, type: 'sine', delay: 0.03 });
+  }
+
+  rouletteTick() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 920, d: 0.045, peak: 0.14, type: 'triangle' });
+  }
+
+  rouletteWin() {
+    if (!this.ctx) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.tone(this.sfxBus, { freq: f, d: i === 3 ? 0.3 : 0.1, peak: 0.2, type: 'triangle', delay: i * 0.065 });
+    });
+  }
+
+  ultimateActivate() {
+    if (!this.ctx) return;
+    this.burst(this.sfxBus, { freq: 650, f2: 2800, q: 0.9, a: 0.02, d: 0.32, peak: 0.26, type: 'bandpass' });
+    [392, 523.25, 783.99, 1046.5].forEach((f, i) => {
+      this.tone(this.sfxBus, { freq: f, d: 0.26, peak: 0.2, type: 'triangle', delay: i * 0.05 });
+    });
+  }
+
   // ------------------------------------------------------------------ público
   crowdStart() {
     if (!this.ctx || this.crowdOn) return;

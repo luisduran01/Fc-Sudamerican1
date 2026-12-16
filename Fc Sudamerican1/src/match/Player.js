@@ -85,6 +85,13 @@ export class Player {
     this.crampT = 0;
     this.crampCd = 0;
     this.benchLookIdx = -1;
+    this.onFire = 0;
+    this._fireStreak = 0;
+    this.powerup = null;
+    this.legendActive = false;
+    this.rushPace = 1;
+    this.eventTurbo = false;
+    this.matchStats = { shots: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
     this.ai = { decT: 0, holdT: 0, runMode: 'rest', runT: Math.random() * 3, icept: { x: 0, z: 0, t: 0 }, eta: 9, au: 0, av: 0, supT: 0 };
     this.dist = 0;              // distancia recorrida (estadística)
   }
@@ -124,6 +131,7 @@ export class Player {
     this.bodyLean = 0;
     this.shieldBlockMul = 1;
     this.dist = 0;
+    this.matchStats = { shots: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
     this.benchLookIdx = benchLookIdx;
   }
 
@@ -137,11 +145,16 @@ export class Player {
     const turf = this.turfProfile();
     const surface = this.surface === 'nieve' ? 0.88 : this.surface === 'lluvia' ? 0.97 : (0.93 + 0.07 * turf.grip);
     const cramp = this.crampT > 0 ? 0.72 : 1;
-    return base * surface * cramp * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
+    const fireMul = this.onFire > 0 ? 1.07 : 1;
+    const turboMul = this.powerup && this.powerup.kind === 'turbo' ? 1.18 : 1;
+    const legendMul = this.legendActive ? 1.15 : 1;
+    const evMul = this.eventTurbo ? 1.15 : 1;
+    return base * surface * cramp * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
   }
 
   accel() {
-    return 8.5 + (9 * this.a.aceleracion) / 100;
+    const boost = (this.onFire > 0 ? 1.12 : 1) * (this.powerup && this.powerup.kind === 'turbo' ? 1.24 : 1) * (this.legendActive ? 1.22 : 1) * (this.eventTurbo ? 1.2 : 1);
+    return (8.5 + (9 * this.a.aceleracion) / 100) * boost;
   }
 
   setState(state, dur = 0, aux = 0, animVar = 0) {
@@ -353,6 +366,12 @@ export class Player {
 
   update(dt, match) {
     this.stateT += dt;
+    this.legendActive = !!(match.ultimateActive && match.ultimateActive[this.team.side] > 0);
+    this.rushPace = match.arcadeMode === 'rush5v5' ? 1.1 : 1;
+    this.eventTurbo = !!(match.liveEvent && match.liveEvent.kind === 'hyper_turbo') || match.rouletteMod === 'turboAll';
+    if (this.legendActive || this.rushPace > 1) {
+      this.stamina = Math.min(1, this.stamina + dt * 0.28);
+    }
     if (this.cooldownControl > 0) this.cooldownControl -= dt;
     if (this.cooldownTackle > 0) this.cooldownTackle -= dt;
     if (this.cooldownFeint > 0) this.cooldownFeint -= dt;
@@ -372,6 +391,12 @@ export class Player {
     }
     if (this.crampT > 0) this.crampT = Math.max(0, this.crampT - dt);
     if (this.crampCd > 0) this.crampCd = Math.max(0, this.crampCd - dt);
+    if (this.onFire > 0) this.onFire = Math.max(0, this.onFire - dt);
+    if (this.powerup) {
+      this.powerup.t -= dt;
+      if (this.powerup.kind === 'turbo') this.stamina = Math.min(1, this.stamina + dt * 0.25);
+      if (this.powerup.t <= 0) this.powerup = null;
+    }
     if (match.live && !this.isGK && this.crampCd <= 0 && (this.crampRiskRate || 0) > 0 && match.rng.chance(dt * this.crampRiskRate)) {
       this.crampT = 4.5;
       this.crampCd = 45;
@@ -469,7 +494,7 @@ export class Player {
         break;
       }
       case 'jump': {
-        this.y = 4 * this.jumpH * p * (1 - p);
+        this.y = 4 * this.jumpH * (match.isLowGrav ? 1.48 : 1) * p * (1 - p);
         const drag = this.aux === 5 ? 0.28 : this.aux === 2 ? 0.88 : 1.3;
         this.vx *= Math.max(0, 1 - drag * dt);
         this.vz *= Math.max(0, 1 - drag * dt);

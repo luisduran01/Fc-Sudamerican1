@@ -3,7 +3,7 @@
 // una repetición. No contiene reglas ni lógica de juego.
 
 import { lerp, lerpAngle, angDiff, clamp, hexToRgb } from '../core/MathUtils.js';
-import { BALL, resolveTurf } from '../core/Config.js';
+import { BALL, PITCH, resolveTurf } from '../core/Config.js';
 import { turfWearAt } from '../match/Physics.js';
 import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
@@ -38,6 +38,7 @@ export function viewSetup(match, weather, quality) {
     awayKit: match.teams[1].kit,
     roster, bench, weather: weather || 'soleado',
     turfCondition: match.turf || 'auto',
+    ballStyle: match.ballStyle || 'clasico',
     quality,
   };
 }
@@ -83,19 +84,24 @@ export class MatchView {
       this.looks.push(look);
     }
 
-    // Balón (+ estela para tiros potentes; naranja en nieve)
+    // Balón (+ estela para tiros potentes; naranja en nieve o estilos desbloqueables)
     this.ballGeo = r.geometry(unitSphere(20, 14));
     this.ballBatch = r.batch(this.ballGeo, 16);
-    this.scene.add({ geo: this.ballGeo, batch: this.ballBatch, mat: { map: r.texture(ballTexture(setup.weather === 'nieve'), { aniso: 4 }), spec: 0.45 }, castShadow: true });
+    this.scene.add({ geo: this.ballGeo, batch: this.ballBatch, mat: { map: r.texture(ballTexture(setup.weather === 'nieve', setup.ballStyle || 'clasico'), { aniso: 4 }), spec: 0.45 }, castShadow: true });
     this.ballQ = [0, 0, 0, 1];
     this.ballLast = null;
     this.ballTrail = [];
 
-    // Partículas de césped (briznas), polvo de terreno, salpicaduras de agua, nieve y chispas
+    // Orbes de power-ups y dianas 3D
+    this.puGeo = r.geometry(unitSphere(12, 8));
+    this.puBatch = r.batch(this.puGeo, 72);
+    this.scene.add({ geo: this.puGeo, batch: this.puBatch, mat: { blend: 'alpha', unlit: true, noShadow: true } });
+
+    // Partículas de césped (briznas), polvo, agua, nieve, chispas, confeti y pirotecnia
     this.fxGeo = r.geometry(unitBox());
-    this.fxBatch = r.batch(this.fxGeo, 420);
+    this.fxBatch = r.batch(this.fxGeo, 720);
     this.scene.add({ geo: this.fxGeo, batch: this.fxBatch, mat: { blend: 'alpha', noShadow: true } });
-    this.fx = Array.from({ length: 420 }, () => ({
+    this.fx = Array.from({ length: 720 }, () => ({
       life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
       r: 1, g: 1, b: 1, s: 0.05, sx: 1, sy: 1, sz: 1, rot: 0, spin: 0, kind: 'blade',
     }));
@@ -110,7 +116,7 @@ export class MatchView {
     this.quadGeo = r.geometry(groundQuad());
     this.blobs = r.batch(this.quadGeo, ENTITIES + 4);
     this.scene.add({ geo: this.quadGeo, batch: this.blobs, mat: { map: r.texture(blobTexture()), blend: 'alpha', unlit: true, noShadow: true, offset: true } });
-    this.marks = r.batch(this.quadGeo, 96);
+    this.marks = r.batch(this.quadGeo, 160);
     this.markTex = r.texture(markersTexture());
     this.scene.add({ geo: this.quadGeo, batch: this.marks, mat: { map: this.markTex, blend: 'alpha', unlit: true, noShadow: true, offset: true } });
     this.billGeo = r.geometry(billboardQuad());
@@ -131,6 +137,12 @@ export class MatchView {
       home: hexToRgb(setup.home.home.shirt),
       mark: [1, 0.86, 0.2],
     };
+  }
+
+  setWeather(weather) {
+    this.setup.weather = weather;
+    this.env = environment(weather);
+    this.turf = resolveTurf(this.setup.turfCondition || 'auto', weather);
   }
 
   triggerNetImpact(x, y, z, vx = 0, vy = 0, vz = 0) {
@@ -175,6 +187,64 @@ export class MatchView {
       if (wear > 0.1 || this.turf.moisture < 0.14) {
         this.spawnFX(x, 0.06, z, Math.round(clamp(v * 0.6, 2, 8)), 'dust');
       }
+    }
+  }
+
+  launchFireworks(x, z, colors = []) {
+    const palette = colors.length ? colors.map((c) => (Array.isArray(c) ? c : hexToRgb(c))) : [[1, 0.84, 0.2], [0.22, 0.74, 0.97], [0.98, 0.44, 0.52]];
+    const bursts = 3;
+    for (let b = 0; b < bursts; b++) {
+      const bx = x + (Math.random() - 0.5) * 14;
+      const by = 5.5 + Math.random() * 4.8;
+      const bz = z + (Math.random() - 0.5) * 14;
+      const col = palette[b % palette.length];
+      for (let i = 0; i < 28; i++) {
+        const p = this.fx[this.fxHead];
+        this.fxHead = (this.fxHead + 1) % this.fx.length;
+        const th = Math.random() * Math.PI * 2;
+        const ph = (Math.random() - 0.35) * Math.PI;
+        const sp = 3.2 + Math.random() * 6.5;
+        p.kind = 'firework';
+        p.x = bx; p.y = by; p.z = bz;
+        p.vx = Math.cos(th) * Math.cos(ph) * sp;
+        p.vy = Math.sin(ph) * sp + 2.2;
+        p.vz = Math.sin(th) * Math.cos(ph) * sp;
+        p.max = 1.05 + Math.random() * 0.7;
+        p.life = p.max;
+        p.rot = Math.random() * 6.28;
+        p.spin = (Math.random() - 0.5) * 12;
+        p.s = 0.14 + Math.random() * 0.1;
+        p.sx = p.s; p.sy = p.s; p.sz = p.s;
+        p.r = clamp(col[0] + (Math.random() - 0.5) * 0.2, 0.1, 1);
+        p.g = clamp(col[1] + (Math.random() - 0.5) * 0.2, 0.1, 1);
+        p.b = clamp(col[2] + (Math.random() - 0.5) * 0.2, 0.1, 1);
+      }
+    }
+  }
+
+  confettiBurst(x, z, kitColor) {
+    const kRgb = kitColor ? hexToRgb(kitColor) : [1, 0.85, 0.24];
+    const cols = [kRgb, [1, 0.86, 0.25], [0.22, 0.74, 0.97], [0.98, 0.98, 1]];
+    for (let i = 0; i < 48; i++) {
+      const p = this.fx[this.fxHead];
+      this.fxHead = (this.fxHead + 1) % this.fx.length;
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.6 + Math.random() * 4.8;
+      const col = cols[i % cols.length];
+      p.kind = 'confetti';
+      p.x = x + (Math.random() - 0.5) * 3.5;
+      p.y = 2.4 + Math.random() * 2.5;
+      p.z = z + (Math.random() - 0.5) * 3.5;
+      p.vx = Math.cos(a) * sp;
+      p.vy = 2.8 + Math.random() * 4.2;
+      p.vz = Math.sin(a) * sp;
+      p.max = 1.6 + Math.random() * 0.9;
+      p.life = p.max;
+      p.rot = Math.random() * 6.28;
+      p.spin = (Math.random() - 0.5) * 16;
+      p.s = 0.09;
+      p.sx = 0.11; p.sy = 0.025; p.sz = 0.07;
+      p.r = col[0]; p.g = col[1]; p.b = col[2];
     }
   }
 
@@ -272,6 +342,7 @@ export class MatchView {
     this.blobs.reset();
     this.marks.reset();
     this.bills.reset();
+    this.puBatch.reset();
     const night = this.env.night;
     const blobA = night ? 0.85 : 0.5;
 
@@ -343,6 +414,7 @@ export class MatchView {
         windX,
         windZ,
         seed: e,
+        headScale: overlay.bigHead ? 1.9 : 1,
       });
       M.fromTranslation(T, x, 0.012, z);
       const s = st === 3 || st === 4 || st === 6 ? 1.55 : st === 5 ? 1.15 : 0.95;
@@ -386,38 +458,44 @@ export class MatchView {
 
     // Balón: rueda según desplazamiento y spin lateral + estela de disparo potente o con efecto
     const bx = f[0], by = f[1], bz = f[2], spinY = f[3] || 0;
+    const bScale = overlay.ballScale || 1;
+    const bVis = BALL_VIS * bScale;
+    const bRad = BALL.R * bScale;
     const prevTrail = this.ballTrail[0];
     const bSpeed = prevTrail && dt > 0 ? Math.hypot(bx - prevTrail[0], by - prevTrail[1], bz - prevTrail[2]) / Math.max(dt, 1 / 120) : 0;
-    this.rollBall(bx, by, bz, spinY, dt);
-    M.fromTranslation(T, bx, by + (BALL_VIS - BALL.R), bz);
+    this.rollBall(bx, by, bz, spinY, dt, bScale);
+    M.fromTranslation(T, bx, by + (bVis - bRad), bz);
     M.multiply(T, T, this.quatMatrix());
-    M.scale(T, T, BALL_VIS, BALL_VIS, BALL_VIS);
+    M.scale(T, T, bVis, bVis, bVis);
     this.ballBatch.reset();
     this.ballBatch.push(T, 1, 1, 1, 1);
     const curved = Math.abs(spinY) > 0.42 && bSpeed > 11;
     if (bSpeed > 18 || overlay.trailGold || curved) {
-      this.ballTrail.unshift([bx, by + (BALL_VIS - BALL.R), bz]);
+      this.ballTrail.unshift([bx, by + (bVis - bRad), bz]);
       if (this.ballTrail.length > 9) this.ballTrail.length = 9;
       for (let i = 1; i < this.ballTrail.length; i++) {
         const pt = this.ballTrail[i];
         const k = 1 - i / this.ballTrail.length;
-        const sc = BALL_VIS * (0.35 + 0.55 * k);
+        const sc = bVis * (0.35 + 0.55 * k);
         M.fromTranslation(T, pt[0], pt[1], pt[2]);
         M.scale(T, T, sc, sc, sc);
         if (overlay.trailGold) this.ballBatch.push(T, 1, 0.84, 0.24, k * 0.42);
-        else if (curved) this.ballBatch.push(T, 0.45, 0.86, 1, k * 0.32);
+        else if (overlay.ballTrailColor) {
+          const tc = overlay.ballTrailColor;
+          this.ballBatch.push(T, tc[0], tc[1], tc[2], k * 0.38);
+        } else if (curved) this.ballBatch.push(T, 0.45, 0.86, 1, k * 0.32);
         else this.ballBatch.push(T, 0.88, 0.96, 1, k * 0.34);
       }
-      if (overlay.trailGold && Math.sin(time * 60) > 0.2) this.spawnFX(bx, by + 0.1, bz, 1, 'gold');
+      if ((overlay.trailGold || overlay.ballTrailColor) && Math.sin(time * 60) > 0.2) this.spawnFX(bx, by + 0.1, bz, 1, 'gold');
     } else if (this.ballTrail.length) {
       this.ballTrail.length = 0;
     }
-    if (by <= BALL.R + 0.08 && bSpeed > 11.5 && this.turf.moisture > 0.6 && Math.sin(time * 65) > 0.05) {
+    if (by <= bRad + 0.08 && bSpeed > 11.5 && this.turf.moisture > 0.6 && Math.sin(time * 65) > 0.05) {
       this.spawnFX(bx, 0.05, bz, 2, 'water');
     }
     this.updateFX(dt);
     M.fromTranslation(T, bx, 0.014, bz);
-    const bs = 0.36 + by * 0.12;
+    const bs = (0.36 + by * 0.12) * Math.sqrt(bScale);
     M.scale(T, T, bs, 1, bs);
     this.blobs.push(T, 1, 1, 1, Math.max(0.25, 0.95 - by * 0.07));
 
@@ -451,12 +529,13 @@ export class MatchView {
       const mc2 = [0.22, 0.74, 0.97];
       if (Array.isArray(overlay.arc)) {
         const arcPts = overlay.arc;
+        const ac = overlay.arcColor || overlay.arc.color || mc;
         for (let i = 0; i < arcPts.length && i < 14; i++) {
           const pt = arcPts[i];
           const sc = pt.s || 0.45;
           M.fromTranslation(T, pt.x, Math.max(0.022, pt.y || 0.022), pt.z);
           M.scale(T, T, sc, 1, sc);
-          this.marks.push(T, mc[0], mc[1], mc[2], pt.a ?? 0.78, 0.5, 0, 0.25, 1);
+          this.marks.push(T, ac[0], ac[1], ac[2], pt.a ?? 0.78, 0.5, 0, 0.25, 1);
         }
       }
       const drawControlled = (idx, color) => {
@@ -472,17 +551,18 @@ export class MatchView {
       };
       drawControlled(overlay.controlled, mc);
       drawControlled(overlay.controlled2, mc2);
+      const tPulse = 1.3 + Math.sin(time * 8) * 0.16;
       if (overlay.target !== undefined && overlay.target >= 0) {
         const k = HEADER + overlay.target * STRIDE;
         M.fromTranslation(T, f[k], 0.02, f[k + 2]);
-        M.scale(T, T, 1.3, 1, 1.3);
-        this.marks.push(T, 1, 1, 1, 0.5, 0.5, 0, 0.25, 1);
+        M.scale(T, T, tPulse, 1, tPulse);
+        this.marks.push(T, 0.45, 0.92, 1, 0.65, 0.5, 0, 0.25, 1);
       }
       if (overlay.target2 !== undefined && overlay.target2 >= 0 && overlay.target2 !== overlay.target) {
         const k = HEADER + overlay.target2 * STRIDE;
         M.fromTranslation(T, f[k], 0.02, f[k + 2]);
-        M.scale(T, T, 1.3, 1, 1.3);
-        this.marks.push(T, mc2[0], mc2[1], mc2[2], 0.5, 0.5, 0, 0.25, 1);
+        M.scale(T, T, tPulse, 1, tPulse);
+        this.marks.push(T, mc2[0], mc2[1], mc2[2], 0.62, 0.5, 0, 0.25, 1);
       }
       const drawAim = (a, color) => {
         if (!a) return;
@@ -494,6 +574,92 @@ export class MatchView {
       };
       drawAim(overlay.aim, mc);
       drawAim(overlay.aim2, mc2);
+    }
+
+    // Jugadores En Racha (aura ígnea)
+    if (Array.isArray(overlay.onFirePlayers)) {
+      const pulse = 1.68 + Math.sin(time * 9) * 0.16;
+      for (const idx of overlay.onFirePlayers) {
+        if (idx < 0 || idx >= ENTITIES) continue;
+        const k = HEADER + idx * STRIDE;
+        if (f[k + 6] < 0) continue;
+        const x = f[k], z = f[k + 2];
+        M.fromTranslation(T, x, 0.024, z);
+        M.scale(T, T, pulse, 1, pulse);
+        this.marks.push(T, 1.0, 0.45, 0.12, 0.78, 0, 0, 0.25, 1);
+        if (Math.sin(time * 38 + idx * 5) > 0.78) this.spawnFX(x, 0.25, z, 1, 'gold');
+      }
+    }
+
+    // Jugadores en Modo Leyenda (aura dorada imperial)
+    if (Array.isArray(overlay.ultimatePlayers)) {
+      const upulse = 1.9 + Math.sin(time * 11) * 0.22;
+      for (const idx of overlay.ultimatePlayers) {
+        if (idx < 0 || idx >= ENTITIES) continue;
+        const k = HEADER + idx * STRIDE;
+        if (f[k + 6] < 0) continue;
+        const x = f[k], z = f[k + 2];
+        M.fromTranslation(T, x, 0.026, z);
+        M.scale(T, T, upulse, 1, upulse);
+        this.marks.push(T, 1.0, 0.88, 0.25, 0.88, 0, 0, 0.25, 1);
+        if (Math.sin(time * 42 + idx * 3) > 0.65) this.spawnFX(x, 0.35, z, 1, 'gold');
+      }
+    }
+
+    // Zonas de escuadra brillante en tiros libres directos / Desafío de Faltas
+    if (overlay.topBinsActive) {
+      const gx = (bx >= 0 ? 1 : -1) * (PITCH.HL + 0.06);
+      const yCorner = PITCH.GOAL_H - 0.42;
+      const zCorner = PITCH.GOAL_HW - 0.48;
+      const sc = 0.42 + Math.sin(time * 6) * 0.05;
+      for (const sz of [-zCorner, zCorner]) {
+        M.fromTranslation(T, gx, yCorner, sz);
+        M.scale(T, T, 0.14, sc, sc);
+        this.puBatch.push(T, 1.0, 0.82, 0.18, 0.72);
+      }
+    }
+
+    // Orbes 3D de Power-ups (modo Caos)
+    if (Array.isArray(overlay.powerups)) {
+      const PU_COLS = {
+        turbo: [0.98, 0.75, 0.14],
+        cannon: [0.98, 0.44, 0.52],
+        magnet: [0.22, 0.74, 0.97],
+        shield: [0.20, 0.83, 0.60],
+      };
+      for (const pu of overlay.powerups) {
+        const col = PU_COLS[pu.kind] || [1, 0.85, 0.25];
+        const bob = 0.78 + Math.sin(time * 4 + (pu.id || 0)) * 0.16;
+        const ringR = 1.35 + Math.sin(time * 5 + (pu.id || 0)) * 0.18;
+        M.fromTranslation(T, pu.x, 0.022, pu.z);
+        M.scale(T, T, ringR, 1, ringR);
+        this.marks.push(T, col[0], col[1], col[2], 0.82, 0, 0, 0.25, 1);
+        M.fromTranslation(T, pu.x, bob, pu.z);
+        M.scale(T, T, 0.42, 0.42, 0.42);
+        this.puBatch.push(T, col[0], col[1], col[2], 0.92);
+        M.fromTranslation(T, pu.x, bob, pu.z);
+        M.scale(T, T, 0.66, 0.66, 0.66);
+        this.puBatch.push(T, col[0], col[1], col[2], 0.28);
+      }
+    }
+
+    // Dianas 3D (modo Tiro al Blanco)
+    if (Array.isArray(overlay.targets)) {
+      for (const tgt of overlay.targets) {
+        if (tgt.hit) continue;
+        const gold = (tgt.pts || 0) >= 250;
+        const col = gold ? [0.98, 0.75, 0.14] : [0.96, 0.25, 0.34];
+        const rOuter = tgt.r || 0.7;
+        M.fromTranslation(T, tgt.x, tgt.y, tgt.z);
+        M.scale(T, T, 0.14, rOuter, rOuter);
+        this.puBatch.push(T, col[0], col[1], col[2], 0.88);
+        M.fromTranslation(T, tgt.x - 0.05, tgt.y, tgt.z);
+        M.scale(T, T, 0.16, rOuter * 0.64, rOuter * 0.64);
+        this.puBatch.push(T, 0.98, 0.98, 1.0, 0.95);
+        M.fromTranslation(T, tgt.x - 0.09, tgt.y, tgt.z);
+        M.scale(T, T, 0.18, rOuter * 0.32, rOuter * 0.32);
+        this.puBatch.push(T, col[0], col[1], col[2], 0.98);
+      }
     }
 
     // Cámara
@@ -525,7 +691,7 @@ export class MatchView {
     o[12] = x; o[13] = y; o[14] = z; o[15] = 1;
   }
 
-  rollBall(x, y, z, spinY = 0, dt = 0) {
+  rollBall(x, y, z, spinY = 0, dt = 0, scale = 1) {
     const l = this.ballLast;
     if (!l) { this.ballLast = [x, y, z]; return; }
     const dx = x - l[0], dz = z - l[2];
@@ -535,7 +701,7 @@ export class MatchView {
     if (d >= 1e-5 && d <= 3) {
       // Eje de giro: vertical x dirección de avance
       const ax = dz / d, az = -dx / d;
-      const half = (d / BALL.R) * 0.5;
+      const half = (d / (BALL.R * Math.max(0.5, scale))) * 0.5;
       const s = Math.sin(half), c = Math.cos(half);
       const rx = ax * s, rz = az * s, rw = c;
       const nx = rw * q[0] + rx * q[3] - rz * q[1];
@@ -653,10 +819,10 @@ export class MatchView {
       if (p.life <= 0) continue;
       p.life -= step;
       if (p.life <= 0) continue;
-      const g = p.kind === 'dust' ? 1.8 : p.kind === 'snow' ? 4.5 : 9.8;
+      const g = p.kind === 'dust' ? 1.8 : p.kind === 'snow' ? 4.5 : p.kind === 'confetti' ? 2.6 : p.kind === 'firework' ? 4.2 : 9.8;
       p.vy -= g * step;
-      if (p.kind === 'dust') {
-        const d = Math.exp(-3.2 * step);
+      if (p.kind === 'dust' || p.kind === 'confetti' || p.kind === 'firework') {
+        const d = Math.exp((p.kind === 'confetti' ? -1.4 : p.kind === 'firework' ? -0.9 : -3.2) * step);
         p.vx *= d; p.vz *= d;
       }
       p.x += p.vx * step;
@@ -665,12 +831,16 @@ export class MatchView {
       p.rot += p.spin * step;
       const k = p.life / p.max;
       M.fromTranslation(T, p.x, p.y, p.z);
-      if (p.kind === 'blade') {
+      if (p.kind === 'blade' || p.kind === 'confetti') {
         M.rotateY(T, T, p.rot);
         M.rotateX(T, T, p.rot * 0.7);
-        const sc = 0.6 + 0.4 * k;
+        const sc = p.kind === 'confetti' ? (0.85 + 0.3 * k) : (0.6 + 0.4 * k);
         M.scale(T, T, p.sx * sc, p.sy * sc, p.sz * sc);
-        this.fxBatch.push(T, p.r, p.g, p.b, k * 0.88);
+        this.fxBatch.push(T, p.r, p.g, p.b, p.kind === 'confetti' ? Math.min(0.95, k * 1.2) : k * 0.88);
+      } else if (p.kind === 'firework') {
+        const sc = 0.45 + 0.85 * Math.sin(k * Math.PI * 0.5);
+        M.scale(T, T, p.sx * sc, p.sy * sc, p.sz * sc);
+        this.fxBatch.push(T, p.r, p.g, p.b, Math.min(1, k * 1.35));
       } else if (p.kind === 'dust') {
         const grow = 1.65 - 0.65 * k;
         M.scale(T, T, p.sx * grow, p.sy * grow, p.sz * grow);

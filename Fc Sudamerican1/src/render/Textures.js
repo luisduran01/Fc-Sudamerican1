@@ -320,28 +320,68 @@ function drawAds() {
   return { canvas: c, panels: n };
 }
 
-/** Balón de diseño propio con costuras, sombreado y versión invernal de alta visibilidad. */
-export function ballTexture(winter = false) {
-  return cached(winter ? 'ball-winter' : 'ball', () => drawBall(winter));
+/** Balón de diseño propio con costuras, sombreado y estilos desbloqueables. */
+export function ballTexture(winter = false, style = 'clasico') {
+  const s = style || 'clasico';
+  const key = s === 'clasico' ? (winter ? 'ball-winter' : 'ball') : `ball-${s}`;
+  return cached(key, () => drawBall(winter, s));
 }
 
-function drawBall(winter = false) {
+function drawBall(winter = false, style = 'clasico') {
   const W = 512, H = 256;
   const c = canvas(W, H), x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, H);
-  if (winter) { g.addColorStop(0, '#ff9838'); g.addColorStop(0.5, '#ff7314'); g.addColorStop(1, '#e65a00'); }
-  else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#f2f3f0'); g.addColorStop(1, '#e1e4e0'); }
+
+  if (style === 'oro') {
+    g.addColorStop(0, '#fff3a8'); g.addColorStop(0.45, '#f2c138'); g.addColorStop(1, '#a8740a');
+  } else if (style === 'neon') {
+    g.addColorStop(0, '#0c1228'); g.addColorStop(0.5, '#141e3e'); g.addColorStop(1, '#070b18');
+  } else if (style === 'playa') {
+    g.addColorStop(0, '#fff9eb'); g.addColorStop(0.5, '#fef3c7'); g.addColorStop(1, '#fde68a');
+  } else if (style === 'retro') {
+    g.addColorStop(0, '#d8a160'); g.addColorStop(0.5, '#b87638'); g.addColorStop(1, '#8c511d');
+  } else if (winter) {
+    g.addColorStop(0, '#ff9838'); g.addColorStop(0.5, '#ff7314'); g.addColorStop(1, '#e65a00');
+  } else {
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#f2f3f0'); g.addColorStop(1, '#e1e4e0');
+  }
   x.fillStyle = g;
   x.fillRect(0, 0, W, H);
+
+  if (style === 'retro') {
+    // Paneles de cuero cosidos en 18 gajos clásicos
+    x.strokeStyle = 'rgba(58,28,8,0.55)';
+    x.lineWidth = 3;
+    for (let col = 0; col < 6; col++) {
+      const px = (col * W) / 6;
+      x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke();
+    }
+    for (let row = 1; row < 4; row++) {
+      x.beginPath(); x.moveTo(0, (row * H) / 4); x.lineTo(W, (row * H) / 4); x.stroke();
+    }
+    // Cordones vintage en el frente
+    x.strokeStyle = '#f5e1c0';
+    x.lineWidth = 3.5;
+    x.beginPath(); x.moveTo(W * 0.44, H * 0.5); x.lineTo(W * 0.56, H * 0.5); x.stroke();
+    for (let i = 0; i < 5; i++) {
+      const lx = W * (0.455 + i * 0.022);
+      x.beginPath(); x.moveTo(lx, H * 0.45); x.lineTo(lx, H * 0.55); x.stroke();
+    }
+    return c;
+  }
+
   // Costuras geométricas finas
-  x.strokeStyle = winter ? 'rgba(20,24,34,0.32)' : 'rgba(40,48,64,0.22)';
-  x.lineWidth = 2;
+  x.strokeStyle = style === 'neon' ? 'rgba(56,189,248,0.62)'
+    : style === 'oro' ? 'rgba(40,26,4,0.34)'
+      : winter ? 'rgba(20,24,34,0.32)' : 'rgba(40,48,64,0.22)';
+  x.lineWidth = style === 'neon' ? 2.6 : 2;
   for (let row = 1; row < 4; row++) {
     x.beginPath(); x.moveTo(0, (row * H) / 4); x.lineTo(W, (row * H) / 4); x.stroke();
   }
   for (let col = 0; col < 6; col++) {
     x.beginPath(); x.moveTo((col * W) / 6, 0); x.lineTo((col * W) / 6, H); x.stroke();
   }
+
   const phi = (1 + Math.sqrt(5)) / 2;
   const vs = [];
   for (const a of [-1, 1]) for (const b of [-phi, phi]) { vs.push([0, a, b], [a, b, 0], [b, 0, a]); }
@@ -351,18 +391,24 @@ function drawBall(winter = false) {
     const px = ((lon + Math.PI) / (Math.PI * 2)) * W, py = (0.5 - lat / Math.PI) * H;
     const stretch = 1 / Math.max(0.35, Math.cos(lat));
     for (const off of [-W, 0, W]) {
-      x.fillStyle = winter
-        ? (i % 3 === 0 ? '#ffd23f' : '#151926')
-        : (i % 3 === 0 ? '#1b9aaa' : '#161b26');
+      if (style === 'oro') x.fillStyle = i % 3 === 0 ? '#ffffff' : '#14161f';
+      else if (style === 'neon') x.fillStyle = i % 2 === 0 ? '#38bdf8' : '#f43f5e';
+      else if (style === 'playa') x.fillStyle = i % 3 === 0 ? '#fb7185' : i % 3 === 1 ? '#14b8a6' : '#fbbf24';
+      else if (winter) x.fillStyle = i % 3 === 0 ? '#ffd23f' : '#151926';
+      else x.fillStyle = i % 3 === 0 ? '#1b9aaa' : '#161b26';
       x.beginPath();
       x.ellipse(px + off, py, 25 * stretch, 25, 0, 0, Math.PI * 2);
       x.fill();
-      x.strokeStyle = winter ? '#ffbe4d' : 'rgba(255,255,255,0.6)';
+      x.strokeStyle = style === 'neon' ? '#e0f2fe' : style === 'oro' ? '#fef08a' : winter ? '#ffbe4d' : 'rgba(255,255,255,0.6)';
       x.lineWidth = 1.6;
       x.stroke();
     }
   });
-  x.strokeStyle = winter ? '#111622' : '#e4572e';
+
+  x.strokeStyle = style === 'oro' ? '#ffffff'
+    : style === 'neon' ? '#38bdf8'
+      : style === 'playa' ? '#0ea5e9'
+        : winter ? '#111622' : '#e4572e';
   x.lineWidth = 6.5;
   x.beginPath();
   for (let i = 0; i <= W; i += 8) {
