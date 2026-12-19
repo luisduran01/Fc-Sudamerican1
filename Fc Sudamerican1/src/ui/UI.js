@@ -1167,16 +1167,21 @@ export class UI {
     return saved && FORMATIONS[saved.formation] ? { ...tacticsFromStyle(team.style), ...saved } : tacticsFromStyle(team.style);
   }
 
-  pitchHTML(team, formation, customSlots = {}) {
+  pitchHTML(team, formation, customSlots = {}, lineupOverride = null) {
     const baseFormation = formation === 'PERSONALIZADA' ? (this.state.tactics?.baseFormation || '4-3-3') : formation;
-    const lineup = pickLineup(team.squad, baseFormation);
+    const lineup = lineupOverride || pickLineup(team.squad, baseFormation);
     const k = team.home;
+    const note = this.state.tacBenchSel
+      ? 'AHORA ELIGE UN TITULAR EN EL CAMPO PARA CAMBIARLO'
+      : this.state.tacSelected
+        ? 'ELIGE UN SUPLENTE ABAJO O CLIC EN EL CAMPO PARA MOVER'
+        : 'CLIC: ELIGE · CLIC EN SUPLENTE: CAMBIAR · CAMPO: MOVER';
     return `<div class="pitch">
       <div class="pitch-caption">
         <span>ONCE INICIAL</span>
         <b>${esc(team.name)}</b>
         <em>${esc(formation)}${formation === 'PERSONALIZADA' ? ` · BASE ${esc(baseFormation)}` : ''} · ${lineup.length} JUGADORES</em>
-        <small class="pitch-edit-note">CLIC: ELIGE · CLIC EN EL CAMPO: COLOCA</small>
+        <small class="pitch-edit-note">${note}</small>
       </div>
       <div class="pitch-in" data-act="place-player">
       <i class="pl-mid"></i><i class="pl-circle"></i><i class="pl-box a"></i><i class="pl-box b"></i>
@@ -1188,8 +1193,9 @@ export class UI {
         const y = gk ? 93 : 82 - d * 68;
         const x = 50 + w * 40;
         const selected = this.state.tacSelected === e.player.id;
-        return `<div class="tok${gk ? ' gk' : ''}${selected ? ' selected' : ''}" data-act="select-player" data-player="${esc(e.player.id)}" style="left:${x}%;top:${y}%;--c:${gk ? '#f2e94e' : k.shirt};--n:${gk ? '#1a1a1a' : k.num}">
-          <b>${e.player.number}</b><span>${esc(e.player.short)}</span><em>${POS_LABEL[e.slot.role]} · ${e.player.ovr}</em></div>`;
+        const swapReady = !!this.state.tacBenchSel;
+        return `<div class="tok${gk ? ' gk' : ''}${selected ? ' selected' : ''}${swapReady ? ' swap-ready' : ''}" data-act="select-player" data-player="${esc(e.player.id)}" style="left:${x}%;top:${y}%;--c:${gk ? '#f2e94e' : k.shirt};--n:${gk ? '#1a1a1a' : k.num}">
+          <b>${e.player.number}</b><span>${esc(e.player.short)}</span><em>${POS_LABEL[e.slot.role] || e.player.pos} · ${e.player.ovr}</em></div>`;
       }).join('')}
     </div></div>`;
   }
@@ -1207,27 +1213,33 @@ export class UI {
     const leave = () => {
       this._tacCustomTeam = null;
       this._tacCustomSave = null;
+      this.state.tacSelected = null;
+      this.state.tacBenchSel = null;
+      this.state.tacMsg = null;
       if (this._tacRet) this._tacRet();
       else this.pause();
     };
     const sel = this.state.teams;
-    let team, tac;
+    let team, tac, tObj = null, side = 0;
     if (inMatch) {
-      const side = g.networkMode === 'guest' ? 1 : 0;
-      const tObj = g.networkMode ? g.match.teams[side] : g.match.userTeam;
+      side = g.networkMode === 'guest' ? 1 : (g.match.userTeam ? g.match.userTeam.side : 0);
+      tObj = g.networkMode ? g.match.teams[side] : g.match.userTeam;
       team = tObj.data;
       tac = tObj.tactics;
     } else if (cTeam) {
       team = cTeam;
       tac = this.state.tactics || (this.state.tactics = this.tacticsFor(team));
     } else {
-      const side = this.state.local2p ? 0 : (sel.side === null ? 0 : sel.side);
+      side = this.state.local2p ? 0 : (sel.side === null ? 0 : sel.side);
       team = TEAMS[side === 0 ? sel.home : sel.away];
       tac = this.state.tactics || (this.state.tactics = this.tacticsFor(team));
     }
     const redraw = () => this.tactics(inMatch);
     const done = () => {
       g.save.saveTactics(team.id, tac);
+      this.state.tacSelected = null;
+      this.state.tacBenchSel = null;
+      this.state.tacMsg = null;
       if (inMatch) {
         if (g.networkMode) g.network.sendTactics(tac);
         leave();
@@ -1239,6 +1251,62 @@ export class UI {
         cb(tac);
       } else { g.audio.ui('ok'); this.matchSetup(); }
     };
+    tac.customSlots = tac.customSlots || {};
+    const baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || '4-3-3') : tac.formation;
+    const activeLineup = inMatch && tObj
+      ? tObj.players.filter((p) => !p.sentOff).map((p) => ({ slot: p.slot, player: p.data }))
+      : pickLineup(team.squad, baseFormation, tac.lineupIds);
+    const benchList = inMatch && tObj
+      ? tObj.bench
+      : team.squad.filter((p) => !activeLineup.some((e) => e.player.id === p.id));
+    const subsLeft = inMatch && tObj ? Math.max(0, tObj.maxSubs - tObj.subsUsed) : null;
+
+    const doSwap = (starterId, benchId) => {
+      if (!starterId || !benchId) return;
+      if (inMatch && tObj) {
+        if (subsLeft <= 0) {
+          this.state.tacMsg = 'No quedan sustituciones disponibles en este partido.';
+          g.audio.ui('move');
+          redraw();
+          return;
+        }
+        const outP = tObj.players.find((p) => p.data.id === starterId && !p.sentOff);
+        const inP = tObj.bench.find((b) => b.id === benchId);
+        if (!outP || !inP) return;
+        const ok = g.substitute(side, starterId, benchId);
+        if (!ok) {
+          this.state.tacMsg = 'Para sustituir al portero debes elegir otro portero.';
+          g.audio.ui('move');
+        } else {
+          this.state.tacMsg = `Cambio realizado: sale ${outP.data.short} · entra ${inP.short}`;
+          g.audio.ui('ok');
+        }
+        this.state.tacSelected = null;
+        this.state.tacBenchSel = null;
+        redraw();
+        return;
+      }
+      const curIds = activeLineup.map((e) => e.player.id);
+      const si = curIds.indexOf(starterId);
+      const inPlayer = benchList.find((b) => b.id === benchId);
+      const outPlayer = activeLineup[si]?.player;
+      if (si < 0 || !inPlayer || !outPlayer) return;
+      curIds[si] = benchId;
+      tac.lineupIds = curIds;
+      if (tac.customSlots[starterId]) {
+        tac.customSlots[benchId] = { ...tac.customSlots[starterId] };
+        delete tac.customSlots[starterId];
+      }
+      for (const rk of ['captainId', 'penTakerId', 'fkTakerId']) {
+        if (tac[rk] === starterId) tac[rk] = benchId;
+      }
+      this.state.tacSelected = null;
+      this.state.tacBenchSel = null;
+      this.state.tacMsg = `Cambio guardado: sale ${outPlayer.short} · entra ${inPlayer.short}`;
+      g.audio.ui('ok');
+      redraw();
+    };
+
     const setFormation = (f) => {
       if (f === 'PERSONALIZADA') {
         tac.baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || '4-3-3') : tac.formation;
@@ -1249,13 +1317,12 @@ export class UI {
         tac.customSlots = {};
         if (inMatch && !g.networkMode && g.match.userTeam) g.match.userTeam.setFormation(f);
       }
+      this.state.tacSelected = null;
+      this.state.tacBenchSel = null;
       redraw();
     };
     const ment = MENTALITIES.find((m) => m.id === tac.mentality) || MENTALITIES[2];
-    tac.customSlots = tac.customSlots || {};
-    const outfield = pickLineup(team.squad, tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || '4-3-3') : tac.formation)
-      .map((e) => e.player)
-      .filter((p) => p.pos !== 'GK');
+    const outfield = activeLineup.map((e) => e.player).filter((p) => p.pos !== 'GK');
     const roleHolder = (key) => outfield.find((p) => p.id === tac[key]) || outfield[outfield.length - 1] || team.squad[0];
     const cycRole = (key, d) => {
       if (!outfield.length) return;
@@ -1263,6 +1330,19 @@ export class UI {
       tac[key] = outfield[(curIdx + Number(d) + outfield.length) % outfield.length].id;
       redraw();
     };
+    const starterSelObj = this.state.tacSelected ? activeLineup.find((e) => e.player.id === this.state.tacSelected)?.player : null;
+    const benchSelObj = this.state.tacBenchSel ? benchList.find((b) => b.id === this.state.tacBenchSel) : null;
+    const benchHint = this.state.tacMsg
+      ? this.state.tacMsg
+      : starterSelObj
+        ? `Seleccionado ${starterSelObj.short} (#${starterSelObj.number}): elige un suplente para cambiarlo.`
+        : benchSelObj
+          ? `Seleccionado ${benchSelObj.short} (#${benchSelObj.number}): haz clic en un titular del campo.`
+          : 'Elige un titular y un suplente para intercambiarlos.';
+    const k = team.home;
+    const hasCustomLineup = !inMatch && Array.isArray(tac.lineupIds) && tac.lineupIds.length > 0;
+    const benchDisabled = inMatch && subsLeft <= 0;
+
     this.render('tactics', `
       <header class="head"><span class="head-step">${inMatch ? 'PAUSA' : '2 / 3'}</span><h1>FORMACIÓN Y TÁCTICA</h1>
         <div class="head-team"><img src="${crestURL(team, 96)}" alt=""><b>${esc(team.name)}</b></div></header>
@@ -1271,7 +1351,7 @@ export class UI {
           <h3>FORMACIÓN</h3>
           ${[...FORMATION_NAMES, 'PERSONALIZADA'].map((f) => `<button class="opt${f === tac.formation ? ' on' : ''}${f === 'PERSONALIZADA' ? ' custom' : ''}" data-nav data-act="form" data-arg="${f}" ${f === tac.formation ? 'data-default' : ''}>${f}</button>`).join('')}
         </div>
-        ${this.pitchHTML(team, tac.formation, tac.customSlots)}
+        ${this.pitchHTML(team, tac.formation, tac.customSlots, activeLineup)}
         <div class="tac-side">
           <h3>MENTALIDAD</h3>
           <div class="row" data-nav data-adj="ment">
@@ -1291,8 +1371,31 @@ export class UI {
           <div class="row" data-nav data-adj="fk"><span class="row-l">FALTAS</span><span class="row-v"><button class="arrow sm" data-act="fk" data-arg="-1">◀</button><b>${esc(roleHolder('fkTakerId').short)}</b><button class="arrow sm" data-act="fk" data-arg="1">▶</button></span></div>
           <button class="btn go" data-nav data-act="done">${inMatch ? 'APLICAR Y VOLVER' : 'CONTINUAR ▶'}</button>
         </div>
+        <div class="tac-bench${starterSelObj ? ' ready' : ''}">
+          <div class="bench-head">
+            <div>
+              <h3>SUPLENTES (${benchList.length})</h3>
+              <span class="bench-note${this.state.tacMsg ? ' ok' : ''}">${esc(benchHint)}</span>
+            </div>
+            <div class="bench-meta">
+              ${inMatch ? `<span class="bench-subs${subsLeft <= 0 ? ' empty' : ''}">CAMBIOS: ${subsLeft} / ${tObj.maxSubs}</span>` : ''}
+              ${hasCustomLineup ? `<button type="button" class="tac-reset" data-nav data-act="reset-xi">RESTABLECER XI</button>` : ''}
+            </div>
+          </div>
+          <div class="bench-grid">
+            ${benchList.length ? benchList.map((b) => {
+              const isGk = b.pos === 'GK';
+              const isSel = this.state.tacBenchSel === b.id;
+              return `<button type="button" class="bench-card${isGk ? ' gk' : ''}${isSel ? ' selected' : ''}${starterSelObj && !benchDisabled ? ' swap-ready' : ''}" data-nav data-act="select-bench" data-player="${esc(b.id)}" ${benchDisabled ? 'disabled' : ''}>
+                <span class="bc-num" style="--c:${isGk ? '#f2e94e' : k.shirt};--n:${isGk ? '#1a1a1a' : k.num}">${b.number}</span>
+                <span class="bc-info"><b>${esc(b.short)}</b><small>${esc(POS_LABEL[b.pos] || b.pos)} · GRAL ${b.ovr}</small></span>
+                <em class="bc-tag">${isSel ? 'ELEGIDO' : starterSelObj ? '⇄' : b.ovr}</em>
+              </button>`;
+            }).join('') : `<p class="mute sm">No hay más jugadores disponibles en el banquillo.</p>`}
+          </div>
+        </div>
       </div>
-      ${this.hint([['↑ ↓', 'Moverse'], ['← →', 'Ajustar'], ['ENTER', 'Elegir'], ['ESC', 'Volver']])}
+      ${this.hint([['↑ ↓', 'Moverse'], ['← →', 'Ajustar'], ['ENTER', 'Elegir / Cambiar'], ['ESC', 'Volver']])}
     `, {
       form: (f) => setFormation(f),
       cap: (d) => cycRole('captainId', d),
@@ -1305,7 +1408,33 @@ export class UI {
         tac[key] = Math.round(clamp((event.clientX - rect.left) / rect.width, 0, 1) * 10) / 10;
         redraw();
       },
-      'select-player': (id) => { this.state.tacSelected = id; redraw(); },
+      'select-player': (id) => {
+        if (this.state.tacBenchSel) {
+          doSwap(id, this.state.tacBenchSel);
+          return;
+        }
+        this.state.tacMsg = null;
+        this.state.tacSelected = this.state.tacSelected === id ? null : id;
+        redraw();
+      },
+      'select-bench': (id) => {
+        if (benchDisabled) return;
+        if (this.state.tacSelected) {
+          doSwap(this.state.tacSelected, id);
+          return;
+        }
+        this.state.tacMsg = null;
+        this.state.tacBenchSel = this.state.tacBenchSel === id ? null : id;
+        redraw();
+      },
+      'reset-xi': () => {
+        tac.lineupIds = null;
+        this.state.tacSelected = null;
+        this.state.tacBenchSel = null;
+        this.state.tacMsg = 'Once titular restablecido al equipo recomendado.';
+        g.audio.ui('ok');
+        redraw();
+      },
       'place-player': (_arg, el, event) => {
         const id = this.state.tacSelected;
         if (!id || !event) return;
@@ -1327,7 +1456,7 @@ export class UI {
       },
       done,
       ...Object.fromEntries(SLIDERS.map((s) => [`sl:${s.key}`, (d) => { tac[s.key] = clamp(Math.round((tac[s.key] + Number(d) * 0.1) * 10) / 10, 0, 1); redraw(); }])),
-    }, () => { this.state.tacSelected = null; if (inMatch || cTeam) leave(); else this.teams(); }, true);
+    }, () => { this.state.tacSelected = null; this.state.tacBenchSel = null; this.state.tacMsg = null; if (inMatch || cTeam) leave(); else this.teams(); }, true);
   }
 
   // -------------------------------------------------------- Ajustes de partido

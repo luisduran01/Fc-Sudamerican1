@@ -45,7 +45,7 @@ export class Team {
     this.maxSubs = 5;
     this.subbedOut = [];
     const baseFormation = this.tactics.formation === 'PERSONALIZADA' ? (this.tactics.baseFormation || '4-3-3') : this.tactics.formation;
-    const lineup = pickLineup(data.squad, baseFormation).map((entry) => {
+    const lineup = pickLineup(data.squad, baseFormation, this.tactics.lineupIds).map((entry) => {
       const custom = this.tactics.customSlots && this.tactics.customSlots[entry.player.id];
       return custom ? { ...entry, slot: { ...entry.slot, d: custom.d, w: custom.w } } : entry;
     });

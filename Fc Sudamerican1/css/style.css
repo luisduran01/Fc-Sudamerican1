@@ -2143,3 +2143,74 @@ kbd {
     url('/src/assets/images/stadium_ads_strip_1797716254448.jpg') center/cover no-repeat !important;
 }
 
+/* ------------------------------------------- Panel de suplentes en Formación y Táctica */
+.s-tactics .tac-bench {
+  grid-column: 1 / -1; grid-row: 2;
+  padding: 0.9em 1.1em; border-radius: 0.58em;
+  background: linear-gradient(160deg, rgba(12, 25, 48, 0.92), rgba(7, 16, 32, 0.94));
+  border: 1px solid rgba(185, 242, 255, 0.22);
+  border-top: 0.22em solid var(--oro);
+  display: flex; flex-direction: column; gap: 0.7em;
+}
+.s-tactics .tac-bench.ready {
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 0.8em 1.8em rgba(2, 8, 20, 0.4);
+}
+.bench-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.8em; flex-wrap: wrap;
+}
+.bench-head h3 { margin: 0 0 0.12em; font-size: 0.92em; letter-spacing: 0.18em; color: var(--oro-light); }
+.bench-note { font-size: 0.8em; color: var(--mute); }
+.bench-note.ok { color: #53dfc0; font-weight: 700; }
+.bench-meta { display: flex; align-items: center; gap: 0.55em; flex-wrap: wrap; }
+.bench-subs {
+  padding: 0.2em 0.62em; border-radius: 0.34em;
+  background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.45);
+  color: var(--diamond); font: 800 0.74em var(--ui); letter-spacing: 0.08em;
+}
+.bench-subs.empty { background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.5); color: #fda4af; }
+.tac-reset {
+  padding: 0.28em 0.72em; border-radius: 0.34em;
+  border: 1px solid rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.12);
+  color: var(--oro-light); font: 700 0.72em var(--ui); letter-spacing: 0.08em; cursor: pointer;
+}
+.tac-reset:hover, .tac-reset.focus { border-color: var(--oro-light); background: rgba(251, 191, 36, 0.24); }
+.bench-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(11.8em, 1fr)); gap: 0.48em;
+}
+.bench-card {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.55em;
+  padding: 0.46em 0.65em; border-radius: 0.42em; text-align: left;
+  border: 1px solid rgba(185, 242, 255, 0.2); background: rgba(6, 14, 28, 0.8);
+  color: var(--chalk); cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
+}
+.bench-card:hover:not([disabled]), .bench-card.focus:not([disabled]) {
+  border-color: var(--celeste); background: rgba(24, 52, 92, 0.75); transform: translateY(-1px);
+}
+.bench-card.selected {
+  border-color: var(--oro); background: rgba(251, 191, 36, 0.18);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28);
+}
+.bench-card.swap-ready {
+  border-color: rgba(83, 223, 192, 0.65); background: rgba(16, 54, 68, 0.72);
+}
+.bench-card[disabled] { opacity: 0.42; cursor: not-allowed; }
+.bc-num {
+  width: 2.05em; height: 2.05em; border-radius: 50%; display: grid; place-items: center;
+  background: var(--c, #38bdf8); color: var(--n, #06101d);
+  font: 800 0.86em var(--display); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.bc-info { display: flex; flex-direction: column; min-width: 0; gap: 0.08em; }
+.bc-info b { font-size: 0.84em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--diamond); }
+.bc-info small { font-size: 0.68em; color: var(--mute); letter-spacing: 0.04em; }
+.bc-tag { font-style: normal; font: 800 0.72em var(--ui); color: var(--oro-light); letter-spacing: 0.04em; }
+.s-tactics .tok.swap-ready b { outline: 0.14em dashed var(--oro-light); outline-offset: 0.12em; }
+@media (max-width: 64em) {
+  .s-tactics .tac-bench { grid-column: 1 / -1; grid-row: 3; }
+}
+@media (max-width: 42em) {
+  .s-tactics .tac-bench { order: 3; }
+  .s-tactics .tac-side { order: 4; }
+}
+
+

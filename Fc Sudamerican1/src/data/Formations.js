@@ -107,39 +107,64 @@ const COMPAT = {
  * Elige el once titular para una formación.
  * Devuelve una lista de 11 entradas { slot, player }; la primera es el portero.
  */
-export function pickLineup(squad, formationName) {
+export function pickLineup(squad, formationName, preferredIds = null) {
   const slots = [{ role: 'GK', d: -0.5, w: 0 }, ...(FORMATIONS[formationName] || FORMATIONS['4-3-3'])];
   // Con expulsados hay menos jugadores que huecos: se sacrifican los más adelantados.
   while (slots.length > squad.length) slots.pop();
   const taken = new Set();
   const out = new Array(slots.length).fill(null);
-  for (let level = 0; level < 6; level++) {
+  const hasPref = Array.isArray(preferredIds) && preferredIds.length > 0;
+  const prefSet = hasPref ? new Set(preferredIds) : null;
+  if (hasPref) {
+    // 1. Respetar asignación exacta por hueco cuando el jugador sigue en la plantilla.
     slots.forEach((slot, i) => {
-      if (out[i]) return;
-      const want = COMPAT[slot.role][level];
-      if (!want) return;
-      let best = null;
-      for (const p of squad) {
-        if (taken.has(p.id) || p.pos !== want) continue;
-        if (!best || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
-      }
-      if (best) {
-        taken.add(best.id);
-        out[i] = { slot, player: best };
+      const pid = preferredIds[i];
+      if (!pid || taken.has(pid)) return;
+      const p = squad.find((q) => q.id === pid);
+      if (p) {
+        taken.add(p.id);
+        out[i] = { slot, player: p };
       }
     });
   }
+  const pickPass = (onlyPref) => {
+    for (let level = 0; level < 6; level++) {
+      slots.forEach((slot, i) => {
+        if (out[i]) return;
+        const want = COMPAT[slot.role][level];
+        if (!want) return;
+        let best = null;
+        for (const p of squad) {
+          if (taken.has(p.id) || p.pos !== want) continue;
+          if (onlyPref && !prefSet.has(p.id)) continue;
+          if (!best || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
+        }
+        if (best) {
+          taken.add(best.id);
+          out[i] = { slot, player: best };
+        }
+      });
+    }
+  };
+  if (hasPref) pickPass(true);
+  pickPass(false);
   // Huecos sin candidato natural: el mejor jugador de campo disponible.
   slots.forEach((slot, i) => {
     if (out[i]) return;
     let best = null;
     for (const p of squad) {
       if (taken.has(p.id) || (p.pos === 'GK') !== (slot.role === 'GK')) continue;
-      if (!best || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
+      if (hasPref && prefSet.has(p.id)) {
+        if (!best || !prefSet.has(best.id) || (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr)) best = p;
+      } else if (!best || (!prefSet?.has(best.id) && (p.pickScore ?? p.ovr) > (best.pickScore ?? best.ovr))) {
+        best = p;
+      }
     }
     if (!best) best = squad.find((p) => !taken.has(p.id));
-    taken.add(best.id);
-    out[i] = { slot, player: best };
+    if (best) {
+      taken.add(best.id);
+      out[i] = { slot, player: best };
+    }
   });
   return out;
 }
