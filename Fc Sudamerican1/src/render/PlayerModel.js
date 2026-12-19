@@ -378,6 +378,19 @@ export class Figures {
       roll += Math.sin(time * 3.4 + seed) * 0.025;
     }
 
+    // Concentración y respiración viva en lanzadores parados (penalti / tiro libre / córner)
+    if (state === 0 && wMove < 0.05 && !wallStance && !gkReady && !dribbling && !shield && !trapping && !softTouch) {
+      const breath = Math.sin(time * 2.3 + seed);
+      const poise = Math.sin(time * 1.15 + seed * 1.7);
+      yOff += breath * 0.012;
+      lean += 0.06 + breath * 0.018;
+      knL += 0.08; knR += 0.09;
+      shLz += 0.12 + breath * 0.02; shRz += 0.12 + breath * 0.02;
+      elL += 0.18; elR += 0.18;
+      torsoYaw += poise * 0.04;
+      headYaw += poise * 0.06;
+    }
+
     let card = 0, flagUp = false;
 
     switch (state) {

@@ -134,9 +134,9 @@ export class CameraDirector {
       }
       case 'penalty': {
         const side = p.side || 1;
-        px = side * (HL - 24); py = 3.8; pz = 3.4;
-        tx = side * HL; ty = 1.25; tz = 0; fov = 33;
-        rate = 5.5;
+        px = side * (HL - 21.8); py = 2.68; pz = side * 1.1;
+        tx = side * HL; ty = 1.18; tz = 0; fov = 36;
+        rate = 5.4;
         break;
       }
       case 'freekick': {

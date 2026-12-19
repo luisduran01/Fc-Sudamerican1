@@ -2,6 +2,7 @@
 // torneo, logros, controles táctiles/mando, multijugador (local 2J y online WS) y guardado.
 
 import { PITCH, SIM_DT, STATE, QUALITY_PRESETS, detectRecommendedQuality } from './Config.js';
+import { clamp } from './MathUtils.js';
 import { Input, P2_KEYMAP } from './Input.js';
 import { SaveSystem } from './SaveSystem.js';
 import { getTeam, TEAMS, syncCustomClub } from '../data/TeamsData.js';
@@ -778,7 +779,7 @@ export class Game {
         this.cut();
         this.view.director.setMode('penalty', { side: 1 }, true);
         a.heartbeat();
-        hud.toast(`PENALTI · ${d.takerShort}`, 'tac', 2.0);
+        hud.toast(`PENALTI · ${d.takerShort} · A/D dir · W/S alt`, 'tac', 2.4);
         break;
       case 'shootoutKick':
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
@@ -810,19 +811,25 @@ export class Game {
           this.view.director.setMode('corner', { bx, bz }, true);
           this.onlineSpray = null;
         } else if (d.type === 'PENALTY') {
-          this.view.director.setMode('tv', { zoom: -7 }, true);
+          this.view.director.setMode('penalty', { side: spTeam.dir }, true);
           this.onlineSpray = this.makeSprayFromPos(spTeam.dir, bx, bz, true);
         } else {
           this.view.director.setMode('tv', {}, true);
           this.onlineSpray = null;
         }
-        if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', d.teamName, 2.2, 'alert'); }
+        if (d.type === 'PENALTY') { a.heartbeat(); hud.banner('PENALTI', 'A/D dirección · W/S altura', 2.4, 'alert'); }
         this.updateScoreboard();
         break;
       }
+      case 'setPieceStrike':
+        if (this.view && this.view.spawnSetPieceRing) {
+          const col = d.type === 'PENALTY' ? [1.0, 0.92, 0.52] : d.type === 'CORNER' ? [0.68, 0.95, 1.0] : [1.0, 0.76, 0.34];
+          this.view.spawnSetPieceRing(d.x ?? m.ball.x, 0.05, d.z ?? m.ball.z, d.type === 'PENALTY' ? 3.8 : 3.4, col);
+        }
+        break;
       case 'restart':
         if (this.onlineSpray) this.onlineSpray.fade = true;
-        if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner') {
+        if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner' || this.view.director.mode === 'penalty') {
           this.view.director.setMode('tv', {}, false);
         } else {
           this.view.director.params = {};
@@ -1311,7 +1318,7 @@ export class Game {
       this.cut();
       this.view.director.setMode('penalty', { side: 1 }, true);
       a.heartbeat();
-      hud.toast(`PENALTI · ${d.taker.data.short}`, 'tac', 2.0);
+      hud.toast(`PENALTI · ${d.taker.data.short} · A/D dir · W/S alt`, 'tac', 2.4);
     });
     m.on('shootoutKick', (d) => {
       hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
@@ -1372,16 +1379,22 @@ export class Game {
       } else if (d.type === 'CORNER') {
         this.view.director.setMode('corner', { bx: d.bx, bz: d.bz }, true);
       } else if (d.type === 'PENALTY') {
-        this.view.director.setMode('tv', { zoom: -7 }, true);
+        this.view.director.setMode('penalty', { side: d.team.dir }, true);
         a.heartbeat();
-        hud.banner('PENALTI', d.team.name, 2.2, 'alert');
+        hud.banner('PENALTI', 'A/D dirección · W/S altura', 2.5, 'alert');
       } else {
         this.view.director.setMode('tv', {}, true);
       }
       this.updateScoreboard();
     });
+    m.on('setPieceStrike', (d) => {
+      if (this.view && this.view.spawnSetPieceRing) {
+        const col = d.type === 'PENALTY' ? [1.0, 0.92, 0.52] : d.type === 'CORNER' ? [0.68, 0.95, 1.0] : [1.0, 0.76, 0.34];
+        this.view.spawnSetPieceRing(d.x ?? m.ball.x, 0.05, d.z ?? m.ball.z, d.type === 'PENALTY' ? 3.8 : 3.4, col);
+      }
+    });
     m.on('restart', () => {
-      if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner') {
+      if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner' || this.view.director.mode === 'penalty') {
         this.view.director.setMode('tv', {}, false);
       } else {
         this.view.director.params = {};
@@ -1898,12 +1911,39 @@ export class Game {
         const aimX = (mv.x || mv.z) ? mv.x : (user && user.charge ? (user.charge.aimX || 0) : 0);
         const aimZ = (mv.x || mv.z) ? mv.z : (user && user.charge ? (user.charge.aimZ || 0) : 0);
         const hasAim = !!(aimX || aimZ);
-        if (taking || (user && user.charge)) {
+        const inPenShootout = m.state === STATE.SHOOTOUT && m.shootout && m.shootout.phase === 'ready' && m.shootout.taker === p;
+        const inMatchPen = taking && sp.type === 'PENALTY' && !sp.penRunup;
+        if (!isP2 && (inPenShootout || inMatchPen) && user) {
+          const dir = p.team.dir || 1;
+          const pow = user.charge ? user.power : 0;
+          const over = pow > 0.90;
+          const sweet = pow >= 0.55 && pow <= 0.86;
+          const col = over ? [1.0, 0.36, 0.28] : sweet ? [0.28, 1.0, 0.56] : [0.35, 1.0, 0.92];
+          overlay.penTarget = {
+            x: dir * (PITCH.HL - 0.14),
+            y: user.penAimY ?? 0.88,
+            z: user.penAimZ ?? 0,
+            scale: over ? 1.28 : sweet ? 0.88 : 1.02,
+            color: col,
+          };
+          if (inPenShootout && !overlay.spray) {
+            overlay.spray = { x: m.ball.x, z: m.ball.z, alpha: 0.92 };
+          }
+        } else if (taking || (user && user.charge)) {
           const ang = taking || !hasAim ? p.facing : Math.atan2(aimZ, aimX);
           const aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: user ? user.power : 0 };
           if (isP2) overlay.aim2 = aim; else overlay.aim = aim;
           if (!isP2 && taking && !overlay.arc) {
             overlay.arc = this.buildSetPieceArc(m, p, user ? user.power : null, user && user.charge ? user.charge.type : null);
+            if (overlay.arc && overlay.arc.length && (m.state === STATE.CORNER || (m.state === STATE.FREE_KICK && !sp.direct))) {
+              const last = overlay.arc[overlay.arc.length - 1];
+              overlay.dropZone = {
+                x: clamp(last.x, -PITCH.HL + 1.5, PITCH.HL - 1.5),
+                z: clamp(last.z, -PITCH.HW + 1.5, PITCH.HW - 1.5),
+                scale: m.state === STATE.CORNER ? 4.3 : 3.6,
+                color: overlay.arc.color || [1.0, 0.86, 0.3],
+              };
+            }
           }
         }
         if (m.ball.owner === p && m.state === STATE.PLAYING && !m.ball.held) {

@@ -197,6 +197,62 @@ export class MatchView {
     }));
     this.gkTrailHead = 0;
 
+    // Assets aditivos gratuitos de balón parado: diana de penalti, spray, onda de golpeo, zona de córner y nodos curvos
+    const penTargetTex = r.loadImageTexture('/src/assets/images/setpiece_target_ring_1797720434478.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.penTargetBatch = r.batch(this.billGeo, 4);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.penTargetBatch,
+      mat: { map: penTargetTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, noDepth: true },
+    });
+
+    const sprayTex = r.loadImageTexture('/src/assets/images/setpiece_spray_glow_1797720433637.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.sprayBatch = r.batch(this.quadGeo, 6);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.sprayBatch,
+      mat: { map: sprayTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+
+    const spRingTex = r.loadImageTexture('/src/assets/images/setpiece_kick_ring_1797720435241.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.spRingCap = 8;
+    this.spRingBatch = r.batch(this.quadGeo, this.spRingCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.spRingBatch,
+      mat: { map: spRingTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+    this.spRings = Array.from({ length: this.spRingCap }, () => ({
+      life: 0, max: 0.52, x: 0, y: 0.05, z: 0, s0: 0.5, s1: 3.4, r: 1, g: 0.9, b: 0.55,
+    }));
+    this.spRingHead = 0;
+
+    const dropZoneTex = r.loadImageTexture('/src/assets/images/corner_zone_pulse_1797720434603.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.dropZoneBatch = r.batch(this.quadGeo, 4);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.dropZoneBatch,
+      mat: { map: dropZoneTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+
+    const arcDotTex = r.loadImageTexture('/src/assets/images/setpiece_arc_dot_1797720435236.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.arcDotBatch = r.batch(this.billGeo, 20);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.arcDotBatch,
+      mat: { map: arcDotTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -429,6 +485,10 @@ export class MatchView {
     this.blobs.reset();
     this.marks.reset();
     this.aimBatch.reset();
+    if (this.penTargetBatch) this.penTargetBatch.reset();
+    if (this.sprayBatch) this.sprayBatch.reset();
+    if (this.dropZoneBatch) this.dropZoneBatch.reset();
+    if (this.arcDotBatch) this.arcDotBatch.reset();
     this.bills.reset();
     this.puBatch.reset();
     const night = this.env.night;
@@ -613,20 +673,28 @@ export class MatchView {
     this.updateFX(dt);
     this.updateBursts(dt);
     this.updateGkFX(dt);
+    this.updateSetPieceFX(dt);
     M.fromTranslation(T, bx, 0.014, bz);
     const bs = (0.36 + by * 0.12) * Math.sqrt(bScale);
     M.scale(T, T, bs, 1, bs);
     this.blobs.push(T, 1, 1, 1, Math.max(0.25, 0.95 - by * 0.07));
 
-    // Spray evanescente de libre / penalti sobre el césped
+    // Spray evanescente de libre / penalti sobre el césped (asset setpiece_spray_glow)
     if (overlay.spray) {
       const sp = overlay.spray;
       const aSp = clamp(sp.alpha ?? 1, 0, 1);
       if (aSp > 0.02) {
-        M.fromTranslation(T, sp.x, 0.016, sp.z);
-        M.scale(T, T, 0.92, 1, 0.92);
-        this.marks.push(T, 0.96, 0.98, 1, 0.65 * aSp, 0.5, 0, 0.25, 1);
-        if (sp.wallX !== undefined) {
+        M.fromTranslation(T, sp.x, 0.018, sp.z);
+        M.scale(T, T, 1.02, 1, 1.02);
+        this.marks.push(T, 0.96, 0.98, 1, 0.62 * aSp, 0.5, 0, 0.25, 1);
+        if (sp.wallX !== undefined && this.sprayBatch) {
+          const wLen = sp.wallLen || 3.4;
+          const wAng = sp.wallAngle || 0;
+          M.fromTranslation(T, sp.wallX, 0.024, sp.wallZ);
+          M.rotateY(T, T, -wAng + Math.PI * 0.5);
+          M.scale(T, T, wLen * 1.28, 1, 0.92);
+          this.sprayBatch.push(T, 0.96, 0.99, 1, 0.95 * aSp, 0.06, 0.36, 0.88, 0.28);
+        } else if (sp.wallX !== undefined) {
           const wLen = sp.wallLen || 3.2;
           const wAng = sp.wallAngle || 0;
           const pxDir = -Math.sin(wAng);
@@ -642,6 +710,27 @@ export class MatchView {
       }
     }
 
+    // Diana luminosa de penalti dentro de la portería (asset setpiece_target_ring)
+    if (overlay.penTarget && this.penTargetBatch) {
+      const pt = overlay.penTarget;
+      const col = pt.color || [0.35, 1.0, 0.92];
+      const pulse = 1 + Math.sin(time * 9) * 0.07;
+      const sc = (pt.scale || 1.05) * pulse;
+      this.billboard(T, pt.x, pt.y, pt.z, sc);
+      this.penTargetBatch.push(T, col[0], col[1], col[2], 0.96);
+    }
+
+    // Baliza táctica giratoria de caída para córners y faltas (asset corner_zone_pulse)
+    if (overlay.dropZone && this.dropZoneBatch) {
+      const dz = overlay.dropZone;
+      const col = dz.color || [1.0, 0.86, 0.32];
+      const sc = (dz.scale || 4.1) * (1 + Math.sin(time * 6.5) * 0.06);
+      M.fromTranslation(T, dz.x, 0.028, dz.z);
+      M.rotateY(T, T, time * 0.65);
+      M.scale(T, T, sc, 1, sc);
+      this.dropZoneBatch.push(T, col[0], col[1], col[2], 0.90);
+    }
+
     // Marcas del jugador controlado (J1 amarillo, J2 / rival humano cian)
     if (!overlay.hideMarks) {
       const mc = this.colors.mark;
@@ -649,12 +738,19 @@ export class MatchView {
       if (Array.isArray(overlay.arc)) {
         const arcPts = overlay.arc;
         const ac = overlay.arcColor || overlay.arc.color || mc;
-        for (let i = 0; i < arcPts.length && i < 14; i++) {
+        for (let i = 0; i < arcPts.length && i < 16; i++) {
           const pt = arcPts[i];
-          const sc = pt.s || 0.45;
-          M.fromTranslation(T, pt.x, Math.max(0.022, pt.y || 0.022), pt.z);
-          M.scale(T, T, sc, 1, sc);
-          this.marks.push(T, ac[0], ac[1], ac[2], pt.a ?? 0.78, 0.5, 0, 0.25, 1);
+          const py = Math.max(0.05, pt.y || 0.05);
+          if (this.arcDotBatch) {
+            const sc = (pt.s || 0.42) * 1.15;
+            this.billboard(T, pt.x, py, pt.z, sc);
+            this.arcDotBatch.push(T, ac[0], ac[1], ac[2], pt.a ?? 0.9, 0.22, 0.36, 0.40, 0.40);
+          } else {
+            const sc = pt.s || 0.45;
+            M.fromTranslation(T, pt.x, py, pt.z);
+            M.scale(T, T, sc, 1, sc);
+            this.marks.push(T, ac[0], ac[1], ac[2], pt.a ?? 0.78, 0.5, 0, 0.25, 1);
+          }
         }
       }
       const drawControlled = (idx, color) => {
@@ -985,6 +1081,36 @@ export class MatchView {
         M.scale(T, T, scLen, 1, scWid);
         this.gkTrailBatch.push(T, 0.72, 1.0, 0.96, a, 0.08, 0.22, 0.84, 0.56);
       }
+    }
+  }
+
+  spawnSetPieceRing(x, y, z, scale = 3.6, color = [1.0, 0.9, 0.52]) {
+    if (!this.spRings || this.qPreset?.id === 'ultrabaja') return;
+    const g = this.spRings[this.spRingHead];
+    this.spRingHead = (this.spRingHead + 1) % this.spRings.length;
+    g.life = 0.54; g.max = 0.54;
+    g.x = x; g.y = Math.max(0.04, y); g.z = z;
+    g.s0 = Math.max(0.55, scale * 0.22);
+    g.s1 = scale;
+    g.r = color[0]; g.g = color[1]; g.b = color[2];
+  }
+
+  updateSetPieceFX(dt) {
+    if (!this.spRingBatch || !this.spRings) return;
+    this.spRingBatch.reset();
+    const step = dt && dt > 0 ? Math.min(dt, 0.05) : 0;
+    for (let i = 0; i < this.spRings.length; i++) {
+      const g = this.spRings[i];
+      if (g.life <= 0) continue;
+      if (step > 0) g.life -= step;
+      if (g.life <= 0) continue;
+      const p = 1 - g.life / g.max;
+      const sc = lerp(g.s0, g.s1, 1 - (1 - p) * (1 - p));
+      const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.92;
+      M.fromTranslation(T, g.x, g.y, g.z);
+      M.rotateY(T, T, p * 0.65);
+      M.scale(T, T, sc, 1, sc);
+      this.spRingBatch.push(T, g.r, g.g, g.b, a);
     }
   }
 

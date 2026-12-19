@@ -1052,11 +1052,14 @@ export class Match {
       }
     }
     this.setState(STATE.PLAYING);
+    if (sp.type === 'PENALTY' || sp.type === 'CORNER' || (sp.type === 'FREE_KICK' && sp.direct)) {
+      this.emit('setPieceStrike', { type: sp.type, team: sp.team, player: p, x: this.ball.x, z: this.ball.z });
+    }
     if (sp.type === 'PENALTY') {
       const defending = sp.team.opponent;
       let side = null;
-      if (this.userTeam === defending && this.user) side = this.user.penaltySide();
-      else if (this.remoteTeam === defending && this.remoteUser) side = this.remoteUser.penaltySide();
+      if (this.userTeam === defending && this.user) side = this.user.penaltySide(sp.team.dir);
+      else if (this.remoteTeam === defending && this.remoteUser) side = this.remoteUser.penaltySide(sp.team.dir);
       this.gks[defending.side].penaltyDive(side);
     }
     this.emit('restart', { type: sp.type, team: sp.team, player: p });
@@ -2071,6 +2074,81 @@ export class Match {
     this.setupShootoutKick();
   }
 
+  startPenaltyRunup(p, o = {}) {
+    const sp = this.setPiece;
+    if (!sp || sp.type !== 'PENALTY' || sp.penRunup || p !== sp.taker) return false;
+    const dir = p.team.dir || 1;
+    const sideSign = sp.penSideSign || Math.sign(p.z || 1) || 1;
+    sp.penRunup = {
+      t: 0,
+      dur: 0.62,
+      startX: p.x,
+      startZ: p.z,
+      spotX: sp.bx,
+      spotZ: sp.bz,
+      dir,
+      sideSign,
+      opts: { ...o },
+      fired: false,
+    };
+    p.fixed = false;
+    return true;
+  }
+
+  stepPenaltyRunup(run, p, dt) {
+    run.t += dt;
+    const u = clamp(run.t / run.dur, 0, 1);
+    // Curva natural de aproximación con aceleración progresiva y paso firme antes del golpeo
+    const ease = u * u * (3 - 2 * u);
+    const arcBow = Math.sin(u * Math.PI) * 0.42 * run.sideSign;
+    const endX = run.spotX - run.dir * 0.60;
+    const endZ = run.spotZ + run.sideSign * 0.14;
+    const nx = run.startX + (endX - run.startX) * ease;
+    const nz = run.startZ + (endZ - run.startZ) * ease + arcBow;
+    const vx = (nx - p.x) / Math.max(dt, 0.008);
+    const vz = (nz - p.z) / Math.max(dt, 0.008);
+    const rawSp = Math.hypot(vx, vz);
+    const sp = Math.min(6.4, rawSp);
+    const k = rawSp > 6.4 ? 6.4 / rawSp : 1;
+    p.x = nx;
+    p.z = nz;
+    p.vx = vx * k;
+    p.vz = vz * k;
+    p.runPhase += dt * (4.2 + sp * 1.45);
+    const aimZ = run.opts.aimZ ?? 0;
+    const goalX = run.dir * HL;
+    const targetAng = Math.atan2(aimZ - p.z, goalX - p.x);
+    p.facing = run.dir > 0
+      ? Math.atan2((run.spotZ - p.z) * (1 - u * 0.6) + (aimZ * 0.15) * u, Math.max(0.25, run.spotX - p.x + 1.4 * u))
+      : targetAng;
+    return u >= 1;
+  }
+
+  firePenaltyKick(p, o = {}) {
+    const pow = clamp(o.power ?? 0.55, 0, 1);
+    const chip = !!o.chip;
+    const finesse = !!o.finesse;
+    const style = o.style || '';
+    const aimZ = clamp(o.aimZ ?? 0, -3.28, 3.28);
+    const aimY = chip
+      ? clamp(1.35 + pow * 0.72, 1.35, 2.1)
+      : clamp(o.aimY ?? (0.25 + pow * 1.7), 0.22, 2.16);
+    const sigmaMul = o.sigmaMul ?? (chip ? 0.52 : finesse ? 0.36 : pow > 0.9 ? 0.95 : 0.48);
+    const shotPower = chip ? 0.30 : style === 'power' ? clamp(0.76 + pow * 0.22, 0.76, 0.98) : clamp(0.42 + pow * 0.46, 0.40, 0.90);
+    const dir = p.team.dir || 1;
+    p.vx = dir * 1.4; p.vz = 0;
+    Act.shoot(this, p, {
+      power: shotPower,
+      aimZ,
+      aimY,
+      finesse: finesse && !chip,
+      chipPen: chip,
+      style,
+      isPen: true,
+      sigmaMul,
+    });
+  }
+
   setupShootoutKick() {
     const so = this.shootout;
     if (!so) return;
@@ -2087,10 +2165,13 @@ export class Match {
     const idx = so.takers[so.turn]++ % Math.max(1, candidates.length);
     const taker = candidates[idx] || kickTeam.players[0];
     const spotX = HL - PITCH.PEN_SPOT;
+    const sideSign = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
     this.ball.reset(spotX, 0);
     this.ball.owner = taker;
     this.ball.lastTouch = taker;
-    taker.place(spotX - 0.65, 0, 0);
+    const sx = spotX - 3.85;
+    const sz = sideSign * 1.18;
+    taker.place(sx, sz, Math.atan2(-sz, spotX - sx));
     taker.fixed = true;
     defTeam.gk.place(HL - 0.15, 0, Math.PI);
     kickTeam.gk.place(-4, -8, 0);
@@ -2104,6 +2185,8 @@ export class Match {
     }
     so.team = kickTeam;
     so.taker = taker;
+    so.sideSign = sideSign;
+    so.runup = null;
     so.keeper = defTeam.gk;
     so.keeperUserSide = null;
     so.keeperDived = false;
@@ -2114,23 +2197,37 @@ export class Match {
     this.emit('shootoutReady', { round: so.round, turn: so.turn, team: kickTeam, taker, score: [...so.score], kicks: so.kicks });
   }
 
-  shootoutKeeperInput(side, dirZ) {
+  shootoutKeeperInput(side, dirX, dirZ = 0) {
     const so = this.shootout;
     if (!so || this.state !== STATE.SHOOTOUT || so.phase !== 'ready') return;
     if (so.team.opponent.side !== side) return;
-    so.keeperUserSide = Math.abs(dirZ) > 0.25 ? Math.sign(dirZ) : null;
+    if (Math.abs(dirX) > 0.24) so.keeperUserSide = Math.sign(dirX);
+    else if (Math.abs(dirZ) > 0.28) so.keeperUserSide = Math.sign(dirZ);
+    else so.keeperUserSide = null;
   }
 
   takeShootoutKick(p, o = {}) {
     const so = this.shootout;
     if (!so || this.state !== STATE.SHOOTOUT || so.phase !== 'ready' || p !== so.taker) return false;
     p.fixed = false;
-    so.phase = 'flight';
+    so.phase = 'runup';
     so.phaseT = 0;
     so.keeperDived = false;
-    const z = o.aimZ !== undefined ? o.aimZ : (Math.abs(o.dirz || 0) > 0.28 ? Math.sign(o.dirz) * (2.1 + (o.power ?? 0.5) * 1.1) : (this.rng.next() - 0.5) * 2.0);
-    const pow = clamp(0.35 + (o.power ?? 0.55) * 0.5, 0.3, 0.92);
-    Act.shoot(this, p, { power: pow, aimZ: z, aimY: 0.2 + (o.power ?? 0.5) * 1.9, sigmaMul: 0.72 + (o.power ?? 0.5) * 0.55 });
+    const z = o.aimZ !== undefined ? clamp(o.aimZ, -3.28, 3.28)
+      : (Math.abs(o.dirx || 0) > 0.24 ? Math.sign(o.dirx) * (2.0 + (o.power ?? 0.5) * 1.15)
+        : (Math.abs(o.dirz || 0) > 0.28 ? Math.sign(o.dirz) * (2.0 + (o.power ?? 0.5) * 1.15) : (this.rng.next() - 0.5) * 1.6));
+    so.runup = {
+      t: 0,
+      dur: 0.62,
+      startX: p.x,
+      startZ: p.z,
+      spotX: HL - PITCH.PEN_SPOT,
+      spotZ: 0,
+      dir: 1,
+      sideSign: so.sideSign || 1,
+      opts: { ...o, aimZ: z },
+      fired: false,
+    };
     return true;
   }
 
@@ -2158,10 +2255,27 @@ export class Match {
       if (this.remoteUser) this.remoteUser.update(dt);
       for (const p of this.active) p.update(dt, this);
       b.update(dt, this);
-      const limit = userTakes ? 12 : 1.7;
+      const limit = userTakes ? 15 : 1.5;
       if (so.phaseT >= limit) {
-        const z = (this.rng.chance(0.5) ? 1 : -1) * (1.5 + this.rng.next() * 1.7);
-        this.takeShootoutKick(so.taker, { power: 0.45 + this.rng.next() * 0.3, aimZ: z });
+        const z = (this.rng.chance(0.5) ? 1 : -1) * (1.7 + this.rng.next() * 1.45);
+        this.takeShootoutKick(so.taker, { power: 0.45 + this.rng.next() * 0.34, aimZ: z, aimY: 0.35 + this.rng.next() * 1.45, sigmaMul: 0.65 });
+      }
+      return;
+    }
+
+    if (so.phase === 'runup') {
+      const run = so.runup;
+      const done = this.stepPenaltyRunup(run, so.taker, dt);
+      for (const p of this.active) {
+        if (p !== so.taker) p.update(dt, this);
+      }
+      b.update(dt, this);
+      if (done && !run.fired) {
+        run.fired = true;
+        this.firePenaltyKick(so.taker, run.opts);
+        this.emit('setPieceStrike', { type: 'PENALTY', team: so.team, player: so.taker, x: b.x, z: b.z });
+        so.phase = 'flight';
+        so.phaseT = 0;
       }
       return;
     }
@@ -2175,8 +2289,8 @@ export class Match {
         so.keeperDived = true;
         let side = so.keeperUserSide;
         if (side === null) {
-          if (this.userTeam === defTeam && this.user) side = this.user.penaltySide();
-          else if (this.remoteTeam === defTeam && this.remoteUser) side = this.remoteUser.penaltySide();
+          if (this.userTeam === defTeam && this.user) side = this.user.penaltySide(1);
+          else if (this.remoteTeam === defTeam && this.remoteUser) side = this.remoteUser.penaltySide(1);
         }
         this.gks[defTeam.side].penaltyDive(side);
       }
@@ -2503,6 +2617,14 @@ export class Match {
   updateSetPiece(dt) {
     const sp = this.setPiece, b = this.ball;
     sp.t += dt;
+    // Carrera curva realista del lanzador de penalti antes de golpear
+    if (sp.type === 'PENALTY' && sp.penRunup) {
+      if (!sp.penRunup.fired && this.stepPenaltyRunup(sp.penRunup, sp.taker, dt)) {
+        sp.penRunup.fired = true;
+        this.firePenaltyKick(sp.taker, sp.penRunup.opts);
+      }
+      return;
+    }
     // Red de seguridad: el balón de un saque pertenece siempre al lanzador
     if (b.owner !== sp.taker && sp.taker.state === 'free') {
       b.owner = sp.taker;
@@ -2520,7 +2642,7 @@ export class Match {
       }
     }
     const userTakes = (this.userTeam === sp.team && this.user) || (this.remoteTeam === sp.team && this.remoteUser);
-    const limit = userTakes ? 12 : sp.delay;
+    const limit = userTakes ? (sp.type === 'PENALTY' ? 15 : 12) : sp.delay;
     if (sp.t >= limit && sp.taker.state === 'free' && (!sp.tried || sp.t - sp.tried > 1.5)) {
       sp.tried = sp.t;
       this.rules.aiTake(sp);

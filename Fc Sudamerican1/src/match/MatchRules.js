@@ -502,12 +502,16 @@ export class MatchRules {
       bx = (HL - PEN_SPOT) * dir; bz = 0;
       this.placePenalty(team, bx, sp);
       taker = sp.taker;
-      face = dir > 0 ? 0 : Math.PI;
-      taker.place(bx - dir * 0.85, 0, face);
-      m.refSpot = { x: bx - dir * 4.5, z: 7.5, lookX: bx, lookZ: 0 };
+      const sideSign = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
+      const sx = bx - dir * 3.85;
+      const sz = sideSign * 1.18;
+      face = Math.atan2(-sz, bx - sx);
+      taker.place(sx, sz, face);
+      m.refSpot = { x: bx - dir * 5.2, z: -sideSign * 7.8, lookX: bx, lookZ: 0 };
       m.sprayInfo = { x: bx, z: 0, alpha: 1, fade: false };
-      sp.delay = 2.2 + rng.next() * 0.6;
+      sp.delay = 2.0 + rng.next() * 0.6;
       sp.direct = true;
+      sp.penSideSign = sideSign;
     } else {
       // FREE_KICK
       const dGoal = Math.hypot(HL * dir - bx, bz);
@@ -612,8 +616,8 @@ export class MatchRules {
     if (type === 'THROW_IN') {
       ball.held = true;
       taker.holdHigh = true;
-    } else {
-      const standDist = (type === 'CORNER' || sp.direct) ? 0.92 : type === 'PENALTY' ? 0.78 : 0.45;
+    } else if (type !== 'PENALTY') {
+      const standDist = (type === 'CORNER' || sp.direct) ? 0.92 : 0.45;
       taker.x = clamp(bx - Math.cos(face) * standDist, -HL - 1.2, HL + 1.2);
       taker.z = clamp(bz - Math.sin(face) * standDist, -HW - 1.2, HW + 1.2);
       // En tiros libres directos, ligera angulación lateral estilo lanzador profesional
@@ -825,6 +829,7 @@ export class MatchRules {
         break;
       }
       case 'PENALTY': {
+        if (sp.penRunup) break;
         const oppGk = team.opponent.gk;
         const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
         const pressure = clamp(m.time / Math.max(1, hl), 0.3, 1);
@@ -835,11 +840,12 @@ export class MatchRules {
           pressure, 0, rng.chance(0.5) ? 1 : -1, rng.next() * 2 - 1,
           _penAtkOut,
         );
-        Act.shoot(m, p, {
-          power: clamp(_penAtkOut[2] * 0.56, 0.42, 0.88),
+        m.startPenaltyRunup(p, {
+          power: clamp(_penAtkOut[2] * 0.78, 0.35, 0.88),
           aimZ: clamp(_penAtkOut[0], -3.15, 3.15),
-          aimY: clamp(_penAtkOut[1], 0.18, 2.05),
+          aimY: clamp(_penAtkOut[1], 0.22, 2.05),
           sigmaMul: 0.72,
+          isAI: true,
         });
         break;
       }

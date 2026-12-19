@@ -635,6 +635,7 @@ export function shoot(match, p, o = {}) {
   const finesse = !!o.finesse;
   const style = o.style || '';
   const isFK = !!(match.setPiece && match.setPiece.type === 'FREE_KICK' && match.setPiece.taker === p);
+  const isPen = !!o.isPen;
   let zT;
   if (o.aimZ !== undefined) zT = o.aimZ;
   else if (Math.abs(o.dirz || 0) > 0.35) zT = Math.sign(o.dirz) * 2.95;
@@ -651,7 +652,7 @@ export function shoot(match, p, o = {}) {
     power, finesse ? 1 : 0, style === 'outside' ? 1 : 0,
     _shotProOut,
   );
-  if (o.aimZ === undefined && !isFK) {
+  if (o.aimZ === undefined && !isFK && !isPen) {
     zT = lerp(zT, _shotProOut[0], p.team.isUser ? 0.28 : 0.65);
   }
   const D = Math.hypot(gx - b.x, zT - b.z);
@@ -701,7 +702,7 @@ export function shoot(match, p, o = {}) {
   }
   if (perfect) speed *= 1.12;
   if (superNova) speed *= 1.14;
-  if (isFK) p.fixed = false;
+  if (isFK || isPen) p.fixed = false;
   let volleyBonusErr = 1;
   if (first && b.y > 0.22) {
     solveVolleyHalfvolleyProArr(
@@ -719,6 +720,7 @@ export function shoot(match, p, o = {}) {
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
   if (isFK) sigma *= 0.68;
+  if (isPen) sigma *= 0.42;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
   const elev = sol.elev + rng.gauss() * sigma * 0.48;
@@ -730,10 +732,10 @@ export function shoot(match, p, o = {}) {
   const bicycle = !scorpion && first && b.y > 0.85 && Math.abs(angDiff(p.facing, ang)) > 1.25;
   const scissor = !scorpion && !bicycle && first && b.y >= 0.58 && b.y <= 1.28 && Math.abs(angDiff(p.facing, ang)) >= 0.72;
   const kind = o.underWall ? 'underwall' : scorpion ? 'scorpion' : bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
-  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : o.chipPen ? 2 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
   const kickVar = (scorpion || bicycle) ? 1 : 0;
-  const wind = isFK ? 0.19 : first ? 0.05 : 0.11;
-  const total = isFK ? 0.42 : (kickAnim === 4 || kickAnim === 7 || scorpion ? 0.42 : 0.36);
+  const wind = isFK ? 0.19 : isPen ? 0.14 : first ? 0.05 : 0.11;
+  const total = isFK ? 0.42 : isPen ? 0.46 : (kickAnim === 4 || kickAnim === 7 || scorpion ? 0.42 : 0.36);
   const bootSurface = o.underWall ? 'inside' : style === 'outside' ? 'outside' : finesse ? 'inside' : 'instep';
   const contact = computeFootBallContact(p, b, ang, speed, elev, {
     surface: bootSurface, power, spinSign: Math.sign(spin || 0),
