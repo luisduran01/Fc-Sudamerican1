@@ -987,11 +987,12 @@ export function gkThrow(match, p, o = {}) {
     const sp = 14 + pow * 10;
     v = { vx: Math.cos(ang) * sp, vy: 2.4 + pow * 2.2, vz: Math.sin(ang) * sp, yaw: ang };
   }
+  const javelin = !bowling && distT >= 16 && pow >= 0.45;
   p.facing = v.yaw;
-  p.setState('throw', bowling ? 0.44 : 0.42, bowling ? 1 : 0);
+  p.setState('throw', bowling ? 0.44 : javelin ? 0.40 : 0.42, bowling ? 1 : javelin ? 2 : 0);
   p.kickAngle = v.yaw;
   p.pending = {
-    at: bowling ? 0.22 : 0.19,
+    at: bowling ? 0.22 : javelin ? 0.20 : 0.19,
     fn: () => {
       if (bowling) b.y = 0.22;
       if (release(match, p, v.vx, v.vy, v.vz, 0, 0, { type: 'pass', target: t })) p.team.stats.passes++;

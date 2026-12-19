@@ -358,7 +358,24 @@ export class GoalkeeperAI {
         pc: tc / dur,
       };
       p.setState('dive', dur, side, 1);
-      this.m.emit('dive', { gk: p });
+      this.m.emit('dive', { gk: p, kind: 'split', side });
+      return;
+    }
+    // Bloqueo en abanico / K-Block 1v1 en remates muy cercanos a media altura
+    const kBlock = Math.abs(lat) < 1.25 && cy < 1.38 && ct < 0.24 && Math.abs(ball.x - p.x) < 9.5;
+    if (kBlock) {
+      const tc = clamp(ct, 0.10, 0.26);
+      const dur = tc + 0.28;
+      p.dive = {
+        vx: dir * 1.35,
+        vz: clamp(lat * 1.6, -2.6, 2.6),
+        h: 0.08,
+        side,
+        y: cy,
+        pc: tc / dur,
+      };
+      p.setState('dive', dur, side, 3);
+      this.m.emit('dive', { gk: p, kind: 'kblock', side });
       return;
     }
     const tc = clamp(ct, 0.12, 0.68);
@@ -368,9 +385,21 @@ export class GoalkeeperAI {
     const v = Math.min(need, maxV);
     const cutVx = dir * clamp(1.75 - Math.abs(lat) * 0.32, 0.35, 1.85);
     const diveAux = (Math.abs(lat) < 0.95 && cy < 0.78) ? 0 : (cy > 1.30 ? side * 2 : side);
+    let animVar = 0;
+    let kind = 'dive';
+    if (cy > 1.38 && Math.abs(lat) >= 0.85) {
+      animVar = 2; // Estirada a la escuadra con mano cambiada
+      kind = 'topcorner';
+    } else if (cy < 0.88 && Math.abs(lat) >= 1.1) {
+      animVar = 4; // Parada baja rastrera a una mano
+      kind = 'lowsweep';
+    } else if (cy >= 0.88 && Math.abs(lat) < 1.1 && ball.speed < 19) {
+      animVar = 5; // Embolsado aéreo protegido
+      kind = 'cradle';
+    }
     p.dive = { vx: cutVx, vz: side * v, h: clamp(cy - 0.42, 0.04, 1.95), side, y: cy, pc: tc / dur };
-    p.setState('dive', dur, diveAux);
-    this.m.emit('dive', { gk: p });
+    p.setState('dive', dur, diveAux, animVar);
+    this.m.emit('dive', { gk: p, kind, side });
   }
 
   /** Comprueba si el balón impacta en el portero y resuelve la parada. */
@@ -571,9 +600,13 @@ export class GoalkeeperAI {
       if (p.state === 'free' && m.controlled !== p) this.distribute(true);
       return;
     }
-    if (p.state === 'free') p.setState('hold');
+    if (p.state === 'free') p.setState('hold', 0, 0, Math.floor(rng.next() * 3));
     if (p.state !== 'hold') return;
     this.holdT += dt;
+    // Alterna posturas naturales con balón en mano: guardia, rebote en césped y ordenando al equipo
+    if (this.holdT < 0.9) p.animVar = 0;
+    else if (this.holdT < 2.2) p.animVar = (p.animVar === 2 ? 2 : 1);
+    else p.animVar = 2;
     // Avanza unos pasos hacia el borde del área pequeña
     const tx = (-HL + 7) * dir, tz = clamp(p.z, -6, 6);
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);

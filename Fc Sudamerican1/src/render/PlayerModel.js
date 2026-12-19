@@ -344,22 +344,27 @@ export class Figures {
       }
     }
 
-    // Posición alerta del portero siguiendo trayectoria de balón y tirador con balanceo continuo
+    // Posición alerta del portero con balanceo lateral reactivo, muelles en rodillas y seguimiento de mirada
     if (state === 0 && gkReady) {
       const sway = Math.sin(time * 3.4);
-      const bounce = 0.5 * (1 - Math.cos(time * 4.8)) * 0.020;
-      yOff -= 0.05 - bounce;
-      hipLz = 0.24 + Math.max(0, sway) * 0.04; hipRz = 0.24 + Math.max(0, -sway) * 0.04;
-      thL = 0.38; thR = 0.38; knL = 0.74 + sway * 0.04; knR = 0.74 - sway * 0.04;
-      footL = -0.16; footR = -0.16;
-      lean = 0.35; head = -0.22;
-      headYaw = clamp(ballYaw, -0.62, 0.62);
-      shLx = 0.92 + bounce * 2.0; shRx = 0.92 + bounce * 2.0;
-      shLz = 0.44 + 0.04 * (0.5 + 0.5 * Math.cos(time * 3.4)); shRz = shLz;
-      elL = 1.24; elR = 1.24;
-      wristL = -0.14; wristR = -0.14;
-      torsoYaw = headYaw * 0.28 + sway * 0.04;
-      roll = latDot * 0.09 * wMove + sway * 0.025;
+      const bounce = 0.5 * (1 - Math.cos(time * 5.2)) * 0.028;
+      const coil = clamp(Math.abs(latDot) * wMove, 0, 1);
+      yOff -= 0.065 + coil * 0.035 - bounce;
+      hipLz = 0.25 + coil * 0.06 + Math.max(0, sway) * 0.04;
+      hipRz = 0.25 + coil * 0.06 + Math.max(0, -sway) * 0.04;
+      thL = 0.42 + coil * 0.08; thR = 0.42 + coil * 0.08;
+      knL = 0.78 + sway * 0.05 + coil * 0.1; knR = 0.78 - sway * 0.05 + coil * 0.1;
+      footL = -0.18; footR = -0.18;
+      lean = 0.38 + coil * 0.06; head = -0.24;
+      headYaw = clamp(ballYaw, -0.68, 0.68);
+      shLx = 0.96 + bounce * 2.4 - coil * 0.08;
+      shRx = 0.96 + bounce * 2.4 - coil * 0.08;
+      shLz = 0.48 + coil * 0.12 + 0.04 * (0.5 + 0.5 * Math.cos(time * 3.4));
+      shRz = shLz;
+      elL = 1.22 - coil * 0.14; elR = 1.22 - coil * 0.14;
+      wristL = -0.16; wristR = -0.16;
+      torsoYaw = headYaw * 0.3 + sway * 0.045;
+      roll = latDot * 0.12 * wMove + sway * 0.028;
     }
 
     // Postura compacta en la barrera (brazos cruzados/pegados al pecho protegiendo)
@@ -489,6 +494,89 @@ export class Figures {
             thR = trailTh; knR = trailKn; hipRz = trailHz;
           }
           shLx = 0.85 * kick; shRx = 0.85 * kick; shLz = 0.88 * kick; shRz = 0.88 * kick; elL = 0.72; elR = 0.72;
+        } else if (varCode === 2) {
+          // Estirada espectacular a la escuadra con "mano cambiada" (arqueo dorsal completo)
+          const sLoc = (aux === 0 ? 1 : Math.sign(aux)) * this.sideSign(facing);
+          const isRLead = sLoc > 0;
+          const arch = smoothstep(0.08, 0.46, prog) * (1 - smoothstep(0.76, 1.0, prog));
+          roll = sLoc * (1.58 * flight - 0.14 * brace);
+          pitch = -0.24 * arch + 0.12 * brace;
+          torsoYaw = sLoc * (0.32 * flight);
+          hipOff = -0.32 * flight;
+          head = -0.44 * flight;
+          headYaw = -sLoc * 0.36 * flight;
+          const reachSx = 3.22 * flight - 0.45 * brace;
+          const reachSz = 0.46 * flight;
+          const reachEl = 0.06 + 0.28 * brace;
+          const leadSx = 2.64 * flight - 0.35 * brace;
+          const leadSz = -0.12 * flight;
+          if (isRLead) {
+            shLx = reachSx; shLz = reachSz; elL = reachEl;
+            shRx = leadSx; shRz = leadSz; elR = 0.28 + 0.38 * brace;
+            thR = -0.32 * flight; knR = 0.22 * flight + 0.42 * brace;
+            thL = 0.38 * flight; knL = 0.72 * flight;
+          } else {
+            shRx = reachSx; shRz = reachSz; elR = reachEl;
+            shLx = leadSx; shLz = leadSz; elL = 0.28 + 0.38 * brace;
+            thL = -0.32 * flight; knL = 0.22 * flight + 0.42 * brace;
+            thR = 0.38 * flight; knR = 0.72 * flight;
+          }
+          footL = -0.36 * flight; footR = -0.36 * flight;
+          lean = 0;
+        } else if (varCode === 3) {
+          // Bloqueo en abanico / K-Block 1v1 ("estrella" ante el delantero)
+          const sLoc = (aux === 0 ? 1 : Math.sign(aux)) * this.sideSign(facing);
+          const spread = smoothstep(0.06, 0.36, prog) * (1 - smoothstep(0.74, 1.0, prog));
+          hipOff = -0.52 * spread;
+          lean = 0.16 * spread;
+          roll = sLoc * 0.14 * spread;
+          torsoYaw = -sLoc * 0.12 * spread;
+          head = -0.22 * spread;
+          shLx = 0.92 * spread; shRx = 0.92 * spread;
+          shLz = 1.48 * spread; shRz = 1.48 * spread;
+          elL = 0.18 + 0.22 * brace; elR = 0.18 + 0.22 * brace;
+          wristL = -0.22 * spread; wristR = -0.22 * spread;
+          if (sLoc > 0) {
+            thR = 0.26 * spread; knR = 0.12; hipRz = 0.94 * spread; footR = -0.28 * spread;
+            thL = 0.62 * spread; knL = 1.38 * spread; hipLz = 0.56 * spread;
+          } else {
+            thL = 0.26 * spread; knL = 0.12; hipLz = 0.94 * spread; footL = -0.28 * spread;
+            thR = 0.62 * spread; knR = 1.38 * spread; hipRz = 0.56 * spread;
+          }
+        } else if (varCode === 4) {
+          // Parada baja rastrera a una mano (barrido lateral de largo alcance)
+          const sLoc = (aux === 0 ? 1 : Math.sign(aux)) * this.sideSign(facing);
+          const isRLead = sLoc > 0;
+          roll = sLoc * (1.42 * flight - 0.1 * brace);
+          pitch = 0.26 * flight + 0.08 * brace;
+          hipOff = -0.66 * flight;
+          torsoYaw = sLoc * 0.24 * flight;
+          head = -0.28 * flight;
+          headYaw = -sLoc * 0.26 * flight;
+          if (isRLead) {
+            shRx = 3.04 * flight - 0.45 * brace; shRz = 0.12; elR = 0.06 + 0.34 * brace;
+            shLx = 0.65 * flight; shLz = 0.52 * flight; elL = 1.15;
+            thR = -0.1 * flight; knR = 0.18 * flight; thL = 0.32 * flight; knL = 0.88 * flight;
+          } else {
+            shLx = 3.04 * flight - 0.45 * brace; shLz = 0.12; elL = 0.06 + 0.34 * brace;
+            shRx = 0.65 * flight; shRz = 0.52 * flight; elR = 1.15;
+            thL = -0.1 * flight; knL = 0.18 * flight; thR = 0.32 * flight; knR = 0.88 * flight;
+          }
+          lean = 0;
+        } else if (varCode === 5) {
+          // Embolsado aéreo seguro con rodilla arriba y giro de protección sobre el balón
+          const sLoc = (aux === 0 ? 1 : Math.sign(aux)) * this.sideSign(facing);
+          const tuck = smoothstep(0.32, 0.78, prog);
+          roll = sLoc * (0.68 * flight + 0.42 * tuck);
+          pitch = 0.18 * flight + 0.32 * tuck;
+          hipOff = -0.34 * flight - 0.22 * tuck;
+          head = -0.18 * flight + 0.28 * tuck;
+          shLx = lerp(2.6 * flight, 1.05, tuck); shRx = shLx;
+          shLz = lerp(0.18, -0.06, tuck); shRz = shLz;
+          elL = lerp(0.45, 1.48, tuck); elR = elL;
+          thL = 0.65 * tuck + 0.18 * flight; knL = 1.18 * tuck + 0.42 * flight;
+          thR = 0.24 * flight; knR = 0.52 * flight;
+          lean = 0.1 * tuck;
         } else {
           // Estirada lateral asimétrica con impulso de pierna, brazo guía/superior ("mano cambiada" en altas) y caída amortiguada
           const high = Math.abs(aux) >= 2;
@@ -538,12 +626,35 @@ export class Figures {
       }
       case 7: {
         const br = Math.sin(time * 2.1 + seed * 1.4);
-        shLx = 1.02 + br * 0.03; shRx = 1.02 + br * 0.03;
-        elL = 1.38 - br * 0.04; elR = 1.38 - br * 0.04;
-        shLz = -0.04; shRz = -0.04;
-        wristL = -0.10; wristR = -0.10;
-        roll += Math.sin(time * 0.9 + seed) * 0.024;
-        headYaw = Math.sin(time * 2.1) * 0.26;
+        if (varCode === 1) {
+          // Rebote táctico del balón contra el césped mientras analiza opciones
+          const bounce = Math.abs(Math.sin(time * 4.4 + seed));
+          yOff -= (1 - bounce) * 0.05;
+          lean = 0.22 * (1 - bounce);
+          shRx = 0.72 + bounce * 0.52;
+          elR = 0.42 + bounce * 0.78;
+          shLx = 0.72; elL = 1.24;
+          shLz = 0.22; shRz = 0.18;
+          wristR = -0.25 + bounce * 0.2;
+          head = 0.14 * (1 - bounce) - 0.1;
+          headYaw = Math.sin(time * 1.8) * 0.34;
+        } else if (varCode === 2) {
+          // Balón en la cadera izquierda mientras indica al equipo que suba con el brazo derecho
+          const wave = Math.sin(time * 5.6 + seed);
+          shLx = 0.76; shLz = -0.18; elL = 1.54; wristL = -0.12;
+          shRx = 2.05 + wave * 0.22; shRz = 0.36; elR = 0.32 + Math.max(0, wave) * 0.24;
+          torsoYaw = -0.18;
+          lean = -0.04;
+          headYaw = Math.sin(time * 2.4) * 0.42;
+          roll += wave * 0.02;
+        } else {
+          shLx = 1.02 + br * 0.03; shRx = 1.02 + br * 0.03;
+          elL = 1.38 - br * 0.04; elR = 1.38 - br * 0.04;
+          shLz = -0.04; shRz = -0.04;
+          wristL = -0.10; wristR = -0.10;
+          roll += Math.sin(time * 0.9 + seed) * 0.024;
+          headYaw = Math.sin(time * 2.1) * 0.26;
+        }
         break;
       }
       case 8: {
@@ -559,6 +670,20 @@ export class Figures {
           shRx = lerp(-0.92 * env, 1.48 * env, swing);
           shRz = 0.22 * env; elR = 0.18;
           shLx = 0.48 * env; shLz = 0.45 * env; elL = 0.72;
+        } else if (aux === 2) {
+          // Saque rápido lateral de jabalina / contragolpe (Sidearm Javelin Sling)
+          const wind = smoothstep(0.0, 0.42, prog);
+          const whip = smoothstep(0.42, 0.72, prog);
+          const follow = smoothstep(0.72, 1.0, prog);
+          torsoYaw = (-0.72 * wind + 0.96 * whip) * (1 - 0.55 * follow);
+          lean = (-0.12 * wind + 0.34 * whip) * (1 - 0.6 * follow);
+          shRx = lerp(-0.35 * wind, 1.85, whip) * (1 - 0.45 * follow);
+          shRz = lerp(1.18 * wind, 0.52, whip);
+          elR = lerp(0.55, 0.14, whip) + 0.25 * follow;
+          shLx = 0.85 * (1 - 0.5 * follow); shLz = 0.56 * wind; elL = 1.1;
+          thL = 0.32 * whip; knL = 0.36 * whip;
+          thR = -0.24 * wind + 0.12 * whip; knR = 0.24;
+          headYaw = -torsoYaw * 0.65;
         } else {
           // Saque de banda continuo: carga hacia atrás -> látigo fluido -> seguimiento y recuperación
           const pCock = smoothstep(0.0, 0.42, prog);

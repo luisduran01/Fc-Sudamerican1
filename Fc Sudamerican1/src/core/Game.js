@@ -680,14 +680,25 @@ export class Game {
           this.view.excite(d.side === 0 ? 0.45 : 0.1, d.side === 0 ? 0.1 : 0.45, 0.8);
         }
         break;
-      case 'save': if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); } break;
+      case 'save':
+        if (this.view && this.view.spawnGkSaveBurst && m && m.ball) {
+          this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.75, m.ball.y), m.ball.z, d.claim ? 2.1 : 2.9, 0.44);
+        }
+        if (!d.claim) { a.ooh(0.7); this.view.excite(0.35, 0.35, 0.5); this.view.director.shake(0.18, 0.14); }
+        break;
       case 'gkPunch':
         a.block();
         a.ooh(0.35);
+        if (this.view && this.view.spawnGkSaveBurst && m && m.ball) {
+          this.view.spawnGkSaveBurst(m.ball.x, Math.max(1.5, m.ball.y), m.ball.z, 3.0, 0.46, [0.95, 1.0, 0.72]);
+        }
         hud.toast('¡DESPEJE DE PUÑOS!', 'tac', 1.8);
         break;
       case 'goalLineSave':
         a.ooh(0.85);
+        if (this.view && this.view.spawnGkSaveBurst && m && m.ball) {
+          this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.85, m.ball.y), m.ball.z, 3.2, 0.5, [1.0, 0.94, 0.45]);
+        }
         this.view.excite(0.45, 0.45, 0.65);
         this.view.director.shake(0.24, 0.2);
         hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
@@ -1066,6 +1077,9 @@ export class Game {
       }
     });
     m.on('save', (d) => {
+      if (this.view && this.view.spawnGkSaveBurst && d.gk) {
+        this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.75, m.ball.y), m.ball.z, d.claim ? 2.1 : 2.9, 0.44);
+      }
       if (!d.claim) {
         a.ooh(0.7);
         this.view.excite(0.35, 0.35, 0.5);
@@ -1076,10 +1090,16 @@ export class Game {
     m.on('gkPunch', () => {
       a.block();
       a.ooh(0.35);
+      if (this.view && this.view.spawnGkSaveBurst) {
+        this.view.spawnGkSaveBurst(m.ball.x, Math.max(1.5, m.ball.y), m.ball.z, 3.0, 0.46, [0.95, 1.0, 0.72]);
+      }
       hud.toast('¡DESPEJE DE PUÑOS!', 'tac', 1.8);
     });
     m.on('goalLineSave', () => {
       a.ooh(0.85);
+      if (this.view && this.view.spawnGkSaveBurst) {
+        this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.85, m.ball.y), m.ball.z, 3.2, 0.5, [1.0, 0.94, 0.45]);
+      }
       this.view.excite(0.45, 0.45, 0.65);
       this.view.director.shake(0.24, 0.2);
       hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);

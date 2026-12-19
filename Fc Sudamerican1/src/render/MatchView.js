@@ -166,6 +166,37 @@ export class MatchView {
       mat: { map: aimTex, blend: 'add', unlit: true, noShadow: true, offset: true },
     });
 
+    // Efectos aditivos exclusivos del arquero (assets gk_save_burst y gk_dive_trail sobre negro puro)
+    const gkSaveTex = r.loadImageTexture('/src/assets/images/gk_save_burst_1797719805609.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.gkSaveCap = 10;
+    this.gkSaveBatch = r.batch(this.billGeo, this.gkSaveCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.gkSaveBatch,
+      mat: { map: gkSaveTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.gkSaves = Array.from({ length: this.gkSaveCap }, () => ({
+      life: 0, max: 0.45, x: 0, y: 1, z: 0, s0: 0.6, s1: 2.8, r: 1, g: 1, b: 1,
+    }));
+    this.gkSaveHead = 0;
+
+    const gkTrailTex = r.loadImageTexture('/src/assets/images/gk_dive_trail_1797719807209.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.gkTrailCap = 10;
+    this.gkTrailBatch = r.batch(this.quadGeo, this.gkTrailCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.gkTrailBatch,
+      mat: { map: gkTrailTex, blend: 'add', unlit: true, noShadow: true, offset: true, doubleSided: true },
+    });
+    this.gkTrails = Array.from({ length: this.gkTrailCap }, () => ({
+      life: 0, max: 0.48, x: 0, y: 0.6, z: 0, ang: 0, len: 3.4, wid: 1.4,
+    }));
+    this.gkTrailHead = 0;
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -509,13 +540,20 @@ export class MatchView {
       else if (st === 3 && Math.sin(time * 47 + e) > 0.1) this.spawnFX(x, 0.08, z, 3, 'turf');
       else if (st === 5 && prevSt !== 5 && auxCode === 5) this.spawnFX(x, 0.08, z, 5, 'turf');
       else if (st === 5 && prevSt !== 5 && auxCode === 4) {
-        this.spawnFX(x, 1.85, z, 5, 'spark');
-        this.spawnBurst(x, 1.85, z, 0.32, 1.9, 0.34, [1.0, 0.92, 0.45], false);
+        this.spawnFX(x, 1.85, z, 6, 'spark');
+        this.spawnGkSaveBurst(x, 1.85, z, 2.5, 0.42);
       }
       else if (prevSt === 5 && st !== 5) this.spawnFX(x, 0.06, z, 5, 'turf');
       else if (st === 9 && auxCode === 2 && sp > 0.4 && Math.sin(time * 45 + e) > 0.05) this.spawnFX(x, 0.06, z, 3, 'turf');
       else if (st === 6 && prevSt !== 6) {
-        this.spawnFX(x, 0.18, z, varCode === 1 ? 7 : 9, varCode === 1 ? 'spark' : 'turf');
+        this.spawnFX(x, 0.18, z, varCode === 1 || varCode === 3 ? 8 : 9, varCode === 1 || varCode === 3 ? 'spark' : 'turf');
+        const dvx = x - (this.prev[k] || x);
+        const dvz = z - (this.prev[k + 2] || z);
+        const diveAng = Math.hypot(dvx, dvz) > 0.01
+          ? Math.atan2(dvz, dvx)
+          : f[k + 3] + (auxCode < 0 ? -Math.PI / 2 : Math.PI / 2);
+        const highDive = varCode === 2 || Math.abs(auxCode) >= 2;
+        this.spawnGkDiveTrail(x, highDive ? 1.15 : 0.48, z, highDive ? 3.8 : 3.2, highDive ? 1.65 : 1.35, diveAng);
         this.spawnBurst(x, 0.45, z, 0.42, 2.3, 0.36, [0.32, 0.88, 1.0], false);
       }
       else if (prevSt === 6 && st === 4) this.spawnFX(x, 0.08, z, 7, 'turf');
@@ -574,6 +612,7 @@ export class MatchView {
     }
     this.updateFX(dt);
     this.updateBursts(dt);
+    this.updateGkFX(dt);
     M.fromTranslation(T, bx, 0.014, bz);
     const bs = (0.36 + by * 0.12) * Math.sqrt(bScale);
     M.scale(T, T, bs, 1, bs);
@@ -892,6 +931,61 @@ export class MatchView {
       this.burstBatch.push(T, b.r, b.g, b.b, a);
     }
     this.burstActive = alive;
+  }
+
+  spawnGkSaveBurst(x, y, z, scale = 2.6, dur = 0.44, color = [0.68, 1.0, 0.96]) {
+    if (!this.gkSaves || this.qPreset?.id === 'ultrabaja') return;
+    const b = this.gkSaves[this.gkSaveHead];
+    this.gkSaveHead = (this.gkSaveHead + 1) % this.gkSaves.length;
+    b.life = dur; b.max = dur;
+    b.x = x; b.y = y; b.z = z;
+    b.s0 = Math.max(0.45, scale * 0.28);
+    b.s1 = scale;
+    b.r = color[0]; b.g = color[1]; b.b = color[2];
+  }
+
+  spawnGkDiveTrail(x, y, z, len = 3.4, wid = 1.4, ang = 0) {
+    if (!this.gkTrails || this.qPreset?.id === 'ultrabaja') return;
+    const t = this.gkTrails[this.gkTrailHead];
+    this.gkTrailHead = (this.gkTrailHead + 1) % this.gkTrails.length;
+    t.life = 0.48; t.max = 0.48;
+    t.x = x; t.y = Math.max(0.05, y); t.z = z;
+    t.ang = ang; t.len = len; t.wid = wid;
+  }
+
+  updateGkFX(dt) {
+    const step = dt && dt > 0 ? Math.min(dt, 0.05) : 0;
+    if (this.gkSaveBatch && this.gkSaves) {
+      this.gkSaveBatch.reset();
+      for (let i = 0; i < this.gkSaves.length; i++) {
+        const b = this.gkSaves[i];
+        if (b.life <= 0) continue;
+        if (step > 0) b.life -= step;
+        if (b.life <= 0) continue;
+        const p = 1 - b.life / b.max;
+        const sc = lerp(b.s0, b.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.95;
+        this.billboard(T, b.x, b.y, b.z, sc);
+        this.gkSaveBatch.push(T, b.r, b.g, b.b, a);
+      }
+    }
+    if (this.gkTrailBatch && this.gkTrails) {
+      this.gkTrailBatch.reset();
+      for (let i = 0; i < this.gkTrails.length; i++) {
+        const t = this.gkTrails[i];
+        if (t.life <= 0) continue;
+        if (step > 0) t.life -= step;
+        if (t.life <= 0) continue;
+        const p = 1 - t.life / t.max;
+        const scLen = t.len * (0.72 + p * 0.48);
+        const scWid = t.wid * (1 - p * 0.25);
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.85;
+        M.fromTranslation(T, t.x, t.y, t.z);
+        M.rotateY(T, T, -t.ang);
+        M.scale(T, T, scLen, 1, scWid);
+        this.gkTrailBatch.push(T, 0.72, 1.0, 0.96, a, 0.08, 0.22, 0.84, 0.56);
+      }
+    }
   }
 
   spawnFX(x, y, z, count, kind = 'turf') {
