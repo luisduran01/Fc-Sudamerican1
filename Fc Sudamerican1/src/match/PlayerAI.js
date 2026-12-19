@@ -263,28 +263,28 @@ export function pressAI(m, p, tai, dt, idx) {
       // Fuera de la zona de presión: temporiza a distancia
       tx = c.x + gdx * 5.5; tz = c.z + gdz * 5.5;
     } else {
-      const lead = clamp(d / 9, 0, 0.5);
-      const off = d > 4 ? 1.6 : 0.6;
+      const lead = clamp(d / 10, 0, 0.42);
+      const off = d > 4 ? 1.85 : 1.25;
       tx = c.x + c.vx * lead + gdx * off;
       tz = c.z + c.vz * lead + gdz * off;
-      sprint = d > 3.2;
+      sprint = d > 3.8;
       if (p.cooldownTackle <= 0 && p.state === 'free') {
         const box = inOwnBox(p);
         const carrierGoalDist = Math.hypot(gx - c.x, c.z);
-        if (c.state === 'kick' && carrierGoalDist < 26 && d < 3.4) {
-          const shotBlockRate = prof.tackleRate * (box ? 2.2 : 2.8) * (p.team.isUser ? 0.85 : 1);
-          if (rng.next() < shotBlockRate * dt || (d < 2.2 && rng.chance(0.45))) {
-            Act.startTackle(m, p, d > 1.85 && !box, 0, 0, { shotBlock: true });
+        if (c.state === 'kick' && carrierGoalDist < 24 && d < 2.6) {
+          const shotBlockRate = prof.tackleRate * (box ? 0.65 : 0.85) * (p.team.isUser ? 0.8 : 1);
+          if (rng.next() < shotBlockRate * dt) {
+            Act.startTackle(m, p, d > 1.75 && !box, 0, 0, { shotBlock: true });
           }
-        } else if (d < 1.9) {
-          const exposed = c.speed > 6 || c.state === 'kick' ? 0.8 : 0;
-          let rate = prof.tackleRate * (1.5 + exposed) * (box ? 0.6 : 1);
+        } else if (d < 1.55) {
+          const exposed = c.speed > 6.5 ? 0.55 : 0;
+          let rate = prof.tackleRate * (0.85 + exposed) * (box ? 0.55 : 1);
           if (p.team.isUser) rate *= 0.65; // los compañeros del usuario entran con más prudencia
           if (rng.next() < rate * dt) Act.startTackle(m, p, false);
-        } else if (d < 3.4 && !box) {
+        } else if (d < 3.1 && !box) {
           // Entrada deslizante si el rival se escapa
           const away = (c.vx * (c.x - p.x) + c.vz * (c.z - p.z)) / (d || 1);
-          if (away > 5.5 && rng.next() < 0.3 * prof.tackleRate * dt) Act.startTackle(m, p, true);
+          if (away > 6.0 && rng.next() < 0.22 * prof.tackleRate * dt) Act.startTackle(m, p, true);
         }
       }
     }

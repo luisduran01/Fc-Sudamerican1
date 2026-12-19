@@ -275,6 +275,10 @@ export class Input {
     this._rsActive = false;
     this._rsSkill = false;
     this._prevRawPad = new Uint8Array(20);
+    this._menuPadPrev = new Uint8Array(20);
+    this._menuPadFresh = false;
+    this._menuNavDir = null;
+    this._menuNavNextAt = 0;
     this._lastPadPoll = -1;
     this._focusedAt = typeof performance !== 'undefined' ? performance.now() : 0;
     this.listeners = [];
@@ -601,6 +605,79 @@ export class Input {
         this.releasedQ.add(a);
       }
     }
+  }
+
+  /** Resincroniza el mando al abrir un menú para evitar pulsaciones fantasma. */
+  resetMenuPad() {
+    this._menuPadFresh = true;
+    this._menuNavDir = null;
+    this._menuNavNextAt = 0;
+  }
+
+  /**
+   * Navegación global de menús con mando: cruceta / stick izquierdo con repetición
+   * y botones A(confirm), B(back), X(alt), Y/△(special), LB/RB(prevTab/nextTab), Start(start).
+   */
+  pollMenuNav(now) {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads || this.padListener) return null;
+    const gp = this.getActiveGamepad();
+    if (!gp || !gp.buttons) {
+      this._menuNavDir = null;
+      return null;
+    }
+    const ts = typeof now === 'number' && Number.isFinite(now)
+      ? now
+      : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const pressed = (i) => {
+      const b = gp.buttons[i];
+      return !!(b && (b.pressed || b.value > 0.45));
+    };
+    if (this._menuPadFresh) {
+      for (let i = 0; i < gp.buttons.length && i < this._menuPadPrev.length; i++) {
+        this._menuPadPrev[i] = pressed(i) ? 1 : 0;
+      }
+      this._menuPadFresh = false;
+      this._menuNavDir = null;
+      return null;
+    }
+    const edges = [];
+    for (let i = 0; i < gp.buttons.length && i < this._menuPadPrev.length; i++) {
+      const d = pressed(i) ? 1 : 0;
+      if (d && !this._menuPadPrev[i]) edges.push(i);
+      this._menuPadPrev[i] = d;
+    }
+    if (edges.length) this.padUsing = true;
+    if (edges.includes(0)) return 'confirm';
+    if (edges.includes(1)) return 'back';
+    if (edges.includes(3)) return 'special';
+    if (edges.includes(2)) return 'alt';
+    if (edges.includes(4)) return 'prevTab';
+    if (edges.includes(5)) return 'nextTab';
+    if (edges.includes(9)) return 'start';
+
+    const ax = gp.axes[0] || 0;
+    const az = gp.axes[1] || 0;
+    let dir = null;
+    if (pressed(12) || az < -0.48) dir = 'up';
+    else if (pressed(13) || az > 0.48) dir = 'down';
+    else if (pressed(14) || ax < -0.48) dir = 'left';
+    else if (pressed(15) || ax > 0.48) dir = 'right';
+
+    if (!dir) {
+      this._menuNavDir = null;
+      return null;
+    }
+    this.padUsing = true;
+    if (dir !== this._menuNavDir) {
+      this._menuNavDir = dir;
+      this._menuNavNextAt = ts + 320;
+      return dir;
+    }
+    if (ts >= this._menuNavNextAt) {
+      this._menuNavNextAt = ts + 120;
+      return dir;
+    }
+    return null;
   }
 
   reset() {

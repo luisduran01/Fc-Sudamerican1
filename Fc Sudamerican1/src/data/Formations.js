@@ -86,7 +86,7 @@ export const FORMATIONS = {
 export const FORMATION_NAMES = Object.keys(FORMATIONS);
 
 // Qué posiciones naturales pueden ocupar cada rol, por orden de preferencia.
-const COMPAT = {
+export const COMPAT = {
   GK: ['GK'],
   CB: ['CB', 'CDM', 'RB', 'LB'],
   LB: ['LB', 'RB', 'LM', 'CB'],
@@ -167,4 +167,34 @@ export function pickLineup(squad, formationName, preferredIds = null) {
     }
   });
   return out;
+}
+
+/**
+ * Recomienda el mejor suplente disponible para sustituir a un titular,
+ * priorizando exactamente la misma posición y luego roles compatibles por media.
+ */
+export function findBestSubstitute(starter, bench) {
+  if (!starter || !Array.isArray(bench) || !bench.length) return null;
+  const targetPos = starter.pos || 'CM';
+  const isGK = targetPos === 'GK';
+  const samePos = bench
+    .filter((b) => b && b.pos === targetPos)
+    .sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+  if (samePos.length) return samePos[0];
+
+  const order = COMPAT[targetPos] || [targetPos];
+  for (const pos of order) {
+    if (pos === targetPos) continue;
+    if (isGK && pos !== 'GK') continue;
+    if (!isGK && pos === 'GK') continue;
+    const matches = bench
+      .filter((b) => b && b.pos === pos)
+      .sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+    if (matches.length) return matches[0];
+  }
+
+  const fallback = bench
+    .filter((b) => b && (b.pos === 'GK') === isGK)
+    .sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+  return fallback[0] || bench[0] || null;
 }

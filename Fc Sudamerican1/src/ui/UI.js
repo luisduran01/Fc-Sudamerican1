@@ -6,7 +6,7 @@ import {
   CUSTOM_CLUB_DEFAULT, sanitizeCustomClub, buildCustomClubTeam, syncCustomClub,
 } from '../data/TeamsData.js';
 import { TURF_CONDITIONS } from '../core/Config.js';
-import { FORMATIONS, FORMATION_NAMES, pickLineup } from '../data/Formations.js';
+import { FORMATIONS, FORMATION_NAMES, pickLineup, findBestSubstitute } from '../data/Formations.js';
 import { MENTALITIES, SLIDERS, DIFFICULTIES, DIFFICULTY_ORDER, tacticsFromStyle, presetForMentality } from '../match/Tactics.js';
 import {
   CONTROLS_HELP,
@@ -182,10 +182,29 @@ export class UI {
     const up = k === 'ArrowUp' || k === 'KeyW', down = k === 'ArrowDown' || k === 'KeyS';
     const left = k === 'ArrowLeft' || k === 'KeyA', right = k === 'ArrowRight' || k === 'KeyD';
     if (this.actions.any && !e.repeat && k !== 'F11' && k !== 'F12' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); this.run('any'); return; }
-    if (up || down) {
+    if (up || down || left || right) {
+      const dir = up ? 'up' : down ? 'down' : left ? 'left' : 'right';
+      if (this.navigate(dir)) e.preventDefault();
+    } else if (k === 'Enter' || k === 'Space') {
       e.preventDefault();
-      if (!list.length) return;
+      if (cur && cur.dataset.act) { this.run(cur.dataset.act, cur.dataset.player || cur.dataset.arg, cur); }
+      else this.run('enter');
+    } else if (k === 'KeyY' && !e.repeat && this.actions['quick-sub']) {
+      e.preventDefault();
+      this.run('quick-sub', undefined, cur);
+    } else if (k === 'Escape' || k === 'Backspace') {
+      if (this.back) { e.preventDefault(); this.game.audio.ui('back'); this.back(); }
+    }
+  }
+
+  navigate(dir) {
+    const list = this.navs();
+    const cur = list[this.focusIdx];
+    if (!list.length) return false;
+    const up = dir === 'up', down = dir === 'down', left = dir === 'left', right = dir === 'right';
+    if (up || down) {
       const r = cur ? cur.getBoundingClientRect() : null;
+      if (!r) { this.focus(0); return true; }
       let best = -1, bs = 1e9;
       list.forEach((n, i) => {
         if (n === cur) return;
@@ -196,29 +215,82 @@ export class UI {
         const s = Math.abs(dy) + dx * 0.6;
         if (s < bs) { bs = s; best = i; }
       });
-      if (best >= 0) this.focus(best);
-    } else if (left || right) {
-      if (!cur) return;
-      const adj = cur.dataset.adj;
-      if (adj) { e.preventDefault(); this.run(adj, right ? 1 : -1, cur); this.game.audio.ui('move'); return; }
-      const r = cur.getBoundingClientRect();
-      let best = -1, bs = 1e9;
-      list.forEach((n, i) => {
-        if (n === cur) return;
-        const q = n.getBoundingClientRect();
-        const dx = (q.left + q.width / 2) - (r.left + r.width / 2);
-        if ((right && dx <= 4) || (left && dx >= -4)) return;
-        const dy = Math.abs((q.top + q.height / 2) - (r.top + r.height / 2));
-        const s = Math.abs(dx) + dy * 2.5;
-        if (s < bs) { bs = s; best = i; }
-      });
-      if (best >= 0) { e.preventDefault(); this.focus(best); }
-    } else if (k === 'Enter' || k === 'Space') {
-      e.preventDefault();
-      if (cur && cur.dataset.act) { this.run(cur.dataset.act, cur.dataset.arg, cur); }
-      else this.run('enter');
-    } else if (k === 'Escape' || k === 'Backspace') {
-      if (this.back) { e.preventDefault(); this.game.audio.ui('back'); this.back(); }
+      if (best >= 0) { this.focus(best); return true; }
+      return false;
+    }
+    if (!cur) { this.focus(0); return true; }
+    const adj = cur.dataset.adj;
+    if (adj) { this.run(adj, right ? 1 : -1, cur); this.game.audio.ui('move'); return true; }
+    const r = cur.getBoundingClientRect();
+    let best = -1, bs = 1e9;
+    list.forEach((n, i) => {
+      if (n === cur) return;
+      const q = n.getBoundingClientRect();
+      const dx = (q.left + q.width / 2) - (r.left + r.width / 2);
+      if ((right && dx <= 4) || (left && dx >= -4)) return;
+      const dy = Math.abs((q.top + q.height / 2) - (r.top + r.height / 2));
+      const s = Math.abs(dx) + dy * 2.5;
+      if (s < bs) { bs = s; best = i; }
+    });
+    if (best >= 0) { this.focus(best); return true; }
+    return false;
+  }
+
+  onGamepad(nav) {
+    if (!this.screen || this.rebinding || this.rebindingPad) return;
+    if (this.actions.any) {
+      if (nav === 'confirm' || nav === 'start' || nav === 'special' || nav === 'alt') {
+        this.run('any');
+      }
+      return;
+    }
+    const list = this.navs();
+    const cur = list[this.focusIdx];
+    if (nav === 'up' || nav === 'down' || nav === 'left' || nav === 'right') {
+      this.navigate(nav);
+    } else if (nav === 'confirm') {
+      if (cur && cur.dataset.act && !cur.disabled) {
+        this.run(cur.dataset.act, cur.dataset.player || cur.dataset.arg, cur);
+      } else {
+        this.run('enter');
+      }
+    } else if (nav === 'start') {
+      if (this.screen === 'pause' && this.actions.resume) this.run('resume');
+      else if (this.actions.done) this.run('done');
+      else if (this.actions.start) this.run('start');
+      else if (cur && cur.dataset.act && !cur.disabled) {
+        this.run(cur.dataset.act, cur.dataset.player || cur.dataset.arg, cur);
+      } else this.run('enter');
+    } else if (nav === 'back') {
+      if (this.back) {
+        this.game.audio.ui('back');
+        this.back();
+      }
+    } else if (nav === 'special') {
+      if (this.actions['quick-sub']) this.run('quick-sub', undefined, cur);
+      else if (this.actions.special) this.run('special', undefined, cur);
+    } else if (nav === 'alt') {
+      if (this.actions['reset-xi']) this.run('reset-xi');
+      else if (this.actions.alt) this.run('alt', undefined, cur);
+    } else if (nav === 'prevTab' || nav === 'nextTab') {
+      const dir = nav === 'nextTab' ? 1 : -1;
+      if (cur && cur.dataset.adj) {
+        this.run(cur.dataset.adj, dir, cur);
+        this.game.audio.ui('move');
+        return;
+      }
+      const tabActive = this.root.querySelector('.tab.on, .league-tab.on, .ltab.on, .mode-tab.on, [data-act="tab"].on, [data-act="league"].on');
+      if (tabActive && tabActive.parentElement) {
+        const siblings = Array.from(tabActive.parentElement.querySelectorAll('[data-act]'));
+        const idx = siblings.indexOf(tabActive);
+        if (idx >= 0 && siblings.length > 1) {
+          const next = siblings[(idx + dir + siblings.length) % siblings.length];
+          this.run(next.dataset.act, next.dataset.player || next.dataset.arg, next);
+          this.game.audio.ui('move');
+          return;
+        }
+      }
+      this.navigate(dir > 0 ? 'right' : 'left');
     }
   }
 
@@ -259,8 +331,8 @@ export class UI {
         <h1>FC<br><em>SUDAMERICAN1</em></h1>
         <div class="logo-line"></div>
       </div>
-      <button class="press" data-act="any">PULSA CUALQUIER TECLA PARA EMPEZAR</button>
-      <p class="splash-note">Se juega con teclado. Recomendado: pantalla completa y sonido activado.</p>
+      <button class="press" data-act="any">PULSA CUALQUIER TECLA O BOTÓN PARA EMPEZAR</button>
+      <p class="splash-note">Compatible con teclado y mando completo. Recomendado: pantalla completa y sonido activado.</p>
     `, { any: () => this.game.enterMenu() });
   }
 
@@ -1194,7 +1266,7 @@ export class UI {
         const x = 50 + w * 40;
         const selected = this.state.tacSelected === e.player.id;
         const swapReady = !!this.state.tacBenchSel;
-        return `<div class="tok${gk ? ' gk' : ''}${selected ? ' selected' : ''}${swapReady ? ' swap-ready' : ''}" data-act="select-player" data-player="${esc(e.player.id)}" style="left:${x}%;top:${y}%;--c:${gk ? '#f2e94e' : k.shirt};--n:${gk ? '#1a1a1a' : k.num}">
+        return `<div class="tok${gk ? ' gk' : ''}${selected ? ' selected' : ''}${swapReady ? ' swap-ready' : ''}" data-nav data-act="select-player" data-player="${esc(e.player.id)}" style="left:${x}%;top:${y}%;--c:${gk ? '#f2e94e' : k.shirt};--n:${gk ? '#1a1a1a' : k.num}">
           <b>${e.player.number}</b><span>${esc(e.player.short)}</span><em>${POS_LABEL[e.slot.role] || e.player.pos} · ${e.player.ovr}</em></div>`;
       }).join('')}
     </div></div>`;
@@ -1215,6 +1287,7 @@ export class UI {
       this._tacCustomSave = null;
       this.state.tacSelected = null;
       this.state.tacBenchSel = null;
+      this.state.tacBenchRec = null;
       this.state.tacMsg = null;
       if (this._tacRet) this._tacRet();
       else this.pause();
@@ -1239,6 +1312,7 @@ export class UI {
       g.save.saveTactics(team.id, tac);
       this.state.tacSelected = null;
       this.state.tacBenchSel = null;
+      this.state.tacBenchRec = null;
       this.state.tacMsg = null;
       if (inMatch) {
         if (g.networkMode) g.network.sendTactics(tac);
@@ -1283,6 +1357,7 @@ export class UI {
         }
         this.state.tacSelected = null;
         this.state.tacBenchSel = null;
+        this.state.tacBenchRec = null;
         redraw();
         return;
       }
@@ -1302,6 +1377,7 @@ export class UI {
       }
       this.state.tacSelected = null;
       this.state.tacBenchSel = null;
+      this.state.tacBenchRec = null;
       this.state.tacMsg = `Cambio guardado: sale ${outPlayer.short} · entra ${inPlayer.short}`;
       g.audio.ui('ok');
       redraw();
@@ -1319,6 +1395,7 @@ export class UI {
       }
       this.state.tacSelected = null;
       this.state.tacBenchSel = null;
+      this.state.tacBenchRec = null;
       redraw();
     };
     const ment = MENTALITIES.find((m) => m.id === tac.mentality) || MENTALITIES[2];
@@ -1332,13 +1409,14 @@ export class UI {
     };
     const starterSelObj = this.state.tacSelected ? activeLineup.find((e) => e.player.id === this.state.tacSelected)?.player : null;
     const benchSelObj = this.state.tacBenchSel ? benchList.find((b) => b.id === this.state.tacBenchSel) : null;
+    const recBenchId = starterSelObj ? (this.state.tacBenchRec || findBestSubstitute(starterSelObj, benchList)?.id || null) : null;
     const benchHint = this.state.tacMsg
       ? this.state.tacMsg
       : starterSelObj
-        ? `Seleccionado ${starterSelObj.short} (#${starterSelObj.number}): elige un suplente para cambiarlo.`
+        ? `Seleccionado ${starterSelObj.short} (#${starterSelObj.number}): pulsa △ / Y para recomendar su reemplazo.`
         : benchSelObj
-          ? `Seleccionado ${benchSelObj.short} (#${benchSelObj.number}): haz clic en un titular del campo.`
-          : 'Elige un titular y un suplente para intercambiarlos.';
+          ? `Seleccionado ${benchSelObj.short} (#${benchSelObj.number}): elige un titular en el campo.`
+          : 'Elige un titular y pulsa △ / Y para recomendar el mejor suplente de su posición.';
     const k = team.home;
     const hasCustomLineup = !inMatch && Array.isArray(tac.lineupIds) && tac.lineupIds.length > 0;
     const benchDisabled = inMatch && subsLeft <= 0;
@@ -1378,6 +1456,7 @@ export class UI {
               <span class="bench-note${this.state.tacMsg ? ' ok' : ''}">${esc(benchHint)}</span>
             </div>
             <div class="bench-meta">
+              ${starterSelObj && !benchDisabled && recBenchId ? `<button type="button" class="tac-quick-sub" data-nav data-act="quick-sub">△ CAMBIO RÁPIDO</button>` : ''}
               ${inMatch ? `<span class="bench-subs${subsLeft <= 0 ? ' empty' : ''}">CAMBIOS: ${subsLeft} / ${tObj.maxSubs}</span>` : ''}
               ${hasCustomLineup ? `<button type="button" class="tac-reset" data-nav data-act="reset-xi">RESTABLECER XI</button>` : ''}
             </div>
@@ -1386,16 +1465,17 @@ export class UI {
             ${benchList.length ? benchList.map((b) => {
               const isGk = b.pos === 'GK';
               const isSel = this.state.tacBenchSel === b.id;
-              return `<button type="button" class="bench-card${isGk ? ' gk' : ''}${isSel ? ' selected' : ''}${starterSelObj && !benchDisabled ? ' swap-ready' : ''}" data-nav data-act="select-bench" data-player="${esc(b.id)}" ${benchDisabled ? 'disabled' : ''}>
+              const isRec = !!(starterSelObj && recBenchId === b.id);
+              return `<button type="button" class="bench-card${isGk ? ' gk' : ''}${isSel ? ' selected' : ''}${isRec ? ' recommended' : ''}${starterSelObj && !benchDisabled ? ' swap-ready' : ''}" data-nav data-act="select-bench" data-player="${esc(b.id)}" ${benchDisabled ? 'disabled' : ''}>
                 <span class="bc-num" style="--c:${isGk ? '#f2e94e' : k.shirt};--n:${isGk ? '#1a1a1a' : k.num}">${b.number}</span>
-                <span class="bc-info"><b>${esc(b.short)}</b><small>${esc(POS_LABEL[b.pos] || b.pos)} · GRAL ${b.ovr}</small></span>
-                <em class="bc-tag">${isSel ? 'ELEGIDO' : starterSelObj ? '⇄' : b.ovr}</em>
+                <span class="bc-info"><b>${esc(b.short)}</b><small>${esc(POS_LABEL[b.pos] || b.pos)} · GRAL ${b.ovr}</small>${isRec ? '<span class="bc-rec">△ RECOMENDADO</span>' : ''}</span>
+                <em class="bc-tag">${isSel ? 'ELEGIDO' : isRec ? '△ ⇄' : starterSelObj ? '⇄' : b.ovr}</em>
               </button>`;
             }).join('') : `<p class="mute sm">No hay más jugadores disponibles en el banquillo.</p>`}
           </div>
         </div>
       </div>
-      ${this.hint([['↑ ↓', 'Moverse'], ['← →', 'Ajustar'], ['ENTER', 'Elegir / Cambiar'], ['ESC', 'Volver']])}
+      ${this.hint([['↑↓←→ / Stick', 'Moverse'], ['A / ENTER', 'Elegir / Cambiar'], ['△ / Y', 'Recomendar cambio'], ['B / ESC', 'Volver']])}
     `, {
       form: (f) => setFormation(f),
       cap: (d) => cycRole('captainId', d),
@@ -1414,6 +1494,7 @@ export class UI {
           return;
         }
         this.state.tacMsg = null;
+        this.state.tacBenchRec = null;
         this.state.tacSelected = this.state.tacSelected === id ? null : id;
         redraw();
       },
@@ -1424,13 +1505,58 @@ export class UI {
           return;
         }
         this.state.tacMsg = null;
+        this.state.tacBenchRec = null;
         this.state.tacBenchSel = this.state.tacBenchSel === id ? null : id;
         redraw();
+      },
+      'quick-sub': (_arg, el) => {
+        if (benchDisabled) {
+          this.state.tacMsg = 'No quedan sustituciones disponibles en este partido.';
+          g.audio.ui('move');
+          redraw();
+          return;
+        }
+        const focusedEl = el && el.classList && el.classList.contains('tok') ? el : this.navs()[this.focusIdx];
+        const focusedStarterId = focusedEl && focusedEl.classList && focusedEl.classList.contains('tok')
+          ? focusedEl.dataset.player
+          : null;
+        const targetId = focusedStarterId || this.state.tacSelected || (activeLineup[0] && activeLineup[0].player.id);
+        if (!targetId) return;
+        const starterEntry = activeLineup.find((e) => e.player.id === targetId);
+        if (!starterEntry) return;
+        // Segunda pulsación de △ sobre la recomendación ya resaltada: ejecuta el cambio al instante.
+        if (this.state.tacSelected === targetId && this.state.tacBenchRec && this.state.tacBenchSel === this.state.tacBenchRec) {
+          doSwap(targetId, this.state.tacBenchSel);
+          return;
+        }
+        const rec = findBestSubstitute(starterEntry.player, benchList);
+        if (!rec) {
+          this.state.tacMsg = 'No hay suplentes compatibles disponibles en la banca.';
+          g.audio.ui('move');
+          redraw();
+          return;
+        }
+        this.state.tacSelected = targetId;
+        this.state.tacBenchSel = rec.id;
+        this.state.tacBenchRec = rec.id;
+        const exactMatch = rec.pos === starterEntry.player.pos;
+        const posLabel = POS_LABEL[rec.pos] || rec.pos;
+        this.state.tacMsg = exactMatch
+          ? `△ Recomendado misma posición (${posLabel}): ${rec.short} (${rec.ovr} GRAL) — Pulsa △ o A para cambiar`
+          : `△ Recomendado compatible (${posLabel}): ${rec.short} (${rec.ovr} GRAL) — Pulsa △ o A para cambiar`;
+        g.audio.ui('move');
+        redraw();
+        const recCard = this.root.querySelector(`.bench-card[data-player="${rec.id}"]`);
+        if (recCard) {
+          const ri = this.navs().indexOf(recCard);
+          if (ri >= 0) this.focus(ri, true);
+        }
       },
       'reset-xi': () => {
         tac.lineupIds = null;
         this.state.tacSelected = null;
         this.state.tacBenchSel = null;
+        this.state.tacBenchRec = null;
         this.state.tacMsg = 'Once titular restablecido al equipo recomendado.';
         g.audio.ui('ok');
         redraw();
@@ -1456,7 +1582,7 @@ export class UI {
       },
       done,
       ...Object.fromEntries(SLIDERS.map((s) => [`sl:${s.key}`, (d) => { tac[s.key] = clamp(Math.round((tac[s.key] + Number(d) * 0.1) * 10) / 10, 0, 1); redraw(); }])),
-    }, () => { this.state.tacSelected = null; this.state.tacBenchSel = null; this.state.tacMsg = null; if (inMatch || cTeam) leave(); else this.teams(); }, true);
+    }, () => { this.state.tacSelected = null; this.state.tacBenchSel = null; this.state.tacBenchRec = null; this.state.tacMsg = null; if (inMatch || cTeam) leave(); else this.teams(); }, true);
   }
 
   // -------------------------------------------------------- Ajustes de partido

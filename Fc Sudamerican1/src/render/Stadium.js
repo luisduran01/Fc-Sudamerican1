@@ -6,7 +6,7 @@ import { PITCH } from '../core/Config.js';
 import { RNG, hexToRgb } from '../core/MathUtils.js';
 import * as M from './Mat4.js';
 import { MeshBuilder, crowdPerson, billboardQuad, unitStreak } from './Geo.js';
-import { pitchTexture, netTexture, seatsTexture, adsTexture, glowTexture, drawScoreboard } from './Textures.js';
+import { pitchTexture, netTexture, seatsTexture, adsTexture, glowTexture, beamTexture, drawScoreboard } from './Textures.js';
 import { GoalNetXPBD, CornerFlagCloth } from './Cloth.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, GOAL_D, MARGIN_X, MARGIN_Z } = PITCH;
@@ -376,7 +376,7 @@ export function buildStadium(r, scene, opts) {
     b.box(cx - 5.2, 1.0, z0, 0.1, 2.0, 2.0);
     b.box(cx + 5.2, 1.0, z0, 0.1, 2.0, 2.0);
     // Marquesina translúcida y faldón con los colores del equipo.
-    b.color(kc[0] * 0.55 + 0.35, kc[1] * 0.55 + 0.35, kc[2] * 0.55 + 0.35, 0.92);
+    b.color(kc[0] * 0.55 + 0.35, kc[1] * 0.55 + 0.35, kc[2] * 0.55 + 0.35, 1);
     b.quad([cx - 5.2, 2.0, z0 - 0.95], [cx - 5.2, 1.75, z0 + 1.05], [cx + 5.2, 1.75, z0 + 1.05], [cx + 5.2, 2.0, z0 - 0.95]);
     b.color(kc[0], kc[1], kc[2]);
     b.box(cx, 0.42, z0 - 1.05, 10.5, 0.18, 0.12);
@@ -563,29 +563,29 @@ export function buildStadium(r, scene, opts) {
     out.glow = { batch: glow, pos: [[-83, 44, -66], [83, 44, -66], [-83, 44, 66], [83, 44, 66]] };
     scene.add({ geo: qg, batch: glow, mat: { map: r.texture(glowTexture()), blend: 'add', unlit: true, noShadow: true, doubleSided: true } });
 
-    // Halos cálidos sobre el césped para que los focos también se perciban
-    // como iluminación del campo, no solo como luminarias en las torres.
+    // Halos cálidos suaves sobre el césped (aCol.a es máscara de tinte, la opacidad real va en mat.alpha).
     const pool = new MeshBuilder();
     const poolTex = r.texture(glowTexture());
     for (const [x, z] of [[-42, -31], [42, -31], [-42, 31], [42, 31]]) {
-      pool.color(1, 0.92, 0.72, 0.24);
+      pool.color(1, 0.92, 0.72, 0);
       pool.quad([x - 27, 0.018, z + 27], [x + 27, 0.018, z + 27], [x + 27, 0.018, z - 27], [x - 27, 0.018, z - 27]);
     }
-    scene.add({ geo: pool.build(r), mat: { map: poolTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.82 } });
+    scene.add({ geo: pool.build(r), mat: { map: poolTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.12, offset: true } });
 
-    // Haces volumétricos suaves desde las torres hacia el campo (omitidos en calidad baja)
+    // Haces volumétricos degradados y sutiles desde las torres (omitidos en calidad baja)
     if (quality >= 0.55) {
       const beams = new MeshBuilder();
+      const beamTex = r.texture(beamTexture());
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
           const tx = sx * 83, ty = 43.5, tz = sz * 66;
           const bx = sx * 24, bz = sz * 18;
-          beams.color(1, 0.96, 0.84, 0.055);
+          beams.color(1, 0.96, 0.84, 0);
           beams.quad([tx - 3.2, ty, tz], [tx + 3.2, ty, tz], [bx + 18, 0.5, bz], [bx - 18, 0.5, bz]);
           beams.quad([tx, ty, tz - 3.2], [tx, ty, tz + 3.2], [bx, 0.5, bz + 16], [bx, 0.5, bz - 16]);
         }
       }
-      scene.add({ geo: beams.build(r), mat: { blend: 'add', unlit: true, noShadow: true, doubleSided: true } });
+      scene.add({ geo: beams.build(r), mat: { map: beamTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, alpha: 0.085 } });
     }
   }
   return out;
@@ -606,7 +606,7 @@ export function updateGlow(out, cam) {
     m[4] = v[1]; m[5] = v[5]; m[6] = v[9]; m[7] = 0;
     m[8] = v[2]; m[9] = v[6]; m[10] = v[10]; m[11] = 0;
     m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; m[15] = 1;
-    M.scale(m, m, 46, 46, 1);
-    b.push(m, 1, 0.97, 0.88, 0.9);
+    M.scale(m, m, 36, 36, 1);
+    b.push(m, 1, 0.97, 0.88, 0.55);
   }
 }

@@ -155,6 +155,17 @@ export class MatchView {
     this.burstActive = 0;
     this.netActiveT = 0;
 
+    // Flecha luminosa de dirección de pase y tiro (asset pass_direction_arrow sobre negro puro)
+    const aimTex = r.loadImageTexture('/src/assets/images/pass_direction_arrow_1797718171071.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.aimBatch = r.batch(this.quadGeo, 6);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.aimBatch,
+      mat: { map: aimTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -386,6 +397,7 @@ export class MatchView {
     fig.begin();
     this.blobs.reset();
     this.marks.reset();
+    this.aimBatch.reset();
     this.bills.reset();
     this.puBatch.reset();
     const night = this.env.night;
@@ -634,11 +646,25 @@ export class MatchView {
       }
       const drawAim = (a, color) => {
         if (!a) return;
-        const len = 2.2 + (a.power || 0) * 4.5;
-        M.fromTranslation(T, a.x + Math.cos(a.angle) * (len / 2 + 0.7), 0.025, a.z + Math.sin(a.angle) * (len / 2 + 0.7));
+        const pwr = clamp(a.power || 0, 0, 1);
+        const len = 3.1 + pwr * 5.2;
+        const wid = 1.65 + pwr * 0.55;
+        const pulse = 0.88 + Math.sin(time * 12) * 0.12;
+        // Tintado sutil para preservar el degradado cian/blanco/dorado original del asset
+        const cr = lerp(1, color[0], 0.25);
+        const cg = lerp(1, color[1], 0.22);
+        const cb = lerp(1, color[2], 0.25);
+        const cx = a.x + Math.cos(a.angle) * (len * 0.52 + 0.55);
+        const cz = a.z + Math.sin(a.angle) * (len * 0.52 + 0.55);
+        M.fromTranslation(T, cx, 0.032, cz);
         M.rotateY(T, T, -a.angle);
-        M.scale(T, T, len, 1, 1.1);
-        this.marks.push(T, color[0], color[1], color[2], 0.85, 0.25, 0, 0.25, 1);
+        M.scale(T, T, len, 1, wid);
+        this.aimBatch.push(T, cr, cg, cb, 0.96 * pulse, 0.28, 0.28, 0.53, 0.44);
+        // Eco de profundidad más suave para reforzar legibilidad en césped soleado o nocturno
+        M.fromTranslation(T, cx + Math.cos(a.angle) * 0.22, 0.028, cz + Math.sin(a.angle) * 0.22);
+        M.rotateY(T, T, -a.angle);
+        M.scale(T, T, len * 1.04, 1, wid * 1.18);
+        this.aimBatch.push(T, cr * 0.55, cg * 0.65, cb * 0.85, 0.42 * pulse, 0.28, 0.28, 0.53, 0.44);
       };
       drawAim(overlay.aim, mc);
       drawAim(overlay.aim2, mc2);

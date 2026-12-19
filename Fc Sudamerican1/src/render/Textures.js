@@ -442,6 +442,30 @@ export function glowTexture() {
   return c;
 }
 
+export function beamTexture() {
+  const c = canvas(128, 128), x = c.getContext('2d');
+  x.clearRect(0, 0, 128, 128);
+  // Con UNPACK_FLIP_Y_WEBGL=true: y=128 corresponde a v=0 (torre) y y=0 a v=1 (césped)
+  const gv = x.createLinearGradient(0, 128, 0, 0);
+  gv.addColorStop(0, 'rgba(255,255,255,0.95)');
+  gv.addColorStop(0.28, 'rgba(255,255,255,0.48)');
+  gv.addColorStop(0.72, 'rgba(255,255,255,0.12)');
+  gv.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gv;
+  x.fillRect(0, 0, 128, 128);
+  x.globalCompositeOperation = 'destination-in';
+  const gh = x.createLinearGradient(0, 0, 128, 0);
+  gh.addColorStop(0, 'rgba(255,255,255,0)');
+  gh.addColorStop(0.25, 'rgba(255,255,255,0.65)');
+  gh.addColorStop(0.5, 'rgba(255,255,255,1)');
+  gh.addColorStop(0.75, 'rgba(255,255,255,0.65)');
+  gh.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gh;
+  x.fillRect(0, 0, 128, 128);
+  x.globalCompositeOperation = 'source-over';
+  return c;
+}
+
 /** Atlas de marcadores de césped: anillo de selección, flecha, anillo fino y triángulo. */
 export function markersTexture() {
   const c = canvas(512, 128), x = c.getContext('2d');

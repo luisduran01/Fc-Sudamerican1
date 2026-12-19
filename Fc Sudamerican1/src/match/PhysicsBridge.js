@@ -923,9 +923,9 @@ function jsSolveGkSavePro(gkPosZ, gkRating, gkReachMul, baseReact, ballX, ballY,
 }
 
 function jsSolveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, out) {
-  const reach = (slide ? 1.48 : 1.14) * (shotBlock ? 1.22 : hook ? 1.08 : 1) * (approachCos < 0.25 ? 0.74 : approachCos > 0.78 ? 1.06 : 0.92);
+  const reach = (slide ? 1.48 : 1.14) * (shotBlock ? 1.06 : hook ? 1.08 : 1) * (approachCos < 0.25 ? 0.74 : approachCos > 0.78 ? 1.06 : 0.92);
   let prob = 0.56 + (defRating - attDrib) * 0.006 + (defStr - attStr) * 0.002;
-  prob += (ballFirst ? 0.16 : -0.12) + approachCos * 0.08 + (hook ? 0.08 : 0) + (shotBlock ? 0.14 : 0);
+  prob += (ballFirst ? 0.16 : -0.12) + approachCos * 0.08 + (hook ? 0.08 : 0) + (shotBlock ? 0.06 : 0);
   prob *= tackleQuality;
   if (behind) prob -= 0.22;
   if (attShield) prob -= 0.16 + (attStr - defStr) * 0.004;

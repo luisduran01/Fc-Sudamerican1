@@ -1635,8 +1635,21 @@ export class Game {
       }
     }
     if (this.trailGoldT > 0) this.trailGoldT = Math.max(0, this.trailGoldT - dt);
+    const uiOpen = !!(this.ui && this.ui.visible);
     this.input.pollGamepad();
-    if (this.input2) this.input2.pollGamepad();
+    if (!uiOpen) {
+      this._uiWasOpen = false;
+      if (this.input2) this.input2.pollGamepad();
+    } else {
+      if (!this._uiWasOpen) {
+        this._uiWasOpen = true;
+        if (this.input.resetMenuPad) this.input.resetMenuPad();
+      }
+      if (!this.input.padListener && this.input.pollMenuNav) {
+        const nav = this.input.pollMenuNav(now);
+        if (nav && this.ui.onGamepad) this.ui.onGamepad(nav);
+      }
+    }
     this.governor(dt);
     try {
       if (this.mode === 'match') this.frameMatch(dt);
