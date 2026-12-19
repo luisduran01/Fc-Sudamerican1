@@ -34,6 +34,7 @@ export const DEFAULT_KEYMAP = {
   Digit9: 'emote3',
   Digit0: 'emote4',
   KeyM: 'coachCheer',
+  KeyL: 'lockPlayer',
   KeyN: 'resetDrill',
   KeyY: 'slowmo',
   Escape: 'pause', KeyP: 'pause',

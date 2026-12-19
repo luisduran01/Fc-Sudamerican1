@@ -173,10 +173,24 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   return true;
 }
 
-function startKick(p, anim, windup, total, angle, fn, animVar = 0) {
+function startKick(p, anim, windup, total, angle, fn, animVar = 0, meta = null) {
   p.setState('kick', total, anim, animVar);
   p.kickAngle = angle;
-  p.pending = { at: windup, fn };
+  p.pending = { at: windup, windup, fn, isShot: !!(meta && meta.isShot), timedQuality: null, timedDone: false };
+}
+
+/** Aplica Disparo Con Tiempo (Timing Verde/Amarillo/Rojo) durante la fase de armado. */
+export function applyTimedFinish(match, p) {
+  if (!p || p.state !== 'kick' || !p.pending || !p.pending.isShot || p.pending.timedDone) return null;
+  const w = Math.max(0.06, p.pending.windup || p.pending.at || 0.14);
+  const prog = p.stateT / w;
+  p.pending.timedDone = true;
+  let grade = 'yellow';
+  if (prog >= 0.32 && prog <= 0.92) grade = 'green';
+  else if (prog < 0.2) grade = 'red';
+  p.pending.timedQuality = grade;
+  match.emit('timedFinish', { player: p, team: p.team, grade, prog: Math.round(prog * 100) / 100 });
+  return grade;
 }
 
 function rotate(v, a) {
@@ -192,9 +206,10 @@ function rotate(v, a) {
 export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
   const hasDir = dirx !== 0 || dirz !== 0;
   if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
-  const maxAng = opts.maxAng ?? (hasDir ? 1.24 : 1.95);
-  const pref = opts.pref ?? 7.5 + power * 30;
-  const min = opts.min ?? (hasDir ? 1.6 : 2.2), max = opts.max ?? 54;
+  const maxAng = opts.maxAng ?? (hasDir ? 0.96 : 1.95);
+  const useClosest = opts.preferClosest !== undefined ? opts.preferClosest : (opts.pref == null);
+  const pref = opts.pref ?? (useClosest ? 0 : 7.5 + power * 30);
+  const min = opts.min ?? (hasDir ? 1.4 : 2.2), max = opts.max ?? 54;
   const a0 = Math.atan2(dirz, dirx);
   let best = null, bs = 1e9;
   const mates = p.team.players;
@@ -208,12 +223,22 @@ export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
     const ang = Math.abs(angDiff(a0, angTo));
     if (ang > maxAng) continue;
     const runAlong = t.vx * Math.cos(angTo) + t.vz * Math.sin(angTo);
-    let s = ang * 1.42 + Math.abs(d - pref) / 36;
-    if (t.isGK) s += 0.34;
-    if (runAlong > 2.2) s -= 0.14;
-    if (t.ai && t.ai.runMode === 'run') s -= 0.12;
-    // Asistencia: entre dos opciones parecidas, mejor la que tiene la línea limpia
-    if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.45;
+    let s;
+    if (useClosest) {
+      // Dirección primero + compañero más cercano en esa dirección
+      const distW = power > 0.78 ? d / 26 : d / 14;
+      s = ang * 1.18 + distW;
+      if (t.isGK) s += 0.28;
+      if (runAlong > 2.4) s -= 0.06;
+      if (t.ai && t.ai.runMode === 'run') s -= 0.05;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.14;
+    } else {
+      s = ang * 1.38 + Math.abs(d - pref) / 30;
+      if (t.isGK) s += 0.32;
+      if (runAlong > 2.2) s -= 0.12;
+      if (t.ai && t.ai.runMode === 'run') s -= 0.1;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.36;
+    }
     if (s < bs) { bs = s; best = t; }
   }
   return best;
@@ -241,14 +266,16 @@ export function findThroughTarget(match, p, dirx, dirz, power) {
   if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
   const a0 = Math.atan2(dirz, dirx);
   const dir = p.team.dir;
+  const maxAng = hasDir ? 0.95 : 1.35;
   let best = null, bs = 1e9;
   for (const t of p.team.players) {
     if (t === p || t.isGK) continue;
     const plan = throughPlan(match, p, t, power);
     if (!plan) continue;
     const ang = Math.abs(angDiff(a0, Math.atan2(plan.z - p.z, plan.x - p.x)));
-    if (ang > 1.15) continue;
-    const s = ang * 1.3 - clamp(plan.adv, -1, 1.5) * 0.5 - ((plan.x - p.x) * dir) / 60;
+    if (ang > maxAng) continue;
+    const dMate = Math.hypot(t.x - p.x, t.z - p.z);
+    const s = ang * 1.35 + dMate / 38 - clamp(plan.adv, -1, 1.5) * 0.35 - ((plan.x - p.x) * dir) / 90;
     if (s < bs) { bs = s; best = plan; }
   }
   return best;
@@ -261,8 +288,10 @@ export function findThroughTarget(match, p, dirx, dirz, power) {
 function passSigma(match, p, ang, base, first) {
   const pen = kickPenalty(p, ang);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
+  const chem = (match.chemistry && match.chemistry[p.team.side]) || 70;
+  const chemMul = chem >= 80 ? 1 - (chem - 75) * 0.004 : 1 + (70 - chem) * 0.003;
   const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressure(match, p) * 0.5) * pen.err *
-    p.team.profile.passError * (first ? 1.28 : 1) * (1 + p.fatigue * 0.25) * cap;
+    p.team.profile.passError * (first ? 1.2 : 1) * (1 + p.fatigue * 0.25) * cap * chemMul;
   return { sigma: s, pow: pen.pow };
 }
 
@@ -274,9 +303,11 @@ export function pass(match, p, o = {}) {
   const first = !!o.firstTouch || b.owner !== p;
   const driven = !!o.driven || (power > 0.68 && !o.dink);
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
-  // Si no hay nadie en la dirección marcada se amplía el abanico antes de pasar al vacío
+  const hasDir = dirx !== 0 || dirz !== 0;
+  // Respeta siempre la dirección apuntada: busca el compañero más cercano en ese abanico
+  // y si no hay nadie ahí, el balón sale exactamente hacia la dirección indicada (sin voltear atrás).
   const t = o.target || findPassTarget(match, p, dirx, dirz, power, o.opts)
-    || ((dirx || dirz) ? findPassTarget(match, p, dirx, dirz, power, { maxAng: 2.5, max: 56 }) : null);
+    || (hasDir ? findPassTarget(match, p, dirx, dirz, power, { maxAng: 1.12, max: 54, preferClosest: true }) : null);
   let tx, tz, speed, d = 15;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
@@ -291,21 +322,23 @@ export function pass(match, p, o = {}) {
     d = Math.hypot(tx - b.x, tz - b.z);
     speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.18 : 1.09 + power * 0.16), driven ? 15.0 : 9.2, 33.0);
   } else {
-    if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
-    tx = b.x + dirx * 22;
-    tz = b.z + dirz * 22;
-    d = 22;
+    if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
+    const len = Math.hypot(dirx, dirz) || 1;
+    const ndx = dirx / len, ndz = dirz / len;
+    d = clamp(12 + power * 24, 12, 36);
+    tx = b.x + ndx * d;
+    tz = b.z + ndz * d;
     speed = driven ? 22 + power * 9.5 : 13.5 + power * 15.5;
   }
   let ang = Math.atan2(tz - b.z, tx - b.x);
-  if (!t) {
-    const nearMate = findPassTarget(match, p, Math.cos(ang), Math.sin(ang), power, { maxAng: 0.9, max: 42, lanes: false });
+  if (!t && !hasDir) {
+    const nearMate = findPassTarget(match, p, Math.cos(ang), Math.sin(ang), power, { maxAng: 0.75, max: 40, lanes: false, preferClosest: true });
     if (nearMate) {
       const mAng = Math.atan2(nearMate.z + nearMate.vz * 0.25 - b.z, nearMate.x + nearMate.vx * 0.25 - b.x);
       ang += angDiff(ang, mAng) * 0.42;
     }
   }
-  const e = passSigma(match, p, ang, driven ? 0.02 : 0.022, first);
+  const e = passSigma(match, p, ang, driven ? 0.018 : (d < 14 ? 0.015 : 0.021), first);
   const risk = t ? laneRisk(p.team, b.x, b.z, tx, tz, speed) : 0;
   const relRaw = angDiff(p.facing, ang);
   const relAng = Math.abs(relRaw);
@@ -711,16 +744,30 @@ export function shoot(match, p, o = {}) {
   const wzOut = isKnuckle ? contact.wz * 0.15 : contact.wz;
   const wyOut = isKnuckle ? spin * 4 : spin * 14;
   const outsideBox = (b.x * dir) < (HL - BOX_D) || Math.abs(b.z) > BOX_HW;
+  const altKm = match.ball.altitudeKm || 0;
+  const altSpeedMul = altKm >= 1.8 ? 1 + Math.min(0.11, (altKm - 1.5) * 0.038) : 1;
   startKick(p, kickAnim, wind, total, ang, () => {
-    const ok = release(match, p, Math.cos(ang) * ch, Math.sin(elev) * speed, Math.sin(ang) * ch, spin, lift, {
+    const tq = p.pending ? p.pending.timedQuality : null;
+    const tSpeed = (tq === 'green' ? 1.18 : tq === 'yellow' ? 1.04 : tq === 'red' ? 0.78 : 1) * altSpeedMul;
+    const tSpin = tq === 'green' ? spin * 1.28 : spin;
+    const tErr = tq === 'green' ? 0.45 : tq === 'red' ? 1.85 : 1;
+    const fxAng = tErr === 1 ? ang : (ang + rng.gauss() * 0.04 * (tErr - 1));
+    const effCh = Math.cos(elev) * speed * tSpeed;
+    const effVy = Math.sin(elev) * speed * (tq === 'green' ? 1.06 : tq === 'red' ? 1.22 : 1) * altSpeedMul;
+    const ok = release(match, p, Math.cos(fxAng) * effCh, effVy, Math.sin(fxAng) * effCh, tSpin, lift, {
       type: 'shot',
-      wx: wxOut, wy: wyOut, wz: wzOut,
-      shot: { team: p.team, shooter: p, xg: q.xg, dist: q.d, kind, perfect, superNova, outsideBox, time: match.clock },
+      wx: wxOut, wy: wyOut * (tq === 'green' ? 1.22 : 1), wz: wzOut,
+      shot: {
+        team: p.team, shooter: p, xg: q.xg, dist: q.d, kind,
+        perfect: perfect || tq === 'green', timedGrade: tq,
+        superNova: superNova || (tq === 'green' && (p.onFire > 0 || legendMul > 1)),
+        outsideBox, time: match.clock,
+      },
     });
-    if (ok && superNova) {
-      match.emit('superNova', { player: p, team: p.team, speedKmh: Math.round(speed * 3.6) });
+    if (ok && (superNova || (tq === 'green' && speed * tSpeed > 26))) {
+      match.emit('superNova', { player: p, team: p.team, speedKmh: Math.round(speed * tSpeed * 3.6) });
     }
-  }, kickVar);
+  }, kickVar, { isShot: true });
   return true;
 }
 
@@ -831,8 +878,8 @@ export function header(match, p, mode, opts = {}) {
   } else if (mode === 'pass') {
     const dx = hasDir ? opts.dirx : (opts.exactDir ? Math.cos(p.facing) : dir);
     const dz = hasDir ? opts.dirz : (opts.exactDir ? Math.sin(p.facing) : 0);
-    const cone = opts.exactDir && hasDir ? 0.68 : 1.25;
-    target = findPassTarget(match, p, dx, dz, pow, { min: 2.5, max: 20, pref: 8 + pow * 7, maxAng: cone });
+    const cone = hasDir ? 0.92 : 1.25;
+    target = findPassTarget(match, p, dx, dz, pow, { min: 2.0, max: 22, maxAng: cone, preferClosest: true });
     let ang, sp = (9.5 + pow * 3.4) * (0.86 + 0.14 * tq);
     if (target) {
       ang = Math.atan2(target.z - b.z, target.x - b.x);
@@ -890,7 +937,8 @@ export function throwIn(match, p, o = {}) {
   const b = match.ball;
   if (b.owner !== p) return false;
   const long = !!o.long;
-  const t = o.target || findPassTarget(match, p, o.dirx || 0, o.dirz || 0, 0.3, { min: 3, max: long ? 30 : 19, pref: long ? 24 : 9, maxAng: 1.7 });
+  const hasDir = !!(o.dirx || o.dirz);
+  const t = o.target || findPassTarget(match, p, o.dirx || 0, o.dirz || 0, 0.3, { min: 2.5, max: long ? 30 : 20, pref: long ? 24 : undefined, maxAng: hasDir ? 1.05 : 1.7, preferClosest: !long });
   let v;
   if (t) {
     v = aimVelocity(b.x, b.z, t.x + t.vx * 0.3, t.z + t.vz * 0.3, long ? 0.5 : 0.36, 0, 0, 2.0, 0.4);
@@ -915,7 +963,8 @@ export function gkThrow(match, p, o = {}) {
   const b = match.ball;
   if (b.owner !== p) return false;
   const pow = o.power ?? 0.4;
-  const t = o.target || findPassTarget(match, p, o.dirx || p.team.dir, o.dirz || 0, pow, { min: 5, max: 38, pref: 12 + pow * 20, maxAng: 1.9 });
+  const hasDir = !!(o.dirx || o.dirz);
+  const t = o.target || findPassTarget(match, p, o.dirx || p.team.dir, o.dirz || 0, pow, { min: 5, max: 38, pref: pow > 0.6 ? 12 + pow * 20 : undefined, maxAng: hasDir ? 1.05 : 1.85, preferClosest: pow <= 0.6 });
   const distT = t ? Math.hypot(t.x - b.x, t.z - b.z) : 25;
   const bowling = !!t && distT < 22 && pow < 0.54;
   let v;
@@ -1164,26 +1213,26 @@ export function startTackle(match, p, slide, dirx = 0, dirz = 0, opts = {}) {
   const prevFacing = p.facing;
   let ang = prevFacing;
   const d = Math.hypot(b.x - p.x, b.z - p.z);
-  if (d < (slide ? 6.2 : 3.7)) {
-    const k = slide ? 0.22 : 0.1;
+  if (d < (slide ? 6.5 : 4.2)) {
+    const k = slide ? 0.24 : 0.12;
     ang = Math.atan2(b.z + b.vz * k - p.z, b.x + b.vx * k - p.x);
   } else if (dirx || dirz) ang = Math.atan2(dirz, dirx);
   const relAng = Math.abs(angDiff(prevFacing, ang));
   const c = b.owner;
-  const shotBlock = !!opts.shotBlock || (!!c && c.team !== p.team && c.state === 'kick' && d < 3.4);
-  const shoulder = !slide && !shotBlock && (!!opts.shoulder || (relAng > 0.45 && d < 2.2 && p.speed > 3.2));
-  const hook = !slide && !shotBlock && !shoulder && relAng > 0.55 && relAng < 2.1 && d < 2.5;
+  const shotBlock = !!opts.shotBlock || (!!c && c.team !== p.team && c.state === 'kick' && d < 3.6);
+  const shoulder = !slide && !shotBlock && (!!opts.shoulder || (relAng > 0.45 && d < 2.4 && p.speed > 3.0));
+  const hook = !slide && !shotBlock && !shoulder && relAng > 0.55 && relAng < 2.1 && d < 2.7;
   p.tackleDir = ang;
   p.facing = ang;
-  p.tackleQuality = clamp(0.74 + p.a.defensa * 0.002 + (shoulder ? p.a.fuerza * 0.0018 : hook ? p.a.defensa * 0.0012 : p.a.control * 0.001) - p.fatigue * 0.18, 0.55, 1.08);
+  p.tackleQuality = clamp(0.76 + p.a.defensa * 0.002 + (shoulder ? p.a.fuerza * 0.0018 : hook ? p.a.defensa * 0.0012 : p.a.control * 0.001) - p.fatigue * 0.16, 0.58, 1.1);
   p.tackleSlide = slide;
-  p.stamina = Math.max(0, p.stamina - (slide ? 0.052 : 0.018));
+  p.stamina = Math.max(0, p.stamina - (slide ? 0.048 : 0.015));
   p.tackleResolved = false;
   const tackleAux = slide
     ? (shotBlock ? 2 : (d > 2.6 || relAng > 0.78 ? 1 : 0))
     : (shotBlock ? 4 : shoulder ? 1 : hook ? 3 : d > 1.9 ? 2 : 0);
-  p.setState(slide ? 'slide' : 'tackle', slide ? (shotBlock ? 0.56 : 0.74) : (shotBlock ? 0.32 : 0.38), tackleAux);
-  p.cooldownTackle = slide ? 1.2 : (shotBlock ? 0.52 : 0.68);
+  p.setState(slide ? 'slide' : 'tackle', slide ? (shotBlock ? 0.52 : 0.68) : (shotBlock ? 0.3 : 0.35), tackleAux);
+  p.cooldownTackle = slide ? 1.08 : (shotBlock ? 0.45 : 0.58);
   match.emit('tackleStart', { player: p, slide, shoulder, hook, shotBlock });
   return true;
 }

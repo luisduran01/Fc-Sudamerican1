@@ -1,7 +1,7 @@
 // Orquestador: une menús, partido, vista 3D, sonido, repeticiones interactivas,
 // torneo, logros, controles táctiles/mando, multijugador (local 2J y online WS) y guardado.
 
-import { PITCH, SIM_DT, STATE } from './Config.js';
+import { PITCH, SIM_DT, STATE, QUALITY_PRESETS, detectRecommendedQuality } from './Config.js';
 import { Input, P2_KEYMAP } from './Input.js';
 import { SaveSystem } from './SaveSystem.js';
 import { getTeam, TEAMS, syncCustomClub } from '../data/TeamsData.js';
@@ -24,11 +24,7 @@ import {
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
 } from './Progression.js';
 
-const QUALITY = {
-  baja: { dpr: 0.8, shadows: 0, crowd: 0.5 },
-  media: { dpr: 1, shadows: 1024, crowd: 1 },
-  alta: { dpr: 1.5, shadows: 2048, crowd: 1 },
-};
+const AUTO_ORDER = ['ultrabaja', 'baja', 'media', 'alta'];
 
 const REPLAY_SPEEDS = [0.35, 0.75, 1.0];
 const REPLAY_ANGLE_NAMES = {
@@ -51,7 +47,13 @@ export class Game {
     });
     this.input2 = null;
     this.audio = new AudioEngine();
-    this.renderer = new Renderer(this.canvas, { shadowSize: 2048 });
+    const lowCpu = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 4) <= 2;
+    this.renderer = new Renderer(this.canvas, { shadowSize: 1024, antialias: !lowCpu, lowPower: lowCpu });
+    this.autoTier = detectRecommendedQuality(this.renderer.gl);
+    this.fpsSamples = 0;
+    this.fpsAcc = 0;
+    this.fpsValue = 60;
+    this.goodT = 0;
     this.ui = new UI(els.ui, this);
     this.hud = new HUD(els.hud);
     this.network = new Network(this);
@@ -147,7 +149,9 @@ export class Game {
   }
 
   get quality() {
-    return QUALITY[this.save.settings.quality] || QUALITY.alta;
+    const q = this.save.settings.quality;
+    if (q === 'auto') return QUALITY_PRESETS[this.autoTier] || QUALITY_PRESETS.media;
+    return QUALITY_PRESETS[q] || QUALITY_PRESETS.media;
   }
 
   isTouchControlsOn() {
@@ -167,7 +171,8 @@ export class Game {
 
   applySettings() {
     const s = this.save.settings;
-    this.frameMs = 1000 / (Number(s.fps) === 30 ? 30 : 60);
+    const fps = [30, 45, 60].includes(Number(s.fps)) ? Number(s.fps) : 60;
+    this.frameMs = 1000 / fps;
     this.input.setGamepadConfig({
       preset: s.gamepadPreset,
       bindings: s.gamepadControls || {},
@@ -180,6 +185,16 @@ export class Game {
     if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
     const q = this.quality;
     if (this.renderer.shadowSize !== q.shadows) this.renderer.setShadowSize(q.shadows);
+    if (typeof this.renderer.setShadowTaps === 'function') this.renderer.setShadowTaps(q.shadowTaps || 5);
+    if (typeof this.renderer.setShadowSkip === 'function') this.renderer.setShadowSkip(q.shadowSkip || 1);
+    if (this.view) {
+      this.view.qPreset = q;
+      this.view.animDetail = q.animDetail;
+      this.view.clothEnabled = q.cloth;
+    }
+    if (this.hud && this.hud.el && this.hud.el.fpsPill) {
+      this.hud.el.fpsPill.hidden = !s.showFps;
+    }
     this.resize();
   }
 
@@ -286,7 +301,7 @@ export class Game {
     const last = this.save.data.last;
     const home = getTeam(last.home), away = getTeam(last.away);
     this.renderer.releaseAll();
-    this.view = new MatchView(this.renderer, menuSetup(home, away, true, this.quality.crowd));
+    this.view = new MatchView(this.renderer, menuSetup(home, away, true, this.quality));
     this.view.director.setMode('menu');
     this.menuScene = new MenuScene();
     this.view.excite(0.03, 0.03);
@@ -367,7 +382,7 @@ export class Game {
       match.remoteUser = this.user2;
     }
 
-    this.view = new MatchView(this.renderer, viewSetup(match, match.currentWeather || cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality.crowd));
+    this.view = new MatchView(this.renderer, viewSetup(match, match.currentWeather || cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -468,7 +483,7 @@ export class Game {
     this.match = match;
     this.user = null;
     this.user2 = null;
-    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality.crowd));
+    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -1294,6 +1309,41 @@ export class Game {
       this.speakCommentary(d.card === 'yellow' ? `Amarilla para ${d.player.data.short}.` : `¡Tarjeta roja directa para ${d.player.data.short}!`, 'warn', true);
     });
     m.on('offside', (d) => hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8));
+    m.on('varCheck', (d) => {
+      a.whistle('short');
+      hud.banner('🖥 REVISIÓN VAR', `${d.reason} · ${d.detail || 'Analizando jugada…'}`, d.dur || 2.35, 'var');
+      if (hud.el.varPill) {
+        hud.el.varPill.textContent = `VAR · REVISANDO ${d.reason}`;
+        hud.el.varPill.hidden = false;
+      }
+    });
+    m.on('varDecision', (d) => {
+      const ok = d.decision === 'ANULADO';
+      if (hud.el.varPill) hud.el.varPill.hidden = true;
+      a.whistle(ok ? 'short' : 'long');
+      hud.banner(`VAR: ${d.decision}`, d.detail || d.reason, 2.2, ok ? 'adv' : 'warn');
+    });
+    m.on('timedFinish', (d) => {
+      if (d.grade === 'green') {
+        a.perfectShot();
+        if (this.view && d.player) this.view.spawnBurst(d.player.x, 0.55, d.player.z, 0.5, 3.0, 0.42, [0.22, 1.0, 0.55], false);
+        hud.toast('🟢 ¡TIMING VERDE! MISIL TELEDIRIGIDO', 'perfect', 1.8);
+      } else if (d.grade === 'red') {
+        hud.toast('🔴 TIMING FALLIDO', 'warn', 1.3);
+      } else {
+        hud.toast('🟡 TIMING ACEPTABLE', 'tac', 1.2);
+      }
+    });
+    m.on('lockToggle', (d) => {
+      if (d.active && d.player) {
+        hud.toast(`🔒 MODO CAPITÁN: #${d.player.data.number} ${d.player.data.short} (ESPACIO = Pedir pase)`, 'adv', 2.4);
+      } else {
+        hud.toast('🔓 CONTROL LIBRE DE EQUIPO', 'tac', 1.6);
+      }
+    });
+    m.on('callPass', (d) => {
+      if (d.player) hud.toast(`📣 PIDIENDO EL PASE (${d.player.data.short})`, 'tac', 1.3);
+    });
     m.on('setPiece', (d) => {
       this.cut();
       this.view.hasPrev = false;
@@ -1568,11 +1618,22 @@ export class Game {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
     const elapsed = now - this.last;
-    const minMs = this.frameMs > 25 ? this.frameMs - 2.5 : 13.0;
+    const minMs = this.frameMs > 18 ? this.frameMs - 2.2 : 13.0;
     if (elapsed < minMs) return;
     const dt = Math.min(0.1, Math.max(0, elapsed / 1000));
     this.last = now;
     this.time += dt;
+    this.fpsAcc += dt;
+    this.fpsSamples++;
+    if (this.fpsAcc >= 0.5) {
+      this.fpsValue = Math.round(this.fpsSamples / this.fpsAcc);
+      this.fpsAcc = 0;
+      this.fpsSamples = 0;
+      if (this.hud && this.hud.el && this.hud.el.fpsPill && !this.hud.el.fpsPill.hidden) {
+        const qLabel = this.save.settings.quality === 'auto' ? `AUTO·${this.autoTier.toUpperCase()}` : this.save.settings.quality.toUpperCase();
+        this.hud.el.fpsPill.textContent = `${this.fpsValue} FPS · ${qLabel}`;
+      }
+    }
     if (this.trailGoldT > 0) this.trailGoldT = Math.max(0, this.trailGoldT - dt);
     this.input.pollGamepad();
     if (this.input2) this.input2.pollGamepad();
@@ -1587,14 +1648,38 @@ export class Game {
   }
 
   governor(dt) {
-    if (this.mode !== 'match' || this.paused || document.hidden) { this.slowT = 0; return; }
-    this.slowT = dt > 0.036 ? (this.slowT || 0) + dt : Math.max(0, (this.slowT || 0) - dt * 2);
-    if (this.slowT > 3.5) {
-      this.slowT = -6;
-      const q = this.save.settings.quality;
-      const next = q === 'alta' ? 'media' : q === 'media' ? 'baja' : null;
-      if (next) {
-        this.save.setSetting('quality', next);
+    if (this.mode !== 'match' || this.paused || document.hidden) { this.slowT = 0; this.goodT = 0; return; }
+    const q = this.save.settings.quality;
+    if (q === 'auto') {
+      const idx = Math.max(0, AUTO_ORDER.indexOf(this.autoTier));
+      if (dt > 0.033) {
+        this.slowT = (this.slowT || 0) + dt;
+        this.goodT = 0;
+        if (this.slowT > 2.8 && idx > 0) {
+          this.slowT = -4;
+          this.autoTier = AUTO_ORDER[idx - 1];
+          this.applySettings();
+        }
+      } else if (dt < 0.020) {
+        this.goodT = (this.goodT || 0) + dt;
+        this.slowT = Math.max(0, (this.slowT || 0) - dt * 2);
+        if (this.goodT > 8.0 && idx < AUTO_ORDER.length - 1) {
+          this.goodT = 0;
+          this.autoTier = AUTO_ORDER[idx + 1];
+          this.applySettings();
+        }
+      } else {
+        this.slowT = Math.max(0, (this.slowT || 0) - dt);
+        this.goodT = Math.max(0, (this.goodT || 0) - dt * 0.5);
+      }
+      return;
+    }
+    this.slowT = dt > 0.048 ? (this.slowT || 0) + dt : Math.max(0, (this.slowT || 0) - dt * 2);
+    if (this.slowT > 4.5) {
+      this.slowT = -7;
+      const idx = AUTO_ORDER.indexOf(q);
+      if (idx > 0) {
+        this.save.setSetting('quality', AUTO_ORDER[idx - 1]);
         this.applySettings();
       }
     }
@@ -1776,9 +1861,12 @@ export class Game {
         else overlay.controlled = m.roster.indexOf(p);
         const sp = m.setPiece;
         const taking = sp && sp.taker === p;
+        const mv = inp.move;
+        const aimX = (mv.x || mv.z) ? mv.x : (user && user.charge ? (user.charge.aimX || 0) : 0);
+        const aimZ = (mv.x || mv.z) ? mv.z : (user && user.charge ? (user.charge.aimZ || 0) : 0);
+        const hasAim = !!(aimX || aimZ);
         if (taking || (user && user.charge)) {
-          const mv = inp.move;
-          const ang = taking || !(mv.x || mv.z) ? p.facing : Math.atan2(mv.z, mv.x);
+          const ang = taking || !hasAim ? p.facing : Math.atan2(aimZ, aimX);
           const aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: user ? user.power : 0 };
           if (isP2) overlay.aim2 = aim; else overlay.aim = aim;
           if (!isP2 && taking && !overlay.arc) {
@@ -1786,11 +1874,15 @@ export class Game {
           }
         }
         if (m.ball.owner === p && m.state === STATE.PLAYING && !m.ball.held) {
-          const mv = inp.move;
-          const t = findPassTarget(m, p, mv.x, mv.z, user ? user.power : 0.3);
+          const t = findPassTarget(m, p, aimX, aimZ, user ? user.power : 0.3);
           if (t) {
             if (isP2) overlay.target2 = m.roster.indexOf(t);
             else overlay.target = m.roster.indexOf(t);
+          }
+          if (!(user && user.charge) && hasAim) {
+            const ang = Math.atan2(aimZ, aimX);
+            const aim = { x: m.ball.x, z: m.ball.z, angle: ang, power: 0.08 };
+            if (isP2) overlay.aim2 = aim; else overlay.aim = aim;
           }
         }
       };

@@ -70,4 +70,47 @@ export const STATE = {
 /** Estados en los que hay un lanzador esperando para poner el balón en juego. */
 export const SET_PIECES = new Set(['KICKOFF', 'THROW_IN', 'GOAL_KICK', 'CORNER', 'FREE_KICK', 'PENALTY']);
 
+/** Perfiles de rendimiento gráfico pensados para correr fluido en cualquier PC. */
+export const QUALITY_PRESETS = {
+  ultrabaja: {
+    id: 'ultrabaja', name: 'ULTRA BAJA', dpr: 0.62, shadows: 0, shadowTaps: 1, shadowSkip: 1,
+    crowd: 0.16, pitchSize: 1024, atlasCell: 128, fxCap: 120, cloth: false, animDetail: 0,
+    precipScale: 0.35, tifo: false, aniso: 1,
+  },
+  baja: {
+    id: 'baja', name: 'BAJA', dpr: 0.8, shadows: 0, shadowTaps: 1, shadowSkip: 1,
+    crowd: 0.38, pitchSize: 1024, atlasCell: 192, fxCap: 240, cloth: true, animDetail: 1,
+    precipScale: 0.55, tifo: true, aniso: 2,
+  },
+  media: {
+    id: 'media', name: 'MEDIA', dpr: 1.0, shadows: 1024, shadowTaps: 4, shadowSkip: 2,
+    crowd: 0.72, pitchSize: 2048, atlasCell: 256, fxCap: 420, cloth: true, animDetail: 2,
+    precipScale: 0.8, tifo: true, aniso: 4,
+  },
+  alta: {
+    id: 'alta', name: 'ALTA', dpr: 1.4, shadows: 2048, shadowTaps: 9, shadowSkip: 1,
+    crowd: 1.0, pitchSize: 2048, atlasCell: 384, fxCap: 720, cloth: true, animDetail: 2,
+    precipScale: 1.0, tifo: true, aniso: 8,
+  },
+};
+
+export function detectRecommendedQuality(gl = null) {
+  try {
+    const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+    const mem = typeof navigator !== 'undefined' ? (navigator.deviceMemory || 8) : 8;
+    let rendererStr = '';
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) rendererStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+    }
+    const lowGpu = /swiftshader|llvmpipe|software|intel\(r\)\s*(hd|uhd\s*6[01]|gma)|mali-4|adreno\s*[34]/i.test(rendererStr);
+    if (lowGpu && (cores <= 4 || mem <= 4)) return 'ultrabaja';
+    if (lowGpu || cores <= 2 || mem <= 2) return 'baja';
+    if (cores <= 4 || mem <= 4) return 'media';
+    return 'alta';
+  } catch (e) {
+    return 'media';
+  }
+}
+
 export const VERSION = '0.1.0';

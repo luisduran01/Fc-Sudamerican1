@@ -44,6 +44,10 @@ export class HUD {
       <div class="combo-pill" hidden></div>
       <div class="pu-pill" hidden></div>
       <div class="target-pill" hidden></div>
+      <div class="var-pill" hidden></div>
+      <div class="alt-pill" hidden></div>
+      <div class="lock-pill" hidden></div>
+      <div class="fps-pill" hidden>60 FPS</div>
       <button type="button" class="ult-pill" data-ult hidden><i class="ult-bar"></i><span class="ult-txt">⚡ LEYENDA 0%</span></button>
       <div class="dt-bar" hidden>
         <button type="button" class="dt-cheer" data-coach="cheer">📣 M: ALENTAR</button>
@@ -128,6 +132,7 @@ export class HUD {
       tacPill: q('.tac-pill'), shotPill: q('.shot-pill'),
       epicBadge: q('.epic-badge'), eventPill: q('.event-pill'), slowmoPill: q('.slowmo-pill'),
       comboPill: q('.combo-pill'), puPill: q('.pu-pill'), targetPill: q('.target-pill'),
+      varPill: q('.var-pill'), altPill: q('.alt-pill'), lockPill: q('.lock-pill'), fpsPill: q('.fps-pill'),
       ultPill: q('.ult-pill'), ultBar: q('.ult-bar'), ultTxt: q('.ult-txt'),
       dtBar: q('.dt-bar'), dtCheer: q('.dt-cheer'), dtPress: q('.dt-press'),
       ticker: q('.ticker'), tickerTxt: q('.ticker span'),
@@ -275,6 +280,10 @@ export class HUD {
     e.ultPill.hidden = true; e.dtBar.hidden = true;
     e.comboPill.hidden = true; e.puPill.hidden = true;
     e.targetPill.hidden = true; e.ticker.hidden = true;
+    e.varPill.hidden = true; e.altPill.hidden = true; e.lockPill.hidden = true;
+    if (m.isHighAltitude && m.altitudeM) {
+      e.altPill.textContent = `⛰️ ${m.altitudeM.toLocaleString('es-ES')}m · ALTITUD`;
+    }
   }
 
   banner(title, sub = '', dur = 2.2, kind = '') {
@@ -571,6 +580,21 @@ export class HUD {
       const puMap = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
       const puTxt = `${puMap[pu.kind] || pu.kind} · ${Math.ceil(pu.t)}s`;
       if (L.pu !== puTxt) { L.pu = puTxt; e.puPill.textContent = puTxt; e.puPill.className = 'pu-pill ' + pu.kind; }
+    }
+
+    // Altitud Andina y Modo Capitán (Fijar Jugador)
+    const showAlt = !!m.isHighAltitude && !inReplay && m.state !== 'INTRO';
+    if (e.altPill.hidden === showAlt) e.altPill.hidden = !showAlt;
+    if (showAlt && m.altitudeM) {
+      const altTxt = `⛰️ ${m.altitudeM.toLocaleString('es-ES')}m · ALTITUD`;
+      if (L.alt !== altTxt) { L.alt = altTxt; e.altPill.textContent = altTxt; }
+    }
+    const lockedP = m.playerLock && m.playerLock[uSide] && m.lockedPlayer ? m.lockedPlayer[uSide] : null;
+    const showLock = !!(lockedP && !inReplay && m.state !== 'INTRO');
+    if (e.lockPill.hidden === showLock) e.lockPill.hidden = !showLock;
+    if (showLock) {
+      const lkTxt = `🔒 #${lockedP.data.number} ${lockedP.data.short} · L: LIBRE`;
+      if (L.lk !== lkTxt) { L.lk = lkTxt; e.lockPill.textContent = lkTxt; }
     }
 
     // Marcador de desafíos arcade (Tiro al Blanco, Maestro de Faltas, Portero Heroico)

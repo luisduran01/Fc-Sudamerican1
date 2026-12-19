@@ -110,15 +110,23 @@ export function buildStadium(r, scene, opts) {
   const pb = new MeshBuilder();
   pb.color(1, 1, 1);
   pb.quad([-BX, 0, BZ], [BX, 0, BZ], [BX, 0, -BZ], [-BX, 0, -BZ], [0, 0, 1, 1]);
-  const pitchSize = opts.pitchSize || (quality >= 1 ? 4096 : quality >= 0.6 ? 2048 : 1024);
-  const pitchTex = r.texture(pitchTexture(pitchSize, weather), { aniso: quality >= 0.9 ? 8 : quality >= 0.6 ? 4 : 2 });
-  scene.add({ geo: pb.build(r), mat: { map: pitchTex, spec: weather === 'lluvia' ? 0.24 : 0.05 } });
+  const pitchSize = opts.pitchSize || (quality >= 1 ? 2048 : 1024);
+  const aniso = opts.aniso ?? (quality >= 0.9 ? 8 : quality >= 0.6 ? 4 : 2);
+  const pitchTex = r.texture(pitchTexture(pitchSize, weather), { aniso });
+  const grassDetail = r.loadImageTexture('/src/assets/images/pitch_grass_tile_1797716250562.jpg', {
+    repeat: true, aniso: Math.min(4, aniso), fallbackColor: [40, 110, 52, 255],
+  });
+  scene.add({
+    geo: pb.build(r),
+    mat: { map: pitchTex, detailMap: grassDetail, spec: weather === 'lluvia' ? 0.24 : 0.05 },
+  });
 
   // Precipitación animada en GPU mediante lote instanciado (sin sobrecarga de CPU).
   if (weather === 'lluvia' || weather === 'nieve') {
     const isRain = weather === 'lluvia';
     const streakGeo = r.geometry(unitStreak(isRain));
-    const count = quality >= 1 ? (isRain ? 260 : 180) : (isRain ? 140 : 100);
+    const pScale = opts.precipScale ?? (quality >= 1 ? 1 : 0.55);
+    const count = Math.max(40, Math.round((isRain ? 240 : 160) * pScale));
     const pBatch = r.batch(streakGeo, count, false);
     const prng = new RNG(isRain ? 812 : 913);
     const pm = M.create();
@@ -266,7 +274,7 @@ export function buildStadium(r, scene, opts) {
       // Público
       const yaw = Math.atan2(-S.bx, -S.bz);
       const n = Math.floor((s1 - s0) / SEAT);
-      const crowdKeep = quality >= 0.9 ? 0.95 : quality >= 0.6 ? 0.62 : 0.34;
+      const crowdKeep = quality >= 0.9 ? 0.92 : quality >= 0.6 ? 0.6 : quality >= 0.3 ? 0.34 : 0.16;
       for (let row = 0; row < rows; row++) {
         for (let i = 0; i < n; i++) {
           if (!rng.chance(crowdKeep)) continue;
@@ -469,7 +477,45 @@ export function buildStadium(r, scene, opts) {
   ab.quad([BX, 0.03, BZ], [-BX, 0.03, BZ], [-BX, 0.97, BZ], [BX, 0.97, BZ], [0.3, 0, 0.3 + rep(BX * 2), 1]);
   ab.quad([BX, 0.03, -BZ], [BX, 0.03, BZ], [BX, 0.97, BZ], [BX, 0.97, -BZ], [0.5, 0, 0.5 + rep(BZ * 2), 1]);
   ab.quad([-BX, 0.03, BZ], [-BX, 0.03, -BZ], [-BX, 0.97, -BZ], [-BX, 0.97, BZ], [0.7, 0, 0.7 + rep(BZ * 2), 1]);
-  scene.add({ geo: ab.build(r), mat: { map: adTex, unlit: true, emissive: night ? 0.14 : 0, noShadow: true } });
+  const adsMat = { map: adTex, unlit: true, emissive: night ? 0.18 : 0.04, noShadow: true, scroll: 0.018 };
+  scene.add({ geo: ab.build(r), mat: adsMat });
+  out.adsMat = adsMat;
+
+  // ----------------------------------------- Banderas / Tifos ondulantes en GPU
+  if (opts.tifo !== false) {
+    const tifoTex = r.loadImageTexture('/src/assets/images/crowd_tifo_banner_1797716253301.jpg', {
+      mip: true, aniso: Math.min(2, aniso), fallbackColor: [24, 92, 180, 255],
+    });
+    const tifoGeo = r.geometry(billboardQuad());
+    const tifoBatch = r.batch(tifoGeo, 14, false);
+    const tm = M.create();
+    const spots = [
+      // Bandejas frontales Norte
+      [-38, U_Y0 - 0.5, -U_FRONT_Z + 0.5, 0, 12, 3.4, 0.1],
+      [-14, U_Y0 - 0.5, -U_FRONT_Z + 0.5, 0, 12, 3.4, 0.35],
+      [14, U_Y0 - 0.5, -U_FRONT_Z + 0.5, 0, 12, 3.4, 0.62],
+      [38, U_Y0 - 0.5, -U_FRONT_Z + 0.5, 0, 12, 3.4, 0.85],
+      // Fondos Oeste y Este (donde vibran las barras bravas)
+      [-U_FRONT_X + 0.5, U_Y0 + 1.8, -18, Math.PI / 2, 14, 4.2, 0.2],
+      [-U_FRONT_X + 0.5, U_Y0 + 1.8, 0, Math.PI / 2, 16, 4.6, 0.5],
+      [-U_FRONT_X + 0.5, U_Y0 + 1.8, 18, Math.PI / 2, 14, 4.2, 0.78],
+      [U_FRONT_X - 0.5, U_Y0 + 1.8, -18, -Math.PI / 2, 14, 4.2, 0.15],
+      [U_FRONT_X - 0.5, U_Y0 + 1.8, 0, -Math.PI / 2, 16, 4.6, 0.45],
+      [U_FRONT_X - 0.5, U_Y0 + 1.8, 18, -Math.PI / 2, 14, 4.2, 0.72],
+    ];
+    for (const [fx, fy, fz, yaw, fw, fh, ph] of spots) {
+      M.fromTranslation(tm, fx, fy, fz);
+      M.rotateY(tm, tm, yaw);
+      M.scale(tm, tm, fw, fh, 1);
+      // UV recortado al centro de la bandera para evitar bordes de estadio
+      tifoBatch.push(tm, 1, 1, 1, 0.94, 0.13 + ph * 0.01, 0.16, 0.72, 0.68);
+    }
+    scene.add({
+      geo: tifoGeo,
+      batch: tifoBatch,
+      mat: { map: tifoTex, doubleSided: true, wave: true, unlit: false, emissive: night ? 0.12 : 0.05, noShadow: true },
+    });
+  }
 
   // -------------------------------------------------------------- Marcador
   const sbCanvas = document.createElement('canvas');

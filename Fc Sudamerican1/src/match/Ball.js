@@ -106,15 +106,21 @@ export class Ball {
         }
       }
       const sp = this.stylePhysics;
-      if (sp) {
-        if (sp.dragMul !== 1 && this.y > effR + 0.04) {
-          const df = Math.exp(-(sp.dragMul - 1) * 0.45 * h);
-          this.vx *= df;
-          this.vz *= df;
+      const altKm = this.altitudeKm || 0;
+      const altFactor = altKm >= 1.8 ? Math.min(0.24, (altKm - 1.5) * 0.085) : 0;
+      if ((sp && sp.dragMul !== 1) || altFactor > 0) {
+        if (this.y > effR + 0.04) {
+          const baseDrag = sp ? sp.dragMul : 1;
+          const effDrag = Math.max(0.68, baseDrag * (1 - altFactor));
+          if (effDrag !== 1) {
+            const df = Math.exp(-(effDrag - 1) * 0.45 * h);
+            this.vx *= df;
+            this.vz *= df;
+          }
         }
-        if (bounce > 0.6 && sp.bounceMul !== 1 && this.vy > 0) {
-          this.vy = Math.min(28, this.vy * sp.bounceMul);
-        }
+      }
+      if (sp && bounce > 0.6 && sp.bounceMul !== 1 && this.vy > 0) {
+        this.vy = Math.min(28, this.vy * sp.bounceMul);
       }
       if (bounce > 0.6) applyPostBounceSpinRecovery(this, bounce, this.surface, this.turf);
       if (bounce > 2.2) match.onBallBounce(bounce);

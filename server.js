@@ -20,6 +20,7 @@ const port = Number(process.env.PORT) || 3000;
 const app = express();
 app.use(express.static(appDir, { extensions: ['html'] }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/src/assets', express.static(path.join(__dirname, 'src/assets')));
 app.get('/', (_req, res) => {
   res.sendFile(path.join(appDir, 'index.html'));
 });
@@ -35,6 +36,7 @@ const VALID_ACTIONS = new Set([
   'powerShot', 'outsideShot', 'lob', 'chip', 'shield', 'feint', 'skill',
   'switch', 'callRun', 'jump', 'oneTwo', 'gkRush', 'mentDown', 'mentUp',
   'offsideTrap', 'teamPress', 'tacticPreset', 'resetDrill',
+  'ultimate', 'coachCheer', 'lockPlayer',
 ]);
 
 class ServerInput {

@@ -17,6 +17,7 @@ uniform mat4 uLightVP;
 uniform float uTime;
 uniform float uCrowd;
 uniform float uPrecip;
+uniform float uWave;
 uniform vec2 uExcite;
 out vec3 vN;
 out vec3 vW;
@@ -45,6 +46,15 @@ void main() {
     w.y += jump * ex * 0.36 + abs(sway) * aPos.y * 0.4;
     w.x += sway * aPos.y;
     vUV = aUV;
+  } else if (uWave > 0.5) {
+    float ex = max(uExcite.x, uExcite.y);
+    float edge = clamp(aUV.y, 0.0, 1.0);
+    float ph = iUV.x * 6.2831 + aUV.x * 5.0;
+    float ripple = sin(uTime * (3.2 + ex * 4.5) + ph) * (0.14 + ex * 0.28) * edge;
+    w.z += ripple;
+    w.x += cos(uTime * 2.4 + ph * 0.8) * 0.07 * edge;
+    w.y += abs(ripple) * 0.16;
+    vUV = iUV.xy + aUV * iUV.zw;
   } else {
     vUV = iUV.xy + aUV * iUV.zw;
   }
@@ -66,6 +76,7 @@ in vec2 vUV;
 in vec4 vCol;
 in vec4 vL;
 uniform sampler2D uMap;
+uniform sampler2D uDetailMap;
 uniform sampler2DShadow uShadow;
 uniform vec3 uSun;
 uniform vec3 uSunCol;
@@ -81,6 +92,8 @@ uniform float uAlpha;
 uniform float uShadowOn;
 uniform float uShadowSize;
 uniform float uShadowTaps;
+uniform float uDetailOn;
+uniform float uScroll;
 uniform vec3 uLamp[4];
 uniform vec3 uLampCol;
 out vec4 o;
@@ -110,7 +123,17 @@ float shadow(float ndl) {
 }
 void main() {
   vec4 base = vCol;
-  if (uFlags.x > 0.5) base *= texture(uMap, vUV);
+  vec2 uv = uScroll > 0.0 ? vec2(vUV.x + uScroll, vUV.y) : vUV;
+  if (uFlags.x > 0.5) base *= texture(uMap, uv);
+  if (uDetailOn > 0.5) {
+    vec3 det = texture(uDetailMap, vW.xz * 0.19).rgb;
+    float lum = dot(det, vec3(0.299, 0.587, 0.114));
+    float dCam = length(uCam - vW);
+    float wDet = clamp(1.0 - dCam * 0.0085, 0.18, 0.62);
+    float lineMask = smoothstep(0.62, 0.88, min(base.r, min(base.g, base.b)));
+    vec3 grainMod = mix(vec3(1.0), vec3(lum * 1.45 + 0.58) * mix(vec3(1.0), det * 1.35 + 0.45, 0.35), wDet * (1.0 - lineMask));
+    base.rgb *= grainMod;
+  }
   base.a *= uAlpha;
   if (uFlags.z > 0.5 && base.a < 0.35) discard;
   vec3 col;
@@ -315,7 +338,7 @@ export class Batch {
     this.count++;
   }
   upload() {
-    if (!this.dirty) return;
+    if (!this.dirty || !this.count) return;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * INSTANCE_FLOATS);
@@ -326,9 +349,18 @@ export class Batch {
 export class Renderer {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
-    const gl = canvas.getContext('webgl2', { antialias: opts.antialias !== false, alpha: false, powerPreference: 'high-performance' });
+    const gl = canvas.getContext('webgl2', {
+      antialias: opts.antialias !== false,
+      alpha: false,
+      preserveDrawingBuffer: false,
+      failIfMajorPerformanceCaveat: false,
+      powerPreference: opts.lowPower ? 'low-power' : 'high-performance',
+    });
     if (!gl) throw new Error('WebGL2 no disponible');
     this.gl = gl;
+    this.contextLost = false;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; });
     this.main = compile(gl, VS, FS);
     this.depth = compile(gl, VS_DEPTH, FS_DEPTH);
     this.sky = compile(gl, VS_SKY, FS_SKY);
@@ -344,9 +376,14 @@ export class Renderer {
     gl.vertexAttrib4f(3, 1, 1, 1, 1);
     this.track = { texs: [], bufs: [], vaos: [] };
     this.white = this.texture(this.solidCanvas('#ffffff'));
-    this.track.texs.length = 0; // la textura blanca es permanente
+    this.black = this.texture(this.solidCanvas('#000000'));
+    this.track.texs.length = 0; // las texturas base son permanentes
+    this.imgTexCache = new Map();
     this.shadowSize = 0;
     this.shadowTaps = opts.shadowTaps ?? 9;
+    this.shadowSkip = opts.shadowSkip ?? 1;
+    this.frameIdx = 0;
+    this.hasShadowData = false;
     this.setShadowSize(opts.shadowSize ?? 2048);
     this.lightVP = M.create();
     this.tmpA = M.create();
@@ -372,10 +409,15 @@ export class Renderer {
     this.shadowTaps = taps || 9;
   }
 
+  setShadowSkip(skip) {
+    this.shadowSkip = Math.max(1, skip || 1);
+  }
+
   setShadowSize(size) {
     const gl = this.gl;
     if (this.shadowTex) { gl.deleteTexture(this.shadowTex); gl.deleteFramebuffer(this.shadowFbo); this.shadowTex = null; }
     this.shadowSize = size;
+    this.hasShadowData = false;
     if (!size) return;
     this.shadowTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
@@ -474,6 +516,49 @@ export class Renderer {
     return tex;
   }
 
+  /**
+   * Carga asíncrona de una imagen gratuita/estática como textura WebGL2 persistente.
+   * Devuelve inmediatamente una textura lista (fallback) y la actualiza al cargar.
+   */
+  loadImageTexture(url, o = {}) {
+    if (this.imgTexCache.has(url)) return this.imgTexCache.get(url);
+    const gl = this.gl;
+    const t = gl.createTexture();
+    const tex = { t, mip: o.mip !== false, w: 2, h: 2, ready: false };
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const fb = o.fallbackColor || [255, 255, 255, 255];
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(fb));
+    const wrap = o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, tex.mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    this.imgTexCache.set(url, tex);
+    if (typeof Image !== 'undefined') {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        if (this.contextLost) return;
+        tex.w = img.naturalWidth || img.width;
+        tex.h = img.naturalHeight || img.height;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        if (tex.mip) {
+          gl.generateMipmap(gl.TEXTURE_2D);
+          if (this.aniso && o.aniso !== 0) {
+            gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(o.aniso || 4, this.maxAniso));
+          }
+        }
+        tex.ready = true;
+      };
+      img.onerror = () => { tex.ready = false; };
+      img.src = url;
+    }
+    return tex;
+  }
+
   /** Libera todos los recursos de la escena anterior antes de montar otra. */
   releaseAll() {
     const gl = this.gl, k = this.track;
@@ -513,14 +598,17 @@ export class Renderer {
    *        lamps:[[x,y,z]x4], lampCol, shadowFocus:[x,z], shadowRange, excite:[home, away] }
    */
   render(scene, cam, env, time) {
+    if (this.contextLost) return;
     const gl = this.gl;
     this.stats.draws = 0;
     this.stats.instances = 0;
+    this.frameIdx++;
     const items = scene.items;
 
-    // --- Pase de sombras ---
+    // --- Pase de sombras (con throttle inteligente shadowSkip en portátiles/PC media) ---
     const shadows = !!this.shadowSize && env.shadows !== false;
-    if (shadows) {
+    const renderShadowsNow = shadows && (!this.hasShadowData || this.shadowSkip <= 1 || (this.frameIdx % this.shadowSkip === 0));
+    if (renderShadowsNow) {
       const R = env.shadowRange || 45;
       const fx = env.shadowFocus ? env.shadowFocus[0] : 0, fz = env.shadowFocus ? env.shadowFocus[1] : 0;
       const s = env.sun;
@@ -544,6 +632,7 @@ export class Renderer {
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.hasShadowData = true;
     }
 
     // --- Pase principal ---
@@ -587,9 +676,16 @@ export class Renderer {
     gl.uniform3fv(u.uLampCol, env.lampCol);
     gl.uniform1i(u.uMap, 0);
     gl.uniform1i(u.uShadow, 1);
+    gl.uniform1i(u.uDetailMap, 2);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, shadows ? this.shadowTex : null);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.white.t);
     gl.activeTexture(gl.TEXTURE0);
+
+    let lastTex = null, lastDetTex = this.white.t;
+    let lastCull = -1, lastBlend = -1;
+    const exciteAmt = env.excite ? Math.max(env.excite[0], env.excite[1]) : 0;
 
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < items.length; i++) {
@@ -598,22 +694,44 @@ export class Renderer {
         const m = it.mat;
         const transparent = !!m.blend;
         if ((pass === 1) !== transparent) continue;
-        gl.bindTexture(gl.TEXTURE_2D, m.map ? m.map.t : this.white.t);
+        const texObj = m.map ? m.map.t : this.white.t;
+        if (texObj !== lastTex) {
+          gl.bindTexture(gl.TEXTURE_2D, texObj);
+          lastTex = texObj;
+        }
+        const detOn = !!(m.detailMap && m.detailMap.ready);
+        if (detOn && m.detailMap.t !== lastDetTex) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, m.detailMap.t);
+          gl.activeTexture(gl.TEXTURE0);
+          lastDetTex = m.detailMap.t;
+        }
         gl.uniform4f(u.uFlags, m.map ? 1 : 0, m.unlit ? 1 : 0, m.alphaTest ? 1 : 0, m.noShadow ? 0 : 1);
         gl.uniform1f(u.uEmissive, m.emissive || 0);
         gl.uniform1f(u.uSpec, m.spec || 0);
         gl.uniform1f(u.uAlpha, m.alpha === undefined ? 1 : m.alpha);
         gl.uniform1f(u.uCrowd, m.crowd ? 1 : 0);
         gl.uniform1f(u.uPrecip, m.precip || 0);
-        if (m.doubleSided) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
-        if (transparent) {
-          gl.enable(gl.BLEND);
-          if (m.blend === 'add') gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-          else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-          gl.depthMask(false);
-        } else {
-          gl.disable(gl.BLEND);
-          gl.depthMask(true);
+        gl.uniform1f(u.uWave, m.wave ? 1 : 0);
+        gl.uniform1f(u.uDetailOn, detOn ? 1 : 0);
+        gl.uniform1f(u.uScroll, m.scroll ? (time * m.scroll * (1 + exciteAmt * 1.4)) % 1 : 0);
+        const wantCull = m.doubleSided ? 0 : 1;
+        if (wantCull !== lastCull) {
+          if (wantCull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+          lastCull = wantCull;
+        }
+        const wantBlend = transparent ? (m.blend === 'add' ? 2 : 1) : 0;
+        if (wantBlend !== lastBlend) {
+          if (wantBlend === 0) {
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+          } else {
+            gl.enable(gl.BLEND);
+            if (wantBlend === 2) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+            else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.depthMask(false);
+          }
+          lastBlend = wantBlend;
         }
         if (m.offset) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -4); }
         if (m.noDepth) gl.disable(gl.DEPTH_TEST);

@@ -66,6 +66,7 @@ export class UserControl {
       if (inp.pressed('tacticPreset')) m.cycleTacticPreset(this.side);
       if (inp.pressed('ultimate')) m.activateUltimate(this.side);
       if (inp.pressed('coachCheer')) m.coachBoost(this.side, 'cheer');
+      if (inp.pressed('lockPlayer')) m.togglePlayerLock(this.side);
     }
 
     // Desafío Portero Heroico: control directo del guardameta bajo palos
@@ -108,7 +109,7 @@ export class UserControl {
     const taking = !!sp && sp.taker === p;
     const it = p.intent;
 
-    if (inp.pressed('switch') && !taking) {
+    if (inp.pressed('switch') && !taking && !(m.playerLock && m.playerLock[this.side])) {
       if (m.userTeam && this.side === m.userTeam.side) m.switchPlayer();
       else m.switchRemotePlayer();
     }
@@ -145,6 +146,16 @@ export class UserControl {
     }
 
     const has = ball.owner === p;
+    const isLocked = !!(m.playerLock && m.playerLock[this.side]);
+    if (isLocked && !has && !taking && ball.owner && ball.owner.team === p.team && inp.pressed('pass')) {
+      m.requestPassToLocked(this.side);
+      inp.endStep();
+      return;
+    }
+    if (p.state === 'kick' && p.pending && p.pending.isShot && !p.pending.timedDone && inp.pressed('shoot')) {
+      const grade = Act.applyTimedFinish(m, p);
+      if (grade) this.lastKind = grade === 'green' ? 'TIMING VERDE!' : grade === 'red' ? 'TIMING MALO' : 'TIMING';
+    }
     const canPlay = this.canPlay(p);
     const attacking = canPlay || m.possession === p.team;
     const isPad = !!(inp.padUsing || inp.pad);
@@ -310,6 +321,7 @@ export class UserControl {
           this.charge = {
             type: effType, btn: type, t: 0, finesse, driven,
             dink, drivenCross, oneTwo,
+            aimX: mv.x, aimZ: mv.z,
           };
           break;
         }
@@ -318,6 +330,7 @@ export class UserControl {
     const c = this.charge;
     if (c) {
       c.t += dt;
+      if (mv.x || mv.z) { c.aimX = mv.x; c.aimZ = mv.z; }
       if (c.type === 'shoot' || c.type === 'lob') {
         if (isPad ? padDown('feint') : inp.down('shield')) {
           c.finesse = true;
@@ -364,11 +377,14 @@ export class UserControl {
         const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot';
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
         const style = c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
+        const hasNow = !!(mv.x || mv.z);
         const extra = {
           driven: !!c.driven,
           dink: !!c.dink,
           drivenCross: !!c.drivenCross,
           oneTwo: !!(c.oneTwo || inp.down('oneTwo') || (isPad && padDown('switch'))),
+          dirx: hasNow ? mv.x : (c.aimX || 0),
+          dirz: hasNow ? mv.z : (c.aimZ || 0),
         };
         this.lastPerfect = perfect;
         this.charge = null;
@@ -457,13 +473,13 @@ export class UserControl {
     if (!this.canPlay(p)) {
       const dBall = Math.hypot(ball.x - p.x, ball.z - p.z);
       const looseOrOwnTeam = !ball.owner || ball.owner.team === p.team;
-      if (looseOrOwnTeam && dBall < 10.5) {
+      if (looseOrOwnTeam && dBall < 12.5) {
         p.queued = {
           type, power, finesse, style, perfect,
           driven: !!extra.driven,
           dink: !!extra.dink, drivenCross: !!extra.drivenCross,
           oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
-          x: mv.x, z: mv.z, t: 0.38,
+          x: mv.x, z: mv.z, t: 0.48,
         };
       }
       if (!ball.owner && (ball.y > 1.15 || ball.vy > 1.4) && dBall < 4.5 && p.state === 'free') {
@@ -473,8 +489,10 @@ export class UserControl {
     }
     if (p.state !== 'free' && p.state !== 'hold') return;
     const sp = m.setPiece;
+    const dirx = (mv.x || mv.z) ? mv.x : (extra.dirx || 0);
+    const dirz = (mv.x || mv.z) ? mv.z : (extra.dirz || 0);
     const o = {
-      dirx: mv.x, dirz: mv.z, power, finesse, style, perfect,
+      dirx, dirz, power, finesse, style, perfect,
       driven: !!extra.driven,
       dink: !!extra.dink, drivenCross: !!extra.drivenCross,
       oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,

@@ -1,39 +1,19 @@
-// Equipos, equipaciones, escudos y plantillas. Todo es ficticio y original.
-// Las plantillas se generan de forma determinista a partir de una semilla por equipo.
+// Todas las ligas CONMEBOL (10 países sudamericanos), clubes reales, estadios,
+// altitud y plantillas actualizadas con jugadores reales de la actualidad.
+// Mantiene generación determinista para completar atributos y compatibilidad total con Node ESM.
 
 import { RNG, hashString, clamp } from '../core/MathUtils.js';
 
 const NAMES = {
   es: {
-    first: ['Iker', 'Adrià', 'Unai', 'Marc', 'Hugo', 'Álvaro', 'Pol', 'Aitor', 'Rubén', 'Nil', 'Dani', 'Joel', 'Gael', 'Izan', 'Biel', 'Enzo'],
-    last: ['Valcárcel', 'Arrieta', 'Montoro', 'Belmonte', 'Carrasquer', 'Ibarrola', 'Sarrià', 'Quintanar', 'Roselló', 'Aldecoa', 'Peñalver', 'Ferrús', 'Olmedilla', 'Cabanes', 'Zubieta', 'Larrinaga', 'Villalta', 'Tordera', 'Benavent', 'Escrivà', 'Urquijo', 'Solanas'],
-  },
-  en: {
-    first: ['Callum', 'Alfie', 'Ollie', 'Tyler', 'Nathan', 'Rhys', 'Ewan', 'Toby', 'Lewis', 'Finley', 'Archie', 'Miles', 'Corey', 'Dexter', 'Elliot', 'Jonah'],
-    last: ['Whitlock', 'Ashdown', 'Harrow', 'Pembry', 'Thorne', 'Wexford', 'Holloway', 'Braddock', 'Fenwick', 'Marlowe', 'Kingsley', 'Oakes', 'Garside', 'Loxley', 'Ellwood', 'Tarrant', 'Meadows', 'Dunmore', 'Hartwell', 'Redfern', 'Calloway', 'Stroud'],
-  },
-  it: {
-    first: ['Matteo', 'Luca', 'Davide', 'Simone', 'Nicolò', 'Tommaso', 'Pietro', 'Elia', 'Giacomo', 'Samuele', 'Riccardo', 'Edoardo', 'Filippo', 'Mattia', 'Alessio', 'Cesare'],
-    last: ['Bellandi', 'Corvini', 'Rastelli', 'Montefiori', 'Zanardo', 'Graziosi', 'Tavani', 'Fabrizzi', 'Lorenzon', 'Calderoni', 'Serafino', 'Bruschi', 'Venturoli', 'Marchetto', 'Pagliari', 'Arduini', 'Dellacasa', 'Ferrante', 'Olivari', 'Vannucci', 'Brambati', 'Scarpelli'],
-  },
-  fr: {
-    first: ['Lucas', 'Théo', 'Mathis', 'Noah', 'Jules', 'Rayan', 'Yanis', 'Bastien', 'Loïc', 'Maël', 'Titouan', 'Gaspard', 'Axel', 'Sacha', 'Côme', 'Élie'],
-    last: ['Beaumont', 'Marchand', 'Roussel', 'Vasseur', 'Lemaître', 'Charpentier', 'Duvivier', 'Montreuil', 'Fontenay', 'Clairmont', 'Bellerose', 'Aubert', 'Tessier', 'Perrault', 'Lavigne', 'Morvan', 'Renaud', 'Sabatier', 'Delorme', 'Chastain', 'Verdier', 'Hautcoeur'],
-  },
-  de: {
-    first: ['Jonas', 'Lukas', 'Felix', 'Max', 'Leon', 'Niklas', 'Finn', 'Moritz', 'Jannik', 'Tobias', 'Fabian', 'Henrik', 'Paul', 'Emil', 'Linus', 'Kilian'],
-    last: ['Brandner', 'Hollweg', 'Steinbach', 'Riedmann', 'Falkenrath', 'Osterloh', 'Wiesinger', 'Kaltenbach', 'Dornfeld', 'Lindemann', 'Aschenbrenner', 'Reuther', 'Volkmar', 'Hagedorn', 'Bachmeier', 'Eberhardt', 'Tiedemann', 'Wolfram', 'Kronberg', 'Seidler', 'Hauschild', 'Merkle'],
+    first: ['Mateo', 'Lucas', 'Nicolás', 'Martín', 'Diego', 'Santiago', 'Agustín', 'Facundo', 'Sebastián', 'Lautaro', 'Tomás', 'Ignacio', 'Juan', 'Andrés', 'Carlos', 'Luis'],
+    last: ['González', 'Rodríguez', 'Fernández', 'López', 'Martínez', 'Pérez', 'Gómez', 'Sánchez', 'Romero', 'Díaz', 'Álvarez', 'Torres', 'Ruiz', 'Herrera', 'Medina', 'Castro', 'Vargas', 'Rojas', 'Acosta', 'Morales', 'Ortiz', 'Mendoza'],
   },
   pt: {
-    first: ['Tiago', 'Rúben', 'Rafael', 'Gonçalo', 'Duarte', 'Tomás', 'Martim', 'Afonso', 'Vasco', 'Simão', 'Henrique', 'Lourenço', 'Xavier', 'Caio', 'Salvador', 'Dinis'],
-    last: ['Vasconcelos', 'Albuquerque', 'Meirinho', 'Carvalhal', 'Bettencourt', 'Quintela', 'Salgueiro', 'Portela', 'Nogueira', 'Amarante', 'Pimentel', 'Louro', 'Teles', 'Barroso', 'Cordeiro', 'Magalhães', 'Azeredo', 'Falcato', 'Rebelo', 'Sarmento', 'Travassos', 'Brandão'],
-  },
-  nl: {
-    first: ['Daan', 'Sem', 'Luuk', 'Bram', 'Jesse', 'Thijs', 'Ruben', 'Stijn', 'Lars', 'Milan', 'Sven', 'Jasper', 'Niels', 'Floris', 'Koen', 'Teun'],
-    last: ['van Aerden', 'de Ruyter', 'Hoogland', 'Verbeek', 'van Doorn', 'Kuipers', 'Brouwer', 'ter Horst', 'Vermeulen', 'Schouten', 'van Rijn', 'Dekkers', 'Molenaar', 'Hendriks', 'Postma', 'de Wilde', 'Bosveld', 'van Leeuwen', 'Zijlstra', 'Kloosterman', 'Smeets', 'Lammers'],
+    first: ['Lucas', 'Gabriel', 'Matheus', 'Rafael', 'Bruno', 'Felipe', 'Gustavo', 'Pedro', 'João', 'Henrique', 'Caio', 'Arthur', 'Thiago', 'Leonardo', 'Daniel', 'Vinícius'],
+    last: ['Silva', 'Santos', 'Oliveira', 'Souza', 'Rodrigues', 'Ferreira', 'Alves', 'Pereira', 'Lima', 'Gomes', 'Costa', 'Ribeiro', 'Martins', 'Carvalho', 'Almeida', 'Lopes', 'Soares', 'Fernandes', 'Vieira', 'Barbosa', 'Rocha', 'Dias'],
   },
 };
-const FLAVORS = Object.keys(NAMES);
 
 // Plantilla tipo: posición natural y dorsal. 11 titulares + 7 suplentes.
 const SQUAD_TEMPLATE = [
@@ -47,7 +27,6 @@ export const ATTR_LABELS = {
   defensa: 'Defensa', fisico: 'Físico', resistencia: 'Resistencia', control: 'Control', fuerza: 'Fuerza',
 };
 
-// Perfil de atributos por posición (desviación respecto a la media de su línea).
 const PROFILE = {
   GK: { ritmo: -26, aceleracion: -22, tiro: -45, pase: -14, regate: -36, defensa: -40, fisico: 0, resistencia: -10, control: -24, fuerza: 2 },
   CB: { ritmo: -8, aceleracion: -10, tiro: -28, pase: -9, regate: -18, defensa: 4, fisico: 4, resistencia: -2, control: -9, fuerza: 6 },
@@ -63,7 +42,6 @@ const PROFILE = {
   ST: { ritmo: 2, aceleracion: 2, tiro: 5, pase: -8, regate: 1, defensa: -40, fisico: 2, resistencia: -2, control: 1, fuerza: 3 },
 };
 
-// Pesos para calcular la valoración general según la posición.
 const OVR_WEIGHTS = {
   CB: { defensa: 0.36, fisico: 0.16, fuerza: 0.16, ritmo: 0.1, pase: 0.1, control: 0.06, resistencia: 0.06 },
   FB: { defensa: 0.26, ritmo: 0.2, resistencia: 0.14, pase: 0.14, regate: 0.1, control: 0.08, aceleracion: 0.08 },
@@ -88,181 +66,702 @@ export const POS_LABEL = {
 
 const kit = (shirt, accent, pattern, shorts, socks, num) => ({ shirt, accent, pattern, shorts, socks, num });
 
-// Definición de los 12 clubes ficticios.
-const LEGACY_TEAM_DEFS = [
+// Las 10 ligas oficiales de Sudamérica (CONMEBOL)
+export const LEAGUES = [
+  { id: 'arg', name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', color: '#38bdf8' },
+  { id: 'bra', name: 'Brasileirão Série A', country: 'Brasil', flag: '🇧🇷', color: '#22c55e' },
+  { id: 'uru', name: 'Campeonato Uruguayo', country: 'Uruguay', flag: '🇺🇾', color: '#0ea5e9' },
+  { id: 'col', name: 'Liga BetPlay', country: 'Colombia', flag: '🇨🇴', color: '#facc15' },
+  { id: 'chi', name: 'Campeonato Nacional', country: 'Chile', flag: '🇨🇱', color: '#ef4444' },
+  { id: 'per', name: 'Liga 1', country: 'Perú', flag: '🇵🇪', color: '#dc2626' },
+  { id: 'ecu', name: 'LigaPro', country: 'Ecuador', flag: '🇪🇨', color: '#eab308', altitude: true },
+  { id: 'par', name: 'Primera División', country: 'Paraguay', flag: '🇵🇾', color: '#f43f5e' },
+  { id: 'bol', name: 'División Profesional', country: 'Bolivia', flag: '🇧🇴', color: '#10b981', altitude: true },
+  { id: 'ven', name: 'Liga FUTVE', country: 'Venezuela', flag: '🇻🇪', color: '#881337' },
+];
+
+export function getLeague(idOrCountry) {
+  return LEAGUES.find((l) => l.id === idOrCountry || l.country === idOrCountry) || LEAGUES[0];
+}
+
+// Helper compacto: define un club real con su XI+suplentes reales en el orden de SQUAD_TEMPLATE:
+// 0:GK 1:RB 2:CB 3:CB 4:LB 5:CDM 6:CM 7:CAM 8:RW 9:ST 10:LW | 11:GK 12:CB 13:LB 14:CM 15:CDM 16:RM 17:ST
+const REAL_LEAGUES_DATA = [
   {
-    id: 'bcu', name: 'Barcelona United', short: 'BCU', flavor: 'es', att: 87, mid: 85, def: 82,
-    home: kit('#0f6b8f', '#f26b3a', 'sash', '#0b3d54', '#f26b3a', '#ffffff'),
-    away: kit('#f4e9c8', '#0f6b8f', 'pinstripes', '#f4e9c8', '#0f6b8f', '#0b3d54'),
-    crest: { shape: 'shield', emblem: 'wave', mono: 'BU' },
-    style: { formation: '4-3-3', mentality: 1, width: 0.7, depth: 0.4, pressing: 0.8, tempo: 0.45, line: 0.75 },
-    tagline: 'Posesión y presión alta',
+    leagueId: 'arg',
+    country: 'Argentina',
+    league: 'Liga Profesional',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'River Plate', short: 'RIV', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'El Más Grande · Presión y toque',
+        stadium: 'Estadio Monumental', altitudeM: 25,
+        players: [
+          ['Franco Armani', 1, 2], ['Gonzalo Montiel', 4, 2], ['Germán Pezzella', 6, 2], ['Lucas Martínez Quarta', 28, 2], ['Marcos Acuña', 21, 2],
+          ['Enzo Pérez', 24, 1], ['Kevin Castaño', 22, 1], ['Manuel Lanzini', 10, 2], ['Maximiliano Meza', 8, 1], ['Sebastián Driussi', 9, 3], ['Facundo Colidio', 11, 2],
+          ['Jeremías Ledesma', 25, 0], ['Paulo Díaz', 17, 1], ['Milton Casco', 20, -1], ['Ignacio Fernández', 26, 0], ['Rodrigo Aliendro', 29, 0], ['Pablo Solari', 36, 1], ['Miguel Borja', 9, 2],
+        ],
+      },
+      {
+        name: 'Boca Juniors', short: 'BOC', shirt: '#0b3b8f', accent: '#facc15', pattern: 'band', shape: 'shield',
+        att: 86, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'Garra Xeneize en La Bombonera',
+        stadium: 'La Bombonera', altitudeM: 15,
+        players: [
+          ['Agustín Marchesín', 25, 2], ['Luis Advíncula', 17, 1], ['Nicolás Figal', 4, 1], ['Marcos Rojo', 6, 2], ['Lautaro Blanco', 23, 1],
+          ['Leandro Paredes', 5, 4], ['Kevin Zenón', 22, 2], ['Carlos Palacios', 8, 2], ['Exequiel Zeballos', 7, 2], ['Edinson Cavani', 10, 4], ['Miguel Merentiel', 16, 2],
+          ['Leandro Brey', 12, -1], ['Ayrton Costa', 32, 0], ['Marcelo Saracchi', 3, -1], ['Williams Alarcón', 15, 0], ['Ignacio Miramón', 21, -1], ['Brian Aguirre', 33, 0], ['Milton Giménez', 9, 1],
+        ],
+      },
+      {
+        name: 'Racing Club', short: 'RAC', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 85, mid: 83, def: 82, formation: '3-4-3', tagline: 'La Academia · Ataque vertical',
+        stadium: 'El Cilindro', altitudeM: 15,
+        players: [
+          ['Gabriel Arias', 21, 2], ['Gastón Martirena', 15, 1], ['Marco Di Cesare', 3, 2], ['Agustín García Basso', 2, 1], ['Gabriel Rojas', 27, 1],
+          ['Santiago Sosa', 13, 2], ['Juan Nardoni', 5, 2], ['Agustín Almendra', 32, 1], ['Santiago Solari', 28, 1], ['Adrián Martínez', 9, 3], ['Maximiliano Salas', 7, 2],
+          ['Facundo Cambeses', 25, -1], ['Nazareno Colombo', 23, -1], ['Facundo Mura', 34, -1], ['Bruno Zuculini', 36, 0], ['Martín Barrios', 16, -1], ['Luciano Vietto', 10, 1], ['Matías Zaracho', 11, 1],
+        ],
+      },
+      {
+        name: 'Independiente', short: 'IND', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Rey de Copas · Tradición y garra',
+        stadium: 'Libertadores de América', altitudeM: 15,
+        players: [
+          ['Rodrigo Rey', 33, 2], ['Federico Vera', 4, 0], ['Kevin Lomónaco', 26, 2], ['Sebastián Valdez', 36, 0], ['Álvaro Angulo', 77, 1],
+          ['Iván Marcone', 23, 1], ['Felipe Loyola', 5, 2], ['Luciano Cabral', 10, 2], ['Santiago Montiel', 7, 1], ['Gabriel Ávalos', 9, 2], ['Diego Tarzia', 27, 0],
+          ['Joaquín Blázquez', 1, -2], ['Nicolás Freire', 6, -1], ['Adrián Spörle', 3, -2], ['Pablo Galdames', 8, 0], ['Rodrigo Fernández', 20, -1], ['Federico Mancuello', 11, 0], ['Matías Giménez', 34, 0],
+        ],
+      },
+      {
+        name: 'San Lorenzo', short: 'SLO', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'round',
+        att: 79, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'El Ciclón · Orden y corazón',
+        stadium: 'Nuevo Gasómetro', altitudeM: 20,
+        players: [
+          ['Orlando Gill', 12, 0], ['Ezequiel Herrera', 32, 0], ['Jhohan Romaña', 4, 1], ['Gastón Hernández', 23, 1], ['Elías Báez', 37, -1],
+          ['Elián Irala', 5, 1], ['Nicolás Tripichio', 21, 1], ['Iker Muniain', 80, 3], ['Ezequiel Cerutti', 7, 0], ['Alexis Cuello', 28, 1], ['Malcom Braida', 21, 1],
+          ['Facundo Altamirano', 13, -1], ['Daniel Herrera', 24, -2], ['Nahuel Arias', 30, -2], ['Manuel Insaurralde', 15, -1], ['Eric Remedi', 19, -1], ['Matías Reali', 11, 0], ['Andrés Vombergar', 9, 1],
+        ],
+      },
+      {
+        name: 'Estudiantes LP', short: 'EDL', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'pennant',
+        att: 82, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'El Pincha · Mística y carácter',
+        stadium: 'Estadio UNO', altitudeM: 20,
+        players: [
+          ['Matías Mansilla', 12, 1], ['Eric Meza', 15, 1], ['Sebastián Boselli', 2, 1], ['Santiago Núñez', 6, 1], ['Santiago Arzamendia', 13, 1],
+          ['Santiago Ascacíbar', 5, 3], ['Cristian Medina', 25, 2], ['José Sosa', 7, 2], ['Tiago Palacios', 10, 2], ['Guido Carrillo', 9, 2], ['Edwuin Cetré', 18, 1],
+          ['Fabricio Iacovich', 1, -2], ['Facundo Rodríguez', 4, 0], ['Gastón Benedetti', 22, -1], ['Gabriel Neves', 8, 0], ['Ezequiel Piovi', 20, 0], ['Alexis Manyoma', 19, -1], ['Lucas Alario', 27, 2],
+        ],
+      },
+      {
+        name: 'Vélez Sarsfield', short: 'VEL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
+        att: 82, mid: 82, def: 81, formation: '4-2-3-1', tagline: 'El Fortín · Dinámica y juventud',
+        stadium: 'José Amalfitani', altitudeM: 25,
+        players: [
+          ['Tomás Marchiori', 1, 1], ['Joaquín García', 4, 1], ['Emanuel Mammana', 2, 1], ['Valentín Gómez', 31, 2], ['Elías Gómez', 3, 1],
+          ['Christian Ordóñez', 32, 1], ['Agustín Bouzat', 26, 1], ['Claudio Aquino', 22, 3], ['Maher Carrizo', 28, 1], ['Braian Romero', 9, 2], ['Francisco Pizzini', 20, 1],
+          ['Randall Rodríguez', 12, -2], ['Damián Fernández', 34, -1], ['Tomás Cavanagh', 27, -2], ['Jalil Elías', 5, 0], ['Matías Pellegrini', 11, 0], ['Thiago Fernández', 21, 1], ['Michael Santos', 7, 1],
+        ],
+      },
+      {
+        name: 'Talleres', short: 'TAL', shirt: '#1e3a8a', accent: '#f8fafc', pattern: 'stripes', shape: 'hex',
+        att: 80, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'La T · Transiciones explosivas',
+        stadium: 'Mario Alberto Kempes', altitudeM: 400,
+        players: [
+          ['Guido Herrera', 22, 2], ['Gastón Benavídez', 29, 1], ['Juan Portillo', 28, 1], ['Matías Catalán', 4, 2], ['Miguel Navarro', 16, 0],
+          ['Ulises Ortegoza', 30, 1], ['Juan Camilo Portilla', 27, 1], ['Rubén Botta', 10, 2], ['Sebastián Palacios', 34, 1], ['Federico Girotti', 9, 2], ['Matías Galarza', 8, 1],
+          ['Javier Burrai', 1, 0], ['Lucas Suárez', 3, -1], ['Blas Riveros', 15, -1], ['Marcos Portillo', 26, -1], ['Joaquín Mosqueira', 5, 0], ['Valentín Depietri', 11, 0], ['Nahuel Bustos', 10, 1],
+        ],
+      },
+    ],
   },
   {
-    id: 'mdr', name: 'Madrid Royals', short: 'MDR', flavor: 'es', att: 88, mid: 86, def: 84,
-    home: kit('#f5f5f7', '#6b3fa0', 'sleeves', '#f5f5f7', '#6b3fa0', '#4a2a75'),
-    away: kit('#3a2360', '#d9b44a', 'band', '#3a2360', '#d9b44a', '#d9b44a'),
-    crest: { shape: 'round', emblem: 'crown', mono: 'MR' },
-    style: { formation: '4-3-3', mentality: 0, width: 0.6, depth: 0.6, pressing: 0.55, tempo: 0.75, line: 0.55 },
-    tagline: 'Transiciones rápidas',
+    leagueId: 'bra',
+    country: 'Brasil',
+    league: 'Brasileirão Série A',
+    flavor: 'pt',
+    clubs: [
+      {
+        name: 'Flamengo', short: 'FLA', shirt: '#dc2626', accent: '#111827', pattern: 'hoops', shape: 'shield',
+        att: 89, mid: 88, def: 87, formation: '4-2-3-1', tagline: 'Mengão · Talento y presión en el Maracaná',
+        stadium: 'Maracanã', altitudeM: 10,
+        players: [
+          ['Agustín Rossi', 1, 3], ['Emerson Royal', 22, 2], ['Léo Ortiz', 3, 3], ['Léo Pereira', 4, 3], ['Alex Sandro', 26, 2],
+          ['Erick Pulgar', 5, 2], ['Nicolás de la Cruz', 18, 3], ['Giorgian de Arrascaeta', 10, 5], ['Luiz Araújo', 7, 2], ['Pedro', 9, 4], ['Samuel Lino', 16, 2],
+          ['Andrew', 25, -1], ['Danilo', 13, 2], ['Ayrton Lucas', 6, 1], ['Lucas Paquetá', 8, 3], ['Jorginho', 21, 2], ['Gonzalo Plata', 50, 1], ['Bruno Henrique', 27, 2],
+        ],
+      },
+      {
+        name: 'Palmeiras', short: 'PAL', shirt: '#15803d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 88, mid: 87, def: 86, formation: '4-2-3-1', tagline: 'Verdão · Intensidad y jerarquía',
+        stadium: 'Allianz Parque', altitudeM: 760,
+        players: [
+          ['Carlos Miguel', 1, 2], ['Agustín Giay', 4, 1], ['Gustavo Gómez', 15, 4], ['Murilo', 26, 2], ['Joaquín Piquerez', 22, 3],
+          ['Marlon Freitas', 17, 2], ['Andreas Pereira', 8, 3], ['Maurício', 18, 2], ['Jhon Arias', 21, 4], ['Vitor Roque', 9, 4], ['Felipe Anderson', 7, 3],
+          ['Marcelo Lomba', 14, -1], ['Bruno Fuchs', 3, 0], ['Jefté', 6, -1], ['Lucas Evangelista', 30, 1], ['Emiliano Martínez', 32, 0], ['Ramón Sosa', 11, 2], ['Flaco López', 42, 2],
+        ],
+      },
+      {
+        name: 'Botafogo', short: 'BOT', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Fogão · Estrellas en ataque',
+        stadium: 'Nilton Santos', altitudeM: 15,
+        players: [
+          ['Gabriel Batista', 1, 1], ['Vitinho', 2, 1], ['Alexander Barboza', 20, 2], ['Nahuel Ferraresi', 5, 1], ['Alex Telles', 13, 2],
+          ['Allan', 25, 1], ['Danilo', 8, 2], ['Cristian Medina', 18, 2], ['Júnior Santos', 11, 2], ['Arthur Cabral', 9, 2], ['Matheus Martins', 7, 1],
+          ['Warleson', 12, -2], ['Kaio Pantaleão', 4, 0], ['Marçal', 21, 0], ['Edenilson', 17, 0], ['Mateo Ponte', 3, -1], ['Hakim Ziyech', 22, 2], ['Tiquinho Soares', 19, 1],
+        ],
+      },
+      {
+        name: 'São Paulo', short: 'SAO', shirt: '#f8fafc', accent: '#dc2626', pattern: 'hoops', shape: 'shield',
+        att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Paulista · Juego asociado',
+        stadium: 'Morumbis', altitudeM: 760,
+        players: [
+          ['Rafael', 23, 2], ['Cédric Soares', 6, 1], ['Robert Arboleda', 5, 2], ['Alan Franco', 28, 1], ['Enzo Díaz', 13, 1],
+          ['Alisson', 25, 1], ['Pablo Maia', 29, 2], ['Oscar', 8, 3], ['Lucas Moura', 7, 3], ['Jonathan Calleri', 9, 3], ['Luciano', 10, 2],
+          ['Jandrei', 93, -1], ['Ferraresi', 32, 0], ['Wendell', 18, 1], ['Marcos Antônio', 20, 0], ['Luiz Gustavo', 16, 1], ['Ferreirinha', 11, 1], ['André Silva', 17, 1],
+        ],
+      },
+      {
+        name: 'Corinthians', short: 'COR', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'round',
+        att: 85, mid: 84, def: 81, formation: '4-4-2', tagline: 'Timão · Pasión fiel en Itaquera',
+        stadium: 'Neo Química Arena', altitudeM: 760,
+        players: [
+          ['Hugo Souza', 1, 2], ['Matheuzinho', 2, 1], ['André Ramalho', 5, 1], ['Gustavo Henrique', 13, 1], ['Matheus Bidu', 21, 0],
+          ['José Martínez', 70, 1], ['André Carrillo', 19, 2], ['Rodrigo Garro', 8, 3], ['Ángel Romero', 11, 1], ['Memphis Depay', 10, 4], ['Yuri Alberto', 9, 3],
+          ['Matheus Donelli', 32, -2], ['Félix Torres', 3, 1], ['Hugo', 46, -2], ['Raniele', 14, 0], ['Breno Bidon', 27, 1], ['Igor Coronado', 77, 1], ['Talles Magno', 43, 1],
+        ],
+      },
+      {
+        name: 'Atlético Mineiro', short: 'CAM', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 85, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Galo · Potencia y pegada',
+        stadium: 'Arena MRV', altitudeM: 850,
+        players: [
+          ['Éverson', 22, 2], ['Natanael', 2, 1], ['Lyanco', 4, 2], ['Júnior Alonso', 8, 2], ['Guilherme Arana', 13, 3],
+          ['Alan Franco', 21, 1], ['Fausto Vera', 18, 1], ['Gustavo Scarpa', 10, 3], ['Cuello', 28, 1], ['Hulk', 7, 4], ['Rony', 33, 2],
+          ['Gabriel Delfim', 1, -2], ['Igor Rabello', 16, 0], ['Caio Paulista', 38, -1], ['Rubens', 44, 0], ['Gabriel Menino', 25, 1], ['Bernard', 11, 1], ['Júnior Santos', 37, 2],
+        ],
+      },
+      {
+        name: 'Fluminense', short: 'FLU', shirt: '#7f1d1d', accent: '#166534', pattern: 'stripes', shape: 'shield',
+        att: 83, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Carioca · Posesión elegante',
+        stadium: 'Maracanã', altitudeM: 10,
+        players: [
+          ['Fábio', 1, 2], ['Samuel Xavier', 2, 1], ['Thiago Silva', 3, 4], ['Ignácio', 4, 1], ['Fuentes', 12, 1],
+          ['Martinelli', 8, 1], ['Hércules', 35, 1], ['Ganso', 10, 3], ['Kevin Serna', 90, 1], ['Germán Cano', 14, 3], ['Agustín Canobbio', 17, 2],
+          ['Vitor Eudes', 98, -2], ['Freytes', 22, 0], ['Renê', 6, 0], ['Nonato', 16, 0], ['Facundo Bernal', 5, 0], ['Lima', 45, 0], ['Everaldo', 9, 1],
+        ],
+      },
+      {
+        name: 'Cruzeiro', short: 'CRU', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 84, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'Raposa · Ambición en el Mineirão',
+        stadium: 'Mineirão', altitudeM: 850,
+        players: [
+          ['Cássio', 1, 2], ['William', 12, 2], ['Fabrício Bruno', 15, 2], ['Lucas Villalba', 25, 1], ['Kaiki', 6, 1],
+          ['Lucas Romero', 29, 1], ['Matheus Henrique', 8, 2], ['Matheus Pereira', 10, 3], ['Dudu', 7, 2], ['Gabigol', 9, 3], ['Wanderson', 94, 1],
+          ['Léo Aragão', 41, -2], ['Jonathan Jesus', 34, -1], ['Fagner', 23, 0], ['Lucas Silva', 16, 0], ['Walace', 20, 0], ['Christian', 88, 1], ['Kaio Jorge', 19, 1],
+        ],
+      },
+      {
+        name: 'Internacional', short: 'INT', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Colorado · Fuerza en Beira-Rio',
+        stadium: 'Beira-Rio', altitudeM: 10,
+        players: [
+          ['Sergio Rochet', 1, 2], ['Braian Aguirre', 35, 1], ['Vitão', 4, 2], ['Victor Gabriel', 41, 1], ['Alexandro Bernabei', 26, 2],
+          ['Fernando', 5, 2], ['Bruno Henrique', 8, 1], ['Alan Patrick', 10, 4], ['Wesley', 21, 2], ['Rafael Borré', 19, 3], ['Johan Carbonero', 7, 1],
+          ['Anthoni', 24, -1], ['Rogel', 18, 0], ['Ramon', 2, -1], ['Thiago Maia', 29, 1], ['Bruno Tabata', 17, 1], ['Vitinho', 28, 1], ['Enner Valencia', 13, 3],
+        ],
+      },
+      {
+        name: 'Grêmio', short: 'GRE', shirt: '#0284c7', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 82, mid: 81, def: 81, formation: '4-2-3-1', tagline: 'Imortal Tricolor · Garra gaúcha',
+        stadium: 'Arena do Grêmio', altitudeM: 10,
+        players: [
+          ['Tiago Volpi', 1, 1], ['João Pedro', 18, 1], ['Rodrigo Ely', 5, 1], ['Wágner Leonardo', 3, 2], ['Lucas Esteves', 25, 1],
+          ['Villasanti', 20, 2], ['Cuéllar', 6, 2], ['Franco Cristaldo', 10, 2], ['Cristian Olivera', 99, 2], ['Martin Braithwaite', 22, 3], ['Francis Amuzu', 9, 1],
+          ['Gabriel Grando', 12, -1], ['Jemerson', 28, 0], ['Viery', 44, -2], ['Edenilson', 8, 0], ['Dodi', 17, 0], ['Miguel Monsalve', 11, 1], ['Matías Arezo', 19, 1],
+        ],
+      },
+    ],
   },
   {
-    id: 'mnr', name: 'Manchester Reds', short: 'MNR', flavor: 'en', att: 85, mid: 83, def: 82,
-    home: kit('#c8102e', '#1c1c1c', 'solid', '#1c1c1c', '#c8102e', '#ffffff'),
-    away: kit('#e9e4d8', '#c8102e', 'sash', '#1c1c1c', '#e9e4d8', '#c8102e'),
-    crest: { shape: 'shield', emblem: 'chevrons', mono: 'MR' },
-    style: { formation: '4-2-3-1', mentality: 1, width: 0.65, depth: 0.6, pressing: 0.6, tempo: 0.8, line: 0.6 },
-    tagline: 'Juego directo y vertical',
+    leagueId: 'uru',
+    country: 'Uruguay',
+    league: 'Campeonato Uruguayo',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Peñarol', short: 'PEN', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 82, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'Manya · Garra charrúa aurinegra',
+        stadium: 'Campeón del Siglo', altitudeM: 25,
+        players: [
+          ['Washington Aguerre', 1, 2], ['Pedro Milans', 20, 1], ['Mauricio Lemos', 4, 2], ['Nahuel Herrera', 2, 1], ['Maximiliano Olivera', 15, 1],
+          ['Jesús Trindade', 5, 1], ['Eric Remedi', 6, 1], ['Leo Fernández', 10, 4], ['Javier Cabrera', 7, 1], ['Matías Arezo', 9, 2], ['Jonathan Rodríguez', 11, 2],
+          ['Sebastián Britos', 12, 0], ['Franco Romero', 3, 0], ['Diego Laxalt', 93, 1], ['Eduardo Darias', 13, 0], ['Tomás Olase', 14, -1], ['Facundo Batista', 18, 1], ['Abel Hernández', 19, 2],
+        ],
+      },
+      {
+        name: 'Nacional', short: 'NAC', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'solid', shape: 'shield',
+        att: 81, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Bolso · Grandeza del Parque Central',
+        stadium: 'Gran Parque Central', altitudeM: 30,
+        players: [
+          ['Luis Mejía', 12, 2], ['Emiliano Ancheta', 22, 1], ['Agustín Rogel', 4, 2], ['Francisco Calvo', 3, 1], ['Camilo Cándido', 6, 1],
+          ['Bruno Zuculini', 5, 1], ['Luciano Boggio', 8, 1], ['Ruben Botta', 10, 2], ['Tomás Verón Lupi', 7, 1], ['Maximiliano Gómez', 9, 3], ['Maximiliano Silvera', 11, 1],
+          ['Ignacio Suárez', 25, -1], ['Nicolás Rodríguez', 2, -1], ['Gastón Martirena', 13, 1], ['Santiago Silva', 14, -1], ['Lucas Rodríguez', 16, 0], ['Alejandro Martínez', 17, 0], ['Tiziano Correa', 19, -1],
+        ],
+      },
+      {
+        name: 'Defensor Sporting', short: 'DEF', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 75, mid: 76, def: 75, formation: '4-3-3', tagline: 'La Violeta · Cantera inagotable',
+        stadium: 'Luis Franzini', altitudeM: 15,
+        players: [
+          ['Kevin Dawson', 12, 1], ['Nahuel Furtado', 2, 0], ['Guillermo De los Santos', 4, 1], ['Juan Viacava', 3, 0], ['José Álvarez', 16, 0],
+          ['Agustín Soria', 5, 0], ['Francisco Barrios', 8, 0], ['Walter Montoya', 10, 1], ['Xavier Biscayzacú', 7, 0], ['Claudio Spinelli', 9, 1], ['Felipe Cadenazzi', 11, 0],
+        ],
+      },
+      {
+        name: 'Liverpool UY', short: 'LIV', shirt: '#1e3a8a', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'Negriazul · Toque y audacia',
+        stadium: 'Belvedere', altitudeM: 25,
+        players: [
+          ['Sebastián Lentinelly', 21, 1], ['Facundo Perdomo', 4, 0], ['Martín Rea', 2, 0], ['Nicolás Cabral', 24, 0], ['Enzo Castillo', 3, 0],
+          ['Martín Rabuñal', 5, 0], ['Hugo Quintana', 8, 1], ['Kevin Amaro', 10, 1], ['Renzo Machado', 7, 0], ['Abel Hernández', 9, 2], ['Nicolás Vallejo', 11, 0],
+        ],
+      },
+      {
+        name: 'Danubio', short: 'DAN', shirt: '#f8fafc', accent: '#111827', pattern: 'sash', shape: 'shield',
+        att: 74, mid: 75, def: 75, formation: '4-4-2', tagline: 'La Franja · Escuela uruguaya',
+        stadium: 'Jardines del Hipódromo', altitudeM: 35,
+        players: [
+          ['Mauro Goicoechea', 1, 1], ['Matías González', 2, 0], ['Ramiro Brazionis', 4, 0], ['Mario Risso', 5, 0], ['Leandro Sosa', 3, 0],
+          ['Santiago Romero', 8, 0], ['Mateo Peralta', 6, 0], ['Nicolás Azambuja', 10, 0], ['Lucas Sanseviero', 7, 0], ['Sebastián Fernández', 9, 1], ['Sergio Núñez', 11, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'lnb', name: 'London Blues', short: 'LNB', flavor: 'en', att: 83, mid: 84, def: 83,
-    home: kit('#1846b8', '#b8e045', 'halves', '#1846b8', '#ffffff', '#ffffff'),
-    away: kit('#111a2e', '#b8e045', 'pinstripes', '#111a2e', '#b8e045', '#b8e045'),
-    crest: { shape: 'hex', emblem: 'tower', mono: 'LB' },
-    style: { formation: '4-2-3-1', mentality: 0, width: 0.55, depth: 0.5, pressing: 0.5, tempo: 0.55, line: 0.5 },
-    tagline: 'Equilibrio en todas las líneas',
+    leagueId: 'col',
+    country: 'Colombia',
+    league: 'Liga BetPlay',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Atlético Nacional', short: 'ATN', shirt: '#15803d', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 83, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Verdolaga · Jerarquía paisa',
+        stadium: 'Atanasio Girardot', altitudeM: 1495,
+        players: [
+          ['David Ospina', 1, 2], ['Andrés Felipe Román', 6, 2], ['William Tesillo', 16, 2], ['César Haydar', 3, 1], ['Camilo Cándido', 20, 1],
+          ['Jorman Campuzano', 21, 1], ['Matheus Uribe', 8, 2], ['Edwin Cardona', 10, 2], ['Marlos Moreno', 7, 1], ['Alfredo Morelos', 9, 2], ['Andrés Sarmiento', 11, 1],
+          ['Luis Marquínez', 25, -1], ['Andrés Reyes', 4, 0], ['Samuel Velásquez', 13, -1], ['Elkin Rivero', 14, -1], ['Juan Manuel Rengifo', 18, 0], ['Ian Poveda', 17, 1], ['Cristian Arango', 19, 2],
+        ],
+      },
+      {
+        name: 'Millonarios', short: 'MIL', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Embajador · Altura de El Campín',
+        stadium: 'El Campín', altitudeM: 2640,
+        players: [
+          ['Álvaro Montero', 31, 2], ['Delvin Alfonzo', 22, 1], ['Andrés Llinás', 26, 2], ['Juan Pablo Vargas', 4, 2], ['Danovis Banguero', 20, 1],
+          ['Juan Carlos Pereira', 21, 1], ['Daniel Giraldo', 8, 1], ['Daniel Cataño', 10, 2], ['Daniel Ruiz', 18, 1], ['Leonardo Castro', 23, 2], ['Jhon Córdoba', 15, 1],
+          ['Diego Novoa', 12, -1], ['Stiven Barreiro', 6, 1], ['Carlos Sarabia', 2, -2], ['Larry Vásquez', 5, 0], ['David Silva', 14, 1], ['Jader Valencia', 16, 0], ['Santiago Giordana', 32, 0],
+        ],
+      },
+      {
+        name: 'América de Cali', short: 'AMC', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        att: 81, mid: 80, def: 78, formation: '4-2-3-1', tagline: 'La Mechita · Furia escarlata',
+        stadium: 'Pascual Guerrero', altitudeM: 1000,
+        players: [
+          ['Jorge Soto', 12, 1], ['Mateo Castillo', 2, 0], ['Daniel Bocanegra', 23, 1], ['Brayan Medina', 4, 0], ['Marcos Mina', 3, 0],
+          ['Rafael Carrascal', 15, 1], ['Éder Álvarez Balanta', 5, 1], ['Juan Fernando Quintero', 8, 3], ['Cristian Barrios', 7, 1], ['Rodrigo Holgado', 9, 2], ['Duván Vergara', 11, 2],
+          ['Santiago Silva', 1, -1], ['Jean Carlos Pestaña', 24, 0], ['Omar Bertel', 31, 0], ['Sebastián Navarro', 21, 0], ['Franco Leys', 19, 0], ['Felipe Gómez', 17, 0], ['Luis Ramos', 20, 1],
+        ],
+      },
+      {
+        name: 'Junior', short: 'JUN', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 80, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'Tiburón · Calor del Metropolitano',
+        stadium: 'Metropolitano de Barranquilla', altitudeM: 20,
+        players: [
+          ['Santiago Mele', 77, 2], ['Jhomier Guerrero', 3, 0], ['José Cuenú', 2, 0], ['Javier Báez', 4, 1], ['Yeferson Moreno', 26, 0],
+          ['Didier Moreno', 6, 1], ['Andrés Colorado', 5, 0], ['Yimmi Chará', 8, 2], ['José Enamorado', 99, 2], ['Carlos Bacca', 70, 2], ['Deiber Caicedo', 20, 1],
+        ],
+      },
+      {
+        name: 'Santa Fe', short: 'SFE', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
+        att: 78, mid: 78, def: 79, formation: '4-4-2', tagline: 'El León · Garra en la altura capital',
+        stadium: 'El Campín', altitudeM: 2640,
+        players: [
+          ['Andrés Mosquera Marmolejo', 1, 1], ['Elvis Perlaza', 22, 0], ['Víctor Moreno', 3, 0], ['Emmanuel Olivera', 29, 1], ['Christian Mafla', 32, 0],
+          ['Daniel Torres', 16, 1], ['Jhojan Torres', 6, 0], ['Omar Fernández', 28, 1], ['Harold Mosquera', 23, 1], ['Hugo Rodallega', 11, 2], ['Ángelo Rodríguez', 9, 0],
+        ],
+      },
+      {
+        name: 'Ind. Medellín', short: 'DIM', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'halves', shape: 'shield',
+        att: 78, mid: 78, def: 77, formation: '3-5-2', tagline: 'El Poderoso · Pasión de la montaña',
+        stadium: 'Atanasio Girardot', altitudeM: 1495,
+        players: [
+          ['Washington Aguerre', 29, 1], ['Léyser Chaverra', 17, 1], ['José Ortiz', 23, 0], ['Daniel Londoño', 33, 0], ['Francisco Chaverra', 13, 0],
+          ['Baldomero Perlaza', 14, 1], ['Homer Martínez', 18, 1], ['Diego Moreno', 31, 0], ['Brayan León', 27, 1], ['Luis Sandoval', 9, 1], ['Ménder García', 7, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'mlb', name: 'Milan Black', short: 'MLB', flavor: 'it', att: 82, mid: 81, def: 86,
-    home: kit('#15151a', '#2fd6a8', 'pinstripes', '#15151a', '#15151a', '#2fd6a8'),
-    away: kit('#e8f7f1', '#15151a', 'band', '#e8f7f1', '#15151a', '#15151a'),
-    crest: { shape: 'diamond', emblem: 'star', mono: 'MB' },
-    style: { formation: '5-3-2', mentality: -1, width: 0.4, depth: 0.35, pressing: 0.3, tempo: 0.5, line: 0.3 },
-    tagline: 'Muro defensivo y contragolpe',
+    leagueId: 'chi',
+    country: 'Chile',
+    league: 'Campeonato Nacional',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Colo-Colo', short: 'COL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield',
+        att: 81, mid: 81, def: 79, formation: '4-2-3-1', tagline: 'El Cacique · Fuerza en el Monumental',
+        stadium: 'Monumental David Arellano', altitudeM: 570,
+        players: [
+          ['Brayan Cortés', 1, 2], ['Mauricio Isla', 22, 1], ['Alan Saldivia', 4, 1], ['Sebastián Vegas', 6, 1], ['Erick Wiemberg', 21, 1],
+          ['Esteban Pavez', 8, 1], ['Arturo Vidal', 23, 3], ['Claudio Aquino', 10, 2], ['Lucas Cepeda', 32, 2], ['Javier Correa', 9, 2], ['Marcos Bolados', 11, 1],
+          ['Fernando de Paul', 30, 0], ['Emiliano Amor', 15, 0], ['Daniel Gutiérrez', 3, -1], ['Víctor Felipe Méndez', 5, 1], ['Vicente Pizarro', 34, 1], ['Leandro Hernández', 19, 0], ['Salomón Rodríguez', 18, 1],
+        ],
+      },
+      {
+        name: 'Universidad de Chile', short: 'UCH', shirt: '#1d4ed8', accent: '#dc2626', pattern: 'solid', shape: 'round',
+        att: 80, mid: 81, def: 79, formation: '4-3-3', tagline: 'El Bulla · Posesión y vértigo azul',
+        stadium: 'Estadio Nacional', altitudeM: 570,
+        players: [
+          ['Gabriel Castellón', 25, 1], ['Fabián Hormazábal', 17, 2], ['Matías Zaldivia', 22, 1], ['Igor Lichnovsky', 4, 1], ['Marcelo Morales', 14, 1],
+          ['Marcelo Díaz', 21, 1], ['Charles Aránguiz', 20, 3], ['Javier Altamirano', 19, 1], ['Maximiliano Guerrero', 7, 1], ['Eduardo Vargas', 11, 2], ['Juan Martín Lucero', 9, 2],
+          ['Cristopher Toselli', 1, 0], ['Nicolás Ramírez', 5, 0], ['Nicolás Fernández', 2, 0], ['Israel Poblete', 8, 1], ['Agustín Arce', 28, -1], ['Octavio Rivero', 18, 1], ['Ignacio Vásquez', 23, 0],
+        ],
+      },
+      {
+        name: 'Universidad Católica', short: 'UCA', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
+        att: 78, mid: 77, def: 76, formation: '4-4-2', tagline: 'Los Cruzados · Equilibrio y gol',
+        stadium: 'Claro Arena', altitudeM: 650,
+        players: [
+          ['Vicente Bernedo', 1, 0], ['Guillermo Soto', 24, 0], ['Daniel González', 2, 1], ['Branco Ampuero', 17, 0], ['Eugenio Mena', 3, 1],
+          ['Gary Medel', 17, 1], ['Alfred Canales', 19, 0], ['César Pinares', 10, 1], ['Cristian Cuevas', 15, 0], ['Fernando Zampedri', 9, 2], ['Diego Valencia', 30, 1],
+        ],
+      },
+      {
+        name: 'Palestino', short: 'PAL', shirt: '#f8fafc', accent: '#15803d', pattern: 'stripes', shape: 'shield',
+        att: 76, mid: 76, def: 75, formation: '4-3-3', tagline: 'Los Árabes · Juego valiente',
+        stadium: 'Municipal de La Cisterna', altitudeM: 580,
+        players: [
+          ['Sebastián Pérez', 1, 1], ['Dilan Zúñiga', 28, 0], ['Cristian Suárez', 13, 0], ['Iván Román', 15, 1], ['Jason León', 3, 0],
+          ['Julián Fernández', 5, 0], ['Joe Abrigo', 14, 1], ['Bryan Carrasco', 7, 1], ['Jonathan Benítez', 11, 0], ['Junior Marabel', 9, 1], ['Gonzalo Tapia', 20, 0],
+        ],
+      },
+      {
+        name: 'Unión Española', short: 'UE', shirt: '#dc2626', accent: '#facc15', pattern: 'solid', shape: 'shield',
+        att: 75, mid: 75, def: 74, formation: '4-3-3', tagline: 'Furia Roja de Santa Laura',
+        stadium: 'Santa Laura', altitudeM: 570,
+        players: [
+          ['Franco Torgnascioli', 1, 0], ['Simón Ramírez', 16, 0], ['Valentín Vidal', 4, 0], ['Nicolás Díaz', 2, 0], ['Felipe Espinoza', 3, 0],
+          ['Bruno Jáuregui', 5, 0], ['Ariel Uribe', 10, 1], ['Pablo Aránguiz', 11, 1], ['Matías Marín', 8, 0], ['Ignacio Jeraldino', 9, 1], ['Fernando Ovelar', 7, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'prs', name: 'Paris Stars', short: 'PRS', flavor: 'fr', att: 89, mid: 83, def: 80,
-    home: kit('#141c4a', '#e8b93c', 'band', '#141c4a', '#141c4a', '#e8b93c'),
-    away: kit('#f3ecdf', '#141c4a', 'sleeves', '#f3ecdf', '#141c4a', '#141c4a'),
-    crest: { shape: 'round', emblem: 'stars', mono: 'PS' },
-    style: { formation: '4-3-3', mentality: 2, width: 0.8, depth: 0.7, pressing: 0.65, tempo: 0.85, line: 0.7 },
-    tagline: 'Ataque total',
+    leagueId: 'per',
+    country: 'Perú',
+    league: 'Liga 1',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Universitario', short: 'UNI', shirt: '#f4e9c8', accent: '#7f1d1d', pattern: 'solid', shape: 'round',
+        att: 79, mid: 78, def: 79, formation: '3-5-2', tagline: 'La U · Garra crema en el Monumental',
+        stadium: 'Monumental de Lima', altitudeM: 150,
+        players: [
+          ['Diego Romero', 21, 1], ['Aldo Corzo', 29, 1], ['Williams Riveros', 3, 1], ['Matías Di Benedetto', 5, 1], ['Andy Polo', 24, 2],
+          ['Rodrigo Ureña', 18, 1], ['Jairo Concha', 17, 1], ['Piero Quispe', 10, 2], ['Martín Pérez Guedes', 16, 1], ['Álex Valera', 20, 2], ['Edison Flores', 19, 2],
+          ['Miguel Vargas', 1, -1], ['Anderson Santamaría', 4, 1], ['José Carabalí', 27, 0], ['Horacio Calcaterra', 10, 0], ['Jesús Castillo', 6, 0], ['César Inga', 33, 0], ['Bryan Reyna', 11, 1],
+        ],
+      },
+      {
+        name: 'Alianza Lima', short: 'ALI', shirt: '#f8fafc', accent: '#1e3a8a', pattern: 'stripes', shape: 'shield',
+        att: 79, mid: 78, def: 77, formation: '4-3-3', tagline: 'Blanquiazul · Mística en Matute',
+        stadium: 'Alejandro Villanueva', altitudeM: 120,
+        players: [
+          ['Guillermo Viscarra', 23, 1], ['Luis Advíncula', 17, 2], ['Renzo Garcés', 6, 1], ['Carlos Zambrano', 5, 2], ['Miguel Trauco', 21, 1],
+          ['Pedro Aquino', 5, 1], ['Fernando Gaibor', 7, 1], ['Jairo Vélez', 10, 1], ['Eryc Castillo', 8, 1], ['Paolo Guerrero', 34, 2], ['Kevin Quevedo', 27, 1],
+          ['Alejandro Duarte', 1, 0], ['Gianfranco Chávez', 4, 0], ['Marco Huamán', 14, -1], ['Jesús Castillo', 16, 0], ['Esteban Pavez', 20, 1], ['Alan Cantero', 19, 0], ['Federico Girotti', 9, 1],
+        ],
+      },
+      {
+        name: 'Sporting Cristal', short: 'SCR', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        att: 78, mid: 77, def: 75, formation: '4-3-3', tagline: 'Los Celestes · Ataque y frescura',
+        stadium: 'Alberto Gallardo', altitudeM: 140,
+        players: [
+          ['Diego Enríquez', 1, 0], ['Leandro Sosa', 27, 0], ['Franco Romero', 4, 0], ['Rafael Lutiger', 5, 0], ['Nicolás Pasquini', 28, 0],
+          ['Jesús Pretell', 6, 0], ['Jostin Alarcón', 30, 0], ['Christofer Gonzáles', 10, 1], ['Santiago González', 7, 1], ['Martín Cauteruccio', 9, 2], ['Maxloren Castro', 11, 1],
+        ],
+      },
+      {
+        name: 'Melgar', short: 'MEL', shirt: '#dc2626', accent: '#111827', pattern: 'halves', shape: 'shield',
+        att: 76, mid: 76, def: 76, formation: '4-2-3-1', tagline: 'El Dominó · Fortaleza de Arequipa',
+        stadium: 'UNSA Arequipa', altitudeM: 2335,
+        players: [
+          ['Carlos Cáceda', 12, 1], ['Matías Lazo', 33, 0], ['Leonel González', 5, 1], ['Alejandro Ramos', 4, 0], ['Nelson Cabanillas', 27, 0],
+          ['Horacio Orzán', 28, 0], ['Walter Tandazo', 24, 0], ['Tomás Martínez', 10, 1], ['Kenji Cabrera', 26, 1], ['Bernardo Cuesta', 9, 1], ['Cristian Bordacahar', 7, 1],
+        ],
+      },
+      {
+        name: 'Cienciano', short: 'CIE', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        att: 75, mid: 75, def: 73, formation: '4-2-3-1', tagline: 'Papá de América · Altura de Cusco',
+        stadium: 'Inca Garcilaso', altitudeM: 3399,
+        players: [
+          ['Ignacio Barrios', 1, 0], ['Josué Estrada', 2, 0], ['Maximiliano Amondarain', 4, 0], ['Jimmy Valoyes', 3, 0], ['Alexis Cossío', 13, 0],
+          ['Claudio Torrejón', 6, 0], ['Alfredo Ramúa', 10, 1], ['Christian Cueva', 8, 1], ['Juan Romagnoli', 7, 0], ['Carlos Garcés', 9, 1], ['Gaspar Gentile', 11, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'mun', name: 'Munich FC', short: 'MUN', flavor: 'de', att: 86, mid: 86, def: 83,
-    home: kit('#0d8a4f', '#ffffff', 'hoops', '#ffffff', '#0d8a4f', '#ffffff'),
-    away: kit('#f2f2f2', '#0d8a4f', 'sash', '#0d8a4f', '#f2f2f2', '#0d8a4f'),
-    crest: { shape: 'shield', emblem: 'cross', mono: 'MF' },
-    style: { formation: '4-2-3-1', mentality: 1, width: 0.6, depth: 0.45, pressing: 0.9, tempo: 0.7, line: 0.8 },
-    tagline: 'Presión asfixiante',
+    leagueId: 'ecu',
+    country: 'Ecuador',
+    league: 'LigaPro',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Ind. del Valle', short: 'IDV', shirt: '#1e3a8a', accent: '#ec4899', pattern: 'sash', shape: 'shield',
+        att: 82, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'El Matagigantes · Cantera modelo',
+        stadium: 'Banco Guayaquil', altitudeM: 2500,
+        players: [
+          ['Guido Villar', 22, 1], ['Jhon Jairo Espinoza', 2, 1], ['Richard Schunke', 14, 2], ['Mateo Carabajal', 5, 1], ['Layan Loor', 15, 0],
+          ['Jordy Alcívar', 7, 1], ['Jhegson Méndez', 6, 2], ['Júnior Sornoza', 10, 2], ['Patrik Mercado', 11, 1], ['Carlos González', 9, 2], ['Aron Rodríguez', 8, 1],
+          ['Aldair Quintana', 1, 0], ['Luis Zárate', 4, 0], ['Gustavo Cortez', 3, 0], ['Juan Cazares', 16, 1], ['Youri Ochoa', 18, 0], ['Ronald Briones', 17, 0], ['Djorkaeff Reasco', 19, 1],
+        ],
+      },
+      {
+        name: 'LDU Quito', short: 'LDU', shirt: '#f8fafc', accent: '#dc2626', pattern: 'solid', shape: 'shield',
+        att: 82, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Rey de Copas · Casa Blanca en la altura',
+        stadium: 'Rodrigo Paz Delgado', altitudeM: 2850,
+        players: [
+          ['Alexander Domínguez', 22, 2], ['José Quintero', 14, 1], ['Ricardo Adé', 4, 2], ['Luis Segovia', 2, 1], ['Leonel Quiñónez', 33, 1],
+          ['Carlos Gruezo', 18, 1], ['Gabriel Villamil', 15, 1], ['Fernando Cornejo', 20, 1], ['Bryan Ramírez', 7, 1], ['Michael Estrada', 11, 2], ['Deyverson', 9, 2],
+          ['Gonzalo Valle', 1, 0], ['Gian Allala', 30, 0], ['Richard Mina', 3, 0], ['Marcelo Weigandt', 17, 0], ['José Carabalí', 25, 0], ['Lisandro Alzugaray', 8, 1], ['Jeison Medina', 19, 1],
+        ],
+      },
+      {
+        name: 'Barcelona SC', short: 'BSC', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'shield',
+        att: 79, mid: 78, def: 77, formation: '4-2-3-1', tagline: 'Ídolo del Astillero · Pasión amarilla',
+        stadium: 'Monumental Banco Pichincha', altitudeM: 10,
+        players: [
+          ['José Contreras', 1, 1], ['Byron Castillo', 26, 1], ['Xavier Arreaga', 3, 1], ['Álex Rangel', 14, 0], ['Aníbal Chalá', 6, 1],
+          ['Leonai Souza', 22, 1], ['Dixon Arroyo', 23, 0], ['Gabriel Cortez', 10, 1], ['Janner Corozo', 13, 1], ['Octavio Rivero', 29, 1], ['Braian Oyola', 30, 0],
+        ],
+      },
+      {
+        name: 'Emelec', short: 'EME', shirt: '#0284c7', accent: '#94a3b8', pattern: 'sash', shape: 'shield',
+        att: 76, mid: 75, def: 75, formation: '4-4-2', tagline: 'El Bombillo · Electricidad en Guayaquil',
+        stadium: 'George Capwell', altitudeM: 10,
+        players: [
+          ['Pedro Ortiz', 12, 1], ['Romario Caicedo', 14, 0], ['Luis Fernando León', 27, 1], ['Diogo Bagüí', 35, 0], ['Gustavo Cortez', 3, 0],
+          ['Roberto Garcés', 5, 0], ['Marcelo Meli', 8, 1], ['Maicon Solís', 10, 0], ['Washington Corozo', 11, 0], ['Facundo Castelli', 9, 1], ['Jaime Ayoví', 19, 1],
+        ],
+      },
+      {
+        name: 'Aucas', short: 'AUC', shirt: '#facc15', accent: '#dc2626', pattern: 'halves', shape: 'round',
+        att: 75, mid: 75, def: 74, formation: '4-2-3-1', tagline: 'Papá Aucas · Sur de Quito',
+        stadium: 'Gonzalo Pozo Ripalda', altitudeM: 2850,
+        players: [
+          ['Edson Reséndez', 1, 0], ['Daniel Patiño', 2, 0], ['Jhon Ontaneda', 4, 0], ['Johnathan Mina', 3, 0], ['Carlos Rolón', 5, 0],
+          ['Renny Jaramillo', 6, 0], ['Luis Cano', 10, 1], ['Michael Carcelén', 8, 0], ['Angelo Mina', 7, 0], ['Brian Montenegro', 9, 1], ['Ronald Briones', 11, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'lis', name: 'Lisbon Eagles', short: 'LIS', flavor: 'pt', att: 81, mid: 80, def: 79,
-    home: kit('#e08a1e', '#6e1423', 'sleeves', '#6e1423', '#e08a1e', '#6e1423'),
-    away: kit('#6e1423', '#e08a1e', 'solid', '#6e1423', '#6e1423', '#e08a1e'),
-    crest: { shape: 'shield', emblem: 'wings', mono: 'LE' },
-    style: { formation: '4-4-2', mentality: 1, width: 0.85, depth: 0.6, pressing: 0.5, tempo: 0.65, line: 0.55 },
-    tagline: 'Bandas y centros',
+    leagueId: 'par',
+    country: 'Paraguay',
+    league: 'Primera División',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Olimpia', short: 'OLI', shirt: '#f8fafc', accent: '#111827', pattern: 'band', shape: 'shield',
+        att: 81, mid: 80, def: 79, formation: '4-4-2', tagline: 'El Decano · Rey de Copas guaraní',
+        stadium: 'Defensores del Chaco', altitudeM: 120,
+        players: [
+          ['Gastón Olveira', 1, 2], ['Raúl Cáceres', 2, 1], ['Mateo Gamarra', 4, 1], ['Bryan Bentaberry', 5, 1], ['Alan Rodríguez', 3, 1],
+          ['Richard Ortiz', 6, 2], ['Richard Sánchez', 8, 2], ['Rubén Lezcano', 10, 1], ['Derlis González', 10, 2], ['Gabriel Ávalos', 9, 2], ['Sebastián Ferreira', 11, 1],
+          ['Lucas Verza', 12, -1], ['Juan Vera', 15, 0], ['Gustavo Vargas', 14, -1], ['Hugo Quintana', 16, 0], ['Rodney Redes', 11, 1], ['Iván Leguizamón', 17, 1], ['Fernando Cardozo', 18, 1],
+        ],
+      },
+      {
+        name: 'Cerro Porteño', short: 'CER', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'shield',
+        att: 80, mid: 79, def: 78, formation: '4-2-3-1', tagline: 'El Ciclón · La Olla hirviendo',
+        stadium: 'La Nueva Olla', altitudeM: 120,
+        players: [
+          ['Roberto Fernández', 1, 2], ['Alan Benítez', 2, 1], ['Gustavo Velázquez', 4, 1], ['Guillermo Benítez', 3, 0], ['Diego León', 37, 1],
+          ['Robert Piris Da Motta', 5, 1], ['Jorge Morel', 6, 1], ['Federico Carrizo', 8, 2], ['Juan Iturbe', 11, 1], ['Jonathan Torres', 9, 1], ['Cecilio Domínguez', 10, 2],
+        ],
+      },
+      {
+        name: 'Libertad', short: 'LIB', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 79, mid: 79, def: 78, formation: '4-3-3', tagline: 'El Gumarelo · Jerarquía y orden',
+        stadium: 'Tigo La Huerta', altitudeM: 120,
+        players: [
+          ['Rodrigo Morínigo', 1, 1], ['Iván Ramírez', 2, 0], ['Diego Viera', 5, 1], ['Néstor Giménez', 3, 1], ['Matías Espinoza', 17, 1],
+          ['Lucas Sanabria', 21, 1], ['Álvaro Campuzano', 8, 1], ['Hugo Fernández', 10, 1], ['Lorenzo Melgarejo', 10, 2], ['Óscar Cardozo', 7, 2], ['Roque Santa Cruz', 24, 1],
+        ],
+      },
+      {
+        name: 'Guaraní', short: 'GUA', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 76, mid: 76, def: 75, formation: '4-4-2', tagline: 'El Aborigen · Tradición legendaria',
+        stadium: 'Rogelio Livieres', altitudeM: 120,
+        players: [
+          ['Gaspar Servio', 12, 1], ['Daniel Pérez', 2, 0], ['Mario López', 4, 0], ['Gustavo Vargas', 3, 0], ['Alexis Cantero', 13, 0],
+          ['Luis Martínez', 5, 0], ['Agustín Manzur', 8, 0], ['William Mendieta', 10, 1], ['Nicolás Maná', 7, 0], ['Fernando Fernández', 9, 1], ['Diego Fernández', 11, 0],
+        ],
+      },
+      {
+        name: 'Sportivo Luqueño', short: 'LUQ', shirt: '#facc15', accent: '#1d4ed8', pattern: 'stripes', shape: 'round',
+        att: 74, mid: 74, def: 74, formation: '4-4-2', tagline: 'Kure Luque · Aliento incondicional',
+        stadium: 'Feliciano Cáceres', altitudeM: 120,
+        players: [
+          ['Alfredo Aguilar', 1, 0], ['Rodi Ferreira', 2, 0], ['Pablo Aguilar', 23, 0], ['Alexis Villalba', 4, 0], ['Iván Torres', 3, 0],
+          ['Ángel Benítez', 5, 0], ['Rubén Ríos', 8, 0], ['Lautaro Comas', 10, 0], ['Elvio Vera', 7, 0], ['Marcelo Pérez', 9, 0], ['Guillermo Hauche', 11, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'ams', name: 'Amsterdam FC', short: 'AMS', flavor: 'nl', att: 80, mid: 82, def: 77,
-    home: kit('#ffffff', '#19b5b0', 'halves', '#19b5b0', '#ffffff', '#0d5f5c'),
-    away: kit('#0d3b47', '#19b5b0', 'hoops', '#0d3b47', '#19b5b0', '#ffffff'),
-    crest: { shape: 'pennant', emblem: 'ball', mono: 'AF' },
-    style: { formation: '4-3-3', mentality: 0, width: 0.75, depth: 0.4, pressing: 0.7, tempo: 0.4, line: 0.7 },
-    tagline: 'Toque y juventud',
+    leagueId: 'bol',
+    country: 'Bolivia',
+    league: 'División Profesional',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Bolívar', short: 'BOL', shirt: '#38bdf8', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        att: 79, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'La Academia · Gigante de La Paz (3.640m)',
+        stadium: 'Hernando Siles', altitudeM: 3640,
+        players: [
+          ['Carlos Lampe', 1, 2], ['Jesús Sagredo', 2, 1], ['Xavier Arreaga', 4, 1], ['José Sagredo', 5, 1], ['Luis Paz', 3, 0],
+          ['Leonel Justiniano', 23, 1], ['Ervin Vaca', 6, 1], ['Patricio Rodríguez', 17, 2], ['Ramiro Vaca', 10, 2], ['Martín Cauteruccio', 9, 2], ['Carlos Melgar', 11, 1],
+          ['Diego Méndez', 12, -1], ['Santiago Echeverría', 15, 0], ['Leonardo Zabala', 14, -1], ['Robson Matheus', 8, 0], ['Erwin Saavedra', 26, 1], ['Jhon Velásquez', 7, 0], ['Dorny Romero', 19, 1],
+        ],
+      },
+      {
+        name: 'The Strongest', short: 'STR', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 77, mid: 77, def: 76, formation: '4-2-3-1', tagline: 'El Tigre · Fuerza aurinegra en altura',
+        stadium: 'Hernando Siles', altitudeM: 3640,
+        players: [
+          ['Rodrigo Banegas', 1, 1], ['Fran Supayabe', 2, 0], ['Adrián Jusino', 5, 1], ['Pablo Pedraza', 4, 0], ['Tobías Moriceau', 3, 0],
+          ['Álvaro Quiroga', 6, 0], ['Luciano Ursino', 8, 1], ['Jaime Arrascaita', 10, 1], ['Joel Amoroso', 7, 1], ['Enrique Triverio', 11, 2], ['Juan Godoy', 9, 1],
+        ],
+      },
+      {
+        name: 'Always Ready', short: 'ALW', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'El Alto · El estadio más alto (4.090m)',
+        stadium: 'Municipal de Villa Ingenio', altitudeM: 4090,
+        players: [
+          ['Alain Baroja', 1, 1], ['Diego Medina', 2, 1], ['Marcelo Suárez', 4, 1], ['Alex Rambal', 5, 0], ['Héctor Cuéllar', 3, 0],
+          ['Fernando Saucedo', 6, 1], ['Adalid Terrazas', 8, 1], ['Moisés Paniagua', 10, 1], ['Darío Torrico', 7, 0], ['Wesley Da Silva', 9, 1], ['Héctor Bobadilla', 11, 0],
+        ],
+      },
+      {
+        name: 'Jorge Wilstermann', short: 'WIL', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        att: 73, mid: 73, def: 72, formation: '4-4-2', tagline: 'El Aviador · Cochabamba (2.558m)',
+        stadium: 'Félix Capriles', altitudeM: 2558,
+        players: [
+          ['Arnaldo Giménez', 1, 1], ['Robson dos Santos', 2, 0], ['Gonzalo Castillo', 4, 0], ['Santiago Echeverría', 5, 0], ['Marvin Bejarano', 3, 0],
+          ['Cristhian Machado', 6, 0], ['Alejandro Chumacero', 8, 1], ['Rudy Cardozo', 10, 0], ['Rodrigo Amaral', 7, 0], ['Ariel Nahuelpán', 9, 1], ['Héctor Bobadilla', 11, 0],
+        ],
+      },
+      {
+        name: 'Blooming', short: 'BLO', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 74, mid: 74, def: 73, formation: '4-2-3-1', tagline: 'Academia cruceña · Velocidad oriental',
+        stadium: 'Tahuichi Aguilera', altitudeM: 416,
+        players: [
+          ['Braulio Uraezaña', 1, 0], ['Miguel Becerra', 2, 0], ['Richet Gómez', 4, 0], ['Santiago Etchebarne', 5, 0], ['Denilson Durán', 3, 0],
+          ['Richard Spenhay', 6, 0], ['Moisés Villarroel', 8, 1], ['Martín Alaniz', 10, 1], ['Juan Carlos Arce', 17, 0], ['Guido Vadalá', 9, 1], ['César Menacho', 11, 0],
+        ],
+      },
+    ],
   },
   {
-    id: 'dor', name: 'Dortmund Yellow', short: 'DOR', flavor: 'de', att: 84, mid: 81, def: 78,
-    home: kit('#f6d21a', '#1b2a52', 'sash', '#1b2a52', '#f6d21a', '#1b2a52'),
-    away: kit('#1b2a52', '#f6d21a', 'pinstripes', '#1b2a52', '#1b2a52', '#f6d21a'),
-    crest: { shape: 'round', emblem: 'bolt', mono: 'DY' },
-    style: { formation: '4-2-3-1', mentality: 1, width: 0.6, depth: 0.7, pressing: 0.85, tempo: 0.9, line: 0.65 },
-    tagline: 'Velocidad y vértigo',
-  },
-  {
-    id: 'tur', name: 'Turin FC', short: 'TUR', flavor: 'it', att: 80, mid: 82, def: 85,
-    home: kit('#8a8f98', '#a3122a', 'stripes', '#2a2d33', '#2a2d33', '#ffffff'),
-    away: kit('#f0f0f0', '#a3122a', 'band', '#f0f0f0', '#a3122a', '#a3122a'),
-    crest: { shape: 'hex', emblem: 'chevrons', mono: 'TF' },
-    style: { formation: '3-5-2', mentality: -1, width: 0.45, depth: 0.35, pressing: 0.4, tempo: 0.45, line: 0.35 },
-    tagline: 'Orden táctico',
-  },
-  {
-    id: 'lnr', name: 'London Royals', short: 'LNR', flavor: 'en', att: 82, mid: 80, def: 81,
-    home: kit('#7a1632', '#f2c230', 'band', '#7a1632', '#f2c230', '#f2c230'),
-    away: kit('#f7f1dc', '#7a1632', 'pinstripes', '#f7f1dc', '#7a1632', '#7a1632'),
-    crest: { shape: 'shield', emblem: 'crown', mono: 'LR' },
-    style: { formation: '4-4-2', mentality: -1, width: 0.5, depth: 0.75, pressing: 0.35, tempo: 0.85, line: 0.4 },
-    tagline: 'Repliegue y contraataque',
+    leagueId: 'ven',
+    country: 'Venezuela',
+    league: 'Liga FUTVE',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Deportivo Táchira', short: 'TAC', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 77, mid: 76, def: 75, formation: '4-2-3-1', tagline: 'Carrusel Aurinegro · Pueblo Nuevo',
+        stadium: 'Pueblo Nuevo', altitudeM: 860,
+        players: [
+          ['Alejandro Araque', 1, 1], ['Nelson Hernández', 2, 0], ['Guillermo Fratta', 4, 1], ['Juan Sánchez', 5, 0], ['Lautaro Lusnig', 3, 0],
+          ['Oscar Hernández', 6, 0], ['Carlos Calzadilla', 8, 0], ['Carlos Sosa', 10, 1], ['Brayan Palmezano', 7, 1], ['Rodrigo Pollero', 9, 1], ['Adalberto Peñaranda', 11, 1],
+          ['Eduardo Vargas', 12, -1], ['Delvin Alfonzo', 13, 0], ['Pablo Camacho', 14, -1], ['Agustín Pérez', 15, 0], ['Gustavo Lozano', 16, -1], ['Jose Balza', 17, 0], ['Valentín Adamo', 18, 0],
+        ],
+      },
+      {
+        name: 'Caracas FC', short: 'CFC', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield',
+        att: 76, mid: 75, def: 75, formation: '4-2-3-1', tagline: 'Los Rojos del Ávila · Máximo campeón',
+        stadium: 'Olímpico de la UCV', altitudeM: 900,
+        players: [
+          ['Wuilker Fariñez', 1, 2], ['Luis Casiani', 2, 0], ['Francisco La Mantía', 4, 0], ['Rubert Quijada', 5, 1], ['Jesús Yendis', 3, 0],
+          ['Leslie Heráldez', 6, 0], ['Vicente Rodríguez', 8, 0], ['Ender Echenique', 10, 1], ['Edwuin Pernía', 7, 1], ['Jeriel De Santis', 9, 1], ['José Hernández', 11, 0],
+        ],
+      },
+      {
+        name: 'Carabobo FC', short: 'CBO', shirt: '#7f1d1d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 75, mid: 75, def: 75, formation: '4-3-3', tagline: 'El Granate · Presión organizada',
+        stadium: 'Misael Delgado', altitudeM: 480,
+        players: [
+          ['Lucas Bruera', 1, 1], ['Marcel Guaramato', 2, 0], ['Ezequiel Neira', 4, 0], ['Leonardo Aponte', 5, 0], ['Miguel Pernía', 3, 0],
+          ['Gustavo González', 6, 0], ['Juan Camilo Pérez', 8, 0], ['Carlos Ramos', 10, 0], ['Edson Tortolero', 7, 1], ['Flabián Londoño', 9, 1], ['Robert Hernández', 11, 0],
+        ],
+      },
+      {
+        name: 'Deportivo La Guaira', short: 'DLG', shirt: '#f97316', accent: '#111827', pattern: 'solid', shape: 'shield',
+        att: 74, mid: 74, def: 74, formation: '4-2-3-1', tagline: 'El Naranja · Juventud y toque',
+        stadium: 'Olímpico de la UCV', altitudeM: 900,
+        players: [
+          ['Cristopher Varela', 1, 0], ['Eduardo Fereira', 2, 0], ['Carlos Rivero', 4, 0], ['Richard Peralta', 5, 0], ['Jorge Gutiérrez', 3, 0],
+          ['Carlos Rojas', 6, 0], ['Rommell Ibarra', 8, 0], ['Keiber Lamadrid', 10, 0], ['José Ali Meza', 7, 0], ['Anthony Uribe', 9, 1], ['Yackson Rivas', 11, 0],
+        ],
+      },
+      {
+        name: 'Metropolitanos', short: 'MET', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 74, mid: 73, def: 73, formation: '4-3-3', tagline: 'Los Violetas · Intensidad capitalina',
+        stadium: 'Olímpico de la UCV', altitudeM: 900,
+        players: [
+          ['Álvaro Villete', 1, 0], ['Néstor Cova', 2, 0], ['Steven Pabón', 4, 0], ['Andrés Ferro', 5, 0], ['Ely Valderrey', 3, 0],
+          ['George Ayine', 6, 0], ['Walter Araujo', 8, 0], ['Christian Larotonda', 10, 0], ['Felipe Cifuentes', 7, 0], ['Nicolás Fedor', 9, 1], ['Jayson Martínez', 11, 0],
+        ],
+      },
+    ],
   },
 ];
 
-// Cinco clubes originales por cada país sudamericano disponible en el juego.
-// Los nombres evocan la tradición local sin reproducir marcas ni escudos reales.
-const SUDAMERICAN_CLUBS = [
-  ['Chile', [
-    ['Santiago de la Cordillera', 'SDC', '#111827', '#e31d3b', 'halves', 'shield'],
-    ['Universidad del Pacífico', 'UDP', '#153e75', '#e8edf5', 'sash', 'round'],
-    ['Cobre del Norte', 'CDN', '#d97706', '#172554', 'stripes', 'hex'],
-    ['Puerto Valparaíso', 'PVA', '#0f766e', '#f8fafc', 'hoops', 'pennant'],
-    ['Araucanía Verde', 'ARV', '#166534', '#facc15', 'band', 'shield'],
-  ]],
-  ['Argentina', [
-    ['Boca del Plata', 'BDP', '#0b3b8f', '#f5c542', 'band', 'shield'],
-    ['Río de la Plata', 'RDP', '#f8fafc', '#dc2626', 'sash', 'round'],
-    ['Rosario Central Sur', 'RCS', '#facc15', '#0f172a', 'halves', 'round'],
-    ['Academia de Avellaneda', 'ADA', '#0f766e', '#e5e7eb', 'solid', 'shield'],
-    ['Talleres del Ande', 'TDA', '#0284c7', '#f8fafc', 'stripes', 'hex'],
-  ]],
-  ['Perú', [
-    ['Lima Virreinal', 'LIV', '#7f1d1d', '#f8fafc', 'sash', 'shield'],
-    ['Sport del Pacífico', 'SDP', '#1d4ed8', '#f8fafc', 'stripes', 'round'],
-    ['Cusco Imperial', 'CIM', '#7c2d12', '#facc15', 'halves', 'hex'],
-    ['Arequipa Misti', 'ARM', '#991b1b', '#111827', 'band', 'pennant'],
-    ['Trujillo Norte', 'TRN', '#0f766e', '#f97316', 'hoops', 'shield'],
-  ]],
-  ['Colombia', [
-    ['Bogotá Capital', 'BOC', '#dc2626', '#111827', 'halves', 'shield'],
-    ['Atlético del Caribe', 'ADC', '#facc15', '#1d4ed8', 'stripes', 'round'],
-    ['Cali Azucarero', 'CAZ', '#166534', '#f8fafc', 'sash', 'pennant'],
-    ['Medellín Montaña', 'MEM', '#b91c1c', '#111827', 'solid', 'hex'],
-    ['Barranquilla del Sol', 'BDS', '#ea580c', '#0f172a', 'band', 'round'],
-  ]],
-  ['Paraguay', [
-    ['Asunción Guaraní', 'ASG', '#dc2626', '#f8fafc', 'stripes', 'shield'],
-    ['Olimpia del Sur', 'ODS', '#f8fafc', '#111827', 'solid', 'round'],
-    ['Cerro Azul', 'CEZ', '#1d4ed8', '#dc2626', 'halves', 'shield'],
-    ['Luque Tricolor', 'LUT', '#f8fafc', '#0f766e', 'band', 'hex'],
-    ['Paraná Rojo', 'PAR', '#991b1b', '#facc15', 'sash', 'pennant'],
-  ]],
-  ['Uruguay', [
-    ['Montevideo Celeste', 'MCE', '#38bdf8', '#f8fafc', 'sash', 'shield'],
-    ['Peñarol del Río', 'PDR', '#facc15', '#111827', 'stripes', 'round'],
-    ['Nacional del Plata', 'NDP', '#f8fafc', '#1d4ed8', 'solid', 'shield'],
-    ['Danubio Oriental', 'DAO', '#111827', '#f8fafc', 'halves', 'pennant'],
-    ['Punta del Este', 'PDE', '#0f766e', '#facc15', 'hoops', 'hex'],
-  ]],
-  ['Brasil', [
-    ['Samba Paulista', 'SAP', '#166534', '#facc15', 'hoops', 'round'],
-    ['Rio Atlântico', 'RIA', '#1d4ed8', '#f8fafc', 'sash', 'shield'],
-    ['Minas Gerais FC', 'MGF', '#111827', '#facc15', 'band', 'hex'],
-    ['Bahia Vermelha', 'BAV', '#dc2626', '#facc15', 'stripes', 'pennant'],
-    ['Porto Alegre Sul', 'PAS', '#f8fafc', '#0f172a', 'halves', 'round'],
-  ]],
-  ['Venezuela', [
-    ['Caracas Metropolitana', 'CAM', '#dc2626', '#111827', 'band', 'shield'],
-    ['Táchira Dorado', 'TDO', '#facc15', '#111827', 'sash', 'round'],
-    ['Maracaibo Petrolero', 'MAP', '#111827', '#facc15', 'stripes', 'hex'],
-    ['Valencia Central', 'VAC', '#1d4ed8', '#f8fafc', 'halves', 'pennant'],
-    ['Orinoco Deportivo', 'ORD', '#166534', '#f97316', 'solid', 'shield'],
-  ]],
-];
-
-const TEAM_DEFS = SUDAMERICAN_CLUBS.flatMap(([country, clubs], countryIndex) => clubs.map((c, i) => {
-  const [name, short, shirt, accent, pattern, shape] = c;
-  const id = `${country.toLowerCase()}-${short.toLowerCase()}`;
-  const n = countryIndex * 5 + i;
+const TEAM_DEFS = REAL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) => {
+  const id = `${lg.country.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}-${c.short.toLowerCase()}`;
+  const n = lgIdx * 10 + i;
   return {
-    id, name, short, country, flavor: country === 'Brasil' ? 'pt' : 'es',
-    att: 78 + (n * 3) % 13, mid: 76 + (n * 5) % 15, def: 75 + (n * 7) % 16,
-    home: kit(shirt, accent, pattern, shirt, accent, shirt === '#f8fafc' ? '#111827' : '#f8fafc'),
-    away: kit(accent, shirt, pattern === 'solid' ? 'band' : 'solid', accent, shirt, '#f8fafc'),
-    crest: { shape, emblem: ['star', 'wave', 'ball', 'bolt', 'crown'][n % 5], mono: short.slice(0, 2) },
-    style: { formation: ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2'][n % 4], mentality: (n % 3) - 1,
-      width: 0.45 + (n % 5) * 0.1, depth: 0.35 + (n % 4) * 0.15,
-      pressing: 0.35 + (n % 6) * 0.1, tempo: 0.35 + (n % 5) * 0.12, line: 0.4 + (n % 5) * 0.1 },
-    tagline: ['Presión y toque', 'Juego vertical', 'Bloque compacto', 'Bandas y centros'][n % 4],
+    id,
+    name: c.name,
+    short: c.short,
+    country: lg.country,
+    league: lg.league,
+    leagueId: lg.leagueId,
+    stadium: c.stadium || 'Estadio Sudamericano',
+    altitudeM: c.altitudeM || 50,
+    flavor: lg.flavor,
+    att: c.att,
+    mid: c.mid,
+    def: c.def,
+    home: kit(c.shirt, c.accent, c.pattern, c.shirt === '#f8fafc' ? c.accent : c.shirt, c.accent, c.shirt === '#f8fafc' || c.shirt === '#facc15' || c.shirt === '#f4e9c8' ? '#111827' : '#f8fafc'),
+    away: kit(c.accent, c.shirt, c.pattern === 'solid' ? 'band' : 'solid', c.accent, c.shirt, c.accent === '#f8fafc' || c.accent === '#facc15' ? '#111827' : '#f8fafc'),
+    crest: { shape: c.shape || 'shield', emblem: ['star', 'crown', 'ball', 'bolt', 'wave'][n % 5], mono: c.short.slice(0, 2) },
+    style: {
+      formation: c.formation || '4-2-3-1',
+      mentality: c.att - c.def >= 2 ? 1 : c.def > c.att ? -1 : 0,
+      width: 0.5 + (n % 5) * 0.08,
+      depth: 0.45 + (n % 4) * 0.1,
+      pressing: 0.5 + (n % 5) * 0.08,
+      tempo: 0.52 + (n % 4) * 0.1,
+      line: 0.48 + (n % 4) * 0.08,
+    },
+    tagline: c.tagline || 'Club sudamericano',
+    realPlayers: c.players || [],
   };
 }));
 
@@ -272,7 +771,7 @@ const HAIR = ['#1b1512', '#2d2018', '#4a3020', '#6e4a2a', '#b08a4e', '#d9c07a', 
 function makeAttrs(pos, base, rng) {
   const prof = PROFILE[pos];
   const a = {};
-  for (const k of ATTR_KEYS) a[k] = Math.round(clamp(base + prof[k] + rng.gauss() * 3.2, 30, 99));
+  for (const k of ATTR_KEYS) a[k] = Math.round(clamp(base + prof[k] + rng.gauss() * 3.0, 30, 99));
   return a;
 }
 
@@ -284,35 +783,60 @@ function overall(pos, a, gkRating) {
   return Math.round(clamp(s, 40, 99));
 }
 
+function splitName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/);
+  if (parts.length <= 1) return { full: parts[0] || 'Jugador', short: parts[0] || 'Jugador', initial: parts[0] || 'Jugador' };
+  const last = parts.slice(parts.length >= 3 && parts[parts.length - 2].length <= 3 ? -2 : -1).join(' ');
+  return {
+    full: parts.join(' '),
+    short: last,
+    initial: `${parts[0][0]}. ${last}`,
+  };
+}
+
 function buildSquad(def) {
-  const rng = new RNG(hashString(def.id + '-squad-v1'));
+  const rng = new RNG(hashString(def.id + '-real-squad-2026'));
   const used = new Set();
+  const realList = def.realPlayers || [];
   const players = [];
-  SQUAD_TEMPLATE.forEach(([pos, number], i) => {
+  SQUAD_TEMPLATE.forEach(([pos, templateNum], i) => {
     const starter = i < 11;
-    const flavor = rng.chance(0.68) ? def.flavor : rng.pick(FLAVORS);
-    let first, last, tries = 0;
-    do {
-      first = rng.pick(NAMES[flavor].first);
-      last = rng.pick(NAMES[flavor].last);
-      tries++;
-    } while (used.has(last) && tries < 30);
-    used.add(last);
+    const real = realList[i];
+    let full, short, initial, number, mod = 0;
+    if (real && real[0]) {
+      const sp = splitName(real[0]);
+      full = sp.full; short = sp.short; initial = sp.initial;
+      number = real[1] || templateNum;
+      mod = Number(real[2]) || 0;
+      used.add(short);
+    } else {
+      const fl = def.flavor === 'pt' ? 'pt' : 'es';
+      let first, last, tries = 0;
+      do {
+        first = rng.pick(NAMES[fl].first);
+        last = rng.pick(NAMES[fl].last);
+        tries++;
+      } while (used.has(last) && tries < 30);
+      used.add(last);
+      full = `${first} ${last}`;
+      short = last;
+      initial = `${first[0]}. ${last}`;
+      number = templateNum;
+    }
     const line = LINE_OF[pos];
     const lineRating = line === 'ATT' ? def.att : line === 'MID' ? def.mid : def.def;
-    // Las estrellas (dorsales 9, 10 y 7) rinden algo por encima de la media.
-    const star = number === 10 || number === 9 || number === 7 ? 2.5 : 0;
-    const base = lineRating + (starter ? rng.range(-1, 2.5) : rng.range(-7, -3)) + star;
+    const base = lineRating + (starter ? rng.range(-0.6, 1.4) : rng.range(-4.5, -1.8)) + mod;
     const attrs = makeAttrs(pos, base, rng);
-    const gkRating = Math.round(clamp(base + rng.gauss() * 2, 50, 96));
+    const gkRating = Math.round(clamp(base + rng.gauss() * 1.8, 52, 95));
     if (pos === 'GK') attrs.porteria = gkRating;
     players.push({
-      id: `${def.id}-${number}`,
-      name: `${first} ${last}`,
-      short: last,
-      initial: `${first[0]}. ${last}`,
-      number, pos,
-      age: rng.int(18, 34),
+      id: `${def.id}-${i}-${number}`,
+      name: full,
+      short,
+      initial,
+      number,
+      pos,
+      age: rng.int(19, 35),
       attrs,
       ovr: overall(pos, attrs, gkRating),
       skin: rng.pick(SKIN),
@@ -332,6 +856,11 @@ export const TEAMS = TEAM_DEFS.map((def) => {
     ovr: Math.round((def.att + def.mid + def.def) / 3),
   };
 });
+
+export function teamsByLeague(leagueOrCountry) {
+  if (!leagueOrCountry || leagueOrCountry === 'TODOS' || leagueOrCountry === 'all') return TEAMS;
+  return TEAMS.filter((t) => t.country === leagueOrCountry || t.leagueId === leagueOrCountry);
+}
 
 export const CUSTOM_CLUB_DEFAULT = {
   name: 'Club Atlético Sudamericano',
@@ -393,6 +922,10 @@ export function buildCustomClubTeam(raw) {
     name: c.name,
     short: c.short,
     country: c.country || 'Sudamérica',
+    league: 'Club Fundado',
+    leagueId: 'custom',
+    stadium: 'Estadio Propio',
+    altitudeM: 50,
     flavor: c.flavor === 'pt' ? 'pt' : 'es',
     att: c.att,
     mid: c.mid,
@@ -410,6 +943,7 @@ export function buildCustomClubTeam(raw) {
       line: 0.58,
     },
     tagline: c.tagline,
+    realPlayers: [],
   };
   const squad = buildSquad(def);
   return {
@@ -432,7 +966,6 @@ export function getTeam(id) {
   return TEAMS.find((t) => t.id === id) || TEAMS[0];
 }
 
-/** Colores de portero candidatos: se elige el que más contraste con ambos equipos. */
 export const GK_KITS = [
   kit('#f2e94e', '#1a1a1a', 'solid', '#1a1a1a', '#f2e94e', '#1a1a1a'),
   kit('#ff7a1a', '#1a1a1a', 'solid', '#ff7a1a', '#ff7a1a', '#1a1a1a'),

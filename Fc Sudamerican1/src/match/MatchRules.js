@@ -115,6 +115,26 @@ export class MatchRules {
 
   offside(p, x, z) {
     const m = this.m;
+    if (m.external && !m.varCheck && m.rng.chance(0.28)) {
+      m.ball.offside = null;
+      m.triggerVarCheck('FUERA DE JUEGO', p.team, `Revisando posición de ${p.data.short}`, () => {
+        if (m.rng.chance(0.32)) {
+          return { decision: 'ANULADO', detail: `${p.data.short} estaba habilitado · ¡SIGA!` };
+        }
+        p.team.stats.offsides++;
+        m.ball.owner = null;
+        m.ball.passTarget = null;
+        m.referee.flag(x);
+        m.referee.signal(GESTURE.whistle, 1.4);
+        m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
+        m.addStoppage(0.35);
+        if (p.state === 'free') p.setState('gesture', 1.25, -2);
+        m.emit('offside', { player: p, team: p.team });
+        m.emit('whistle', { kind: 'short' });
+        return { decision: 'CONFIRMADO', detail: `Fuera de juego confirmado · ${p.data.short}` };
+      });
+      return;
+    }
     p.team.stats.offsides++;
     m.ball.offside = null;
     m.ball.owner = null;

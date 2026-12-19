@@ -157,9 +157,17 @@ export class Match {
     this.ball.turf = this.turf;
     this.ball.wind.x = this.windBaseX;
     this.ball.wind.z = this.windBaseZ;
+    this.altitudeM = Math.max(0, Number(o.home?.altitudeM) || 50);
+    this.isHighAltitude = this.altitudeM >= 2000;
+    this.ball.altitudeKm = this.altitudeM / 1000;
     this.ball.gravityScale = this.isLowGrav ? 0.46 : 1;
     this.ball.radiusScale = this.isGiantBall ? 2.2 : 1;
     this.ball.stylePhysics = { ...getBallDef(this.ballStyle).physics };
+    this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
+    this.playerLock = [!!o.lockPlayer, false];
+    this.lockedPlayer = [null, null];
+    this.varCheck = null;
+    this.varCount = 0;
     this.ballPrev = { x: 0, y: 0, z: 0 };
     this.rules = new MatchRules(this);
     this.referee = new Referee(this);
@@ -259,7 +267,8 @@ export class Match {
         this.combo.count = 1;
       }
       this.combo.lastPlayer = d.to;
-      this.combo.expiresAt = this.clock + 4.5;
+      const chemBonus = (this.chemistry && this.chemistry[side] >= 80) ? 0.7 : 0;
+      this.combo.expiresAt = this.clock + 4.5 + chemBonus;
       if (this.userTeam && d.to.team === this.userTeam) {
         this.maxCombo = Math.max(this.maxCombo, this.combo.count);
       }
@@ -413,8 +422,74 @@ export class Match {
   // -------------------------------------------------------------------------
   // Control del usuario
   // -------------------------------------------------------------------------
-  setControlled(p) {
+  computeChemistry(team) {
+    if (!team || !team.players || !team.players.length) return 75;
+    let fit = 0;
+    for (const p of team.players) {
+      if (p.data?.pos === p.role) fit += 2.2;
+      else fit += 0.9;
+    }
+    const base = 62 + Math.min(24, fit);
+    const capBonus = team.hasCaptainOnPitch() ? 6 : 0;
+    const altHome = team.side === 0 && this.isHighAltitude ? 5 : 0;
+    return clamp(Math.round(base + capBonus + altHome), 55, 99);
+  }
+
+  togglePlayerLock(side) {
+    if (!this.playerLock) this.playerLock = [false, false];
+    if (!this.lockedPlayer) this.lockedPlayer = [null, null];
+    const next = !this.playerLock[side];
+    this.playerLock[side] = next;
+    if (next) {
+      const team = this.teams[side];
+      const cur = (this.userTeam === team ? this.controlled : this.remoteControlled);
+      const star = (cur && !cur.isGK && !cur.sentOff) ? cur
+        : team.players.filter((p) => !p.isGK && !p.sentOff).sort((a, b) => (b.data?.ovr || 0) - (a.data?.ovr || 0))[0] || team.players[0];
+      this.lockedPlayer[side] = star || null;
+      if (this.userTeam === team && star) this.setControlled(star, true);
+      else if (this.remoteTeam === team && star) this.setRemoteControlled(star, true);
+      this.emit('lockToggle', { side, active: true, player: star });
+    } else {
+      this.lockedPlayer[side] = null;
+      this.emit('lockToggle', { side, active: false, player: null });
+    }
+    return next;
+  }
+
+  requestPassToLocked(side) {
+    const team = this.teams[side];
+    const locked = this.lockedPlayer && this.lockedPlayer[side];
+    const carrier = this.ball.owner;
+    if (!team || !locked || !carrier || carrier.team !== team || carrier === locked) return false;
+    Act.pass(this, carrier, { target: locked, power: 0.45 });
+    this.emit('callPass', { side, player: locked, from: carrier });
+    return true;
+  }
+
+  triggerVarCheck(reason, team, detail = '', onResolve = null) {
+    if (this.varCheck || this.training || this.targetMode || this.freekickMode || this.gkChallengeMode) return false;
+    if (!this.external) return false;
+    this.varCount++;
+    const check = {
+      reason,
+      team,
+      detail,
+      t: 0,
+      dur: 2.35,
+      decision: null,
+      onResolve,
+    };
+    this.varCheck = check;
+    this.emit('varCheck', { reason, team, detail, dur: check.dur });
+    return true;
+  }
+
+  setControlled(p, force = false) {
     if (!this.userTeam) { this.controlled = null; return; }
+    const side = this.userTeam.side;
+    if (!force && this.playerLock && this.playerLock[side] && this.lockedPlayer && this.lockedPlayer[side] && !this.lockedPlayer[side].sentOff && !this.setPiece) {
+      p = this.lockedPlayer[side];
+    }
     if (!p || p.team !== this.userTeam || p.sentOff) p = this.bestToControl(null);
     if (this.controlled !== p) {
       if (this.controlled) {
@@ -2206,6 +2281,22 @@ export class Match {
     this.stateT += dt;
     this.switchT += dt;
     this.remoteSwitchT += dt;
+    if (this.varCheck) {
+      const vc = this.varCheck;
+      vc.t += dt;
+      if (vc.t >= vc.dur) {
+        const res = vc.onResolve ? vc.onResolve() : { decision: 'CONFIRMADO', detail: vc.detail };
+        this.varCheck = null;
+        this.emit('varDecision', {
+          reason: vc.reason,
+          decision: (res && res.decision) || 'CONFIRMADO',
+          detail: (res && res.detail) || vc.detail,
+        });
+      } else {
+        this.replay.record();
+        return;
+      }
+    }
     this.updateModeEffects(dt);
     const hl = this.currentHalfLen();
     const timeNorm = clamp(((this.half - 1) * 0.5) + (this.time / Math.max(1, hl)) * 0.5, 0, 1);
@@ -2311,7 +2402,10 @@ export class Match {
     for (let i = 0; i < all.length; i++) {
       const p = all[i];
       p.update(dt, this);
-      if (playing && !this.training) p.fatigue = Math.min(1, p.fatigue + fk * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
+      if (playing && !this.training) {
+        const altDrain = (this.isHighAltitude && p.team.side === 1) ? 1.18 : 1;
+        p.fatigue = Math.min(1, p.fatigue + fk * altDrain * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
+      }
     }
     if (this.active.length !== this.teams[0].players.length + this.teams[1].players.length) {
       this.active = [...this.teams[0].players, ...this.teams[1].players];

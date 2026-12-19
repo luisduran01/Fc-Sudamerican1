@@ -34,7 +34,7 @@ function defaults() {
     settings: {
       master: 0.8, music: 0.6, sfx: 0.9, crowd: 0.7,
       radar: true,
-      quality: 'alta', fps: 60, camera: 'tv',
+      quality: 'auto', fps: 60, camera: 'tv', showFps: false,
       halfMinutes: 5, stadiumWeather: 'soleado', night: false, difficulty: 'normal',
       turfCondition: 'auto',
       tiebreaker: 'none',
@@ -46,7 +46,7 @@ function defaults() {
       gamepadDpadMove: false,
       gamepadControls: {},
     },
-    last: { home: 'chile-sdc', away: 'argentina-bdp', side: 0, homeKit: 'home', awayKit: null },
+    last: { home: 'argentina-riv', away: 'brasil-fla', side: 0, homeKit: 'home', awayKit: null },
     tactics: {},
     progress: {
       played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0,

@@ -826,6 +826,11 @@ export class Figures {
       _out32, pose.ikOut4
     );
 
+    const animDetail = meta && meta.animDetail !== undefined ? meta.animDetail : 2;
+    const camDist = meta && meta.camDist !== undefined ? meta.camDist : 20;
+    const lowDetail = animDetail === 0 || (animDetail === 1 && camDist > 34) || camDist > 52;
+    const doCloth = animDetail >= 1 && camDist < 48;
+
     if (needSnap) {
       pose.trapClock = 0; pose.skillClock = 0;
       pose.cloth.reset();
@@ -833,10 +838,12 @@ export class Figures {
       const stepDt = Math.min(dt, 0.033);
       pose.trapClock = nextTrapClock;
       pose.skillClock = nextSkillClock;
-      const wx = meta ? (meta.windX || 0) : 0.75;
-      const wz = meta ? (meta.windZ || 0) : 0.35;
-      const cf = Math.cos(facing), sf = Math.sin(facing);
-      pose.cloth.step(stepDt, speed * fwdDot, speed * latDot, wx * sf - wz * cf, wx * cf + wz * sf, !ground, _out32[26]);
+      if (doCloth) {
+        const wx = meta ? (meta.windX || 0) : 0.75;
+        const wz = meta ? (meta.windZ || 0) : 0.35;
+        const cf = Math.cos(facing), sf = Math.sin(facing);
+        pose.cloth.step(stepDt, speed * fwdDot, speed * latDot, wx * sf - wz * cf, wx * cf + wz * sf, !ground, _out32[26]);
+      }
     }
     pose.lastState = state;
     pose.lastAux = aux;
@@ -877,15 +884,17 @@ export class Figures {
     const rc = look.rect;
     this.torsos.push(T, 1, 1, 1, 1, rc[0], rc[1], rc[2], rc[3]);
 
-    // Faldones de camiseta XPBD alrededor de la cintura (4 paños reactivos al aire e inercia)
-    for (let ci = 0; ci < 4; ci++) {
-      const ox = cloth.offX[ci] * h * bw, oy = cloth.offY[ci] * h, oz = cloth.offZ[ci] * h * bw;
-      const fb = ci < 2;
-      M.translate(T, SP, ox, 0.045 * h + oy, oz);
-      M.rotateX(T, T, oz * 1.35);
-      M.rotateZ(T, T, -ox * 1.15);
-      M.scale(T, T, (fb ? 0.32 : 0.055) * h * bw, 0.115 * h, (fb ? 0.052 : 0.23) * h * bw);
-      this.boxes.push(T, sr[0], sr[1], sr[2]);
+    // Faldones de camiseta XPBD alrededor de la cintura (omitidos en LOD lejano / Ultra Baja)
+    if (!lowDetail) {
+      for (let ci = 0; ci < 4; ci++) {
+        const ox = cloth.offX[ci] * h * bw, oy = cloth.offY[ci] * h, oz = cloth.offZ[ci] * h * bw;
+        const fb = ci < 2;
+        M.translate(T, SP, ox, 0.045 * h + oy, oz);
+        M.rotateX(T, T, oz * 1.35);
+        M.rotateZ(T, T, -ox * 1.15);
+        M.scale(T, T, (fb ? 0.32 : 0.055) * h * bw, 0.115 * h, (fb ? 0.052 : 0.23) * h * bw);
+        this.boxes.push(T, sr[0], sr[1], sr[2]);
+      }
     }
 
     // Cuello y cabeza 3-DOF (yaw, cabeceo, inclinación lateral)
@@ -900,7 +909,7 @@ export class Figures {
     if (head) M.rotateX(H, H, head);
     M.scale(T, H, 0.098 * h * hsHead, 0.122 * h * hsHead, 0.108 * h * hsHead);
     this.heads.push(T, sk[0], sk[1], sk[2]);
-    if (look.beard) {
+    if (look.beard && !lowDetail) {
       M.translate(T, H, 0, -0.058 * h * hsHead, 0.028 * h * hsHead);
       M.scale(T, T, 0.08 * h * hsHead, 0.06 * h * hsHead, 0.082 * h * hsHead);
       S.push(T, look.beardCol[0], look.beardCol[1], look.beardCol[2]);
@@ -924,7 +933,7 @@ export class Figures {
       S.push(T, sl[0], sl[1], sl[2]);
       M.scale(T, J, 0.056 * h * bw, 0.272 * h, 0.056 * h * bw);
       this.arms.push(T, sl[0], sl[1], sl[2]);
-      if (look.accent && !look.longSleeve) {
+      if (look.accent && !look.longSleeve && !lowDetail) {
         M.translate(T, J, 0, -0.252 * h, 0);
         M.scale(T, T, 0.098 * h * bw, 0.026 * h, 0.098 * h * bw);
         this.boxes.push(T, look.accent[0], look.accent[1], look.accent[2]);
@@ -946,7 +955,7 @@ export class Figures {
       if (look.longSleeve) this.forearms.push(T, sl[0], sl[1], sl[2]);
       else this.forearms.push(T, sk[0], sk[1], sk[2]);
 
-      if (!look.gloves && look.wristMask && (side > 0 ? (look.wristMask & 1) : (look.wristMask & 2))) {
+      if (!lowDetail && !look.gloves && look.wristMask && (side > 0 ? (look.wristMask & 1) : (look.wristMask & 2))) {
         M.translate(T, K, 0, -0.215 * h, 0);
         M.scale(T, T, 0.068 * h * bw, 0.056 * h, 0.062 * h * bw);
         this.boxes.push(T, 0.95, 0.96, 0.98);
@@ -1000,12 +1009,12 @@ export class Figures {
       M.rotateX(K, K, kn);
       M.scale(T, K, 0.066 * h * bw, 0.422 * h, 0.068 * h * bw);
       this.calves.push(T, so[0], so[1], so[2]);
-      if (look.accent) {
+      if (look.accent && !lowDetail) {
         M.translate(T, K, 0, -0.042 * h, 0);
         M.scale(T, T, 0.132 * h * bw, 0.032 * h, 0.134 * h * bw);
         this.boxes.push(T, look.accent[0], look.accent[1], look.accent[2]);
       }
-      if (look.ankleTape) {
+      if (look.ankleTape && !lowDetail) {
         M.translate(T, K, 0, -0.365 * h, 0);
         M.scale(T, T, 0.092 * h * bw, 0.042 * h, 0.098 * h * bw);
         this.boxes.push(T, 0.96, 0.96, 0.98);

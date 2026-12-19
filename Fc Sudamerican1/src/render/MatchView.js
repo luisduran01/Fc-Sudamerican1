@@ -39,6 +39,7 @@ export function viewSetup(match, weather, quality) {
     roster, bench, weather: weather || 'soleado',
     turfCondition: match.turf || 'auto',
     ballStyle: match.ballStyle || 'clasico',
+    altitudeM: Number(match.altitudeM) || 50,
     quality,
   };
 }
@@ -48,13 +49,24 @@ export class MatchView {
     const r = renderer;
     this.r = r;
     this.setup = setup;
+    const qp = (setup.quality && typeof setup.quality === 'object') ? setup.quality : null;
+    const qNum = qp ? qp.crowd : (setup.quality ?? 1);
+    this.qPreset = qp;
+    this.animDetail = qp ? qp.animDetail : (qNum >= 0.9 ? 2 : qNum >= 0.5 ? 1 : 0);
+    this.clothEnabled = qp ? qp.cloth !== false : qNum >= 0.35;
+    this.fxCap = qp ? (qp.fxCap || 420) : 720;
     this.scene = new Scene();
     this.cam = new Camera();
     this.director = new CameraDirector(this.cam);
     this.env = environment(setup.weather);
     this.turf = resolveTurf(setup.turfCondition || 'auto', setup.weather);
     this.stadium = buildStadium(r, this.scene, {
-      home: setup.home, away: setup.away, weather: setup.weather, night: setup.weather === 'noche', quality: setup.quality ?? 1,
+      home: setup.home, away: setup.away, weather: setup.weather, night: setup.weather === 'noche',
+      quality: qNum,
+      pitchSize: qp ? qp.pitchSize : undefined,
+      aniso: qp ? qp.aniso : undefined,
+      precipScale: qp ? qp.precipScale : undefined,
+      tifo: qp ? qp.tifo : undefined,
       awayColor: setup.awayKit ? setup.awayKit.shirt : undefined, awayKit: setup.awayKit,
     });
 
@@ -68,8 +80,9 @@ export class MatchView {
     for (const e of benchList1) entries.push({ kit: e.kit, number: e.data.number, name: e.data.short, team: e.team });
     const refOffset = entries.length;
     for (let i = 0; i < 3; i++) entries.push({ kit: REFEREE_KIT, number: '' });
-    const atlas = kitAtlas(entries, (setup.quality ?? 1) >= 1 ? 384 : 192);
-    this.atlasTex = r.texture(atlas.canvas, { aniso: 4 });
+    const atlasCell = qp ? qp.atlasCell : (qNum >= 1 ? 384 : 192);
+    const atlas = kitAtlas(entries, atlasCell);
+    this.atlasTex = r.texture(atlas.canvas, { aniso: qp ? Math.min(4, qp.aniso) : 4 });
     this.figures = new Figures(r, this.scene, this.atlasTex, ENTITIES + 2);
     this.looks = setup.roster.map((e, i) => makeLook(e.data, e.kit, atlas.rects[i], e.isGK, i));
     this.benchLooks = [
@@ -99,13 +112,14 @@ export class MatchView {
 
     // Partículas de césped (briznas), polvo, agua, nieve, chispas, confeti y pirotecnia
     this.fxGeo = r.geometry(unitBox());
-    this.fxBatch = r.batch(this.fxGeo, 720);
+    this.fxBatch = r.batch(this.fxGeo, this.fxCap);
     this.scene.add({ geo: this.fxGeo, batch: this.fxBatch, mat: { blend: 'alpha', noShadow: true } });
-    this.fx = Array.from({ length: 720 }, () => ({
+    this.fx = Array.from({ length: this.fxCap }, () => ({
       life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
       r: 1, g: 1, b: 1, s: 0.05, sx: 1, sy: 1, sz: 1, rot: 0, spin: 0, kind: 'blade',
     }));
     this.fxHead = 0;
+    this.fxActive = 0;
     this.prevStates = new Int8Array(ENTITIES);
     this.kin = Array.from({ length: ENTITIES }, () => ({
       has: false, x: 0, z: 0, facing: 0, fwd: 1, lat: 0, turn: 0, accel: 0, prevSp: 0,
@@ -122,6 +136,24 @@ export class MatchView {
     this.billGeo = r.geometry(billboardQuad());
     this.bills = r.batch(this.billGeo, 6);
     this.scene.add({ geo: this.billGeo, batch: this.bills, mat: { map: this.markTex, blend: 'alpha', unlit: true, noShadow: true, doubleSided: true, noDepth: true } });
+
+    // Ondas de impacto cinéticas aditivas (asset kick_burst_fx) para tiros, paradas, entradas y regates
+    const burstTex = r.loadImageTexture('/src/assets/images/kick_burst_fx_1797716253728.jpg', {
+      mip: true, aniso: 1, fallbackColor: [0, 0, 0, 255],
+    });
+    this.burstCap = 36;
+    this.burstBatch = r.batch(this.billGeo, this.burstCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.burstBatch,
+      mat: { map: burstTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.bursts = Array.from({ length: this.burstCap }, () => ({
+      life: 0, max: 0.4, x: 0, y: 0, z: 0, s0: 0.4, s1: 2.2, r: 1, g: 1, b: 1, flat: false,
+    }));
+    this.burstHead = 0;
+    this.burstActive = 0;
+    this.netActiveT = 0;
 
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
@@ -146,17 +178,21 @@ export class MatchView {
   }
 
   triggerNetImpact(x, y, z, vx = 0, vy = 0, vz = 0) {
+    this.netActiveT = 2.6;
     const nets = this.stadium && this.stadium.goalNets;
     const net = nets ? (x < 0 ? nets.west : nets.east) : null;
     if (net && net.xpbd) {
       net.xpbd.applyBallImpact(x, y, z, vx, vy, vz, BALL.R);
     }
-    if (this.turf.moisture > 0.65 && Math.hypot(vx, vy, vz) > 8) {
+    const sp = Math.hypot(vx, vy, vz);
+    if (sp > 10) this.spawnBurst(x, Math.max(0.35, y), z, 0.55, 2.8, 0.44, [1.0, 0.9, 0.32], false);
+    if (this.turf.moisture > 0.65 && sp > 8) {
       this.spawnFX(x, Math.max(0.25, y), z, 10, 'water');
     }
   }
 
   triggerNetRipple(x, speed = 16, z = 0) {
+    this.netActiveT = 2.6;
     const nets = this.stadium && this.stadium.goalNets;
     const net = nets ? (x < 0 ? nets.west : nets.east) : null;
     if (net && net.xpbd) {
@@ -167,7 +203,11 @@ export class MatchView {
   }
 
   triggerPostHit(x, y, z, speed = 14) {
-    if (speed > 4) this.spawnFX(x, y, z, 11, 'spark');
+    this.netActiveT = 1.6;
+    if (speed > 4) {
+      this.spawnFX(x, y, z, 11, 'spark');
+      this.spawnBurst(x, y, z, 0.35, 2.1, 0.36, [1.0, 0.96, 0.72], false);
+    }
     const nets = this.stadium && this.stadium.goalNets;
     const net = nets ? (x < 0 ? nets.west : nets.east) : null;
     if (net && net.xpbd) net.xpbd.applyPostVibration(speed);
@@ -211,6 +251,7 @@ export class MatchView {
         p.vz = Math.sin(th) * Math.cos(ph) * sp;
         p.max = 1.05 + Math.random() * 0.7;
         p.life = p.max;
+        this.fxActive++;
         p.rot = Math.random() * 6.28;
         p.spin = (Math.random() - 0.5) * 12;
         p.s = 0.14 + Math.random() * 0.1;
@@ -219,13 +260,15 @@ export class MatchView {
         p.g = clamp(col[1] + (Math.random() - 0.5) * 0.2, 0.1, 1);
         p.b = clamp(col[2] + (Math.random() - 0.5) * 0.2, 0.1, 1);
       }
+      this.spawnBurst(bx, by, bz, 0.6, 5.2, 0.62, col, false);
     }
   }
 
   confettiBurst(x, z, kitColor) {
     const kRgb = kitColor ? hexToRgb(kitColor) : [1, 0.85, 0.24];
     const cols = [kRgb, [1, 0.86, 0.25], [0.22, 0.74, 0.97], [0.98, 0.98, 1]];
-    for (let i = 0; i < 48; i++) {
+    const n = Math.min(48, this.fxCap);
+    for (let i = 0; i < n; i++) {
       const p = this.fx[this.fxHead];
       this.fxHead = (this.fxHead + 1) % this.fx.length;
       const a = Math.random() * Math.PI * 2;
@@ -240,12 +283,14 @@ export class MatchView {
       p.vz = Math.sin(a) * sp;
       p.max = 1.6 + Math.random() * 0.9;
       p.life = p.max;
+      this.fxActive++;
       p.rot = Math.random() * 6.28;
       p.spin = (Math.random() - 0.5) * 16;
       p.s = 0.09;
       p.sx = 0.11; p.sy = 0.025; p.sz = 0.07;
       p.r = col[0]; p.g = col[1]; p.b = col[2];
     }
+    this.spawnBurst(x, 0.18, z, 0.8, 5.8, 0.65, kRgb, true);
   }
 
   applySub(slotIndex, side, benchLookIdx) {
@@ -400,6 +445,7 @@ export class MatchView {
       const ballPitch = Math.atan2((by0 - (y + 1.5)), Math.max(0.5, ballDist));
       const cutForce = sp > 2.2 ? clamp((1 - kin.fwd) * 0.65 + Math.abs(kin.turn) * 0.09, 0, 1.2) : 0;
 
+      const camDist = Math.hypot(this.cam.pos[0] - x, this.cam.pos[1] - y, this.cam.pos[2] - z);
       fig.emit(this.looks[e], x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
         snap: relocated,
         fwdDot: kin.fwd,
@@ -415,6 +461,8 @@ export class MatchView {
         windZ,
         seed: e,
         headScale: overlay.bigHead ? 1.9 : 1,
+        animDetail: this.animDetail,
+        camDist,
       });
       M.fromTranslation(T, x, 0.012, z);
       const s = st === 3 || st === 4 || st === 6 ? 1.55 : st === 5 ? 1.15 : 0.95;
@@ -432,28 +480,47 @@ export class MatchView {
         if (varCode === 1 && (auxCode === -2 || auxCode === 4)) {
           this.spawnFX(kx, 0.45, kz, 6, 'spark');
           this.spawnFX(kx, 0.25, kz, 6, 'gold');
+          this.spawnBurst(kx, 0.42, kz, 0.45, 2.5, 0.36, [1.0, 0.85, 0.28], false);
         } else if (auxCode >= 4 || auxCode <= -1) {
           this.spawnFX(kx, 0.16, kz, 9, 'turf');
           this.spawnFX(kx, 0.22, kz, 4, 'gold');
+          this.spawnBurst(kx, 0.25, kz, 0.38, 2.0, 0.32, [0.45, 0.92, 1.0], false);
         } else {
           this.spawnFX(kx, 0.14, kz, 5, 'turf');
         }
       }
-      else if (st === 2 && prevSt !== 2) this.spawnFX(x + Math.cos(f[k + 3]) * 0.45, 0.08, z + Math.sin(f[k + 3]) * 0.45, auxCode === 4 ? 7 : 5, 'turf');
+      else if (st === 2 && prevSt !== 2) {
+        const tx = x + Math.cos(f[k + 3]) * 0.45, tz = z + Math.sin(f[k + 3]) * 0.45;
+        this.spawnFX(tx, 0.08, tz, auxCode === 4 ? 7 : 5, 'turf');
+        this.spawnBurst(tx, 0.05, tz, 0.35, 1.9, 0.32, [0.85, 0.96, 1.0], true);
+      }
       else if (st === 3 && Math.sin(time * 47 + e) > 0.1) this.spawnFX(x, 0.08, z, 3, 'turf');
       else if (st === 5 && prevSt !== 5 && auxCode === 5) this.spawnFX(x, 0.08, z, 5, 'turf');
-      else if (st === 5 && prevSt !== 5 && auxCode === 4) this.spawnFX(x, 1.85, z, 5, 'spark');
+      else if (st === 5 && prevSt !== 5 && auxCode === 4) {
+        this.spawnFX(x, 1.85, z, 5, 'spark');
+        this.spawnBurst(x, 1.85, z, 0.32, 1.9, 0.34, [1.0, 0.92, 0.45], false);
+      }
       else if (prevSt === 5 && st !== 5) this.spawnFX(x, 0.06, z, 5, 'turf');
       else if (st === 9 && auxCode === 2 && sp > 0.4 && Math.sin(time * 45 + e) > 0.05) this.spawnFX(x, 0.06, z, 3, 'turf');
-      else if (st === 6 && prevSt !== 6) this.spawnFX(x, 0.18, z, varCode === 1 ? 7 : 9, varCode === 1 ? 'spark' : 'turf');
+      else if (st === 6 && prevSt !== 6) {
+        this.spawnFX(x, 0.18, z, varCode === 1 ? 7 : 9, varCode === 1 ? 'spark' : 'turf');
+        this.spawnBurst(x, 0.45, z, 0.42, 2.3, 0.36, [0.32, 0.88, 1.0], false);
+      }
       else if (prevSt === 6 && st === 4) this.spawnFX(x, 0.08, z, 7, 'turf');
       else if (st === 4 && prevSt !== 4 && auxCode === 0) this.spawnFX(x, 0.08, z, 6, 'turf');
       else if (st === 4 && auxCode >= 2 && sp > 1.4 && Math.sin(time * 48 + e) > 0.2) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && cutForce > 0.52 && Math.sin(time * 52 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
-      else if (st === 0 && auxCode >= 1 && auxCode <= 7 && Math.sin(time * 42 + e) > 0.65) this.spawnFX(x, 0.06, z, 2, 'turf');
+      else if (st === 0 && auxCode >= 1 && auxCode <= 7 && Math.sin(time * 42 + e) > 0.65) {
+        this.spawnFX(x, 0.06, z, 2, 'turf');
+        this.spawnBurst(x, 0.08, z, 0.3, 1.5, 0.28, [1.0, 0.86, 0.28], true);
+      }
       else if (st === 0 && (flags & 128) && sp > 6.5 && Math.sin(time * 58 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
       else if (st === 0 && (flags & 32) && Math.sin(time * 40 + e) > 0.82) this.spawnFX(x, 0.05, z, 1, 'turf');
       else if (st === 0 && sp > 7.4 && Math.sin(time * 53 + e * 3) > 0.85) this.spawnFX(x, 0.05, z, 2, 'turf');
+      // Vaho frío en partidos de nieve o en altitud andina (>= 2000m)
+      if (this.animDetail >= 1 && (this.setup.weather === 'nieve' || (this.setup.altitudeM || 0) >= 2000) && Math.sin(time * 3.1 + e * 2.7) > 0.96) {
+        this.spawnFX(x + Math.cos(facing) * 0.2, y + 1.58, z + Math.sin(facing) * 0.2, 1, 'snow');
+      }
     }
 
     // Balón: rueda según desplazamiento y spin lateral + estela de disparo potente o con efecto
@@ -494,6 +561,7 @@ export class MatchView {
       this.spawnFX(bx, 0.05, bz, 2, 'water');
     }
     this.updateFX(dt);
+    this.updateBursts(dt);
     M.fromTranslation(T, bx, 0.014, bz);
     const bs = (0.36 + by * 0.12) * Math.sqrt(bScale);
     M.scale(T, T, bs, 1, bs);
@@ -677,6 +745,11 @@ export class MatchView {
     for (let i = 0; i < 2; i++) ex[i] += (et[i] - ex[i]) * Math.min(1, dt * 3);
     if (this.exciteHold > 0) this.exciteHold -= dt;
     else { et[0] += (0.02 - et[0]) * Math.min(1, dt * 0.6); et[1] += (0.02 - et[1]) * Math.min(1, dt * 0.6); }
+    // Pulso luminoso en vallas LED cuando la grada celebra (cero coste GPU extra)
+    if (this.stadium && this.stadium.adsMat) {
+      const exMax = Math.max(ex[0], ex[1]);
+      this.stadium.adsMat.emissive = (night ? 0.18 : 0.04) + exMax * 0.42;
+    }
     this.env.excite = ex;
     this.env.shadowFocus[0] = this.focus.x * 0.8;
     this.env.shadowFocus[1] = this.focus.z * 0.6;
@@ -735,8 +808,9 @@ export class MatchView {
 
   updateCloth(dt, windX = 1.4, windZ = 0.6, bx = 0, by = 0, bz = 0) {
     if (!dt || dt <= 0 || !this.stadium) return;
+    if (this.netActiveT > 0) this.netActiveT = Math.max(0, this.netActiveT - dt);
     const nets = this.stadium.goalNets;
-    if (nets) {
+    if (nets && (this.clothEnabled || this.netActiveT > 0)) {
       for (const key of ['west', 'east']) {
         const net = nets[key];
         if (net && net.xpbd && net.xpbd.step(dt, windX, windZ, bx, by, bz)) {
@@ -744,6 +818,7 @@ export class MatchView {
         }
       }
     }
+    if (!this.clothEnabled) return;
     const flags = this.stadium.cornerFlags;
     if (flags) {
       for (let i = 0; i < flags.length; i++) {
@@ -752,6 +827,45 @@ export class MatchView {
         this.r.updateGeometry(fl.geo, fl.sim.vertices);
       }
     }
+  }
+
+  spawnBurst(x, y, z, s0 = 0.4, s1 = 2.2, dur = 0.36, color = [0.45, 0.92, 1.0], flat = false) {
+    if (!this.bursts) return;
+    const b = this.bursts[this.burstHead];
+    this.burstHead = (this.burstHead + 1) % this.bursts.length;
+    if (b.life <= 0) this.burstActive++;
+    b.life = dur; b.max = dur;
+    b.x = x; b.y = y; b.z = z;
+    b.s0 = s0; b.s1 = s1;
+    b.r = color[0]; b.g = color[1]; b.b = color[2];
+    b.flat = flat;
+  }
+
+  updateBursts(dt) {
+    if (!this.burstBatch) return;
+    this.burstBatch.reset();
+    if (!this.burstActive || !dt || dt <= 0) return;
+    const step = Math.min(dt, 0.05);
+    let alive = 0;
+    for (let i = 0; i < this.bursts.length; i++) {
+      const b = this.bursts[i];
+      if (b.life <= 0) continue;
+      b.life -= step;
+      if (b.life <= 0) continue;
+      alive++;
+      const t = 1 - b.life / b.max;
+      const sc = lerp(b.s0, b.s1, 1 - (1 - t) * (1 - t));
+      const a = Math.sin((1 - t) * Math.PI * 0.5) * 0.92;
+      if (b.flat) {
+        M.fromTranslation(T, b.x, b.y, b.z);
+        M.rotateX(T, T, -Math.PI / 2);
+        M.scale(T, T, sc, sc, 1);
+      } else {
+        this.billboard(T, b.x, b.y, b.z, sc);
+      }
+      this.burstBatch.push(T, b.r, b.g, b.b, a);
+    }
+    this.burstActive = alive;
   }
 
   spawnFX(x, y, z, count, kind = 'turf') {
@@ -782,6 +896,7 @@ export class MatchView {
       p.vz = Math.sin(a) * sp;
       p.max = k === 'spark' ? 0.22 + Math.random() * 0.16 : k === 'dust' ? 0.42 + Math.random() * 0.34 : 0.28 + Math.random() * 0.28;
       p.life = p.max;
+      this.fxActive++;
       p.rot = Math.random() * Math.PI * 2;
       p.spin = (Math.random() - 0.5) * 14;
       p.s = k === 'gold' ? 0.065 : k === 'spark' ? 0.045 : k === 'dust' ? 0.06 + Math.random() * 0.05 : 0.036 + Math.random() * 0.03;
@@ -812,13 +927,15 @@ export class MatchView {
 
   updateFX(dt) {
     this.fxBatch.reset();
-    if (!dt || dt <= 0) return;
+    if (!this.fxActive || !dt || dt <= 0) return;
     const step = Math.min(dt, 0.05);
+    let alive = 0;
     for (let i = 0; i < this.fx.length; i++) {
       const p = this.fx[i];
       if (p.life <= 0) continue;
       p.life -= step;
       if (p.life <= 0) continue;
+      alive++;
       const g = p.kind === 'dust' ? 1.8 : p.kind === 'snow' ? 4.5 : p.kind === 'confetti' ? 2.6 : p.kind === 'firework' ? 4.2 : 9.8;
       p.vy -= g * step;
       if (p.kind === 'dust' || p.kind === 'confetti' || p.kind === 'firework') {
@@ -851,5 +968,6 @@ export class MatchView {
         this.fxBatch.push(T, p.r, p.g, p.b, k * 0.78);
       }
     }
+    this.fxActive = alive;
   }
 }

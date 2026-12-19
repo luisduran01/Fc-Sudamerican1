@@ -2,7 +2,7 @@
 // ajustes del partido, multijugador (online WebSocket + 2 jugadores local), pausa, descanso y final.
 
 import {
-  TEAMS, POS_LABEL, ATTR_KEYS, ATTR_LABELS,
+  TEAMS, LEAGUES, getLeague, teamsByLeague, POS_LABEL, ATTR_KEYS, ATTR_LABELS,
   CUSTOM_CLUB_DEFAULT, sanitizeCustomClub, buildCustomClubTeam, syncCustomClub,
 } from '../data/TeamsData.js';
 import { TURF_CONDITIONS } from '../core/Config.js';
@@ -30,7 +30,13 @@ import {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURATIONS = [2, 3, 5, 8, 10];
-const QUALITIES = [['baja', 'BAJA'], ['media', 'MEDIA'], ['alta', 'ALTA']];
+const QUALITIES = [
+  ['auto', 'AUTO (RECOMENDADO)'],
+  ['ultrabaja', 'ULTRA BAJA (PC ANTIGUO)'],
+  ['baja', 'BAJA'],
+  ['media', 'MEDIA'],
+  ['alta', 'ALTA'],
+];
 const TIEBREAKERS = [
   ['none', 'SIN DESEMPATE'],
   ['extra', 'PRÓRROGA'],
@@ -493,7 +499,10 @@ export class UI {
       const idx = this.state.cupTeamIdx ?? Math.max(0, TEAMS.findIndex((x) => x.id === g.save.data.last.home));
       const club = TEAMS[idx];
       this.render('cup', `
-        <header class="head"><span class="head-step">TORNEO</span><h1>COPA SUDAMERICANA</h1></header>
+        <div class="copa-hero-row">
+          <img class="copa-trophy-art" src="/src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
+          <header class="head"><span class="head-step">TORNEO · 10 LIGAS</span><h1>COPA SUDAMERICANA</h1></header>
+        </div>
         <div class="cup-setup">
           <div class="team t-home mine" style="--tc:${club.home.shirt};--ta:${club.home.accent}">
             <div class="team-tag">TU CLUB<b>ELIMINATORIA DE 8 EQUIPOS</b></div>
@@ -570,7 +579,10 @@ export class UI {
         : 'Has quedado eliminado del torneo.';
 
     this.render('cup', `
-      <header class="head"><span class="head-step">COPA</span><h1>CUADRO DE ELIMINATORIAS</h1></header>
+      <div class="copa-hero-row">
+        <img class="copa-trophy-art" src="/src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
+        <header class="head"><span class="head-step">COPA</span><h1>CUADRO DE ELIMINATORIAS</h1></header>
+      </div>
       <div class="mp-notice">${esc(statusText)}</div>
       <div class="bracket-grid">
         ${t.rounds.map((r, ri) => `<div class="br-col"><h3>${roundNames[ri]}</h3>${r.map(matchBox).join('')}</div>`).join('')}
@@ -995,9 +1007,18 @@ export class UI {
       homeKit: 'home', awayKit: 'auto',
     });
     if (startMode !== 'match' && st.side === null) st.side = 0;
+    if (!this.state.leagueFilter) this.state.leagueFilter = 'all';
+    const activeLg = this.state.leagueFilter;
+    const pool = activeLg === 'all' ? TEAMS : teamsByLeague(activeLg);
     if (st.home === st.away) st.away = (st.away + 1) % TEAMS.length;
+    const chemEst = (t, isHome) => {
+      const base = 62 + Math.min(24, 11 * 2.1);
+      const alt = isHome && (Number(t.altitudeM) || 0) >= 2000 ? 5 : 0;
+      return Math.min(99, Math.round(base + 6 + alt));
+    };
     const panel = (which, idx) => {
       const t = TEAMS[idx];
+      const lg = getLeague(t.leagueId || t.country);
       const mine = is2p ? true : st.side === (which === 'home' ? 0 : 1);
       const isNem = !!(nemesis && nemesis.team.id === t.id && !mine && st.side !== null);
       const badge = is2p
@@ -1005,6 +1026,8 @@ export class UI {
         : (mine ? '<b>TÚ</b>' : st.side === null ? '' : isNem ? '<b class="badge-nemesis">🔥 NÉMÉSIS +50%</b>' : '<i>IA</i>');
       const kitSel = which === 'home' ? st.homeKit : st.awayKit;
       const kits = which === 'home' ? [['home', '1ª'], ['away', '2ª']] : [['auto', 'AUTO'], ['home', '1ª'], ['away', '2ª']];
+      const altM = Number(t.altitudeM) || 0;
+      const chem = chemEst(t, which === 'home');
       return `
       <section class="team t-${which}${mine ? ' mine' : ''}" style="--tc:${t.home.shirt};--ta:${t.home.accent}">
         <div class="team-tag">${which === 'home' ? 'LOCAL' : 'VISITANTE'}${badge}</div>
@@ -1016,6 +1039,12 @@ export class UI {
             <p>${esc(t.tagline)}</p>
           </div>
           <button class="arrow" data-act="${which}" data-arg="1" aria-label="Equipo siguiente">▶</button>
+        </div>
+        <div class="team-meta-pills">
+          <span class="tm-pill">${lg.flag} ${esc(t.country)}</span>
+          ${t.stadium ? `<span class="tm-pill">🏟 ${esc(t.stadium)}</span>` : ''}
+          ${altM >= 2000 ? `<span class="tm-pill alt">⛰ ${altM.toLocaleString('es-ES')}m</span>` : ''}
+          <span class="tm-pill chem">🤝 QUÍMICA ${chem}</span>
         </div>
         <div class="team-ovr"><b>${t.ovr}</b><span>MEDIA</span></div>
         <div class="stats">${bar('ATAQUE', t.att)}${bar('MEDIO', t.mid)}${bar('DEFENSA', t.def)}</div>
@@ -1056,7 +1085,18 @@ export class UI {
     const redraw = () => this.teams();
     const cyc = (key, d) => {
       const other = key === 'home' ? 'away' : 'home';
-      do { st[key] = (st[key] + Number(d) + TEAMS.length) % TEAMS.length; } while (st[key] === st[other]);
+      const src = pool.length >= 2 ? pool : TEAMS;
+      let pos = src.indexOf(TEAMS[st[key]]);
+      if (pos < 0) pos = 0;
+      const dir = Number(d) || 1;
+      for (let i = 0; i < src.length; i++) {
+        pos = (pos + dir + src.length) % src.length;
+        const candIdx = TEAMS.indexOf(src[pos]);
+        if (candIdx >= 0 && candIdx !== st[other]) {
+          st[key] = candIdx;
+          break;
+        }
+      }
       redraw();
     };
     const goNext = () => {
@@ -1065,9 +1105,19 @@ export class UI {
       if (startMode !== 'match') this.launch();
       else this.tactics();
     };
+    const activeLeagueObj = activeLg === 'all' ? null : getLeague(activeLg);
+    const homeTeam = TEAMS[st.home];
+    const homeAlt = Number(homeTeam?.altitudeM) || 0;
+    const contextRight = activeLeagueObj
+      ? `${activeLeagueObj.flag} ${activeLeagueObj.name.toUpperCase()} · ${pool.length} CLUBES`
+      : `10 LIGAS CONMEBOL · ${TEAMS.length} CLUBES`;
     this.render('teams', `
       <header class="head teams-head"><div class="teams-kicker">${modeTitle}</div><span class="head-step">${startMode === 'match' ? '01 — 03' : 'MODO DIRECTO'}</span><h1>ELIGE EQUIPOS</h1><div class="teams-status">◆ PREVIA DE CLUBES</div></header>
-      <div class="match-context"><span>${modeSub}</span><b>ESTADIO SUDAMERICANO · FÚTBOL EN VIVO</b><em>2026 / FECHA 01</em></div>
+      <div class="match-context"><span>${modeSub}</span><b>${esc(homeTeam?.stadium || 'ESTADIO SUDAMERICANO')}${homeAlt >= 2000 ? ` · ⛰ ${homeAlt.toLocaleString('es-ES')}m` : ''}</b><em>${esc(contextRight)}</em></div>
+      <div class="league-bar">
+        <button class="lg-chip${activeLg === 'all' ? ' on' : ''}" data-act="league" data-arg="all">🌎 TODAS (${TEAMS.length})</button>
+        ${LEAGUES.map((l) => `<button class="lg-chip${activeLg === l.id ? ' on' : ''}" data-act="league" data-arg="${l.id}">${l.flag} ${esc(l.country)}</button>`).join('')}
+      </div>
       <div class="vs-wrap">
         ${panel('home', st.home)}
         <div class="vs">VS</div>
@@ -1083,6 +1133,21 @@ export class UI {
       </div>
       ${this.hint([['← →', 'Cambiar'], ['↑ ↓', 'Moverse'], ['ENTER', 'Continuar'], ['ESC', 'Volver']])}
     `, {
+      league: (id) => {
+        this.state.leagueFilter = id;
+        if (id !== 'all') {
+          const list = teamsByLeague(id);
+          if (list.length) {
+            if (!list.includes(TEAMS[st.home])) st.home = TEAMS.indexOf(list[0]);
+            if (list.length > 1 && (!list.includes(TEAMS[st.away]) || st.away === st.home)) {
+              const alt = list.find((x) => TEAMS.indexOf(x) !== st.home);
+              if (alt) st.away = TEAMS.indexOf(alt);
+            }
+          }
+        }
+        g.audio.ui('move');
+        redraw();
+      },
       home: (d) => cyc('home', d), away: (d) => cyc('away', d),
       homeKit: () => { st.homeKit = st.homeKit === 'home' ? 'away' : 'home'; redraw(); },
       awayKit: (d) => { const o = ['auto', 'home', 'away']; st.awayKit = o[(o.indexOf(st.awayKit) + Number(d) + 3) % 3]; redraw(); },
@@ -1309,6 +1374,7 @@ export class UI {
           <div class="row" data-nav data-adj="turf"><span class="row-l">ESTADO DEL CÉSPED</span><span class="row-v"><button class="arrow sm" data-act="turf" data-arg="-1">◀</button><b>${(TURF_CONDITIONS[curTurf] || TURF_CONDITIONS.auto).name}</b><button class="arrow sm" data-act="turf" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="tie"><span class="row-l">DESEMPATE</span><span class="row-v"><button class="arrow sm" data-act="tie" data-arg="-1">◀</button><b>${(TIEBREAKERS.find((t) => t[0] === (s.tiebreaker || 'none')) || TIEBREAKERS[0])[1]}</b><button class="arrow sm" data-act="tie" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="cam"><span class="row-l">CÁMARA</span><span class="row-v"><button class="arrow sm" data-act="cam" data-arg="-1">◀</button><b>${CAMERA_STYLES[s.camera] ? CAMERA_STYLES[s.camera].name : 'RETRANSMISIÓN'}</b><button class="arrow sm" data-act="cam" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="lockPlayer" data-act="lockPlayer"><span class="row-l">MODO CAPITÁN (FIJAR JUGADOR · L)</span><span class="row-v"><b>${this.state.lockPlayer ? 'ACTIVADO' : 'LIBRE'}</b></span></div>
           <button class="btn go big" data-nav data-act="play">¡AL CAMPO! ▶</button>
         </div>
       </div>
@@ -1324,6 +1390,7 @@ export class UI {
       turf: (d) => set('turfCondition', cyc(turfKeys, curTurf, d)),
       tie: (d) => set('tiebreaker', cyc(TIEBREAKERS.map((t) => t[0]), s.tiebreaker || 'none', d)),
       cam: (d) => set('camera', cyc(camIds, s.camera, d)),
+      lockPlayer: () => { this.state.lockPlayer = !this.state.lockPlayer; g.audio.ui(this.state.lockPlayer ? 'ok' : 'move'); redraw(); },
       play: () => { g.audio.ui('ok'); this.launch(); },
     }, () => this.tactics(), true);
   }
@@ -1356,6 +1423,7 @@ export class UI {
       startMode,
       userSide: is2p ? 0 : sel.side, night: s.night,
       local2p: is2p,
+      lockPlayer: !!this.state.lockPlayer,
     }), 60);
   }
 
@@ -1374,7 +1442,9 @@ export class UI {
     const toggle = (key, label, on = 'SÍ', off = 'NO') => `
       <div class="row" data-nav data-adj="t:${key}" data-act="t:${key}"><span class="row-l">${label}</span><span class="row-v"><b>${s[key] ? on : off}</b></span></div>`;
     const qi = Math.max(0, QUALITIES.findIndex((q) => q[0] === s.quality));
-    const fps = Number(s.fps) === 30 ? 30 : 60;
+    const FPS_OPTS = [30, 45, 60];
+    const fps = FPS_OPTS.includes(Number(s.fps)) ? Number(s.fps) : 60;
+    const fpi = FPS_OPTS.indexOf(fps);
     const camIds = Object.keys(CAMERA_STYLES);
     const touchIds = TOUCH_OPTS.map((x) => x[0]);
     const repIds = REPLAY_SPEEDS.map((x) => x[0]);
@@ -1382,8 +1452,8 @@ export class UI {
       back,
       controls: () => this.controls(() => this.settings()),
       fs: () => g.toggleFullscreen(),
-      q: (d) => { g.save.setSetting('quality', QUALITIES[(qi + Number(d) + 3) % 3][0]); g.applySettings(); redraw(); },
-      fps: (d) => { g.save.setSetting('fps', fps === 60 && Number(d) > 0 ? 30 : fps === 30 && Number(d) < 0 ? 60 : fps === 30 ? 60 : 30); g.applySettings(); redraw(); },
+      q: (d) => { g.save.setSetting('quality', QUALITIES[(qi + Number(d) + QUALITIES.length) % QUALITIES.length][0]); g.applySettings(); redraw(); },
+      fps: (d) => { g.save.setSetting('fps', FPS_OPTS[(fpi + Number(d) + FPS_OPTS.length) % FPS_OPTS.length]); g.applySettings(); redraw(); },
       cam: (d) => { g.save.setSetting('camera', camIds[(camIds.indexOf(s.camera) + Number(d) + camIds.length) % camIds.length]); g.applySettings(); redraw(); },
       touch: (d) => { const cur = s.touchControls || 'auto'; g.save.setSetting('touchControls', touchIds[(touchIds.indexOf(cur) + Number(d) + touchIds.length) % touchIds.length]); redraw(); },
       repSpd: (d) => { const cur = Number(s.replaySpeed) || 0.75; const i = Math.max(0, repIds.indexOf(cur)); g.save.setSetting('replaySpeed', repIds[(i + Number(d) + repIds.length) % repIds.length]); g.applySettings(); redraw(); },
@@ -1393,6 +1463,8 @@ export class UI {
     }
     acts['t:radar'] = () => { g.save.setSetting('radar', !s.radar); g.applySettings(); redraw(); };
     acts['t:voiceCommentary'] = () => { g.save.setSetting('voiceCommentary', !s.voiceCommentary); redraw(); };
+    acts['t:showFps'] = () => { g.save.setSetting('showFps', !s.showFps); g.applySettings(); redraw(); };
+    const qLbl = s.quality === 'auto' ? `AUTO (${(g.autoTier || 'media').toUpperCase()})` : QUALITIES[qi][1];
     const touchLbl = (TOUCH_OPTS.find((x) => x[0] === (s.touchControls || 'auto')) || TOUCH_OPTS[0])[1];
     const repLbl = (REPLAY_SPEEDS.find((x) => x[0] === (Number(s.replaySpeed) || 0.75)) || REPLAY_SPEEDS[1])[1];
     this.render('settings', `
@@ -1406,12 +1478,13 @@ export class UI {
         </div>
         <div class="col">
           <h3>IMAGEN Y CONTROLES</h3>
-          <div class="row" data-nav data-adj="q"><span class="row-l">CALIDAD GRÁFICA</span><span class="row-v"><button class="arrow sm" data-act="q" data-arg="-1">◀</button><b>${QUALITIES[qi][1]}</b><button class="arrow sm" data-act="q" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="q"><span class="row-l">CALIDAD GRÁFICA</span><span class="row-v"><button class="arrow sm" data-act="q" data-arg="-1">◀</button><b>${qLbl}</b><button class="arrow sm" data-act="q" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="fps"><span class="row-l">FRECUENCIA DE IMAGEN</span><span class="row-v"><button class="arrow sm" data-act="fps" data-arg="-1">◀</button><b>${fps} FPS</b><button class="arrow sm" data-act="fps" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="cam"><span class="row-l">CÁMARA</span><span class="row-v"><button class="arrow sm" data-act="cam" data-arg="-1">◀</button><b>${CAMERA_STYLES[s.camera] ? CAMERA_STYLES[s.camera].name : 'RETRANSMISIÓN'}</b><button class="arrow sm" data-act="cam" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="repSpd"><span class="row-l">VELOCIDAD REPETICIÓN</span><span class="row-v"><button class="arrow sm" data-act="repSpd" data-arg="-1">◀</button><b>${repLbl}</b><button class="arrow sm" data-act="repSpd" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="touch"><span class="row-l">BOTONES TÁCTILES</span><span class="row-v"><button class="arrow sm" data-act="touch" data-arg="-1">◀</button><b>${touchLbl}</b><button class="arrow sm" data-act="touch" data-arg="1">▶</button></span></div>
           ${toggle('radar', 'RADAR')}
+          ${toggle('showFps', 'MOSTRAR FPS')}
           <p class="mute sm">Compatible también con mando USB/Bluetooth (Gamepad API).</p>
           <button class="btn" data-nav data-act="fs">PANTALLA COMPLETA</button>
           <button class="btn" data-nav data-act="controls">VER CONTROLES</button>
@@ -2221,6 +2294,14 @@ export class UI {
           <div class="sm-xp"><i style="width:${xpPct}%"></i><span>${lvlInfo.curXp} / ${lvlInfo.needXp} XP</span></div>
         </div>
       </header>
+      <div class="club-hero-banner">
+        <img src="/src/assets/images/club_hub_banner_1797715627827.jpg" alt="Centro del Club" referrerpolicy="no-referrer">
+        <div>
+          <span class="eyebrow">TEMPORADA CONMEBOL 2026</span>
+          <h2>MISIONES, TIENDA Y ÁLBUM</h2>
+          <p>10 ligas · ${TEAMS.length} clubes reales · Desbloquea balones, sobres y mejoras</p>
+        </div>
+      </div>
       <div class="club-tabs">
         ${tabs.map(([id, label]) => `<button class="btn${tab === id ? ' go' : ''}" data-nav data-act="tab" data-arg="${id}">${label}</button>`).join('')}
       </div>

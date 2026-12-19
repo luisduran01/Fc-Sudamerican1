@@ -2038,7 +2038,108 @@ kbd {
   padding: 0.22em 0.6em; border-radius: 0.3em;
   background: rgba(251, 191, 36, 0.16); border: 1px solid var(--oro); color: var(--oro-light);
 }
+/* ------------------------------------------- Assets gratuitos, 10 Ligas, VAR, Altitud y Modo Capitán */
+.s-splash,
+.s-main {
+  background:
+    linear-gradient(96deg, rgba(4, 10, 22, 0.94) 0%, rgba(6, 15, 32, 0.80) 46%, rgba(6, 15, 32, 0.34) 100%),
+    url('/src/assets/images/stadium_hero_bg_1797715628128.jpg') center/cover no-repeat !important;
+}
+.s-teams,
+.s-setup,
+.s-tactics,
+.s-loading {
+  background:
+    linear-gradient(180deg, rgba(4, 10, 22, 0.82) 0%, rgba(6, 14, 28, 0.72) 50%, rgba(4, 10, 22, 0.92) 100%),
+    url('/src/assets/images/match_tunnel_bg_1797715628279.jpg') center/cover no-repeat !important;
+}
 
+.club-hero-banner {
+  position: relative; width: min(100%, 74em); margin-inline: auto; min-height: 7.4em;
+  border-radius: 0.68em; overflow: hidden; display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 1.05em 1.35em; border: 1px solid rgba(185, 242, 255, 0.28);
+  background: #06101d; box-shadow: 0 0.8em 2em rgba(0, 0, 0, 0.45);
+}
+.club-hero-banner > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.56; pointer-events: none;
+}
+.club-hero-banner::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(4, 10, 22, 0.94) 0%, rgba(6, 15, 32, 0.55) 60%, rgba(4, 10, 22, 0.22) 100%);
+  pointer-events: none;
+}
+.club-hero-banner > div { position: relative; z-index: 2; }
+.club-hero-banner h2 { font: 800 1.8em/1 var(--display); color: var(--diamond); letter-spacing: 0.04em; margin: 0.1em 0 0; }
+.club-hero-banner p { font-size: 0.84em; color: var(--oro-light); margin: 0.22em 0 0; }
 
+.copa-hero-row {
+  display: flex; align-items: center; gap: 1.2em; justify-content: center; margin-bottom: 0.5em;
+}
+.copa-trophy-art {
+  width: 6.4em; height: 6.4em; object-fit: cover; border-radius: 0.6em;
+  border: 2px solid rgba(251, 191, 36, 0.55); box-shadow: 0 0 22px rgba(251, 191, 36, 0.28);
+}
 
+.league-bar {
+  display: flex; flex-wrap: wrap; gap: 0.36em; justify-content: center;
+  width: min(100%, 76em); margin: 0 auto 0.5em; padding: 0.35em 0.5em;
+  background: rgba(6, 14, 28, 0.72); border: 1px solid rgba(185, 242, 255, 0.2); border-radius: 0.5em;
+}
+.lg-chip {
+  padding: 0.28em 0.68em; border-radius: 0.36em; font: 700 0.76em var(--ui);
+  letter-spacing: 0.04em; color: var(--mute); background: rgba(12, 26, 48, 0.8);
+  border: 1px solid rgba(185, 242, 255, 0.18); cursor: pointer; transition: all 0.14s ease;
+}
+.lg-chip:hover { color: var(--diamond); border-color: var(--celeste); }
+.lg-chip.on {
+  background: linear-gradient(135deg, var(--oro), #f59e0b);
+  color: #06101d; border-color: var(--oro); font-weight: 800;
+}
+
+.team-meta-pills {
+  display: flex; flex-wrap: wrap; gap: 0.35em; justify-content: center; margin-top: 0.25em;
+}
+.tm-pill {
+  padding: 0.16em 0.5em; border-radius: 0.3em; font: 700 0.7em var(--ui);
+  background: rgba(8, 19, 36, 0.86); border: 1px solid rgba(185, 242, 255, 0.24);
+  color: var(--celeste-soft); letter-spacing: 0.04em;
+}
+.tm-pill.alt { border-color: rgba(52, 211, 153, 0.6); color: #a7f3d0; background: rgba(6, 78, 59, 0.45); }
+.tm-pill.chem { border-color: rgba(251, 191, 36, 0.55); color: var(--oro-light); }
+
+.var-pill {
+  position: absolute; top: 4.9em; left: 50%; transform: translateX(-50%);
+  padding: 0.32em 1.05em; border-radius: 0.4em;
+  background: linear-gradient(90deg, #0b1120, #1e293b);
+  border: 2px solid #22d3ee; color: #67e8f9;
+  font: 900 0.86em var(--ui); letter-spacing: 0.14em;
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.48);
+  animation: pulse-diamond 0.8s ease-in-out infinite;
+}
+.alt-pill, .lock-pill {
+  position: absolute; top: max(16px, 1.4em); left: max(16px, 1.8em);
+  padding: 0.22em 0.68em; border-radius: 0.34em;
+  background: rgba(6, 14, 28, 0.88); border: 1px solid rgba(52, 211, 153, 0.62);
+  color: #a7f3d0; font: 800 0.72em var(--ui); letter-spacing: 0.08em;
+}
+.lock-pill {
+  top: 4.1em; border-color: var(--oro); color: var(--oro-light);
+}
+.banner.var > div {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 36px rgba(34, 211, 238, 0.36) !important;
+}
+.fps-pill {
+  position: absolute; top: max(16px, 1.4em); right: max(16px, 1.8em);
+  padding: 0.22em 0.62em; border-radius: 0.34em;
+  background: rgba(6, 14, 28, 0.88); border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc; font: 700 0.72em ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 9;
+}
+.s-cup,
+.s-club {
+  background:
+    linear-gradient(180deg, rgba(4, 10, 22, 0.86) 0%, rgba(6, 14, 28, 0.82) 55%, rgba(4, 10, 22, 0.94) 100%),
+    url('/src/assets/images/stadium_ads_strip_1797716254448.jpg') center/cover no-repeat !important;
+}
 
