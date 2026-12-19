@@ -36,6 +36,7 @@ export class Player {
     this.fatigue = clamp(entry.player.initialFatigue || 0, 0, 0.55);
     this.stamina = clamp(1 - this.fatigue * 0.75, 0.45, 1);
     this.sprintBlend = 0;
+    this.burstSprint = false;
     this.stride = 0;
     this.pace = 'idle';
     this.surface = 'soleado';
@@ -50,7 +51,7 @@ export class Player {
     this.stateDur = 0;
     this.aux = 0;               // dato extra para la animación
     this.runPhase = 0;
-    this.intent = { mx: 0, mz: 0, speed: 0, sprint: false, face: null };
+    this.intent = { mx: 0, mz: 0, speed: 0, sprint: false, burstSprint: false, face: null };
     this.cooldownControl = 0;
     this.cooldownTackle = 0;
     this.cooldownFeint = 0;
@@ -177,7 +178,8 @@ export class Player {
     this.impulseX = 0; this.impulseZ = 0;
     this.comLagX = 0; this.comLagZ = 0;
     if (facing !== undefined) this.facing = facing;
-    this.intent.mx = 0; this.intent.mz = 0; this.intent.speed = 0; this.intent.sprint = false; this.intent.face = null;
+    this.intent.mx = 0; this.intent.mz = 0; this.intent.speed = 0; this.intent.sprint = false; this.intent.burstSprint = false; this.intent.face = null;
+    this.burstSprint = false;
     if (this.state !== 'free') this.setState('free');
     this.pending = null;
     this.queued = null;
@@ -200,7 +202,8 @@ export class Player {
 
   stop() {
     const it = this.intent;
-    it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
+    it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false; it.burstSprint = false;
+    this.burstSprint = false;
   }
 
   /** Movimiento con aceleración, frenada, transferencia de peso, tracción del césped e inercia corporal. */
@@ -221,10 +224,12 @@ export class Player {
     if (len > 1e-3 && !this.fixed) {
       const top = this.topSpeed();
       sprinting = it.sprint && this.stamina > 0.04;
+      const bursting = !!(sprinting && it.burstSprint && this.stamina > 0.05);
+      this.burstSprint = bursting;
       const requested = clamp(it.speed, 0, 1);
       const sprintTarget = sprinting ? 1 : 0;
-      this.sprintBlend += (sprintTarget - this.sprintBlend) * (1 - Math.exp(-(sprinting ? 7.5 : 9.5) * dt));
-      const runSpeed = top * (0.65 + 0.35 * this.sprintBlend) * (this.knockOnT > 0 ? 1.07 : 1);
+      this.sprintBlend += (sprintTarget - this.sprintBlend) * (1 - Math.exp(-(bursting ? 11.5 : sprinting ? 7.5 : 9.5) * dt));
+      const runSpeed = top * (0.65 + 0.35 * this.sprintBlend) * (bursting ? 1.18 : 1) * (this.knockOnT > 0 ? 1.07 : 1);
       target = runSpeed * requested * limit * (0.84 + 0.16 * this.balance);
       if (hasBall) {
         const control = this.a.control / 100;
@@ -261,7 +266,7 @@ export class Player {
       const turnBoost = (this.shielding && !hasBall) || (this.agile && hasBall)
         ? 1.56
         : 1 + (1 - alignW) * 0.35;
-      const sprintAccel = sprinting ? 1.10 : 1;
+      const sprintAccel = this.burstSprint ? 1.32 : (sprinting ? 1.10 : 1);
       const controlBrake = hasBall ? 0.86 + (this.a.control / 100) * 0.14 : 1;
       const sprintBrake = sprinting && alignment < 0.7 ? 0.82 : 1;
       const balFactor = 0.72 + 0.28 * this.balance;
@@ -293,6 +298,18 @@ export class Player {
     evalFatigueStepArr(this.stamina, this.fatigue, this.a.resistencia, sp, this.sprintBlend, sprinting, dt, _fatOut);
     this.stamina = _fatOut[0];
     if (sprinting && sp > 5) this.fatigue = Math.max(this.fatigue, _fatOut[1]);
+    if (this.burstSprint && sp > 3.5) {
+      const rNorm = clamp(this.a.resistencia / 100, 0.35, 0.99);
+      this.stamina = Math.max(0, this.stamina - dt * (0.11 - 0.042 * rNorm));
+      this.fatigue = Math.min(0.95, this.fatigue + dt * 0.011);
+      if (this.stamina <= 0.05) {
+        this.burstSprint = false;
+        it.burstSprint = false;
+      }
+    } else if (!sprinting) {
+      this.burstSprint = false;
+      it.burstSprint = false;
+    }
     this.crampRiskRate = _fatOut[2];
     const recRate = sp < 2.2 ? 0.92 : 0.48;
     this.balance = Math.min(1, this.balance + dt * recRate * (0.75 + (this.a.fuerza || 75) / 280));

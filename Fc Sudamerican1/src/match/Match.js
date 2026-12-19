@@ -648,8 +648,8 @@ export class Match {
       if (o.state === 'down' || o.state === 'slide' || o.sentOff) { b.owner = null; b.held = false; }
       return;
     }
-    if (b.frozen || b.y > 1.56) return;
-    let best = null, bd = b.y > 1.25 ? 0.74 : 0.9;
+    if (b.frozen || b.y > 2.22) return;
+    let best = null, bd = b.y > 1.25 ? 0.88 : 0.92;
     const all = this.active;
     // Cortar un balón rápido del rival es más difícil que recibir uno propio:
     // hay que estar de verdad en la trayectoria, y hace falta un instante para reaccionar.
@@ -660,7 +660,12 @@ export class Match {
       const p = all[i];
       if (p.cooldownControl > 0) continue;
       if (p.state !== 'free' && p.state !== 'jump') continue;
-      if (p.state === 'jump' && b.y > 1.08) continue;
+      const isHumanCand = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
+      const uCand = p === this.controlled ? this.user : p === this.remoteControlled ? this.remoteUser : null;
+      const hasManualHead = !!(p.queued && (p.queued.manualHeader || p.queued.type === 'header')) || !!(uCand && uCand.charge);
+      // Balones muy altos (1.56m–2.22m): solo recepción de pecho para el jugador humano que NO pulsó cabezazo.
+      if (b.y > 1.56 && !(isHumanCand && !hasManualHead && b.vy < 4.5)) continue;
+      if (p.state === 'jump' && b.y > 1.08 && !(isHumanCand && !hasManualHead)) continue;
       if (p.isGK && this.gks[p.team.side].inBox(p.x, p.z)) continue;
       let d = Math.hypot(b.x - (p.x + p.dirX * 0.3), b.z - (p.z + p.dirZ * 0.3));
       if (kteam && p.team !== kteam && bsp > 7) {
@@ -733,7 +738,9 @@ export class Match {
     _rcIn[13] = enemyShot ? 1 : 0;
     computeReceptionArr(_rcIn, _rcOut);
 
-    if (diff < 1 && _rcOut[5] < 0.5) {
+    // Control de pecho garantizado para el jugador humano si recibe un balón aéreo sin pedir cabezazo manual.
+    const forceChest = isHuman && b.y > 1.1 && !enemyShot && !firstTouchKnock;
+    if (forceChest || (diff < 1 && _rcOut[5] < 0.5)) {
       // Control orientado (FIFA/PES): amortiguación progresiva y primer toque al espacio
       const settle = _ftOut[1];
       const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(_rcOut[7], 0.28 + (1 - settle) * 0.16, 0.72);
@@ -756,15 +763,16 @@ export class Match {
       }
       b.vy = 0;
       b.spinY = _rcOut[3];
-      if (b.y >= 0.48 && !enemyShot && !firstTouchKnock && p.state === 'free') {
-        const chest = b.y >= 0.85;
-        p.trapDur = chest ? 0.38 : 0.34;
+      if ((forceChest || b.y >= 0.48) && !enemyShot && !firstTouchKnock) {
+        const chest = forceChest || b.y >= 0.85;
+        if (chest && b.y > 1.05) b.y = 1.05;
+        p.trapDur = chest ? 0.42 : 0.34;
         p.trapT = p.trapDur;
         p.animVar = chest ? 2 : 1;
         if (chest) {
           p.softTouchT = Math.max(p.softTouchT, 0.28);
-          b.vx = lerp(b.vx, p.vx * 0.82, 0.45);
-          b.vz = lerp(b.vz, p.vz * 0.82, 0.45);
+          b.vx = lerp(b.vx, p.vx * 0.82, 0.5);
+          b.vz = lerp(b.vz, p.vz * 0.82, 0.5);
         }
         this.emit('trap', { player: p, height: b.y, chest });
       }
@@ -815,7 +823,7 @@ export class Match {
       const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
       const u = p === this.controlled ? this.user : p === this.remoteControlled ? this.remoteUser : null;
       const jumping = p.state === 'jump';
-      const hasIntent = !!(p.queued || (u && u.charge));
+      const hasManualHead = !!(p.queued && (p.queued.manualHeader || p.queued.type === 'header')) || !!(u && u.charge);
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       const head = 1.78 * (p.data.height || 1) + p.y;
       const maxReach = jumping ? head + 0.34 : head + 0.04;
@@ -823,8 +831,9 @@ export class Match {
       const reachDist = jumping ? (p.speed > 3.2 ? 0.96 : 0.88) : 0.76;
 
       if (d < reachDist && b.y >= minH && b.y <= maxReach && b.vy < 4.5) {
-        // El jugador humano NO cabecea balones automáticamente si no saltó ni pulsó una acción aérea.
-        if (isHuman && !jumping && !hasIntent) continue;
+        // Cero cabezazos automáticos para el jugador humano: requiere pulsar acción aérea / X;
+        // si no pulsa nada, el balón baja y lo recibe de pecho en updateControl().
+        if (isHuman && !hasManualHead) continue;
 
         const jp = jumping && p.stateDur > 0 ? p.stateT / p.stateDur : 0.5;
         solveAerialDuelProArr(
@@ -888,25 +897,23 @@ export class Match {
 
     if (win.queued && isHumanWin) {
       const q = win.queued;
-      mode = q.type === 'shot' || q.type === 'powerShot' || q.type === 'outsideShot' || q.type === 'chip' ? 'shot'
-        : q.type === 'lob' ? 'clear' : 'pass';
-      const dx = hasLiveDir ? liveMv.x : q.x;
-      const dz = hasLiveDir ? liveMv.z : q.z;
-      opts = { dirx: dx, dirz: dz, power: q.power, exactDir: !!(dx || dz), timingQuality };
+      mode = q.mode || (q.type === 'shot' || q.type === 'powerShot' || q.type === 'outsideShot' || q.type === 'chip' ? 'shot'
+        : q.type === 'lob' ? 'clear' : 'pass');
+      const dx = hasLiveDir ? liveMv.x : (q.x || Math.cos(win.facing));
+      const dz = hasLiveDir ? liveMv.z : (q.z || Math.sin(win.facing));
+      opts = { dirx: dx, dirz: dz, power: q.power ?? 0.68, exactDir: true, manual: true, timingQuality };
       win.queued = null;
     } else if (winUser && winUser.charge && isHumanWin) {
       const ch = winUser.charge;
       mode = ch.type === 'shoot' || ch.type === 'powerShot' || ch.type === 'outsideShot' || ch.type === 'chip' ? 'shot'
         : ch.type === 'lob' ? 'clear' : 'pass';
-      const dx = hasLiveDir ? liveMv.x : 0;
-      const dz = hasLiveDir ? liveMv.z : 0;
-      opts = { dirx: dx, dirz: dz, power: winUser.power, exactDir: !!(dx || dz), timingQuality };
-      winUser.charge = null;
-    } else if (isHumanWin) {
       const dx = hasLiveDir ? liveMv.x : Math.cos(win.facing);
       const dz = hasLiveDir ? liveMv.z : Math.sin(win.facing);
-      mode = win.u < -HL + 28 ? 'clear' : 'pass';
-      opts = { dirx: dx, dirz: dz, power: 0.36, exactDir: true, timingQuality };
+      opts = { dirx: dx, dirz: dz, power: winUser.power, exactDir: true, manual: true, timingQuality };
+      winUser.charge = null;
+    } else if (isHumanWin) {
+      // Resguardo defensivo: nunca ejecutar cabezazos automáticos para humanos.
+      return;
     } else {
       const u = win.u;
       mode = u > HL - 21 && Math.abs(win.v) < 16 ? 'shot' : u < -HL + 30 ? 'clear' : 'pass';

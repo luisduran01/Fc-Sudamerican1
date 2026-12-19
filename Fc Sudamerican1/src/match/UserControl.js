@@ -22,6 +22,7 @@ export class UserControl {
     this.lastPassTap = -99;
     this.lastLobTap = -99;
     this.lastSprintTap = -99;
+    this.burstSprint = false;
     this.feintHoldT = 0;
     this.feintComboUsed = false;
   }
@@ -167,7 +168,8 @@ export class UserControl {
 
     // Super Cancel (PES/FIFA): anula acción en cola en pleno desplazamiento para retomar control manual
     let superCanceled = false;
-    if (!has && !taking && p.queued && ((inp.pressed('feint') && !isPad) || (inp.down('sprint') && inp.pressed('shield')) || (inp.pressed('sprint') && inp.down('shield')))) {
+    const aerialFree = !ball.owner && ball.y > 0.95;
+    if (!has && !taking && p.queued && ((inp.pressed('feint') && !isPad && !aerialFree) || (inp.down('sprint') && inp.pressed('shield')) || (inp.pressed('sprint') && inp.down('shield')))) {
       p.queued = null;
       this.charge = null;
       this.lastKind = 'CANCEL';
@@ -175,15 +177,22 @@ export class UserControl {
       m.emit('tacticalCall', { side: this.side, team: this.team, kind: 'cancel' });
     }
 
-    // Autopase en carrera (doble toque de sprint)
-    if (has && !taking && !ball.held && inp.pressed('sprint')) {
-      if (m.clock - this.lastSprintTap < 0.3 && (mv.x || mv.z || p.speed > 2)) {
-        Act.knockOn(m, p, mv.x, mv.z);
+    // Turbo sprint / autopase en carrera (doble toque de R2 / RT / Shift)
+    if (!taking && st === STATE.PLAYING && inp.pressed('sprint')) {
+      if (m.clock - this.lastSprintTap < 0.36 && p.stamina > 0.08 && (mv.x || mv.z || p.speed > 1.2)) {
+        this.burstSprint = true;
+        this.lastKind = 'TURBO SPRINT';
         this.lastSprintTap = -99;
+        if (has && !ball.held) Act.knockOn(m, p, mv.x, mv.z);
+        m.emit('tacticalCall', { side: this.side, team: this.team, kind: 'turbo' });
       } else {
         this.lastSprintTap = m.clock;
       }
     }
+    if (!inp.down('sprint') || p.stamina <= 0.05 || this.idle || taking || st !== STATE.PLAYING) {
+      this.burstSprint = false;
+    }
+    it.burstSprint = this.burstSprint;
 
     // Salto manual explícito (J / L3) en cualquier momento sin balón
     if (st === STATE.PLAYING && !has && !taking && inp.pressed('jump')) {
@@ -401,8 +410,19 @@ export class UserControl {
       });
     }
     if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
+    const ball = m.ball;
+    const dAir = Math.hypot(ball.x - p.x, ball.z - p.z);
+    const inAir = !ball.owner && !taking && (ball.y > 0.95 || ball.vy > 1.1) && dAir < 4.8;
     if (!canceledFakeShot && !superCanceled && !taking) {
-      if (isPad) {
+      if (inAir && !isPad && inp.pressed('feint')) {
+        const mode = p.u > HL - 28 && Math.abs(p.v) < 18 ? 'shot' : 'pass';
+        p.queued = {
+          type: 'header', mode, manualHeader: true,
+          power: 0.72, finesse: false, x: mv.x, z: mv.z, t: 0.52,
+        };
+        this.lastKind = 'CABEZA';
+        this.tryManualJump(p, mv.x, mv.z);
+      } else if (isPad) {
         if (inp.released('feint') && this.feintHoldT < 0.22 && !this.feintComboUsed) {
           Act.feint(m, p, mv.x, mv.z);
         }
@@ -440,26 +460,38 @@ export class UserControl {
 
   defenseInput(p) {
     const m = this.m, inp = this.input, mv = inp.move, b = m.ball;
+    const isPad = !!(inp.padUsing || inp.pad);
     this.charge = null;
     const dBall = Math.hypot(b.x - p.x, b.z - p.z);
-    const aerial = !b.owner && b.y > 1.22 && dBall < 3.6;
+    const aerial = !b.owner && (b.y > 0.95 || b.vy > 1.1) && dBall < 4.4;
     const c = b.owner;
     const shotBlock = !!(c && c.team !== p.team && c.state === 'kick' && Math.hypot(c.x - p.x, c.z - p.z) < 3.4);
 
     if (inp.pressed('lob')) {
-      if (!b.owner && dBall < 3.6 && (b.y > 1.05 || b.vy > 1.2)) {
-        p.queued = { type: 'lob', power: 0.68, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
+      if (aerial) {
+        p.queued = { type: 'lob', manualHeader: true, mode: 'clear', power: 0.72, finesse: false, x: mv.x, z: mv.z, t: 0.45 };
+        this.lastKind = 'CABEZA';
         this.tryManualJump(p, mv.x, mv.z);
       } else {
         Act.startTackle(m, p, false, mv.x, mv.z, { shoulder: inp.down('shield'), shotBlock });
       }
     }
     if (aerial) {
+      if (!isPad && inp.pressed('feint')) {
+        const mode = p.u < -HL + 30 ? 'clear' : 'pass';
+        p.queued = { type: 'header', mode, manualHeader: true, power: 0.72, finesse: false, x: mv.x, z: mv.z, t: 0.5 };
+        this.lastKind = 'CABEZA';
+        this.tryManualJump(p, mv.x, mv.z);
+        return;
+      }
       if (inp.pressed('pass')) {
-        p.queued = { type: 'pass', power: 0.55, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
+        p.queued = { type: 'pass', manualHeader: true, mode: 'pass', power: 0.58, finesse: false, x: mv.x, z: mv.z, t: 0.45 };
+        this.lastKind = 'CABEZA';
         this.tryManualJump(p, mv.x, mv.z);
       } else if (inp.pressed('shoot')) {
-        p.queued = { type: 'lob', power: 0.82, finesse: false, x: mv.x, z: mv.z, t: 0.36 };
+        const mode = p.u > HL - 30 ? 'shot' : 'clear';
+        p.queued = { type: 'lob', manualHeader: true, mode, power: 0.85, finesse: false, x: mv.x, z: mv.z, t: 0.45 };
+        this.lastKind = 'CABEZA';
         this.tryManualJump(p, mv.x, mv.z);
       }
       return;
@@ -473,16 +505,18 @@ export class UserControl {
     if (!this.canPlay(p)) {
       const dBall = Math.hypot(ball.x - p.x, ball.z - p.z);
       const looseOrOwnTeam = !ball.owner || ball.owner.team === p.team;
+      const isAerialBall = !ball.owner && (ball.y > 0.95 || ball.vy > 1.15) && dBall < 4.8;
       if (looseOrOwnTeam && dBall < 12.5) {
         p.queued = {
           type, power, finesse, style, perfect,
+          manualHeader: isAerialBall,
           driven: !!extra.driven,
           dink: !!extra.dink, drivenCross: !!extra.drivenCross,
           oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
-          x: mv.x, z: mv.z, t: 0.48,
+          x: mv.x, z: mv.z, t: 0.5,
         };
       }
-      if (!ball.owner && (ball.y > 1.15 || ball.vy > 1.4) && dBall < 4.5 && p.state === 'free') {
+      if (isAerialBall && p.state === 'free') {
         this.tryManualJump(p, mv.x, mv.z);
       }
       return;
@@ -537,7 +571,8 @@ export class UserControl {
     if (!q || (p.state !== 'free' && p.state !== 'jump')) return false;
     const mv = this.input.move;
     const has = mv.x || mv.z;
-    return !!this.openPlay(p, q.type, {
+    const effType = q.type === 'header' ? (q.mode === 'shot' ? 'shoot' : q.mode === 'clear' ? 'lob' : 'pass') : q.type;
+    return !!this.openPlay(p, effType, {
       dirx: has ? mv.x : q.x, dirz: has ? mv.z : q.z,
       power: q.power, finesse: q.finesse, style: q.style || '', perfect: !!q.perfect,
       driven: !!q.driven, dink: !!q.dink, drivenCross: !!q.drivenCross,

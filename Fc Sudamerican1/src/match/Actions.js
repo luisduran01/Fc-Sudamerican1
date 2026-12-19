@@ -878,24 +878,26 @@ export function header(match, p, mode, opts = {}) {
   } else if (mode === 'pass') {
     const dx = hasDir ? opts.dirx : (opts.exactDir ? Math.cos(p.facing) : dir);
     const dz = hasDir ? opts.dirz : (opts.exactDir ? Math.sin(p.facing) : 0);
-    const cone = hasDir ? 0.92 : 1.25;
+    const cone = opts.manual ? 0.72 : (hasDir ? 0.92 : 1.25);
     target = findPassTarget(match, p, dx, dz, pow, { min: 2.0, max: 22, maxAng: cone, preferClosest: true });
     let ang, sp = (9.5 + pow * 3.4) * (0.86 + 0.14 * tq);
     if (target) {
       ang = Math.atan2(target.z - b.z, target.x - b.x);
       sp = clamp(Math.hypot(target.x - b.x, target.z - b.z) * 0.88 + 3.0, 7, 15.5);
-    } else if (hasDir || opts.exactDir) {
+    } else if (opts.manual || hasDir || opts.exactDir) {
       ang = Math.atan2(dz, dx);
     } else {
       ang = Math.atan2(p.dirZ * 0.4, dir);
     }
-    ang += rng.gauss() * ((opts.exactDir ? 0.042 : 0.062) / tq);
+    ang += rng.gauss() * ((opts.manual ? 0.025 : opts.exactDir ? 0.042 : 0.062) / tq);
     vx = Math.cos(ang) * sp; vz = Math.sin(ang) * sp; vy = 1.15;
     p.facing = ang;
     meta = { type: 'header', target };
   } else {
     let ang;
-    if (hasDir) {
+    if (opts.manual && hasDir) {
+      ang = Math.atan2(opts.dirz, opts.dirx) + rng.gauss() * (0.025 / tq);
+    } else if (hasDir) {
       ang = Math.atan2(opts.dirz, opts.dirx);
       if (p.u < -HL + 10 && Math.cos(ang) * dir < -0.55) {
         const wing = Math.abs(opts.dirz) > 0.2 ? Math.sign(opts.dirz) : (p.z >= 0 ? 1 : -1);

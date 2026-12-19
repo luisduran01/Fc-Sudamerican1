@@ -172,7 +172,7 @@ export const GAMEPAD_ACTIONS = [
   { action: 'shoot', label: 'Disparo / Vaselina (+L1) / Colocado (+R1) · Deslizante', group: 'principal' },
   { action: 'lob', label: 'Centro / Pase largo / Tenso (+R1) · Despeje', group: 'principal' },
   { action: 'through', label: 'Pase al hueco / Salida portero (mantener en def.)', group: 'principal' },
-  { action: 'sprint', label: 'Sprint / Autopase (×2)', group: 'principal' },
+  { action: 'sprint', label: 'Sprint / Turbo Sprint con más consumo (×2 R2/RT)', group: 'principal' },
   { action: 'shield', label: 'Proteger balón / Trivela (+Tiro) / Jockey (Contención)', group: 'principal' },
   { action: 'switch', label: 'Cambiar jugador / Modificador Vaselina y Pared 1-2', group: 'principal' },
   { action: 'feint', label: 'Recorte / Tiro colocado (+Tiro) · Presión 2.º jugador', group: 'principal' },
@@ -195,7 +195,7 @@ export const GAMEPAD_ACTIONS = [
 export const CONTROLS_HELP = {
   ataque: [
     ['W A S D', 'Moverse'],
-    ['SHIFT / SHIFT × 2', 'Sprint / Autopase y auto-caño'],
+    ['SHIFT / SHIFT × 2', 'Sprint / Turbo Sprint (más rápido, cansa más)'],
     ['SHIFT + dir. al recibir', 'Control orientado hacia el espacio'],
     ['ESPACIO o CLIC IZQ.', 'Pase (× 2 = picado · giro = rabona/tacón)'],
     ['CTRL + ESPACIO / ALT', 'Pase en pared (1-2 con desmarque)'],
@@ -210,13 +210,13 @@ export const CONTROLS_HELP = {
     ['C + E', 'Disparo colocado con efecto'],
     ['F', 'Vaselina'],
     ['C / C + dir.', 'Proteger balón / Regate técnico ágil'],
-    ['X / SHIFT+C', 'Recorte / Super Cancel (sin balón)'],
+    ['X / SHIFT+C', 'Recorte / Cabezazo manual (aire) / Super Cancel'],
     ['Z + dirección', 'Regates: Croqueta · Ruleta · Elástico · Espuela · Sombrero'],
   ],
   defensa: [
     ['Q', 'Cambiar de jugador (prioriza último hombre)'],
     ['ESPACIO / C + ESPACIO', 'Entrada / Carga de hombro física'],
-    ['E', 'Entrada deslizante / Cabezazo'],
+    ['E / X (en el aire)', 'Entrada deslizante / Cabezazo manual (sin pulsar = pecho)'],
     ['J', 'Salto manual / Disputa aérea'],
     ['R', 'Despeje / Salto de cabeza'],
     ['C', 'Contención (jockey defensivo)'],
