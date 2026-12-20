@@ -6,6 +6,7 @@ import { clamp } from '../core/MathUtils.js';
 import { calcWeeklyWage } from './PlayerCreator.js';
 import { ensureNarrativeState } from './NarrativeSystem.js';
 import { ensureContinentalState } from './ContinentalCups.js';
+import { rebuildFixturesOnTransfer } from './CareerSave.js';
 
 export function createInitialContract(clubId, wageK, years = 3) {
   return {
@@ -100,7 +101,8 @@ export function generateMarketOffers(career, forcedType = null, maxNew = 2, pref
       role: p.ovr >= club.ovr ? 'Titular indiscutible' : p.ovr >= club.ovr - 4 ? 'Jugador importante' : 'Rotación',
       expiresWeek: career.week + 3,
     };
-    career.offers.push(offer);
+    if (offer.isEliteEurope && preferEurope) career.offers.unshift(offer);
+    else career.offers.push(offer);
     created++;
   }
   return created;
@@ -158,10 +160,17 @@ export function acceptMarketOffer(career, offerId) {
   career.transferStatus = 'happy';
   career.player.morale = clamp(career.player.morale + 14, 0, 100);
   career.offers = [];
+  const calInfo = rebuildFixturesOnTransfer(career, prevClub?.id, offer.clubId);
   ensureContinentalState(career, prevClub?.region !== offer.region);
   const nar = ensureNarrativeState(career);
   nar.pendingMilestones.push({ esFichaje: true });
-  return { ok: true, msg: offer.type === 'loan' ? `Ahora estás cedido en ${offer.clubName}.` : `¡Bienvenido a ${offer.clubName}${offer.isEliteEurope ? ' (Élite Europea)' : ''}!` };
+  const winNote = calInfo.crossRegion ? ` · Calendario ajustado a ${calInfo.window} (${calInfo.fixtureCount} fechas)` : ` · ${calInfo.fixtureCount} fechas en ${offer.league || 'tu nueva liga'}`;
+  return {
+    ok: true,
+    msg: offer.type === 'loan'
+      ? `Ahora estás cedido en ${offer.clubName}${winNote}.`
+      : `¡Bienvenido a ${offer.clubName}${offer.isEliteEurope ? ' (Élite Europea)' : ''}!${winNote}.`,
+  };
 }
 
 export function rejectMarketOffer(career, offerId) {

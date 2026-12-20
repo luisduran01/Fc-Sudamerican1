@@ -20,7 +20,7 @@ import {
 import {
   createNewPlayerCareer, loadPlayerCareer, savePlayerCareer, deletePlayerCareer,
   exportCareerJSON, importCareerJSON, getNextFixture, simulateNextFixture,
-  startNextPlayerSeason,
+  startNextPlayerSeason, getSeasonWindowInfo, getFixtureMonth,
 } from '../career/CareerSave.js';
 import {
   NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
@@ -382,6 +382,10 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
 
   let bodyHtml = '';
 
+  const region = club.region || 'sa';
+  const winInfo = getSeasonWindowInfo(region);
+  const canSuggestRetire = p.age >= 36;
+
   if (tab === 'resumen') {
     bodyHtml = `
       <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.55)), url('${PLAYER_CAREER_ASSETS.lockerBanner}')">
@@ -389,7 +393,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           <img src="${crestURL(club, 96)}" alt="" class="pc-club-logo">
           <div>
             <h2>${esc(p.name)} <span>#${p.number} · ${p.pos}</span></h2>
-            <p>${esc(club.name)} · Temp. ${career.season} · Semana ${career.week}${career.contract.onLoanFrom ? ` · Cedido (${career.contract.loanWeeksLeft} sem)` : ''}</p>
+            <p>${esc(club.name)} (${esc(club.league || '')}) · Temp. ${career.season} · Calendario <b>${winInfo.windowLabel}</b> · Sem. ${career.week}${career.contract.onLoanFrom ? ` · Cedido (${career.contract.loanWeeksLeft} sem)` : ''}</p>
           </div>
         </div>
         <div class="pc-banner-kpis">
@@ -407,6 +411,12 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <div class="pc-sbar"><span>MORAL</span><i style="width:${p.morale}%;background:#38bdf8"></i><b>${p.morale}%</b></div>
             <div class="pc-sbar"><span>FORMA FÍSICA</span><i style="width:${p.fitness}%;background:${p.fitness < 40 ? '#ef4444' : '#22c55e'}"></i><b>${p.fitness}%</b></div>
           </div>
+          ${canSuggestRetire ? `
+            <div class="pc-injury" style="border-color:rgba(245,158,11,0.55);background:rgba(120,53,15,0.28);color:#fde68a;display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <span>🏁 ${p.age >= 38 ? 'Tu leyenda ha llegado a la cima' : 'Recta final de carrera'} (${p.age} años). ¿Anunciar retiro?</span>
+              <button class="btn warn" data-act="retirePlayer">VER LEGADO</button>
+            </div>
+          ` : ''}
           ${p.injuryWeeks > 0 ? `<div class="pc-injury">🚑 LESIONADO: ${esc(p.injuryName)} (${p.injuryWeeks} sem)</div>` : ''}
           ${nextFx ? `
             <div class="pc-next-match">
@@ -445,17 +455,23 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         </section>
 
         <section class="pc-card">
-          <h3>CALENDARIO Y NOTICIAS</h3>
+          <h3>CALENDARIO (${winInfo.windowLabel}) Y NOTICIAS</h3>
           <div class="pc-cal-list">
-            ${career.fixtures.map((f) => `
-              <div class="pc-cal-row${f.played ? ' played' : nextFx === f ? ' next' : ''}">
-                <span>S${f.week} · ${f.home ? 'L' : 'V'} vs <b>${esc(f.opponentShort)}</b></span>
-                <b>${f.played ? `${f.scoreFor}-${f.scoreAgainst}${f.rating ? ` · ★${f.rating}` : ' · LES'}` : 'Pendiente'}</b>
-              </div>
-            `).join('')}
+            ${career.fixtures.map((f, idx) => {
+              const mo = f.month || getFixtureMonth(region, idx, career.fixtures.length);
+              return `
+                <div class="pc-cal-row${f.played ? ' played' : nextFx === f ? ' next' : ''}">
+                  <span>S${f.week} · ${esc(mo)} · ${f.home ? 'L' : 'V'} vs <b>${esc(f.opponentShort)}</b></span>
+                  <b>${f.played ? `${f.scoreFor}-${f.scoreAgainst}${f.rating ? ` · ★${f.rating}` : ' · LES'}` : 'Pendiente'}</b>
+                </div>
+              `;
+            }).join('')}
           </div>
           <h4>ÚLTIMAS NOTICIAS</h4>
           <div class="pc-news">${(career.news || []).slice(0, 4).map((n) => `<p><b>S${n.week}:</b> ${esc(n.text)}</p>`).join('')}</div>
+          <div class="pc-next-btns" style="margin-top:8px">
+            <button class="btn warn" data-act="retirePlayer">🏁 RETIRAR Y VER LEGADO</button>
+          </div>
         </section>
       </div>
     `;
