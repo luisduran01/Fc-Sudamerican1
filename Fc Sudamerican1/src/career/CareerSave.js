@@ -1,7 +1,7 @@
 // Módulo CareerSave: persistencia local (localStorage + exportar/importar JSON),
 // calendario de temporada, simulación rápida y avance semanal.
 
-import { TEAMS, getTeam } from '../data/TeamsData.js';
+import { TEAMS, SA_TEAMS, EU_TEAMS, getTeam, getTeamRegion } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { createPlayerProfile } from './PlayerCreator.js';
 import { generateSeasonObjectives, evaluateMatchPerformance } from './ProgressionSystem.js';
@@ -11,14 +11,20 @@ import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
 import { ensureSkillTreeState } from './SkillTree.js';
 import { ensureEcosystemState, updateEcosystemAfterMatch, updateEcosystemSeasonEnd } from './LeagueEcosystem.js';
 import { ensureNationalTeamState, checkNationalCallup } from './NationalTeam.js';
+import { ensureContinentalState, checkContinentalMatch } from './ContinentalCups.js';
 
 const STORAGE_KEY = 'fc_sudamerican1_player_career_v1';
 const SAVE_VERSION = 1;
 
 export function buildSeasonCalendar(clubId, season = 1) {
-  const others = TEAMS.filter((t) => t.id !== clubId)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 16);
+  const club = getTeam(clubId);
+  const region = getTeamRegion(club);
+  const pool = region === 'eu' ? EU_TEAMS : SA_TEAMS;
+  const sameLeague = pool.filter((t) => t.id !== clubId && t.leagueId === club?.leagueId);
+  const otherRegion = pool.filter((t) => t.id !== clubId && t.leagueId !== club?.leagueId)
+    .sort(() => Math.random() - 0.5);
+  const others = [...sameLeague, ...otherRegion].slice(0, 16);
+  const leagueTitle = region === 'eu' ? (club?.league || 'Liga Europea') : 'Liga Sudamericana';
   return others.map((opp, idx) => ({
     week: idx + 1,
     opponentId: opp.id,
@@ -32,7 +38,7 @@ export function buildSeasonCalendar(clubId, season = 1) {
     rating: null,
     goals: 0,
     assists: 0,
-    label: `Fecha ${idx + 1} · ${season === 1 ? 'Liga Sudamericana' : `Temporada ${season}`}`,
+    label: `Fecha ${idx + 1} · ${season === 1 ? leagueTitle : `${leagueTitle} · T${season}`}`,
   }));
 }
 
@@ -61,6 +67,7 @@ export function createNewPlayerCareer(draft) {
   ensureSkillTreeState(career);
   ensureEcosystemState(career);
   ensureNationalTeamState(career);
+  ensureContinentalState(career, true);
   savePlayerCareer(career);
   return career;
 }
@@ -87,6 +94,7 @@ export function loadPlayerCareer() {
     ensureSkillTreeState(data);
     ensureEcosystemState(data);
     ensureNationalTeamState(data);
+    ensureContinentalState(data);
     return data;
   } catch {
     return null;
@@ -194,6 +202,7 @@ export function advanceCareerWeek(career, perf = null) {
   }
   tickMarketOffers(career);
   checkNationalCallup(career);
+  checkContinentalMatch(career);
 }
 
 /** Cierra la temporada y genera la siguiente preservando progresión, contrato e historial. */
@@ -221,6 +230,7 @@ export function startNextPlayerSeason(career) {
   career.contract.yearsLeft = Math.max(1, (career.contract.yearsLeft || 1) - 1);
   career.objectives = generateSeasonObjectives(p);
   career.fixtures = buildSeasonCalendar(career.clubId, career.season);
+  ensureContinentalState(career, true);
   career.news.unshift({ week: 1, text: `Inicio de la Temporada ${career.season} con ${club.name}.` });
   savePlayerCareer(career);
 }

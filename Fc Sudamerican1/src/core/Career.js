@@ -3,7 +3,7 @@
 // simulador en vivo minuto a minuto, cesiones/préstamos, preselección, academia juvenil,
 // finanzas, patrocinadores e infraestructura.
 
-import { TEAMS, getTeam, ATTR_KEYS, LINE_OF } from '../data/TeamsData.js';
+import { TEAMS, SA_TEAMS, getTeam, ATTR_KEYS, LINE_OF } from '../data/TeamsData.js';
 import { clamp, hashString, RNG } from './MathUtils.js';
 
 export const TRAINING_FOCUSES = [
@@ -486,9 +486,10 @@ export function createCareer({ clubId, managerName = 'DT Sudamericano', difficul
   const chosenRank = sortedAll.findIndex((c) => c.id === chosen.id) + 1;
   const userDiv = startDiv === 'segunda' ? 2 : startDiv === 'primera' ? 1 : (chosenRank > 16 ? 2 : 1);
 
-  // Construir Primera División (12 clubes representativos de la región)
+  // Construir Primera División (12 clubes representativos de Sudamérica)
+  const baseTeams = SA_TEAMS.length ? SA_TEAMS : TEAMS;
   const byCountry = new Map();
-  for (const t of TEAMS) {
+  for (const t of baseTeams) {
     if (t.id === chosen.id) continue;
     if (!byCountry.has(t.country)) byCountry.set(t.country, []);
     byCountry.get(t.country).push(t);
@@ -498,12 +499,12 @@ export function createCareer({ clubId, managerName = 'DT Sudamericano', difficul
     list.sort((a, b) => b.ovr - a.ovr);
     if (list[0] && !primera.includes(list[0].id)) primera.push(list[0].id);
   }
-  const restForFirst = TEAMS.filter((t) => t.id !== chosen.id && !primera.includes(t.id)).sort((a, b) => b.ovr - a.ovr);
+  const restForFirst = baseTeams.filter((t) => t.id !== chosen.id && !primera.includes(t.id)).sort((a, b) => b.ovr - a.ovr);
   while (primera.length < 12 && restForFirst.length) primera.push(restForFirst.shift().id);
 
   // Construir Segunda División (12 clubes)
   const segunda = userDiv === 2 ? [chosen.id] : [];
-  const restForSecond = TEAMS.filter((t) => !primera.includes(t.id) && t.id !== chosen.id).sort((a, b) => b.ovr - a.ovr);
+  const restForSecond = baseTeams.filter((t) => !primera.includes(t.id) && t.id !== chosen.id).sort((a, b) => b.ovr - a.ovr);
   while (segunda.length < 12 && restForSecond.length) segunda.push(restForSecond.shift().id);
 
   const myClub = clubs[chosen.id];

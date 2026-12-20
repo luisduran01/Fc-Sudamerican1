@@ -2,7 +2,7 @@
 // tabla de goleadores/asistencias de la liga, redes sociales/prensa simulada
 // y récords personales históricos (títulos, MVP, Bota de Oro, Balón de Oro).
 
-import { TEAMS, getTeam } from '../data/TeamsData.js';
+import { TEAMS, SA_TEAMS, EU_TEAMS, getTeam, getTeamRegion } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { ensureNarrativeState } from './NarrativeSystem.js';
 
@@ -18,8 +18,9 @@ export function getSquadStatusLabel(status) {
 }
 
 function seedLeagueRivals(clubId) {
+  const pool = getTeamRegion(clubId) === 'eu' ? EU_TEAMS : SA_TEAMS;
   const stars = [];
-  for (const t of TEAMS) {
+  for (const t of pool) {
     if (t.id === clubId) continue;
     const att = (t.squad || []).filter((p) => ['ST', 'LW', 'RW', 'CAM'].includes(p.pos))
       .sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0] || (t.squad || [])[0];

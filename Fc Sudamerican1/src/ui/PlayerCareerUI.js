@@ -14,7 +14,7 @@ import {
   TRAINING_DRILLS, applyTrainingResult, spendSkillPoint,
 } from '../career/ProgressionSystem.js';
 import {
-  requestTransfer, requestLoan, cancelMarketRequest, acceptMarketOffer,
+  requestTransfer, requestLoan, requestEuropeanTransfer, cancelMarketRequest, acceptMarketOffer,
   rejectMarketOffer, counterOfferWage, renewCurrentContract,
 } from '../career/TransferMarket.js';
 import {
@@ -41,6 +41,9 @@ import {
 import {
   ensureNationalTeamState, playNationalFixture,
 } from '../career/NationalTeam.js';
+import {
+  ensureContinentalState, getContinentalCupInfo, playContinentalTie, getEuropeanEliteStatus,
+} from '../career/ContinentalCups.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -546,6 +549,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           <div class="pc-action-stack">
             <button class="btn go" data-act="reqLoan">SOLICITAR CESIÓN / PRÉSTAMO</button>
             <button class="btn warn" data-act="reqTransfer">SOLICITAR TRASPASO</button>
+            <button class="btn eu-btn" data-act="reqEurope">⭐ EXPLORAR 5 LIGAS EUROPEAS</button>
             <button class="btn" data-act="renewContract">RENOVAR CONTRATO (+12%)</button>
             ${career.transferStatus !== 'happy' ? `<button class="btn" data-act="cancelReq">RETIRAR SOLICITUD</button>` : ''}
           </div>
@@ -560,10 +564,10 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         <section class="pc-card">
           <h3>OFERTAS ACTIVAS (${career.offers.length})</h3>
           ${career.offers.length ? career.offers.map((o) => `
-            <div class="pc-offer-card">
+            <div class="pc-offer-card${o.isEliteEurope ? ' eu-elite' : ''}">
               <div>
-                <strong>${esc(o.clubName)} <em>${o.type === 'loan' ? 'CESIÓN' : 'TRASPASO'}</em></strong>
-                <p>${esc(o.country)} · Media ${o.clubOvr} · ${esc(o.role)}</p>
+                <strong>${esc(o.clubName)} <em>${o.type === 'loan' ? 'CESIÓN' : 'TRASPASO'}</em>${o.isEliteEurope ? ` <b class="eco-badge eu">⭐ ÉLITE EUROPA</b>` : ''}</strong>
+                <p>${esc(o.country)}${o.league ? ` · ${esc(o.league)}` : ''} · Media ${o.clubOvr} · ${esc(o.role)}</p>
                 <p>Salario: <b>$${o.wageK}k/sem</b> · ${o.years} año(s)${o.feeM ? ` · Fee $${o.feeM}M` : ''}</p>
               </div>
               <div class="pc-offer-btns">
@@ -572,7 +576,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                 <button class="btn" data-act="rejectOffer" data-arg="${o.id}">RECHAZAR</button>
               </div>
             </div>
-          `).join('') : `<p class="pc-muted">Aún no hay ofertas formales. Solicita una cesión o traspaso o encadena buenas calificaciones.</p>`}
+          `).join('') : `<p class="pc-muted">Aún no hay ofertas formales. Solicita una cesión, traspaso o explora las 5 grandes ligas europeas al subir tu media.</p>`}
         </section>
       </div>
     `;
@@ -764,12 +768,31 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
   } else if (tab === 'liga') {
     const eco = ensureEcosystemState(career);
     const nt = ensureNationalTeamState(career);
+    const ct = ensureContinentalState(career);
+    const cupInfo = getContinentalCupInfo(ct.cupId);
+    const euStatus = getEuropeanEliteStatus(career);
     const boards = getLeagueLeaderboards(career);
     const rec = eco.records;
+    const roundLbl = ct.status === 'champion' ? '¡CAMPEÓN!' : ct.status === 'eliminated' ? 'Eliminado' : ['Cuartos de Final', 'Semifinal', 'Gran Final'][ct.round] || 'En juego';
     bodyHtml = `
       <div class="pc-grid2 pc-hub-cols">
         <section class="pc-card">
-          <h3>CLUB, TITULARIDAD Y SELECCIÓN</h3>
+          <h3>CLUB, COPA CONTINENTAL Y SELECCIÓN</h3>
+          <div class="cup-card" style="border-left:4px solid ${cupInfo.color}">
+            <div>
+              <strong>${cupInfo.badge} ${esc(ct.cupName)}</strong>
+              <p>Fase: <b>${esc(roundLbl)}</b> · Copas ganadas: <b>${ct.trophies.length}</b></p>
+            </div>
+            ${ct.pendingTie
+              ? `<button class="btn go" data-act="playCup">JUGAR vs ${esc(ct.pendingTie.opponentShort)} ▶</button>`
+              : `<span class="eco-badge${ct.status === 'champion' ? ' ok' : ''}">${ct.region === 'eu' ? 'EUROPA' : 'SUDAMÉRICA'}</span>`}
+          </div>
+          <div class="eu-strip">
+            <p><strong>🌍 Destino Élite Europa (5 ligas):</strong> ${esc(euStatus.hint)}</p>
+            <div class="eu-leagues-strip">
+              ${euStatus.leagues.map((l) => `<span class="eu-pill${euStatus.eligible ? ' on' : ''}">${l.flag} ${esc(l.country)}</span>`).join('')}
+            </div>
+          </div>
           <div class="nt-card">
             <div>
               <strong>Estatus en ${esc(club.short)}</strong>
@@ -1081,6 +1104,18 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       savePlayerCareer(career);
       if (r.ok) g.audio.ui('ok');
       renderPlayerCareerHub(ui, 'liga', r.msg, true);
+    },
+    playCup: () => {
+      const r = playContinentalTie(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'liga', r.msg, true);
+    },
+    reqEurope: () => {
+      const r = requestEuropeanTransfer(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'mercado', r.msg, true);
     },
     exportJson: () => {
       try {

@@ -13,6 +13,22 @@ const NAMES = {
     first: ['Lucas', 'Gabriel', 'Matheus', 'Rafael', 'Bruno', 'Felipe', 'Gustavo', 'Pedro', 'João', 'Henrique', 'Caio', 'Arthur', 'Thiago', 'Leonardo', 'Daniel', 'Vinícius'],
     last: ['Silva', 'Santos', 'Oliveira', 'Souza', 'Rodrigues', 'Ferreira', 'Alves', 'Pereira', 'Lima', 'Gomes', 'Costa', 'Ribeiro', 'Martins', 'Carvalho', 'Almeida', 'Lopes', 'Soares', 'Fernandes', 'Vieira', 'Barbosa', 'Rocha', 'Dias'],
   },
+  en: {
+    first: ['Jack', 'Harry', 'Oliver', 'George', 'Mason', 'James', 'Liam', 'Noah', 'Ethan', 'Luke', 'Ben', 'Charlie'],
+    last: ['Smith', 'Taylor', 'Brown', 'Wilson', 'Davies', 'Evans', 'Roberts', 'Walker', 'Wright', 'Green', 'Hall', 'Wood'],
+  },
+  it: {
+    first: ['Marco', 'Luca', 'Matteo', 'Lorenzo', 'Alessandro', 'Federico', 'Davide', 'Andrea', 'Stefano', 'Simone', 'Niccolò', 'Giacomo'],
+    last: ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco', 'Conti', 'Gallo'],
+  },
+  de: {
+    first: ['Lukas', 'Leon', 'Jonas', 'Felix', 'Maximilian', 'Paul', 'Tim', 'Julian', 'Niklas', 'Tobias', 'Florian', 'Jan'],
+    last: ['Müller', 'Schmidt', 'Schneider', 'Fischer', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Koch', 'Bauer'],
+  },
+  fr: {
+    first: ['Lucas', 'Théo', 'Hugo', 'Nathan', 'Antoine', 'Mathis', 'Enzo', 'Clément', 'Maxime', 'Alexandre', 'Julien', 'Romain'],
+    last: ['Martin', 'Bernard', 'Thomas', 'Petit', 'Robert', 'Richard', 'Durand', 'Dubois', 'Moreau', 'Laurent', 'Simon', 'Michel'],
+  },
 };
 
 // Plantilla tipo: posición natural y dorsal. 11 titulares + 7 suplentes.
@@ -66,19 +82,30 @@ export const POS_LABEL = {
 
 const kit = (shirt, accent, pattern, shorts, socks, num) => ({ shirt, accent, pattern, shorts, socks, num });
 
-// Las 10 ligas oficiales de Sudamérica (CONMEBOL)
-export const LEAGUES = [
-  { id: 'arg', name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', color: '#38bdf8' },
-  { id: 'bra', name: 'Brasileirão Série A', country: 'Brasil', flag: '🇧🇷', color: '#22c55e' },
-  { id: 'uru', name: 'Campeonato Uruguayo', country: 'Uruguay', flag: '🇺🇾', color: '#0ea5e9' },
-  { id: 'col', name: 'Liga BetPlay', country: 'Colombia', flag: '🇨🇴', color: '#facc15' },
-  { id: 'chi', name: 'Campeonato Nacional', country: 'Chile', flag: '🇨🇱', color: '#ef4444' },
-  { id: 'per', name: 'Liga 1', country: 'Perú', flag: '🇵🇪', color: '#dc2626' },
-  { id: 'ecu', name: 'LigaPro', country: 'Ecuador', flag: '🇪🇨', color: '#eab308', altitude: true },
-  { id: 'par', name: 'Primera División', country: 'Paraguay', flag: '🇵🇾', color: '#f43f5e' },
-  { id: 'bol', name: 'División Profesional', country: 'Bolivia', flag: '🇧🇴', color: '#10b981', altitude: true },
-  { id: 'ven', name: 'Liga FUTVE', country: 'Venezuela', flag: '🇻🇪', color: '#881337' },
+// Las 10 ligas oficiales de Sudamérica (CONMEBOL) — base del ecosistema
+export const SA_LEAGUES = [
+  { id: 'arg', name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', color: '#38bdf8', region: 'sa' },
+  { id: 'bra', name: 'Brasileirão Série A', country: 'Brasil', flag: '🇧🇷', color: '#22c55e', region: 'sa' },
+  { id: 'uru', name: 'Campeonato Uruguayo', country: 'Uruguay', flag: '🇺🇾', color: '#0ea5e9', region: 'sa' },
+  { id: 'col', name: 'Liga BetPlay', country: 'Colombia', flag: '🇨🇴', color: '#facc15', region: 'sa' },
+  { id: 'chi', name: 'Campeonato Nacional', country: 'Chile', flag: '🇨🇱', color: '#ef4444', region: 'sa' },
+  { id: 'per', name: 'Liga 1', country: 'Perú', flag: '🇵🇪', color: '#dc2626', region: 'sa' },
+  { id: 'ecu', name: 'LigaPro', country: 'Ecuador', flag: '🇪🇨', color: '#eab308', altitude: true, region: 'sa' },
+  { id: 'par', name: 'Primera División', country: 'Paraguay', flag: '🇵🇾', color: '#f43f5e', region: 'sa' },
+  { id: 'bol', name: 'División Profesional', country: 'Bolivia', flag: '🇧🇴', color: '#10b981', altitude: true, region: 'sa' },
+  { id: 'ven', name: 'Liga FUTVE', country: 'Venezuela', flag: '🇻🇪', color: '#881337', region: 'sa' },
 ];
+
+// Las 5 grandes ligas europeas — destinos de élite para traspasos y torneo tipo Champions
+export const EU_LEAGUES = [
+  { id: 'eng', name: 'Premier League', country: 'Inglaterra', flag: '🏴', color: '#38bdf8', region: 'eu' },
+  { id: 'esp', name: 'LaLiga', country: 'España', flag: '🇪🇸', color: '#ef4444', region: 'eu' },
+  { id: 'ita', name: 'Serie A', country: 'Italia', flag: '🇮🇹', color: '#22c55e', region: 'eu' },
+  { id: 'ger', name: 'Bundesliga', country: 'Alemania', flag: '🇩🇪', color: '#f59e0b', region: 'eu' },
+  { id: 'fra', name: 'Ligue 1', country: 'Francia', flag: '🇫🇷', color: '#818cf8', region: 'eu' },
+];
+
+export const LEAGUES = [...SA_LEAGUES, ...EU_LEAGUES];
 
 export function getLeague(idOrCountry) {
   return LEAGUES.find((l) => l.id === idOrCountry || l.country === idOrCountry) || LEAGUES[0];
@@ -732,7 +759,217 @@ const REAL_LEAGUES_DATA = [
   },
 ];
 
-const TEAM_DEFS = REAL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) => {
+const EUROPE_LEAGUES_DATA = [
+  {
+    leagueId: 'eng',
+    country: 'Inglaterra',
+    league: 'Premier League',
+    region: 'eu',
+    flavor: 'en',
+    clubs: [
+      {
+        name: 'Manchester City', short: 'MCI', shirt: '#6cabdd', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 91, mid: 92, def: 89, formation: '4-2-3-1', tagline: 'Posesión y élite inglesa', stadium: 'Etihad Stadium', altitudeM: 38,
+        players: [
+          ['Ederson Moraes', 31, 3], ['Kyle Walker', 2, 1], ['Rúben Dias', 3, 4], ['Manuel Akanji', 25, 2], ['Joško Gvardiol', 24, 3],
+          ['Rodri Hernández', 16, 5], ['Bernardo Silva', 20, 4], ['Kevin De Bruyne', 17, 5], ['Phil Foden', 47, 4], ['Erling Haaland', 9, 6], ['Jérémy Doku', 11, 2],
+        ],
+      },
+      {
+        name: 'Arsenal', short: 'ARS', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
+        att: 89, mid: 90, def: 90, formation: '4-3-3', tagline: 'Juego vertical en Londres', stadium: 'Emirates Stadium', altitudeM: 25,
+        players: [
+          ['David Raya', 22, 3], ['Ben White', 4, 2], ['William Saliba', 2, 4], ['Gabriel Magalhães', 6, 3], ['Jurriën Timber', 12, 2],
+          ['Declan Rice', 41, 4], ['Martin Ødegaard', 8, 4], ['Mikel Merino', 23, 2], ['Bukayo Saka', 7, 5], ['Kai Havertz', 29, 2], ['Gabriel Martinelli', 11, 3],
+        ],
+      },
+      {
+        name: 'Liverpool', short: 'LIV', shirt: '#c8102e', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        att: 91, mid: 89, def: 89, formation: '4-3-3', tagline: 'Ritmo frenético en Anfield', stadium: 'Anfield', altitudeM: 35,
+        players: [
+          ['Alisson Becker', 1, 4], ['Trent Alexander-Arnold', 66, 4], ['Virgil van Dijk', 4, 5], ['Ibrahima Konaté', 5, 3], ['Andrew Robertson', 26, 2],
+          ['Ryan Gravenberch', 38, 3], ['Alexis Mac Allister', 10, 4], ['Dominik Szoboszlai', 8, 3], ['Mohamed Salah', 11, 5], ['Darwin Núñez', 9, 2], ['Luis Díaz', 7, 3],
+        ],
+      },
+      {
+        name: 'Chelsea', short: 'CHE', shirt: '#034694', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 87, mid: 87, def: 85, formation: '4-2-3-1', tagline: 'Talento joven de élite', stadium: 'Stamford Bridge', altitudeM: 18,
+        players: [
+          ['Robert Sánchez', 1, 1], ['Reece James', 24, 3], ['Levi Colwill', 6, 2], ['Wesley Fofana', 29, 1], ['Marc Cucurella', 3, 2],
+          ['Moisés Caicedo', 25, 3], ['Enzo Fernández', 8, 3], ['Cole Palmer', 20, 5], ['Noni Madueke', 11, 2], ['Nicolas Jackson', 15, 2], ['Pedro Neto', 7, 2],
+        ],
+      },
+    ],
+  },
+  {
+    leagueId: 'esp',
+    country: 'España',
+    league: 'LaLiga',
+    region: 'eu',
+    flavor: 'es',
+    clubs: [
+      {
+        name: 'Real Madrid', short: 'RMA', shirt: '#f8fafc', accent: '#f59e0b', pattern: 'solid', shape: 'round',
+        att: 93, mid: 92, def: 89, formation: '4-3-3', tagline: 'Rey de Europa en el Bernabéu', stadium: 'Santiago Bernabéu', altitudeM: 667,
+        players: [
+          ['Thibaut Courtois', 1, 5], ['Dani Carvajal', 2, 3], ['Éder Militão', 3, 3], ['Antonio Rüdiger', 22, 4], ['Ferland Mendy', 23, 2],
+          ['Aurélien Tchouaméni', 14, 3], ['Federico Valverde', 8, 4], ['Jude Bellingham', 5, 5], ['Rodrygo Goes', 11, 3], ['Kylian Mbappé', 9, 6], ['Vinícius Jr', 7, 6],
+        ],
+      },
+      {
+        name: 'FC Barcelona', short: 'BAR', shirt: '#a50044', accent: '#004d98', pattern: 'stripes', shape: 'shield',
+        att: 91, mid: 91, def: 87, formation: '4-3-3', tagline: 'Fútbol total y cantera', stadium: 'Spotify Camp Nou', altitudeM: 25,
+        players: [
+          ['Marc-André ter Stegen', 1, 4], ['Jules Koundé', 23, 3], ['Pau Cubarsí', 2, 2], ['Ronald Araújo', 4, 3], ['Alejandro Balde', 3, 2],
+          ['Frenkie de Jong', 21, 3], ['Pedri González', 8, 5], ['Dani Olmo', 20, 3], ['Lamine Yamal', 19, 5], ['Robert Lewandowski', 9, 4], ['Raphinha', 11, 4],
+        ],
+      },
+      {
+        name: 'Atlético Madrid', short: 'ATM', shirt: '#cb3524', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 88, mid: 87, def: 88, formation: '4-4-2', tagline: 'Intensidad y bloque de hierro', stadium: 'Metropolitano', altitudeM: 650,
+        players: [
+          ['Jan Oblak', 13, 4], ['Marcos Llorente', 14, 3], ['José Giménez', 2, 3], ['Robin Le Normand', 24, 2], ['Javi Galán', 21, 1],
+          ['Rodrigo De Paul', 5, 3], ['Koke Resurrección', 6, 2], ['Conor Gallagher', 4, 2], ['Antoine Griezmann', 7, 4], ['Julián Álvarez', 19, 4], ['Alexander Sørloth', 9, 2],
+        ],
+      },
+      {
+        name: 'Athletic Club', short: 'ATH', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        att: 85, mid: 85, def: 85, formation: '4-2-3-1', tagline: 'Garra vasca en San Mamés', stadium: 'San Mamés', altitudeM: 20,
+        players: [
+          ['Unai Simón', 1, 4], ['Óscar De Marcos', 18, 1], ['Dani Vivian', 3, 2], ['Yeray Álvarez', 5, 2], ['Yuri Berchiche', 17, 1],
+          ['Oihan Sancet', 8, 3], ['Ruiz de Galarreta', 16, 2], ['Iñaki Williams', 9, 3], ['Nico Williams', 10, 4], ['Gorka Guruzeta', 12, 2], ['Álex Berenguer', 7, 2],
+        ],
+      },
+    ],
+  },
+  {
+    leagueId: 'ita',
+    country: 'Italia',
+    league: 'Serie A',
+    region: 'eu',
+    flavor: 'it',
+    clubs: [
+      {
+        name: 'Inter de Milán', short: 'INT', shirt: '#0068a8', accent: '#111827', pattern: 'stripes', shape: 'round',
+        att: 90, mid: 90, def: 89, formation: '3-5-2', tagline: 'Solidez táctica nerazzurra', stadium: 'San Siro', altitudeM: 120,
+        players: [
+          ['Yann Sommer', 1, 3], ['Benjamin Pavard', 28, 3], ['Francesco Acerbi', 15, 2], ['Alessandro Bastoni', 95, 4], ['Federico Dimarco', 32, 3],
+          ['Hakan Çalhanoğlu', 20, 4], ['Nicolò Barella', 23, 4], ['Henrikh Mkhitaryan', 22, 2], ['Denzel Dumfries', 2, 2], ['Lautaro Martínez', 10, 5], ['Marcus Thuram', 9, 4],
+        ],
+      },
+      {
+        name: 'AC Milan', short: 'MIL', shirt: '#b91c1c', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'Historia europea rossonera', stadium: 'San Siro', altitudeM: 120,
+        players: [
+          ['Mike Maignan', 16, 4], ['Davide Calabria', 2, 1], ['Fikayo Tomori', 23, 2], ['Strahinja Pavlović', 31, 2], ['Theo Hernández', 19, 4],
+          ['Youssouf Fofana', 29, 2], ['Tijjani Reijnders', 14, 3], ['Christian Pulisic', 11, 3], ['Rafael Leão', 10, 4], ['Álvaro Morata', 7, 2], ['Samuel Chukwueze', 21, 1],
+        ],
+      },
+      {
+        name: 'Juventus', short: 'JUV', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        att: 86, mid: 87, def: 87, formation: '4-2-3-1', tagline: 'Tradición bianconera', stadium: 'Allianz Stadium', altitudeM: 240,
+        players: [
+          ['Michele Di Gregorio', 29, 2], ['Andrea Cambiaso', 27, 2], ['Gleison Bremer', 3, 4], ['Federico Gatti', 4, 2], ['Danilo Luiz', 6, 1],
+          ['Manuel Locatelli', 5, 2], ['Teun Koopmeiners', 8, 3], ['Kenan Yildiz', 10, 3], ['Francisco Conceição', 7, 2], ['Dušan Vlahović', 9, 3], ['Nicolás González', 11, 2],
+        ],
+      },
+      {
+        name: 'SSC Napoli', short: 'NAP', shirt: '#0ea5e9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 86, mid: 86, def: 85, formation: '4-3-3', tagline: 'Pasión del sur de Italia', stadium: 'Diego Maradona', altitudeM: 20,
+        players: [
+          ['Alex Meret', 1, 2], ['Giovanni Di Lorenzo', 22, 3], ['Amir Rrahmani', 13, 2], ['Alessandro Buongiorno', 4, 3], ['Mathías Olivera', 17, 2],
+          ['Stanislav Lobotka', 68, 3], ['Scott McTominay', 8, 3], ['Frank Anguissa', 99, 2], ['Matteo Politano', 21, 2], ['Romelu Lukaku', 11, 3], ['Khvicha Kvaratskhelia', 77, 4],
+        ],
+      },
+    ],
+  },
+  {
+    leagueId: 'ger',
+    country: 'Alemania',
+    league: 'Bundesliga',
+    region: 'eu',
+    flavor: 'de',
+    clubs: [
+      {
+        name: 'Bayern Múnich', short: 'BAY', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        att: 92, mid: 90, def: 88, formation: '4-2-3-1', tagline: 'Gigante bávaro de Europa', stadium: 'Allianz Arena', altitudeM: 519,
+        players: [
+          ['Manuel Neuer', 1, 3], ['Joshua Kimmich', 6, 4], ['Dayot Upamecano', 2, 3], ['Kim Min-jae', 3, 3], ['Alphonso Davies', 19, 3],
+          ['Aleksandar Pavlović', 45, 2], ['Leon Goretzka', 8, 2], ['Jamal Musiala', 42, 5], ['Michael Olise', 17, 3], ['Harry Kane', 9, 5], ['Serge Gnabry', 7, 2],
+        ],
+      },
+      {
+        name: 'Bayer Leverkusen', short: 'LEV', shirt: '#111827', accent: '#dc2626', pattern: 'band', shape: 'shield',
+        att: 88, mid: 89, def: 87, formation: '3-4-2-1', tagline: 'Precisión y juego dinámico', stadium: 'BayArena', altitudeM: 43,
+        players: [
+          ['Lukáš Hrádecký', 1, 2], ['Edmond Tapsoba', 12, 3], ['Jonathan Tah', 4, 3], ['Piero Hincapié', 3, 3], ['Álex Grimaldo', 20, 4],
+          ['Granit Xhaka', 34, 4], ['Exequiel Palacios', 25, 3], ['Florian Wirtz', 10, 5], ['Jeremie Frimpong', 30, 3], ['Victor Boniface', 22, 3], ['Martin Terrier', 11, 2],
+        ],
+      },
+      {
+        name: 'Borussia Dortmund', short: 'BVB', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'round',
+        att: 87, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'El muro amarillo', stadium: 'Signal Iduna Park', altitudeM: 86,
+        players: [
+          ['Gregor Kobel', 1, 4], ['Julian Ryerson', 26, 2], ['Nico Schlotterbeck', 4, 3], ['Waldemar Anton', 3, 2], ['Ramy Bensebaini', 5, 1],
+          ['Emre Can', 23, 2], ['Marcel Sabitzer', 20, 2], ['Julian Brandt', 10, 3], ['Karim Adeyemi', 27, 2], ['Serhou Guirassy', 9, 3], ['Jamie Gittens', 43, 2],
+        ],
+      },
+      {
+        name: 'RB Leipzig', short: 'RBL', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        att: 86, mid: 85, def: 84, formation: '4-4-2', tagline: 'Transición veloz alemana', stadium: 'Red Bull Arena', altitudeM: 113,
+        players: [
+          ['Péter Gulácsi', 1, 2], ['Benjamin Henrichs', 39, 2], ['Willi Orbán', 4, 3], ['Castello Lukeba', 23, 2], ['David Raum', 22, 2],
+          ['Amadou Haidara', 8, 2], ['Xaver Schlager', 24, 2], ['Xavi Simons', 10, 4], ['Antonio Nusa', 7, 2], ['Loïs Openda', 11, 3], ['Benjamin Šeško', 30, 3],
+        ],
+      },
+    ],
+  },
+  {
+    leagueId: 'fra',
+    country: 'Francia',
+    league: 'Ligue 1',
+    region: 'eu',
+    flavor: 'fr',
+    clubs: [
+      {
+        name: 'Paris Saint-Germain', short: 'PSG', shirt: '#004170', accent: '#da291c', pattern: 'band', shape: 'round',
+        att: 90, mid: 89, def: 87, formation: '4-3-3', tagline: 'Dominio total en París', stadium: 'Parc des Princes', altitudeM: 35,
+        players: [
+          ['Gianluigi Donnarumma', 1, 4], ['Achraf Hakimi', 2, 4], ['Marquinhos', 5, 4], ['Willian Pacho', 51, 3], ['Nuno Mendes', 25, 3],
+          ['Vitinha', 17, 4], ['João Neves', 87, 3], ['Warren Zaïre-Emery', 33, 3], ['Ousmane Dembélé', 10, 4], ['Bradley Barcola', 29, 3], ['Gonçalo Ramos', 9, 2],
+        ],
+      },
+      {
+        name: 'AS Mónaco', short: 'MON', shirt: '#e11d48', accent: '#f8fafc', pattern: 'sash', shape: 'shield',
+        att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Elegancia en el Principado', stadium: 'Stade Louis II', altitudeM: 12,
+        players: [
+          ['Radosław Majecki', 1, 1], ['Vanderson', 2, 2], ['Thilo Kehrer', 5, 2], ['Wilfried Singo', 17, 2], ['Caio Henrique', 12, 2],
+          ['Denis Zakaria', 6, 3], ['Lamine Camara', 15, 2], ['Aleksandr Golovin', 10, 3], ['Maghnes Akliouche', 11, 2], ['Folarin Balogun', 9, 2], ['Eliesse Ben Seghir', 7, 2],
+        ],
+      },
+      {
+        name: 'Olympique Marsella', short: 'OM', shirt: '#f8fafc', accent: '#0ea5e9', pattern: 'solid', shape: 'shield',
+        att: 85, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Fuego del Vélodrome', stadium: 'Orange Vélodrome', altitudeM: 16,
+        players: [
+          ['Gerónimo Rulli', 1, 2], ['Michael Murillo', 62, 1], ['Leonardo Balerdi', 5, 2], ['Lilian Brassier', 20, 1], ['Quentin Merlin', 29, 1],
+          ['Pierre-Emile Højbjerg', 23, 3], ['Adrien Rabiot', 25, 3], ['Mason Greenwood', 10, 3], ['Amine Harit', 11, 2], ['Elye Wahi', 9, 2], ['Luis Henrique', 44, 1],
+        ],
+      },
+      {
+        name: 'Lille OSC', short: 'LIL', shirt: '#dc2626', accent: '#0f172a', pattern: 'band', shape: 'hex',
+        att: 84, mid: 83, def: 83, formation: '4-2-3-1', tagline: 'Cantera y orden táctico', stadium: 'Pierre-Mauroy', altitudeM: 22,
+        players: [
+          ['Lucas Chevalier', 30, 3], ['Thomas Meunier', 12, 1], ['Bafodé Diakité', 18, 2], ['Alexsandro', 4, 2], ['Gabriel Gudmundsson', 5, 1],
+          ['Benjamin André', 21, 2], ['Ayyoub Bouaddi', 32, 1], ['Edon Zhegrova', 23, 3], ['Angel Gomes', 8, 2], ['Jonathan David', 9, 3], ['Osame Sahraoui', 11, 1],
+        ],
+      },
+    ],
+  },
+];
+
+const ALL_LEAGUES_DATA = [...REAL_LEAGUES_DATA, ...EUROPE_LEAGUES_DATA];
+
+const TEAM_DEFS = ALL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) => {
   const id = `${lg.country.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}-${c.short.toLowerCase()}`;
   const n = lgIdx * 10 + i;
   return {
@@ -742,7 +979,8 @@ const TEAM_DEFS = REAL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) =
     country: lg.country,
     league: lg.league,
     leagueId: lg.leagueId,
-    stadium: c.stadium || 'Estadio Sudamericano',
+    region: lg.region || 'sa',
+    stadium: c.stadium || (lg.region === 'eu' ? 'Estadio Europeo' : 'Estadio Sudamericano'),
     altitudeM: c.altitudeM || 50,
     flavor: lg.flavor,
     att: c.att,
@@ -760,7 +998,7 @@ const TEAM_DEFS = REAL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) =
       tempo: 0.52 + (n % 4) * 0.1,
       line: 0.48 + (n % 4) * 0.08,
     },
-    tagline: c.tagline || 'Club sudamericano',
+    tagline: c.tagline || (lg.region === 'eu' ? 'Club europeo de élite' : 'Club sudamericano'),
     realPlayers: c.players || [],
   };
 }));
@@ -810,7 +1048,7 @@ function buildSquad(def) {
       mod = Number(real[2]) || 0;
       used.add(short);
     } else {
-      const fl = def.flavor === 'pt' ? 'pt' : 'es';
+      const fl = NAMES[def.flavor] ? def.flavor : 'es';
       let first, last, tries = 0;
       do {
         first = rng.pick(NAMES[fl].first);
@@ -856,6 +1094,14 @@ export const TEAMS = TEAM_DEFS.map((def) => {
     ovr: Math.round((def.att + def.mid + def.def) / 3),
   };
 });
+
+export const SA_TEAMS = TEAMS.filter((t) => (t.region || 'sa') === 'sa');
+export const EU_TEAMS = TEAMS.filter((t) => t.region === 'eu');
+
+export function getTeamRegion(teamOrId) {
+  const t = typeof teamOrId === 'string' ? getTeam(teamOrId) : teamOrId;
+  return t?.region || 'sa';
+}
 
 export function teamsByLeague(leagueOrCountry) {
   if (!leagueOrCountry || leagueOrCountry === 'TODOS' || leagueOrCountry === 'all') return TEAMS;
