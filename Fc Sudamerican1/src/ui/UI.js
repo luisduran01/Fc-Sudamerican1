@@ -20,6 +20,8 @@ import { ACHIEVEMENTS } from '../core/SaveSystem.js';
 import { crestURL, clearCrestCache } from '../render/Crests.js';
 import { clamp } from '../core/MathUtils.js';
 import { renderCareerHub } from './CareerUI.js';
+import { renderPlayerCareerHub } from './PlayerCareerUI.js';
+import { loadPlayerCareer } from '../career/CareerSave.js';
 import {
   ARCADE_MODES, MUTATORS, getArcadeMode, BALLS, getBallDef, SHOP_THEMES,
   SKILL_NODES, STREAK_REWARDS, PACKS, RARITY_LABEL, CARDS_CATALOG,
@@ -355,6 +357,10 @@ export class UI {
     const careerNote = careerSave
       ? `Temp. ${careerSave.season} · Fecha ${Math.min(careerSave.dateIdx + 1, careerSave.dates?.length || 14)}`
       : 'Dirige un club';
+    const pcSave = loadPlayerCareer();
+    const pcNote = pcSave
+      ? `${pcSave.player.short} · ${pcSave.player.ovr} OVR · Temp. ${pcSave.season}`
+      : 'Crea tu futbolista';
     const unlockedCount = Object.keys(progress.achievements || {}).length;
     const items = [
       ['play', 'Jugar partido', 'Amistoso, modos arcade y mutadores'],
@@ -365,6 +371,7 @@ export class UI {
       ['customClub', 'Crear Mi Club', g.save.data.customClub ? `Editar: ${g.save.data.customClub.name}` : 'Escudo, equipación y plantel'],
       ['clubHub', 'Club, Tienda y Sobres', `${meta.coins} Cr · ${Object.keys(meta.cards).length}/${CARDS_CATALOG.length} cartas${readyMissions ? ` · ${readyMissions} para reclamar` : ''}`],
       ['careerMode', 'Modo carrera', careerNote],
+      ['playerCareer', 'Carrera de Jugador', pcNote],
       ['quick', 'Partido rápido', `${home.short} vs ${away.short}`],
       ['cup', 'Copa Sudamericana', 'Torneo de 8 clubes'],
       ['penalties', 'Tanda de penaltis', 'Duelo directo'],
@@ -420,8 +427,9 @@ export class UI {
       customClub: () => { this._mainIdx = 5; g.audio.ui('ok'); this.clubCreator(); },
       clubHub: () => { this._mainIdx = 6; g.audio.ui('ok'); this.clubHub('missions'); },
       careerMode: () => { this._mainIdx = 7; g.audio.ui('ok'); this.careerHub(); },
+      playerCareer: () => { this._mainIdx = 8; g.audio.ui('ok'); this.playerCareerHub('resumen'); },
       quick: () => {
-        this._mainIdx = 8;
+        this._mainIdx = 9;
         g.audio.ui('ok');
         const s = g.save.settings;
         g.startMatch({
@@ -2287,13 +2295,16 @@ export class UI {
       </div>` : '';
     const isCup = !!(g.lastCfg && g.lastCfg.tournament);
     const isCareer = !!(g.lastCfg && g.lastCfg.career);
-    const modeTag = isTargets ? 'TIRO AL BLANCO' : isFreekick ? 'MAESTRO DE FALTAS' : isGk ? 'PORTERO HEROICO' : isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO';
+    const isPlayerCareer = !!(g.lastCfg && g.lastCfg.playerCareerMode);
+    const pcNote = isPlayerCareer ? (g.lastPlayerCareerNote || '') : '';
+    const modeTag = isTargets ? 'TIRO AL BLANCO' : isFreekick ? 'MAESTRO DE FALTAS' : isGk ? 'PORTERO HEROICO' : isPlayerCareer ? 'CARRERA DE JUGADOR' : isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO';
 
     this.render('full', `
       <div class="report">
         <div class="report-tag">${modeTag}</div>
         <h1 class="verdict">${esc(verdict)}</h1>
         ${!isSpecial ? `<div class="pause-score big">${this.scoreLine(m)}</div>` : ''}
+        ${pcNote ? `<div class="mp-notice">${esc(pcNote)}</div>` : ''}
         ${summaryHtml}
         ${soHtml}
         ${targetStatsHtml}
@@ -2302,15 +2313,24 @@ export class UI {
         ${awardsHtml}
         ${!isSpecial ? this.statsTable(m) : ''}
         <div class="report-btns">
+          ${isPlayerCareer ? '<button class="btn go big" data-nav data-default data-act="playerCareerHub">VOLVER A MI CARRERA ▶</button>' : ''}
           ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}
           ${isCup ? '<button class="btn go big" data-nav data-default data-act="cup">VER CUADRO DE COPA ▶</button>' : ''}
           ${sum ? '<button class="btn" data-nav data-act="club">CLUB Y SOBRES</button>' : ''}
-          ${(!isCup && !isCareer && (!isOnline || isHost)) ? '<button class="btn" data-nav data-act="again">REVANCHA</button>' : ''}
+          ${(!isCup && !isCareer && !isPlayerCareer && (!isOnline || isHost)) ? '<button class="btn" data-nav data-act="again">REVANCHA</button>' : ''}
           ${isHost ? '<button class="btn" data-nav data-act="lobby">VOLVER A LA SALA</button>' : ''}
-          <button class="btn ${(isCup || isCareer) ? '' : 'go'}" data-nav ${(isCup || isCareer) ? '' : 'data-default'} data-act="menu">VOLVER AL MENÚ</button>
+          <button class="btn ${(isCup || isCareer || isPlayerCareer) ? '' : 'go'}" data-nav ${(isCup || isCareer || isPlayerCareer) ? '' : 'data-default'} data-act="menu">VOLVER AL MENÚ</button>
         </div>
       </div>
     `, {
+      playerCareerHub: () => {
+        const note = g.lastPlayerCareerNote || '';
+        g.lastPlayerCareerNote = '';
+        g.cleanupMatchOnly();
+        g.mode = 'menu';
+        g.buildMenuScene();
+        this.playerCareerHub('resumen', note);
+      },
       careerHub: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.careerHub(); },
       cup: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.cup(); },
       club: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.clubHub('missions'); },
@@ -2318,6 +2338,10 @@ export class UI {
       lobby: () => g.network.returnToLobby(),
       menu: () => g.quitToMenu(),
     });
+  }
+
+  playerCareerHub(tab = 'resumen', notice = '') {
+    renderPlayerCareerHub(this, tab, notice);
   }
 
   // --------------------------------------------------- Centro de Club, Tienda y Álbum

@@ -20,6 +20,8 @@ import { UI } from '../ui/UI.js';
 import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
 import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
+import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
+import { evaluateMatchPerformance } from '../career/ProgressionSystem.js';
 import {
   ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
@@ -91,6 +93,8 @@ export class Game {
     this.replayAngleIdx = 0;
     this.replaySpeedIdx = Math.max(0, REPLAY_SPEEDS.indexOf(Number(this.save.settings.replaySpeed) || 0.75));
     this.lastMatchSummary = null;
+    this.activePlayerCareer = null;
+    this.lastPlayerCareerNote = '';
     this._lastVoiceAt = 0;
     this.goalSlowMoT = 0;
     syncCustomClub(this.save.data.customClub);
@@ -404,6 +408,13 @@ export class Game {
     this.audio.crowdStart();
     this.audio.crowdSet(0.4);
     this.updateScoreboard();
+    if (cfg.playerCareerMode) {
+      this.later(1.2, () => {
+        if (this.match === match) {
+          this.hud.banner('CARRERA DE JUGADOR', 'Solo controlas a tu futbolista · Pide pase con Pase/Hueco', 3.4);
+        }
+      });
+    }
     this.cut();
     const [h, a] = match.teams;
     const arcadeDef = getArcadeMode(match.arcadeMode);
@@ -1058,7 +1069,12 @@ export class Game {
     });
     m.on('feint', (d) => {
       a.feint(d.kind, d.aerial);
-      if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, 'tac', 1.45);
+      if (d.fx === 'comet' && d.player && this.view?.spawnCometVortex) {
+        this.view.spawnCometVortex(d.player.x, 1.15, d.player.z, 3.3);
+      } else if (d.fx === 'roar' && d.player && this.view?.spawnRoarBlast) {
+        this.view.spawnRoarBlast(d.player.x, 1.15, d.player.z, 3.4);
+      }
+      if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, d.cat === 'acrobatico' ? 'adv' : 'tac', 1.65);
     });
     m.on('bounce', (d) => {
       a.bounce(d.v);
@@ -1211,6 +1227,19 @@ export class Game {
       this.trailGoldT = 1.9;
       this.view.director.shake(0.28, 0.22);
       hud.toast('☄️ ¡DISPARO SUPERNOVA!', 'warn', 1.8);
+    });
+    m.on('specialShot', (d) => {
+      a.superNovaKick();
+      this.trailGoldT = 2.0;
+      if (d.style === 'cometDrop' && this.view?.spawnCometVortex) {
+        this.view.spawnCometVortex(d.x, d.y + 0.25, d.z, 5.2);
+        this.view.director.shake(0.26, 0.2);
+        hud.toast(`🌀 ¡${d.label}! · ${d.speedKmh} KM/H`, 'adv', 2.2);
+      } else if (d.style === 'roarCannon' && this.view?.spawnRoarBlast) {
+        this.view.spawnRoarBlast(d.x, d.y + 0.2, d.z, 5.9);
+        this.view.director.shake(0.42, 0.3);
+        hud.toast(`🔥 ¡${d.label}! · ${d.speedKmh} KM/H`, 'warn', 2.2);
+      }
     });
     m.on('topBins', (d) => {
       if (!m.userTeam || d.team === m.userTeam) this.unlockAch('top_bins');
@@ -1555,6 +1584,46 @@ export class Game {
             this.save.addTrophy({ name: `Copa Carrera (Temp. ${c.season})`, team: u.name });
           }
           this.save.save();
+        }
+        if (this.lastCfg.playerCareerMode && this.activePlayerCareer) {
+          const pc = loadPlayerCareer();
+          if (pc) {
+            const ref = this.activePlayerCareer;
+            const pro = u.players.find((pl) => pl.data && pl.data.isCareerPro);
+            const proGoals = pro
+              ? m.scorers.filter((sc) => !sc.own && sc.scorer === pro).length
+              : 0;
+            const teamOthersGoals = Math.max(0, u.score - proGoals);
+            const proAssists = teamOthersGoals > 0
+              ? Math.min(teamOthersGoals, Math.round((pro?.matchStats?.passesOk || 0) >= 6 ? 1 : 0))
+              : 0;
+            const proPasses = Math.max(pro?.matchStats?.passesOk || 0, Math.round((u.stats?.passesOk || 0) / 8));
+            const proDribbles = pro?.matchStats?.skills || 0;
+            const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
+            const perf = evaluateMatchPerformance(pc, {
+              goals: proGoals,
+              assists: proAssists,
+              passes: proPasses,
+              dribbles: proDribbles,
+              result,
+              simulated: false,
+            });
+            const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
+            if (fx) {
+              fx.played = true;
+              fx.scoreFor = u.score;
+              fx.scoreAgainst = o.score;
+              fx.goals = perf.goals;
+              fx.assists = perf.assists;
+              fx.rating = perf.rating;
+            }
+            if (perf.leveled) a.levelUpFanfare();
+            const valSign = perf.valDelta >= 0 ? '+' : '';
+            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            advanceCareerWeek(pc);
+            savePlayerCareer(pc);
+          }
+          this.activePlayerCareer = null;
         }
       }
       this.later(isSpecial ? 1.8 : 3, () => {

@@ -37,7 +37,7 @@ export class UserControl {
   get inSweetSpot() {
     if (!this.charge) return false;
     const t = this.charge.type;
-    if (t !== 'shoot' && t !== 'powerShot' && t !== 'outsideShot') return false;
+    if (t !== 'shoot' && t !== 'powerShot' && t !== 'outsideShot' && t !== 'cometShot' && t !== 'roarShot') return false;
     const pow = this.power;
     return pow >= 0.72 && pow <= 0.87;
   }
@@ -142,7 +142,7 @@ export class UserControl {
     const taking = !!sp && sp.taker === p;
     const it = p.intent;
 
-    if (inp.pressed('switch') && !taking && !(m.playerLock && m.playerLock[this.side])) {
+    if (inp.pressed('switch') && !taking && !m.playerCareerMode && !(m.playerLock && m.playerLock[this.side])) {
       if (m.userTeam && this.side === m.userTeam.side) m.switchPlayer();
       else m.switchRemotePlayer();
     }
@@ -181,8 +181,8 @@ export class UserControl {
     }
 
     const has = ball.owner === p;
-    const isLocked = !!(m.playerLock && m.playerLock[this.side]);
-    if (isLocked && !has && !taking && ball.owner && ball.owner.team === p.team && inp.pressed('pass')) {
+    const isLocked = !!(m.playerCareerMode && this.side === m.userTeam?.side) || !!(m.playerLock && m.playerLock[this.side]);
+    if (isLocked && !has && !taking && ball.owner && ball.owner.team === p.team && (inp.pressed('pass') || inp.pressed('through'))) {
       m.requestPassToLocked(this.side);
       inp.endStep();
       return;
@@ -353,7 +353,7 @@ export class UserControl {
     }
 
     if (!this.charge && !canceledFakeShot) {
-      for (const type of ['pass', 'lob', 'shoot', 'powerShot', 'outsideShot']) {
+      for (const type of ['pass', 'lob', 'shoot', 'powerShot', 'outsideShot', 'cometShot', 'roarShot']) {
         if (inp.pressed(type)) {
           let effType = type;
           let finesse = false;
@@ -363,7 +363,12 @@ export class UserControl {
             driven = (m.clock - this.lastShootTap) < 0.28;
             this.lastShootTap = m.clock;
             if (isPad) {
-              if (padDown('switch') && padDown('feint')) {
+              if (padDown('shield') && padDown('switch')) {
+                effType = 'cometShot';
+              } else if (padDown('shield') && padDown('feint')) {
+                effType = 'roarShot';
+                this.feintComboUsed = true;
+              } else if (padDown('switch') && padDown('feint')) {
                 effType = 'powerShot';
                 this.feintComboUsed = true;
               } else if (padDown('switch')) {
@@ -440,15 +445,19 @@ export class UserControl {
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(clamp(0.76 + pow * 0.24, 0.76, 1), false, 'power')];
       } else if (c.type === 'outsideShot') {
         this.lastKind = Act.SHOT_NAMES.trivela;
+      } else if (c.type === 'cometShot') {
+        this.lastKind = Act.SHOT_NAMES.cometDrop;
+      } else if (c.type === 'roarShot') {
+        this.lastKind = Act.SHOT_NAMES.roarCannon;
       } else if (c.type === 'pass') {
         this.lastKind = (c.driven || pow > 0.68) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : c.dink ? 'PASE PICADO' : 'PASE';
       }
       const btn = c.btn || c.type;
       if (inp.released(btn) || !inp.down(btn) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
-        const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot';
+        const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot' || c.type === 'cometShot' || c.type === 'roarShot';
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
-        const style = c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
+        const style = c.type === 'cometShot' ? 'cometDrop' : c.type === 'roarShot' ? 'roarCannon' : c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
         const hasNow = !!(mv.x || mv.z);
         const extra = {
           driven: !!c.driven,
@@ -495,10 +504,13 @@ export class UserControl {
     }
     if (inp.pressed('skill') && !taking) {
       const useRs = !!(inp._rsSkill && inp._rsDir && (inp._rsDir.x || inp._rsDir.z));
-      const mod = (isPad ? padDown('switch') : inp.down('switch')) ? 'switch'
-        : (isPad ? padDown('shield') : inp.down('shield')) ? 'shield'
-        : (isPad ? padDown('feint') : inp.down('feint')) ? 'feint'
-        : inp.down('sprint') ? 'sprint' : '';
+      const sw = isPad ? padDown('switch') : inp.down('switch');
+      const sp = inp.down('sprint');
+      const mod = (sw && sp) ? 'acro'
+        : sw ? 'switch'
+          : (isPad ? padDown('shield') : inp.down('shield')) ? 'shield'
+            : (isPad ? padDown('feint') : inp.down('feint')) ? 'feint'
+              : sp ? 'sprint' : '';
       Act.skillMove(m, p, useRs ? inp._rsDir.x : mv.x, useRs ? inp._rsDir.z : mv.z, { mod, fromUser: true });
     }
   }
@@ -622,6 +634,8 @@ export class UserControl {
       case 'shoot': return Act.shoot(m, p, o);
       case 'powerShot': return Act.powerShot(m, p, { ...o, power: clamp(0.76 + (o.power ?? 0.5) * 0.24, 0.76, 1) });
       case 'outsideShot': return Act.outsideShot(m, p, { ...o, power: clamp(0.36 + (o.power ?? 0.5) * 0.58, 0.36, 0.94) });
+      case 'cometShot': return Act.cometShot(m, p, { ...o, power: clamp(0.68 + (o.power ?? 0.5) * 0.32, 0.68, 1) });
+      case 'roarShot': return Act.roarShot(m, p, { ...o, power: clamp(0.86 + (o.power ?? 0.5) * 0.14, 0.86, 1) });
       case 'chip': return Act.chip(m, p, o);
       default: return false;
     }

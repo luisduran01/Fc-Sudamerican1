@@ -10,6 +10,7 @@ export const FUTSAL_CATEGORIES = [
   { id: 'cano', name: 'CAÑOS Y TÚNELES (PANNAS)', how: 'L1/LB (o Q) + Stick Der. ante rival cercano' },
   { id: 'aereo', name: 'AÉREOS, LAMBRETTAS Y SOMBREROS', how: 'L2/LT (o C) + Stick Der. adelante' },
   { id: 'fantasia', name: 'FANTASÍA SALA (FALCÃO / RICARDINHO)', how: 'L2/LT (o C) + Stick Der. atrás o lateral' },
+  { id: 'acrobatico', name: 'ACROBÁTICOS Y RELÁMPAGO', how: 'Sprint + Q + Z / Stick Der. en carrera' },
 ];
 
 export const FUTSAL_SKILLS = [
@@ -228,6 +229,38 @@ export const FUTSAL_SKILLS = [
     aux: 4, sub: 6, dur: 0.50, burst: 5.0, turnBias: 1.38, aerial: false, panna: false, stunR: 2.4, stunT: 0.42,
     desc: 'Amago frontal de puntera y recorte seco de tacón a 90 grados.',
   },
+
+  // 9. ACROBÁTICOS Y RELÁMPAGO (genéricos de fantasía aérea) - 6 regates
+  {
+    id: 'giro_elevado', name: 'Giro Elevado', cat: 'acrobatico', stars: 5,
+    aux: 6, sub: 8, dur: 0.60, burst: 5.5, turnBias: Math.PI * 0.55, aerial: true, panna: false, stunR: 2.9, stunT: 0.54, fx: 'comet',
+    desc: 'Eleva el balón con giro completo en el aire dejando clavada la marca.',
+  },
+  {
+    id: 'arco_relampago', name: 'Arco Relámpago', cat: 'acrobatico', stars: 5,
+    aux: 6, sub: 9, dur: 0.62, burst: 5.8, turnBias: 0.14, aerial: true, panna: false, stunR: 3.1, stunT: 0.58, fx: 'comet',
+    desc: 'Sombrero veloz de doble altura con salida explosiva al caer el balón.',
+  },
+  {
+    id: 'doble_espejismo', name: 'Doble Espejismo', cat: 'acrobatico', stars: 5,
+    aux: 2, sub: 6, dur: 0.56, burst: 5.7, turnBias: 0.78, aerial: false, panna: false, stunR: 3.0, stunT: 0.56, fx: 'roar',
+    desc: 'Doble bicicleta hipnótica a gran velocidad que descoloca a dos rivales.',
+  },
+  {
+    id: 'corte_meteoro', name: 'Corte Meteoro', cat: 'acrobatico', stars: 5,
+    aux: 5, sub: 6, dur: 0.48, burst: 6.1, turnBias: 0.92, aerial: false, panna: false, stunR: 2.95, stunT: 0.52, fx: 'roar',
+    desc: 'Cambio lateral ultrasónico dejando una estela dorada de aceleración.',
+  },
+  {
+    id: 'salto_huracan', name: 'Salto de Huracán', cat: 'acrobatico', stars: 5,
+    aux: 6, sub: 10, dur: 0.58, burst: 5.6, turnBias: 0.25, aerial: true, panna: false, stunR: 3.0, stunT: 0.55, fx: 'comet',
+    desc: 'Salto acrobático girando sobre el balón para superar barridas rivales.',
+  },
+  {
+    id: 'orbita_tacon', name: 'Órbita de Tacón', cat: 'acrobatico', stars: 5,
+    aux: 4, sub: 7, dur: 0.54, burst: 5.5, turnBias: 1.22, aerial: false, panna: true, stunR: 2.85, stunT: 0.52, fx: 'comet',
+    desc: 'Giro orbital de 270 grados con toque de tacón filtrando el túnel rival.',
+  },
 ];
 
 export const FUTSAL_SKILL_MAP = Object.fromEntries(FUTSAL_SKILLS.map((s) => [s.id, s]));
@@ -251,6 +284,9 @@ export function pickFutsalSkill(p, { relAng = 0, hasDir = false, nd = 9, speed =
   const maxStars = reg >= 82 ? 5 : reg >= 70 ? 4 : 3;
   const absRel = Math.abs(relAng);
 
+  if (mod === 'acro') {
+    return pickFromCat('acrobatico', cycle, 5);
+  }
   if (mod === 'switch') {
     if (nd < 2.35 && absRel < 0.9) return pickFromCat('cano', cycle, maxStars);
     return pickFromCat('elastico', cycle, maxStars);
@@ -260,6 +296,7 @@ export function pickFutsalSkill(p, { relAng = 0, hasDir = false, nd = 9, speed =
     return pickFromCat('aereo', cycle, maxStars);
   }
   if (mod === 'feint' || mod === 'sprint') {
+    if (speed > 4.2 && cycle % 2 === 1) return pickFromCat('acrobatico', cycle, 5);
     if (absRel > 1.45) return pickFromCat('giro', cycle, maxStars);
     return pickFromCat('bicicleta', cycle, maxStars);
   }

@@ -501,6 +501,37 @@ export class MatchView {
       mat: { map: activeRingTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
     });
 
+    // === VFX DE TÉCNICAS ESPECIALES GENÉRICAS (Cometa Descendente & Cañón del Rugido) ===
+    const cometTex = r.loadImageTexture('/src/assets/images/curve_drop_trail_1797799472210.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.cometCap = 12;
+    this.cometBatch = r.batch(this.billGeo, this.cometCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.cometBatch,
+      mat: { map: cometTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.comets = Array.from({ length: this.cometCap }, () => ({
+      life: 0, max: 0.65, x: 0, y: 1, z: 0, s0: 0.7, s1: 4.8,
+    }));
+    this.cometHead = 0;
+
+    const roarTex = r.loadImageTexture('/src/assets/images/roar_cannon_blast_1797799473269.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.roarCap = 10;
+    this.roarBatch = r.batch(this.billGeo, this.roarCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.roarBatch,
+      mat: { map: roarTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.roars = Array.from({ length: this.roarCap }, () => ({
+      life: 0, max: 0.56, x: 0, y: 1, z: 0, s0: 0.8, s1: 5.4,
+    }));
+    this.roarHead = 0;
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -805,7 +836,17 @@ export class MatchView {
       const cutForce = sp > 2.2 ? clamp((1 - kin.fwd) * 0.65 + Math.abs(kin.turn) * 0.09, 0, 1.2) : 0;
 
       const camDist = Math.hypot(this.cam.pos[0] - x, this.cam.pos[1] - y, this.cam.pos[2] - z);
-      fig.emit(this.looks[e], x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
+      const pLook = this.looks[e];
+      if (pLook && pLook.wear && dt > 0 && e < 22) {
+        const wetMul = 0.65 + (this.turf?.moisture || 0.2) * 1.45;
+        pLook.wear.sweat = clamp(pLook.wear.sweat + (0.0014 + sp * 0.00055) * dt, 0, 1);
+        if (st === 2 || st === 3 || st === 4 || st === 6) {
+          pLook.wear.dirt = clamp(pLook.wear.dirt + 0.09 * wetMul * dt, 0, 1);
+        } else if (sp > 2.5) {
+          pLook.wear.dirt = clamp(pLook.wear.dirt + 0.0012 * wetMul * dt, 0, 1);
+        }
+      }
+      fig.emit(pLook, x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
         snap: relocated,
         fwdDot: kin.fwd,
         latDot: kin.lat,
@@ -1491,6 +1532,24 @@ export class MatchView {
     this.goalLineGlowT = Math.max(this.goalLineGlowT || 0, dur);
   }
 
+  spawnCometVortex(x, y, z, scale = 4.6) {
+    if (!this.comets || this.qPreset?.id === 'ultrabaja') return;
+    const c = this.comets[this.cometHead];
+    this.cometHead = (this.cometHead + 1) % this.comets.length;
+    c.life = 0.65; c.max = 0.65;
+    c.x = x; c.y = Math.max(0.45, y); c.z = z;
+    c.s0 = scale * 0.22; c.s1 = scale;
+  }
+
+  spawnRoarBlast(x, y, z, scale = 5.4) {
+    if (!this.roars || this.qPreset?.id === 'ultrabaja') return;
+    const r = this.roars[this.roarHead];
+    this.roarHead = (this.roarHead + 1) % this.roars.length;
+    r.life = 0.56; r.max = 0.56;
+    r.x = x; r.y = Math.max(0.45, y); r.z = z;
+    r.s0 = scale * 0.20; r.s1 = scale;
+  }
+
   updatePolishFX(dt, time, bx, by, bz, bSpeed, overlay, night) {
     const step = dt && dt > 0 ? Math.min(dt, 0.05) : 0;
     const lowSpec = this.qPreset?.id === 'ultrabaja';
@@ -1750,6 +1809,37 @@ export class MatchView {
         M.rotateY(T, T, p * 0.6);
         M.scale(T, T, sc, 1, sc);
         this.whistleWaveBatch.push(T, w.r, w.g, w.b, a);
+      }
+    }
+
+    if (this.cometBatch && this.comets) {
+      this.cometBatch.reset();
+      for (let i = 0; i < this.comets.length; i++) {
+        const c = this.comets[i];
+        if (c.life <= 0) continue;
+        if (step > 0) c.life -= step;
+        if (c.life <= 0) continue;
+        const p = 1 - c.life / c.max;
+        const sc = lerp(c.s0, c.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.94;
+        this.billboard(T, c.x, c.y, c.z, sc);
+        M.rotateZ(T, T, p * 3.8);
+        this.cometBatch.push(T, 0.45, 0.92, 1.0, a);
+      }
+    }
+    if (this.roarBatch && this.roars) {
+      this.roarBatch.reset();
+      for (let i = 0; i < this.roars.length; i++) {
+        const r = this.roars[i];
+        if (r.life <= 0) continue;
+        if (step > 0) r.life -= step;
+        if (r.life <= 0) continue;
+        const p = 1 - r.life / r.max;
+        const sc = lerp(r.s0, r.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.96;
+        this.billboard(T, r.x, r.y, r.z, sc);
+        M.rotateZ(T, T, p * 0.9);
+        this.roarBatch.push(T, 1.0, 0.86, 0.48, a);
       }
     }
   }

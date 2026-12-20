@@ -164,8 +164,18 @@ export class Match {
     this.ball.radiusScale = this.isGiantBall ? 2.2 : 1;
     this.ball.stylePhysics = { ...getBallDef(this.ballStyle).physics };
     this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
+    this.playerCareerMode = !!o.playerCareerMode;
     this.playerLock = [!!o.lockPlayer, false];
     this.lockedPlayer = [null, null];
+    if (this.playerCareerMode && this.userTeam) {
+      const side = this.userTeam.side;
+      const pro = this.userTeam.players.find((pl) => pl.data && pl.data.isCareerPro)
+        || this.userTeam.players.find((pl) => !pl.isGK);
+      if (pro) {
+        this.playerLock[side] = true;
+        this.lockedPlayer[side] = pro;
+      }
+    }
     this.varCheck = null;
     this.varCount = 0;
     this.ballPrev = { x: 0, y: 0, z: 0 };
@@ -436,6 +446,9 @@ export class Match {
   }
 
   togglePlayerLock(side) {
+    if (this.playerCareerMode && this.userTeam && side === this.userTeam.side) {
+      return true; // En Modo Carrera de Jugador siempre controlas únicamente a tu futbolista
+    }
     if (!this.playerLock) this.playerLock = [false, false];
     if (!this.lockedPlayer) this.lockedPlayer = [null, null];
     const next = !this.playerLock[side];
@@ -487,8 +500,11 @@ export class Match {
   setControlled(p, force = false) {
     if (!this.userTeam) { this.controlled = null; return; }
     const side = this.userTeam.side;
-    if (!force && this.playerLock && this.playerLock[side] && this.lockedPlayer && this.lockedPlayer[side] && !this.lockedPlayer[side].sentOff && !this.setPiece) {
-      p = this.lockedPlayer[side];
+    const locked = this.lockedPlayer && this.lockedPlayer[side];
+    if (this.playerCareerMode && locked && !locked.sentOff) {
+      p = locked;
+    } else if (!force && this.playerLock && this.playerLock[side] && locked && !locked.sentOff && !this.setPiece) {
+      p = locked;
     }
     if (!p || p.team !== this.userTeam || p.sentOff) p = this.bestToControl(null);
     if (this.controlled !== p) {
@@ -529,7 +545,7 @@ export class Match {
 
   /** Cambio manual de jugador estilo FIFA/C++20 (prioriza cobertura e intersección real). */
   switchPlayer() {
-    if (!this.userTeam) return;
+    if (!this.userTeam || this.playerCareerMode) return;
     const b = this.ball, team = this.userTeam;
     if (b.owner && b.owner.team === team) { this.setControlled(b.owner); return; }
     const gx = -HL * team.dir;
@@ -1108,7 +1124,9 @@ export class Match {
     const cornerZ = b.z >= 0 ? HW - 4.0 : -(HW - 4.0);
     const cx = clamp(Math.sign(b.x) * (HL - 7.5), -HL + 6, HL - 6);
     const cz = cornerZ;
-    const celebration = this.rng.int(0, 6);
+    const celebration = hero && hero.data && hero.data.celebration !== undefined
+      ? clamp(Number(hero.data.celebration), 0, 6)
+      : (hero ? Math.abs((hero.data?.number || 0) * 7 + (hero.index || 0) * 3) % 7 : this.rng.int(0, 6));
     this.celebStyle = celebration;
     let i = 0;
     for (const p of team.players) {

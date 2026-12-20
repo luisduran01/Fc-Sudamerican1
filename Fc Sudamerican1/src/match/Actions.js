@@ -611,9 +611,13 @@ export const SHOT_NAMES = {
   outside: 'EXTERIOR', trivela: 'TRIVELA', driven: 'RASO POTENTE',
   volley: 'VOLEA', bicycle: 'CHILENA', scorpion: 'ESCORPIÓN', scissor: 'TIJERA', header: 'CABEZA',
   underwall: 'POR DEBAJO', freekick: 'TIRO LIBRE',
+  cometDrop: 'COMETA DESCENDENTE',
+  roarCannon: 'CAÑÓN DEL RUGIDO',
 };
 
 export function shotKind(power, finesse, style = '') {
+  if (style === 'cometDrop') return 'cometDrop';
+  if (style === 'roarCannon') return 'roarCannon';
   if (style === 'outside') return 'trivela';
   if (style === 'power') return power >= 0.88 ? 'knuckle' : 'power';
   if (style === 'driven') return 'driven';
@@ -688,6 +692,18 @@ export function shoot(match, p, o = {}) {
     spin = o.curl ?? (curveSide * dir * 1.08 * tech);
     speed *= 1.03;
     lift = o.lift ?? (o.overWall ? -0.22 : -0.15);
+  } else if (style === 'cometDrop') {
+    // Tiro con efecto descendente pronunciado: sube con curva limpia y cae en picado hacia la escuadra
+    speed *= 1.15;
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * 1.18 * tech);
+    lift = -0.52;
+    p.stamina = Math.max(0, p.stamina - 0.055);
+  } else if (style === 'roarCannon') {
+    // Disparo recto ultrasónico de potencia máxima con impacto demoledor
+    speed *= 1.38;
+    spin *= 0.14;
+    lift = -0.18;
+    p.stamina = Math.max(0, p.stamina - 0.075);
   } else if (style === 'power') {
     speed *= 1.20;
     spin *= 0.25;
@@ -761,12 +777,20 @@ export function shoot(match, p, o = {}) {
       wx: wxOut, wy: wyOut * (tq === 'green' ? 1.22 : 1), wz: wzOut,
       shot: {
         team: p.team, shooter: p, xg: q.xg, dist: q.d, kind,
+        specialStyle: (style === 'cometDrop' || style === 'roarCannon') ? style : null,
         perfect: perfect || tq === 'green', timedGrade: tq,
-        superNova: superNova || (tq === 'green' && (p.onFire > 0 || legendMul > 1)),
+        superNova: superNova || style === 'roarCannon' || (tq === 'green' && (p.onFire > 0 || legendMul > 1)),
         outsideBox, time: match.clock,
       },
     });
-    if (ok && (superNova || (tq === 'green' && speed * tSpeed > 26))) {
+    if (ok && (style === 'cometDrop' || style === 'roarCannon')) {
+      match.emit('specialShot', {
+        player: p, team: p.team, style,
+        label: SHOT_NAMES[style],
+        speedKmh: Math.round(speed * tSpeed * 3.6),
+        x: p.x, y: Math.max(0.75, b.y), z: p.z,
+      });
+    } else if (ok && (superNova || (tq === 'green' && speed * tSpeed > 26))) {
       match.emit('superNova', { player: p, team: p.team, speedKmh: Math.round(speed * tSpeed * 3.6) });
     }
   }, kickVar, { isShot: true });
@@ -781,6 +805,26 @@ export function powerShot(match, p, o = {}) {
 /** Tiro de exterior / trivela: curva lateral pronunciada con el empeine exterior. */
 export function outsideShot(match, p, o = {}) {
   return shoot(match, p, { ...o, style: 'outside', power: clamp(o.power ?? 0.62, 0.36, 0.94) });
+}
+
+/** Tiro Cometa Descendente (genérico): parábola veloz con efecto en picado fulminante. */
+export function cometShot(match, p, o = {}) {
+  return shoot(match, p, {
+    ...o,
+    style: 'cometDrop',
+    aimY: o.aimY ?? 1.88,
+    power: clamp(o.power ?? 0.84, 0.68, 1),
+  });
+}
+
+/** Cañón del Rugido (genérico): misil recto ultrapotente que estremece el arco. */
+export function roarShot(match, p, o = {}) {
+  return shoot(match, p, {
+    ...o,
+    style: 'roarCannon',
+    aimY: o.aimY ?? 1.05,
+    power: clamp(o.power ?? 0.96, 0.86, 1),
+  });
 }
 
 /** Vaselina: balón bombeado por encima del portero. */
@@ -1201,6 +1245,7 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     kind: skill.id,
     label: pannaHit ? `${skill.name} · ¡CAÑO!` : skill.name,
     cat: skill.cat,
+    fx: skill.fx || '',
     aerial: !!skill.aerial,
     fromUser: !!opts.fromUser,
   });
