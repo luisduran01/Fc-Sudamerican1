@@ -5,6 +5,11 @@
 import { lerp, lerpAngle, angDiff, clamp, hexToRgb } from '../core/MathUtils.js';
 import { BALL, PITCH, resolveTurf } from '../core/Config.js';
 import { turfWearAt } from '../match/Physics.js';
+import {
+  createCenterPitchCrestTexture,
+  createSparkFlareTexture,
+  createWeatherGlintTexture,
+} from './FreeAssets.js';
 import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
 import * as M from './Mat4.js';
@@ -253,6 +258,125 @@ export class MatchView {
       mat: { map: arcDotTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
     });
 
+    // === 9 NUEVOS ASSETS GRATUITOS DE PULIDO VISUAL (6 raster + 3 procedurales) ===
+    // #1 Confeti y fuegos artificiales luminosos de gol
+    const goalFlareTex = r.loadImageTexture('/src/assets/images/goal_confetti_flare_1797737537731.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.goalFlareCap = 6;
+    this.goalFlareBatch = r.batch(this.billGeo, this.goalFlareCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.goalFlareBatch,
+      mat: { map: goalFlareTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.goalFlares = Array.from({ length: this.goalFlareCap }, () => ({
+      life: 0, max: 1.4, x: 0, y: 2.5, z: 0, s0: 1.2, s1: 7.5, r: 1, g: 0.94, b: 0.72,
+    }));
+    this.goalFlareHead = 0;
+
+    // #2 Estelas aerodinámicas de Turbo Sprint
+    const speedLineTex = r.loadImageTexture('/src/assets/images/sprint_speed_lines_1797737535890.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.speedLineCap = 12;
+    this.speedLineBatch = r.batch(this.quadGeo, this.speedLineCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.speedLineBatch,
+      mat: { map: speedLineTex, blend: 'add', unlit: true, noShadow: true, offset: true, doubleSided: true },
+    });
+    this.speedLines = Array.from({ length: this.speedLineCap }, () => ({
+      life: 0, max: 0.34, x: 0, y: 0.65, z: 0, ang: 0, len: 2.6, wid: 1.0,
+    }));
+    this.speedLineHead = 0;
+
+    // #3 Onda de impacto de entradas/barridas
+    const tackleTex = r.loadImageTexture('/src/assets/images/tackle_turf_blast_1797737535871.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.tackleCap = 10;
+    this.tackleBatch = r.batch(this.quadGeo, this.tackleCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.tackleBatch,
+      mat: { map: tackleTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+    this.tackles = Array.from({ length: this.tackleCap }, () => ({
+      life: 0, max: 0.42, x: 0, y: 0.05, z: 0, s0: 0.5, s1: 2.8, r: 1, g: 0.92, b: 0.62,
+    }));
+    this.tackleHead = 0;
+
+    // #4 Destello starburst para tarjetas amarillas/rojas y VAR
+    const cardFlashTex = r.loadImageTexture('/src/assets/images/card_flash_emblem_1797737536796.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.cardFlashCap = 6;
+    this.cardFlashBatch = r.batch(this.billGeo, this.cardFlashCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.cardFlashBatch,
+      mat: { map: cardFlashTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, noDepth: true },
+    });
+    this.cardFlashes = Array.from({ length: this.cardFlashCap }, () => ({
+      life: 0, max: 0.72, x: 0, y: 2.4, z: 0, s0: 0.6, s1: 3.4, r: 1, g: 0.88, b: 0.32,
+    }));
+    this.cardFlashHead = 0;
+
+    // #5 Haces anamórficos de reflectores nocturnos del estadio
+    const floodFlareTex = r.loadImageTexture('/src/assets/images/stadium_flood_flare_1797737537642.jpg', {
+      mip: true, aniso: 1, fallbackColor: [0, 0, 0, 255],
+    });
+    this.floodFlareBatch = r.batch(this.billGeo, 6);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.floodFlareBatch,
+      mat: { map: floodFlareTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+
+    // #6 Aura energética de disparo potente / balón en llamas / jugador en racha
+    const powerAuraTex = r.loadImageTexture('/src/assets/images/ball_power_aura_1797737537390.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.powerAuraBatch = r.batch(this.billGeo, 14);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.powerAuraBatch,
+      mat: { map: powerAuraTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+
+    // #7 Emblema geométrico procedural del círculo central
+    const centerCrestTex = r.texture(createCenterPitchCrestTexture());
+    this.centerCrestBatch = r.batch(this.quadGeo, 2);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.centerCrestBatch,
+      mat: { map: centerCrestTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
+    });
+
+    // #8 Destello radial procedural de 8 puntas para caños, combos y timing verde
+    const sparkTex = r.texture(createSparkFlareTexture());
+    this.sparkCap = 18;
+    this.sparkBatch = r.batch(this.billGeo, this.sparkCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.sparkBatch,
+      mat: { map: sparkTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.sparks = Array.from({ length: this.sparkCap }, () => ({
+      life: 0, max: 0.45, x: 0, y: 1, z: 0, s0: 0.35, s1: 1.85, r: 1, g: 0.9, b: 0.5,
+    }));
+    this.sparkHead = 0;
+
+    // #9 Reflejo bokeh climático bajo reflectores en lluvia/nieve
+    const glintTex = r.texture(createWeatherGlintTexture());
+    this.glintBatch = r.batch(this.billGeo, 16);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.glintBatch,
+      mat: { map: glintTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -489,6 +613,10 @@ export class MatchView {
     if (this.sprayBatch) this.sprayBatch.reset();
     if (this.dropZoneBatch) this.dropZoneBatch.reset();
     if (this.arcDotBatch) this.arcDotBatch.reset();
+    if (this.floodFlareBatch) this.floodFlareBatch.reset();
+    if (this.powerAuraBatch) this.powerAuraBatch.reset();
+    if (this.centerCrestBatch) this.centerCrestBatch.reset();
+    if (this.glintBatch) this.glintBatch.reset();
     this.bills.reset();
     this.puBatch.reset();
     const night = this.env.night;
@@ -595,6 +723,7 @@ export class MatchView {
       else if (st === 2 && prevSt !== 2) {
         const tx = x + Math.cos(f[k + 3]) * 0.45, tz = z + Math.sin(f[k + 3]) * 0.45;
         this.spawnFX(tx, 0.08, tz, auxCode === 4 ? 7 : 5, 'turf');
+        this.spawnTackleBlast(tx, 0.05, tz, auxCode === 4 ? 2.7 : 2.1);
         this.spawnBurst(tx, 0.05, tz, 0.35, 1.9, 0.32, [0.85, 0.96, 1.0], true);
       }
       else if (st === 3 && Math.sin(time * 47 + e) > 0.1) this.spawnFX(x, 0.08, z, 3, 'turf');
@@ -624,9 +753,15 @@ export class MatchView {
         this.spawnFX(x, 0.06, z, 2, 'turf');
         this.spawnBurst(x, 0.08, z, 0.3, 1.5, 0.28, [1.0, 0.86, 0.28], true);
       }
-      else if (st === 0 && (flags & 128) && sp > 6.5 && Math.sin(time * 58 + e) > 0.35) this.spawnFX(x, 0.06, z, 2, 'turf');
+      else if (st === 0 && (flags & 128) && sp > 6.5 && Math.sin(time * 58 + e) > 0.35) {
+        this.spawnFX(x, 0.06, z, 2, 'turf');
+        if (Math.sin(time * 28 + e * 3) > 0.45) this.spawnSpeedLine(x, 0.58, z, facing, 2.75, 1.05);
+      }
       else if (st === 0 && (flags & 32) && Math.sin(time * 40 + e) > 0.82) this.spawnFX(x, 0.05, z, 1, 'turf');
-      else if (st === 0 && sp > 7.4 && Math.sin(time * 53 + e * 3) > 0.85) this.spawnFX(x, 0.05, z, 2, 'turf');
+      else if (st === 0 && sp > 7.4 && Math.sin(time * 53 + e * 3) > 0.85) {
+        this.spawnFX(x, 0.05, z, 2, 'turf');
+        if (Math.sin(time * 20 + e) > 0.55) this.spawnSpeedLine(x, 0.54, z, facing, 2.25, 0.86);
+      }
       // Vaho frío en partidos de nieve o en altitud andina (>= 2000m)
       if (this.animDetail >= 1 && (this.setup.weather === 'nieve' || (this.setup.altitudeM || 0) >= 2000) && Math.sin(time * 3.1 + e * 2.7) > 0.96) {
         this.spawnFX(x + Math.cos(facing) * 0.2, y + 1.58, z + Math.sin(facing) * 0.2, 1, 'snow');
@@ -674,6 +809,7 @@ export class MatchView {
     this.updateBursts(dt);
     this.updateGkFX(dt);
     this.updateSetPieceFX(dt);
+    this.updatePolishFX(dt, time, bx, by, bz, bSpeed, overlay, night);
     M.fromTranslation(T, bx, 0.014, bz);
     const bs = (0.36 + by * 0.12) * Math.sqrt(bScale);
     M.scale(T, T, bs, 1, bs);
@@ -1111,6 +1247,193 @@ export class MatchView {
       M.rotateY(T, T, p * 0.65);
       M.scale(T, T, sc, 1, sc);
       this.spRingBatch.push(T, g.r, g.g, g.b, a);
+    }
+  }
+
+  spawnGoalFlare(x, y, z, scale = 8.2, color = [1.0, 0.92, 0.58]) {
+    if (!this.goalFlares || this.qPreset?.id === 'ultrabaja') return;
+    const g = this.goalFlares[this.goalFlareHead];
+    this.goalFlareHead = (this.goalFlareHead + 1) % this.goalFlares.length;
+    g.life = 1.45; g.max = 1.45;
+    g.x = x; g.y = Math.max(2.0, y); g.z = z;
+    g.s0 = scale * 0.24; g.s1 = scale;
+    g.r = color[0]; g.g = color[1]; g.b = color[2];
+  }
+
+  spawnSpeedLine(x, y, z, ang = 0, len = 2.6, wid = 0.95) {
+    if (!this.speedLines || this.qPreset?.id === 'ultrabaja') return;
+    const s = this.speedLines[this.speedLineHead];
+    this.speedLineHead = (this.speedLineHead + 1) % this.speedLines.length;
+    s.life = 0.34; s.max = 0.34;
+    s.x = x - Math.cos(ang) * 0.85; s.y = y; s.z = z - Math.sin(ang) * 0.85;
+    s.ang = ang; s.len = len; s.wid = wid;
+  }
+
+  spawnTackleBlast(x, y, z, scale = 2.4, color = [1.0, 0.92, 0.62]) {
+    if (!this.tackles || this.qPreset?.id === 'ultrabaja') return;
+    const t = this.tackles[this.tackleHead];
+    this.tackleHead = (this.tackleHead + 1) % this.tackles.length;
+    t.life = 0.42; t.max = 0.42;
+    t.x = x; t.y = Math.max(0.04, y); t.z = z;
+    t.s0 = scale * 0.24; t.s1 = scale;
+    t.r = color[0]; t.g = color[1]; t.b = color[2];
+  }
+
+  spawnCardFlash(x, y, z, scale = 3.6, color = [1.0, 0.88, 0.28]) {
+    if (!this.cardFlashes || this.qPreset?.id === 'ultrabaja') return;
+    const f = this.cardFlashes[this.cardFlashHead];
+    this.cardFlashHead = (this.cardFlashHead + 1) % this.cardFlashes.length;
+    f.life = 0.72; f.max = 0.72;
+    f.x = x; f.y = Math.max(1.8, y); f.z = z;
+    f.s0 = scale * 0.28; f.s1 = scale;
+    f.r = color[0]; f.g = color[1]; f.b = color[2];
+  }
+
+  spawnSparkFlare(x, y, z, scale = 1.85, color = [1.0, 0.92, 0.56]) {
+    if (!this.sparks || this.qPreset?.id === 'ultrabaja') return;
+    const s = this.sparks[this.sparkHead];
+    this.sparkHead = (this.sparkHead + 1) % this.sparks.length;
+    s.life = 0.46; s.max = 0.46;
+    s.x = x; s.y = Math.max(0.25, y); s.z = z;
+    s.s0 = scale * 0.24; s.s1 = scale;
+    s.r = color[0]; s.g = color[1]; s.b = color[2];
+  }
+
+  updatePolishFX(dt, time, bx, by, bz, bSpeed, overlay, night) {
+    const step = dt && dt > 0 ? Math.min(dt, 0.05) : 0;
+    const lowSpec = this.qPreset?.id === 'ultrabaja';
+
+    // #7 Emblema sutil del círculo central sobre el césped
+    if (this.centerCrestBatch) {
+      M.fromTranslation(T, 0, 0.015, 0);
+      M.scale(T, T, 9.2, 1, 9.2);
+      this.centerCrestBatch.push(T, 1, 1, 1, night ? 0.52 : 0.34);
+    }
+
+    // #5 Haces anamórficos en reflectores de estadio (noche o celebración de gol)
+    if (!lowSpec && this.floodFlareBatch && (night || this.setup.weather === 'atardecer' || overlay.goalCeleb)) {
+      const aBase = night ? 0.42 : overlay.goalCeleb ? 0.34 : 0.20;
+      const pulse = 0.88 + Math.sin(time * 2.2) * 0.12;
+      const spots = [
+        [-48, 22, -32], [48, 22, -32], [-48, 22, 32], [48, 22, 32],
+      ];
+      for (let i = 0; i < spots.length; i++) {
+        const sp = spots[i];
+        this.billboard(T, sp[0], sp[1], sp[2], 14.5 * pulse);
+        M.scale(T, T, 1.9, 0.48, 1);
+        this.floodFlareBatch.push(T, 0.92, 0.96, 1.0, aBase * pulse);
+      }
+    }
+
+    // #6 Aura energética alrededor del balón potente/dorado y jugadores en racha
+    if (!lowSpec && this.powerAuraBatch) {
+      if (bSpeed > 22 || overlay.trailGold) {
+        const k = clamp((bSpeed - 18) / 14, 0.38, 1);
+        const sc = 0.88 + Math.sin(time * 22) * 0.14;
+        this.billboard(T, bx, by + 0.11, bz, sc);
+        const col = overlay.trailGold ? [1.0, 0.86, 0.32] : [0.95, 0.82, 0.56];
+        this.powerAuraBatch.push(T, col[0], col[1], col[2], 0.72 * k);
+      }
+      if (Array.isArray(overlay.onFirePlayers)) {
+        for (let i = 0; i < overlay.onFirePlayers.length && i < 6; i++) {
+          const idx = overlay.onFirePlayers[i];
+          if (idx < 0 || idx >= ENTITIES) continue;
+          const k = HEADER + idx * STRIDE;
+          if (this.f[k + 6] < 0) continue;
+          const pulse = 1.65 + Math.sin(time * 8 + idx) * 0.15;
+          this.billboard(T, this.f[k], this.f[k + 1] + 0.95, this.f[k + 2], pulse);
+          this.powerAuraBatch.push(T, 1.0, 0.78, 0.35, 0.28);
+        }
+      }
+    }
+
+    // #9 Reflejos bokeh climáticos suaves en lluvia o nieve
+    if (!lowSpec && this.glintBatch && (this.setup.weather === 'lluvia' || this.setup.weather === 'nieve')) {
+      const snow = this.setup.weather === 'nieve';
+      for (let i = 0; i < 10; i++) {
+        const gx = bx + Math.sin(time * 0.35 + i * 2.4) * 26;
+        const gz = bz + Math.cos(time * 0.28 + i * 1.9) * 18;
+        const gy = ((8.5 - ((time * (snow ? 1.4 : 4.2) + i * 1.7) % 8.5)) + 0.8);
+        const sc = snow ? 0.55 + (i % 3) * 0.18 : 0.78 + (i % 3) * 0.22;
+        this.billboard(T, gx, gy, gz, sc);
+        this.glintBatch.push(T, 0.85, 0.95, 1.0, snow ? 0.42 : 0.28);
+      }
+    }
+
+    // Actualizar bursts #1, #2, #3, #4 y #8
+    if (this.goalFlareBatch && this.goalFlares) {
+      this.goalFlareBatch.reset();
+      for (let i = 0; i < this.goalFlares.length; i++) {
+        const g = this.goalFlares[i];
+        if (g.life <= 0) continue;
+        if (step > 0) g.life -= step;
+        if (g.life <= 0) continue;
+        const p = 1 - g.life / g.max;
+        const sc = lerp(g.s0, g.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.95;
+        this.billboard(T, g.x, g.y + p * 2.8, g.z, sc);
+        M.scale(T, T, 1.45, 0.95, 1);
+        this.goalFlareBatch.push(T, g.r, g.g, g.b, a);
+      }
+    }
+    if (this.speedLineBatch && this.speedLines) {
+      this.speedLineBatch.reset();
+      for (let i = 0; i < this.speedLines.length; i++) {
+        const s = this.speedLines[i];
+        if (s.life <= 0) continue;
+        if (step > 0) s.life -= step;
+        if (s.life <= 0) continue;
+        const p = 1 - s.life / s.max;
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.82;
+        M.fromTranslation(T, s.x, s.y, s.z);
+        M.rotateY(T, T, -s.ang);
+        M.scale(T, T, s.len * (0.8 + p * 0.45), 1, s.wid * (1 - p * 0.25));
+        this.speedLineBatch.push(T, 0.72, 0.96, 1.0, a, 0.08, 0.22, 0.84, 0.56);
+      }
+    }
+    if (this.tackleBatch && this.tackles) {
+      this.tackleBatch.reset();
+      for (let i = 0; i < this.tackles.length; i++) {
+        const t = this.tackles[i];
+        if (t.life <= 0) continue;
+        if (step > 0) t.life -= step;
+        if (t.life <= 0) continue;
+        const p = 1 - t.life / t.max;
+        const sc = lerp(t.s0, t.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.88;
+        M.fromTranslation(T, t.x, t.y, t.z);
+        M.rotateY(T, T, p * 0.8);
+        M.scale(T, T, sc, 1, sc);
+        this.tackleBatch.push(T, t.r, t.g, t.b, a);
+      }
+    }
+    if (this.cardFlashBatch && this.cardFlashes) {
+      this.cardFlashBatch.reset();
+      for (let i = 0; i < this.cardFlashes.length; i++) {
+        const f = this.cardFlashes[i];
+        if (f.life <= 0) continue;
+        if (step > 0) f.life -= step;
+        if (f.life <= 0) continue;
+        const p = 1 - f.life / f.max;
+        const sc = lerp(f.s0, f.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.95;
+        this.billboard(T, f.x, f.y + p * 0.65, f.z, sc);
+        this.cardFlashBatch.push(T, f.r, f.g, f.b, a);
+      }
+    }
+    if (this.sparkBatch && this.sparks) {
+      this.sparkBatch.reset();
+      for (let i = 0; i < this.sparks.length; i++) {
+        const s = this.sparks[i];
+        if (s.life <= 0) continue;
+        if (step > 0) s.life -= step;
+        if (s.life <= 0) continue;
+        const p = 1 - s.life / s.max;
+        const sc = lerp(s.s0, s.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.94;
+        this.billboard(T, s.x, s.y + p * 0.45, s.z, sc);
+        this.sparkBatch.push(T, s.r, s.g, s.b, a);
+      }
     }
   }
 

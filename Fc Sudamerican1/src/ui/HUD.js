@@ -4,6 +4,7 @@
 import { PITCH } from '../core/Config.js';
 import { crestURL } from '../render/Crests.js';
 import { POS_LABEL } from '../data/TeamsData.js';
+import { SCOREBOARD_CREST_SVG, EVENT_ICON_SVGS } from '../render/FreeAssets.js';
 
 const { HL, HW } = PITCH;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,8 +15,8 @@ const SET_PIECE_HELP = {
   GOAL_KICK: 'ESPACIO: en corto · R: en largo · WASD: apuntar',
   CORNER: 'R: centro (1.er palo → penalti → 2.º palo) · Q+R: cerrado · R×2: tenso · ESPACIO: corto',
   FREE_KICK: 'E: tiro (corto = por debajo) · Q+E: efecto · G: folha seca · B: trivela · R: centro · ESPACIO: corto · WASD: apuntar',
-  PENALTY: 'W / S: lado · E: disparar (mantén = más alto y fuerte)',
-  SHOOTOUT: 'W / S: elegir lado · E: disparar / estirarse (portero)',
+  PENALTY: 'A / D (←/→): lado · W / S (↑/↓): altura · E: disparar · C+E: colocado · F: Panenka',
+  SHOOTOUT: 'A / D (←/→): lado · W / S (↑/↓): altura · E: disparar / estirarse (portero) · F: Panenka',
 };
 
 const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase (×2 picado) · R centro · E tiro · J saltar · G potente · B trivela · X/Z regates · 5 táctica · TAB cámara';
@@ -28,7 +29,7 @@ export class HUD {
     this.root = root;
     root.innerHTML = `
       <div class="sb">
-        <div class="sb-brand"><span>FC</span></div>
+        <div class="sb-brand">${SCOREBOARD_CREST_SVG}<span>FC</span></div>
         <div class="sb-team h"><img class="sb-crest" alt=""><span class="sb-name"></span></div>
         <div class="sb-score"><b class="sb-h">0</b><i>:</i><b class="sb-a">0</b></div>
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
@@ -70,7 +71,7 @@ export class HUD {
           <button type="button" data-train="reset">N: REPETIR</button>
         </div>
       </div>
-      <div class="banner" hidden><div class="banner-in"><b></b><span></span></div></div>
+      <div class="banner" hidden><div class="banner-in"><i class="banner-ico"></i><b></b><span></span></div></div>
       <div class="goal" hidden>
         <div class="goal-word">¡GOL!</div>
         <div class="goal-who"></div>
@@ -140,7 +141,7 @@ export class HUD {
       soNameH: q('.so-row.h .so-n'), soDotsH: q('.so-row.h .so-dots'), soScH: q('.so-row.h .so-sc'),
       soNameA: q('.so-row.a .so-n'), soDotsA: q('.so-row.a .so-dots'), soScA: q('.so-row.a .so-sc'),
       trainPill: q('.train-pill'), trainStat: q('.tr-stat'),
-      banner: q('.banner'), bannerT: q('.banner b'), bannerS: q('.banner span'),
+      banner: q('.banner'), bannerIco: q('.banner-ico'), bannerT: q('.banner b'), bannerS: q('.banner span'),
       goal: q('.goal'), goalWho: q('.goal-who'), celebPick: q('.celeb-pick'),
       replay: q('.replay'), repMeta: q('.rep-meta'),
       me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meSt: q('.me:not(.me-p2) .me-st i'),
@@ -288,6 +289,11 @@ export class HUD {
 
   banner(title, sub = '', dur = 2.2, kind = '') {
     const e = this.el;
+    if (e.bannerIco) {
+      const ico = EVENT_ICON_SVGS[kind] || EVENT_ICON_SVGS.info;
+      e.bannerIco.innerHTML = ico;
+      e.bannerIco.hidden = !ico;
+    }
     e.bannerT.textContent = title;
     e.bannerS.textContent = sub;
     e.banner.className = 'banner ' + kind;

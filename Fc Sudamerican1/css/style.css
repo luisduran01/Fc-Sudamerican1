@@ -2229,4 +2229,11 @@ kbd {
   .s-tactics .tac-side { order: 4; }
 }
 
+/* Assets SVG de retransmisión */
+.sb-brand { gap: 0.28em; }
+.sb-crest-svg { width: 1.15em; height: 1.15em; display: block; color: #f8fafc; filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)); }
+.banner-ico { display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.14em; font-style: normal; }
+.banner-ico .b-ico { width: 1.75em; height: 1.75em; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45)); }
+
+
 

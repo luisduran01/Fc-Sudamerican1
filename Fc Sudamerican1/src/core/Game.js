@@ -714,6 +714,10 @@ export class Game {
         if (mine && !d.own) this.unlockAch('first_goal');
         if (m.shotsLog.length) m.shotsLog[m.shotsLog.length - 1].goal = true;
         this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
+        if (this.view.spawnGoalFlare) {
+          this.view.spawnGoalFlare(m.ball.x, 3.2, m.ball.z, 9.2);
+          this.view.spawnGoalFlare(m.ball.x * 0.92, 4.4, m.ball.z + 2.8, 7.2, [0.55, 1.0, 0.85]);
+        }
         a.cheer(mine ? 1 : 0.45, mine ? 6 : 3.5);
         a.drumPattern(mine ? 1 : 0.7);
         a.chantPattern(mine ? 1 : 0.7);
@@ -773,6 +777,7 @@ export class Game {
         a.nutmeg();
         a.ooh(0.5);
         this.view.excite(0.4, 0.4, 0.4);
+        if (this.view && this.view.spawnSparkFlare) this.view.spawnSparkFlare(m.ball.x, 0.65, m.ball.z, 2.2, [0.42, 1.0, 0.86]);
         hud.toast('¡CAÑO!', 'adv', 1.8);
         break;
       case 'shootoutReady':
@@ -782,6 +787,7 @@ export class Game {
         hud.toast(`PENALTI · ${d.takerShort} · A/D dir · W/S alt`, 'tac', 2.4);
         break;
       case 'shootoutKick':
+        if (d.scored && this.view && this.view.spawnGoalFlare) this.view.spawnGoalFlare(m.ball.x, 2.8, m.ball.z, 8.6);
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
         break;
       case 'foul': {
@@ -793,6 +799,9 @@ export class Game {
       }
       case 'card':
         a.cardSting(d.card !== 'yellow');
+        if (this.view && this.view.spawnCardFlash) {
+          this.view.spawnCardFlash(m.ball.x, 2.5, m.ball.z, 3.8, d.card === 'yellow' ? [1.0, 0.88, 0.24] : [1.0, 0.28, 0.28]);
+        }
         hud.card(d.playerShort, d.card);
         hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.playerName, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
         break;
@@ -1120,6 +1129,10 @@ export class Game {
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
       this.view.launchFireworks(m.ball.x, m.ball.z, [d.team.kit.shirt, d.team.kit.accent || '#fbbf24', '#38bdf8']);
+      if (this.view.spawnGoalFlare) {
+        this.view.spawnGoalFlare(m.ball.x, 3.2, m.ball.z, 9.2);
+        this.view.spawnGoalFlare(m.ball.x * 0.92, 4.4, m.ball.z - 2.6, 7.2, [0.55, 1.0, 0.85]);
+      }
       this.view.confettiBurst(m.ball.x, m.ball.z, d.team.kit.shirt);
       a.goalHorn();
       a.fireworkPop();
@@ -1311,6 +1324,7 @@ export class Game {
       a.nutmeg();
       a.ooh(0.5);
       this.view.excite(0.4, 0.4, 0.4);
+      if (this.view && this.view.spawnSparkFlare) this.view.spawnSparkFlare(m.ball.x, 0.65, m.ball.z, 2.2, [0.42, 1.0, 0.86]);
       hud.toast('¡CAÑO!', 'adv', 1.8);
       this.speakCommentary('¡Qué caño espectacular! ¡Pura fantasía!');
     });
@@ -1321,6 +1335,7 @@ export class Game {
       hud.toast(`PENALTI · ${d.taker.data.short} · A/D dir · W/S alt`, 'tac', 2.4);
     });
     m.on('shootoutKick', (d) => {
+      if (d.scored && this.view && this.view.spawnGoalFlare) this.view.spawnGoalFlare(m.ball.x, 2.8, m.ball.z, 8.6);
       hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
     });
     m.on('foul', (d) => {
@@ -1331,6 +1346,9 @@ export class Game {
     });
     m.on('card', (d) => {
       a.cardSting(d.card !== 'yellow');
+      if (this.view && this.view.spawnCardFlash && d.player) {
+        this.view.spawnCardFlash(d.player.x, 2.5, d.player.z, 3.8, d.card === 'yellow' ? [1.0, 0.88, 0.24] : [1.0, 0.28, 0.28]);
+      }
       hud.card(d.player, d.card);
       hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
       this.speakCommentary(d.card === 'yellow' ? `Amarilla para ${d.player.data.short}.` : `¡Tarjeta roja directa para ${d.player.data.short}!`, 'warn', true);
@@ -1338,7 +1356,8 @@ export class Game {
     m.on('offside', (d) => hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8));
     m.on('varCheck', (d) => {
       a.whistle('short');
-      hud.banner('🖥 REVISIÓN VAR', `${d.reason} · ${d.detail || 'Analizando jugada…'}`, d.dur || 2.35, 'var');
+      if (this.view && this.view.spawnCardFlash) this.view.spawnCardFlash(m.ball.x, 2.4, m.ball.z, 4.2, [0.32, 0.84, 1.0]);
+      hud.banner('REVISIÓN VAR', `${d.reason} · ${d.detail || 'Analizando jugada…'}`, d.dur || 2.35, 'var');
       if (hud.el.varPill) {
         hud.el.varPill.textContent = `VAR · REVISANDO ${d.reason}`;
         hud.el.varPill.hidden = false;
@@ -1353,7 +1372,10 @@ export class Game {
     m.on('timedFinish', (d) => {
       if (d.grade === 'green') {
         a.perfectShot();
-        if (this.view && d.player) this.view.spawnBurst(d.player.x, 0.55, d.player.z, 0.5, 3.0, 0.42, [0.22, 1.0, 0.55], false);
+        if (this.view && d.player) {
+          this.view.spawnBurst(d.player.x, 0.55, d.player.z, 0.5, 3.0, 0.42, [0.22, 1.0, 0.55], false);
+          if (this.view.spawnSparkFlare) this.view.spawnSparkFlare(d.player.x, 1.15, d.player.z, 2.5, [0.32, 1.0, 0.58]);
+        }
         hud.toast('🟢 ¡TIMING VERDE! MISIL TELEDIRIGIDO', 'perfect', 1.8);
       } else if (d.grade === 'red') {
         hud.toast('🔴 TIMING FALLIDO', 'warn', 1.3);
@@ -1899,6 +1921,7 @@ export class Game {
         bigHead: !!m.isBigHead,
         ballScale: m.ball ? (m.ball.radiusScale || 1) : 1,
         topBinsActive: !!(m.freekickMode || m.state === STATE.FREE_KICK),
+        goalCeleb: m.state === STATE.GOAL,
         spray: this.buildSprayOverlay(m),
       };
       const buildOverlay = (p, user, inp, isP2) => {
