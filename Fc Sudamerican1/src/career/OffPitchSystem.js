@@ -1,0 +1,255 @@
+// Módulo OffPitchSystem: finanzas personales, mejoras de estilo de vida,
+// acuerdos con patrocinadores según fama y gestión de agente (primas, cláusula, bono por gol).
+
+import { clamp } from '../core/MathUtils.js';
+import { ensureNarrativeState } from './NarrativeSystem.js';
+
+export const LIFESTYLE_ITEMS = [
+  {
+    id: 'recovery_cryo',
+    name: 'Cámara de Crioterapia',
+    category: 'Recuperación',
+    costK: 45,
+    fitnessPerWeek: 6,
+    moralePerWeek: 1,
+    xpBonusPct: 0,
+    fameBonus: 0,
+    desc: '+6 energía extra cada semana y recuperación muscular acelerada.',
+  },
+  {
+    id: 'nutrition_chef',
+    name: 'Chef y Nutrición Deportiva',
+    category: 'Salud',
+    costK: 35,
+    fitnessPerWeek: 4,
+    moralePerWeek: 2,
+    xpBonusPct: 5,
+    fameBonus: 0,
+    desc: '+4 energía semanal, +2 moral y +5% XP en entrenamientos.',
+  },
+  {
+    id: 'personal_coach',
+    name: 'Entrenador Personal',
+    category: 'Rendimiento',
+    costK: 65,
+    fitnessPerWeek: 2,
+    moralePerWeek: 2,
+    xpBonusPct: 18,
+    fameBonus: 2,
+    desc: '+18% XP en partidos y drills de entrenamiento.',
+  },
+  {
+    id: 'sport_car',
+    name: 'Deportivo de Lujo',
+    category: 'Estilo de vida',
+    costK: 95,
+    fitnessPerWeek: 0,
+    moralePerWeek: 3,
+    xpBonusPct: 0,
+    fameBonus: 8,
+    desc: '+8 Fama al instante y +3 moral semanal.',
+  },
+  {
+    id: 'penthouse',
+    name: 'Residencia VIP',
+    category: 'Estilo de vida',
+    costK: 160,
+    fitnessPerWeek: 5,
+    moralePerWeek: 4,
+    xpBonusPct: 5,
+    fameBonus: 12,
+    desc: '+12 Fama, +5 energía y +4 moral semanal.',
+  },
+  {
+    id: 'media_team',
+    name: 'Equipo de Prensa y Redes',
+    category: 'Imagen',
+    costK: 110,
+    fitnessPerWeek: 0,
+    moralePerWeek: 1,
+    xpBonusPct: 0,
+    fameBonus: 15,
+    desc: '+15 Fama y multiplica tu atractivo para patrocinadores.',
+  },
+];
+
+export const SPONSOR_DEALS = [
+  {
+    id: 'local_boots',
+    brand: 'Botines Cóndor',
+    category: 'Calzado',
+    minFame: 20,
+    weeklyK: 4.5,
+    fameTick: 1,
+    desc: 'Contrato inicial de calzado deportivo.',
+  },
+  {
+    id: 'energy_drink',
+    brand: 'Pulso Sport',
+    category: 'Hidratación',
+    minFame: 40,
+    weeklyK: 9.0,
+    fameTick: 1,
+    desc: 'Campaña regional de bebida isotónica.',
+  },
+  {
+    id: 'street_wear',
+    brand: 'Norte Urbano',
+    category: 'Moda',
+    minFame: 58,
+    weeklyK: 15.0,
+    fameTick: 2,
+    desc: 'Imagen principal de colección urbana.',
+  },
+  {
+    id: 'global_tech',
+    brand: 'Vortex Audio',
+    category: 'Tecnología',
+    minFame: 74,
+    weeklyK: 24.0,
+    fameTick: 2,
+    desc: 'Patrocinio continental premium.',
+  },
+  {
+    id: 'apex_global',
+    brand: 'Aura Global',
+    category: 'Élite Mundial',
+    minFame: 88,
+    weeklyK: 38.0,
+    fameTick: 3,
+    desc: 'Acuerdo mundial de superestrella.',
+  },
+];
+
+export const AGENT_TIERS = [
+  { id: 'standard', name: 'Agente Local', feePct: 5, wageBoostPct: 0, clauseMul: 1.5, hireCostK: 0, desc: 'Contratos básicos y negociación estándar.' },
+  { id: 'elite', name: 'Agencia Continental', feePct: 8, wageBoostPct: 14, clauseMul: 1.8, hireCostK: 75, desc: '+14% en primas salariales y mejores ofertas de traspaso.' },
+  { id: 'super_agent', name: 'Súper Agente Mundial', feePct: 11, wageBoostPct: 28, clauseMul: 2.2, hireCostK: 185, desc: '+28% en primas, bonos por gol altos y cláusulas élite.' },
+];
+
+export function ensureOffPitchState(career) {
+  if (!career) return null;
+  if (!career.offPitch) {
+    career.offPitch = {
+      balanceK: 60,
+      ownedLifestyle: [],
+      activeSponsors: [],
+      agentTier: 'standard',
+      goalBonusK: 2.5,
+      totalEarnedK: 60,
+      signingBonusPaidK: 0,
+    };
+  }
+  const op = career.offPitch;
+  if (!Array.isArray(op.ownedLifestyle)) op.ownedLifestyle = [];
+  if (!Array.isArray(op.activeSponsors)) op.activeSponsors = [];
+  if (!op.agentTier) op.agentTier = 'standard';
+  if (typeof op.goalBonusK !== 'number') op.goalBonusK = 2.5;
+  if (typeof op.balanceK !== 'number') op.balanceK = 60;
+  return op;
+}
+
+export function getOffPitchBonuses(career) {
+  const op = ensureOffPitchState(career);
+  let fitnessPerWeek = 0;
+  let moralePerWeek = 0;
+  let xpBonusPct = 0;
+  for (const id of op.ownedLifestyle) {
+    const it = LIFESTYLE_ITEMS.find((x) => x.id === id);
+    if (!it) continue;
+    fitnessPerWeek += it.fitnessPerWeek;
+    moralePerWeek += it.moralePerWeek;
+    xpBonusPct += it.xpBonusPct;
+  }
+  return { fitnessPerWeek, moralePerWeek, xpBonusPct };
+}
+
+export function buyLifestyleItem(career, itemId) {
+  const op = ensureOffPitchState(career);
+  const nar = ensureNarrativeState(career);
+  const item = LIFESTYLE_ITEMS.find((x) => x.id === itemId);
+  if (!item) return { ok: false, msg: 'Mejora no encontrada.' };
+  if (op.ownedLifestyle.includes(itemId)) return { ok: false, msg: 'Ya tienes esta mejora.' };
+  if (op.balanceK < item.costK) return { ok: false, msg: `Saldo insuficiente ($${item.costK}k requeridos).` };
+
+  op.balanceK = Math.round((op.balanceK - item.costK) * 10) / 10;
+  op.ownedLifestyle.push(itemId);
+  if (item.fameBonus) nar.meters.fame = clamp(nar.meters.fame + item.fameBonus, 0, 100);
+  if (item.moralePerWeek) career.player.morale = clamp(career.player.morale + 5, 0, 100);
+  career.news.unshift({ week: career.week, text: `Adquiriste ${item.name} (-$${item.costK}k).` });
+  return { ok: true, msg: `¡${item.name} adquirido! Bonos activos.` };
+}
+
+export function signSponsorDeal(career, dealId) {
+  const op = ensureOffPitchState(career);
+  const nar = ensureNarrativeState(career);
+  const deal = SPONSOR_DEALS.find((x) => x.id === dealId);
+  if (!deal) return { ok: false, msg: 'Patrocinador no encontrado.' };
+  if (op.activeSponsors.includes(dealId)) return { ok: false, msg: 'Acuerdo ya firmado.' };
+  if ((nar.meters.fame || 0) < deal.minFame) {
+    return { ok: false, msg: `Necesitas ${deal.minFame} de fama (tienes ${nar.meters.fame}).` };
+  }
+  op.activeSponsors.push(dealId);
+  const signBonus = Math.round(deal.weeklyK * 2.5 * 10) / 10;
+  op.balanceK = Math.round((op.balanceK + signBonus) * 10) / 10;
+  op.totalEarnedK = Math.round((op.totalEarnedK + signBonus) * 10) / 10;
+  nar.meters.fame = clamp(nar.meters.fame + deal.fameTick + 2, 0, 100);
+  career.news.unshift({ week: career.week, text: `Nuevo patrocinador: ${deal.brand} (+$${deal.weeklyK}k/sem, prima $${signBonus}k).` });
+  return { ok: true, msg: `¡Firmaste con ${deal.brand}! Prima +$${signBonus}k.` };
+}
+
+export function setAgentTier(career, tierId) {
+  const op = ensureOffPitchState(career);
+  const tier = AGENT_TIERS.find((t) => t.id === tierId);
+  if (!tier) return { ok: false, msg: 'Agente inválido.' };
+  if (op.agentTier === tierId) return { ok: false, msg: 'Ya trabajas con este agente.' };
+  if (op.balanceK < tier.hireCostK) return { ok: false, msg: `Saldo insuficiente ($${tier.hireCostK}k requeridos).` };
+  op.balanceK = Math.round((op.balanceK - tier.hireCostK) * 10) / 10;
+  op.agentTier = tierId;
+  career.contract.releaseClause = Math.round(career.player.marketValue * tier.clauseMul * 10) / 10;
+  career.news.unshift({ week: career.week, text: `Contrataste a ${tier.name}.` });
+  return { ok: true, msg: `Ahora te representa ${tier.name}.` };
+}
+
+export function negotiateGoalBonus(career) {
+  const op = ensureOffPitchState(career);
+  const tier = AGENT_TIERS.find((t) => t.id === op.agentTier) || AGENT_TIERS[0];
+  const nar = ensureNarrativeState(career);
+  const maxBonus = tier.id === 'super_agent' ? 14 : tier.id === 'elite' ? 8.5 : 5;
+  if (op.goalBonusK >= maxBonus) return { ok: false, msg: `Tu agente ya alcanzó el tope de $${maxBonus}k por gol.` };
+  const chance = clamp(0.55 + (nar.meters.coachTrust - 50) * 0.008 + (tier.wageBoostPct * 0.01), 0.35, 0.92);
+  if (Math.random() <= chance) {
+    op.goalBonusK = Math.min(maxBonus, Math.round((op.goalBonusK + 1.5) * 10) / 10);
+    const clause = Math.round(career.player.marketValue * tier.clauseMul * 10) / 10;
+    career.contract.releaseClause = clause;
+    return { ok: true, msg: `¡Éxito! Bono por gol subido a $${op.goalBonusK}k (cláusula $${clause}M).` };
+  }
+  return { ok: false, msg: 'La directiva rechazó la mejora por ahora.' };
+}
+
+/** Cobra salario, patrocinios, bonos por gol y aplica beneficios de estilo de vida cada semana. */
+export function tickOffPitchWeek(career, perf = null) {
+  const op = ensureOffPitchState(career);
+  const nar = ensureNarrativeState(career);
+  const bonuses = getOffPitchBonuses(career);
+  const agent = AGENT_TIERS.find((t) => t.id === op.agentTier) || AGENT_TIERS[0];
+
+  const wageNet = (career.contract?.wageK || 5) * (1 - agent.feePct / 100);
+  const sponsorIncome = op.activeSponsors.reduce((acc, id) => {
+    const s = SPONSOR_DEALS.find((x) => x.id === id);
+    return acc + (s ? s.weeklyK : 0);
+  }, 0);
+  const goalBonus = (perf?.goals || 0) * op.goalBonusK;
+  const totalIn = Math.round((wageNet + sponsorIncome + goalBonus) * 10) / 10;
+
+  op.balanceK = Math.round((op.balanceK + totalIn) * 10) / 10;
+  op.totalEarnedK = Math.round((op.totalEarnedK + totalIn) * 10) / 10;
+
+  career.player.fitness = clamp(career.player.fitness + bonuses.fitnessPerWeek, 15, 100);
+  career.player.morale = clamp(career.player.morale + bonuses.moralePerWeek, 15, 100);
+
+  if (op.activeSponsors.length > 0 && Math.random() < 0.35) {
+    nar.meters.fame = clamp(nar.meters.fame + 1, 0, 100);
+  }
+  return { totalIn, goalBonus, sponsorIncome };
+}

@@ -4,6 +4,7 @@
 import { TEAMS, getTeam } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { calcWeeklyWage } from './PlayerCreator.js';
+import { ensureNarrativeState } from './NarrativeSystem.js';
 
 export function createInitialContract(clubId, wageK, years = 3) {
   return {
@@ -120,6 +121,8 @@ export function acceptMarketOffer(career, offerId) {
   career.transferStatus = 'happy';
   career.player.morale = clamp(career.player.morale + 14, 0, 100);
   career.offers = [];
+  const nar = ensureNarrativeState(career);
+  nar.pendingMilestones.push({ esFichaje: true });
   return { ok: true, msg: offer.type === 'loan' ? `Ahora estás cedido en ${offer.clubName}.` : `¡Bienvenido a ${offer.clubName}!` };
 }
 

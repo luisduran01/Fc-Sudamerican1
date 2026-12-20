@@ -6,6 +6,11 @@ import { clamp } from '../core/MathUtils.js';
 import { createPlayerProfile } from './PlayerCreator.js';
 import { generateSeasonObjectives, evaluateMatchPerformance } from './ProgressionSystem.js';
 import { createInitialContract, tickMarketOffers } from './TransferMarket.js';
+import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones } from './NarrativeSystem.js';
+import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
+import { ensureSkillTreeState } from './SkillTree.js';
+import { ensureEcosystemState, updateEcosystemAfterMatch, updateEcosystemSeasonEnd } from './LeagueEcosystem.js';
+import { ensureNationalTeamState, checkNationalCallup } from './NationalTeam.js';
 
 const STORAGE_KEY = 'fc_sudamerican1_player_career_v1';
 const SAVE_VERSION = 1;
@@ -51,6 +56,11 @@ export function createNewPlayerCareer(draft) {
       { week: 1, text: `¡Comienza tu carrera profesional en ${club.name}!` },
     ],
   };
+  ensureNarrativeState(career);
+  ensureOffPitchState(career);
+  ensureSkillTreeState(career);
+  ensureEcosystemState(career);
+  ensureNationalTeamState(career);
   savePlayerCareer(career);
   return career;
 }
@@ -72,6 +82,11 @@ export function loadPlayerCareer() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || !data.player || !data.clubId || !Array.isArray(data.fixtures)) return null;
+    ensureNarrativeState(data);
+    ensureOffPitchState(data);
+    ensureSkillTreeState(data);
+    ensureEcosystemState(data);
+    ensureNationalTeamState(data);
     return data;
   } catch {
     return null;
@@ -146,17 +161,20 @@ export function simulateNextFixture(career) {
   fx.assists = perf.assists;
   fx.rating = perf.rating || null;
 
-  advanceCareerWeek(career);
+  recordMatchNarrative(career, fx, perf, result);
+  updateEcosystemAfterMatch(career, fx, perf, result);
+  advanceCareerWeek(career, perf);
   savePlayerCareer(career);
   return { fx, perf, result };
 }
 
-/** Avanza una semana: recupera algo de fatiga, reduce lesión, revisa cesión y mueve el mercado. */
-export function advanceCareerWeek(career) {
+/** Avanza una semana: recupera algo de fatiga, cobra finanzas/patrocinios, revisa selección y mueve el mercado. */
+export function advanceCareerWeek(career, perf = null) {
   const p = career.player;
   career.week += 1;
   career.trainedThisWeek = false;
   p.fitness = clamp(p.fitness + 9, 15, 100);
+  tickOffPitchWeek(career, perf);
   if (p.injuryWeeks > 0) {
     p.injuryWeeks = Math.max(0, p.injuryWeeks - 1);
     if (p.injuryWeeks === 0) {
@@ -175,12 +193,15 @@ export function advanceCareerWeek(career) {
     }
   }
   tickMarketOffers(career);
+  checkNationalCallup(career);
 }
 
 /** Cierra la temporada y genera la siguiente preservando progresión, contrato e historial. */
 export function startNextPlayerSeason(career) {
   const p = career.player;
   const club = getTeam(career.clubId) || TEAMS[0];
+  evaluateSeasonEndMilestones(career);
+  updateEcosystemSeasonEnd(career);
   career.history.push({
     season: career.season,
     clubName: club.name,

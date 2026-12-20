@@ -22,6 +22,8 @@ import { clamp } from '../core/MathUtils.js';
 import { renderCareerHub } from './CareerUI.js';
 import { renderPlayerCareerHub } from './PlayerCareerUI.js';
 import { loadPlayerCareer } from '../career/CareerSave.js';
+import { evaluateNarrativeTrigger } from '../career/NarrativeSystem.js';
+import { playCinematic } from './CinematicEngine.js';
 import {
   ARCADE_MODES, MUTATORS, getArcadeMode, BALLS, getBallDef, SHOP_THEMES,
   SKILL_NODES, STREAK_REWARDS, PACKS, RARITY_LABEL, CARDS_CATALOG,
@@ -2329,7 +2331,13 @@ export class UI {
         g.cleanupMatchOnly();
         g.mode = 'menu';
         g.buildMenuScene();
-        this.playerCareerHub('resumen', note);
+        const pc = loadPlayerCareer();
+        const postEv = pc ? evaluateNarrativeTrigger(pc, 'post', {}) : null;
+        if (pc && postEv) {
+          playCinematic(this, pc, postEv, {}, () => this.playerCareerHub('resumen', note));
+        } else {
+          this.playerCareerHub('resumen', note);
+        }
       },
       careerHub: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.careerHub(); },
       cup: () => { g.cleanupMatchOnly(); g.mode = 'menu'; g.buildMenuScene(); this.cup(); },

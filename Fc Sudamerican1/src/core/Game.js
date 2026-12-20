@@ -22,6 +22,8 @@ import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
 import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
 import { evaluateMatchPerformance } from '../career/ProgressionSystem.js';
+import { recordMatchNarrative } from '../career/NarrativeSystem.js';
+import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
 import {
   ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
@@ -1620,7 +1622,9 @@ export class Game {
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
             this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
-            advanceCareerWeek(pc);
+            recordMatchNarrative(pc, fx, perf, result);
+            updateEcosystemAfterMatch(pc, fx, perf, result);
+            advanceCareerWeek(pc, perf);
             savePlayerCareer(pc);
           }
           this.activePlayerCareer = null;

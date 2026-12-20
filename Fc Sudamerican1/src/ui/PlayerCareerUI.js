@@ -22,6 +22,25 @@ import {
   exportCareerJSON, importCareerJSON, getNextFixture, simulateNextFixture,
   startNextPlayerSeason,
 } from '../career/CareerSave.js';
+import {
+  NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
+  popPendingMilestone, retirePlayerCareer, isClassicMatch,
+} from '../career/NarrativeSystem.js';
+import { playCinematic, renderLegacyScreen } from './CinematicEngine.js';
+import {
+  LIFESTYLE_ITEMS, SPONSOR_DEALS, AGENT_TIERS,
+  ensureOffPitchState, getOffPitchBonuses, buyLifestyleItem,
+  signSponsorDeal, setAgentTier, negotiateGoalBonus,
+} from '../career/OffPitchSystem.js';
+import {
+  SKILL_ARCHETYPES, ensureSkillTreeState, unlockSkillNode, changeTacticalRole,
+} from '../career/SkillTree.js';
+import {
+  ensureEcosystemState, getSquadStatusLabel, getLeagueLeaderboards,
+} from '../career/LeagueEcosystem.js';
+import {
+  ensureNationalTeamState, playNationalFixture,
+} from '../career/NationalTeam.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -328,19 +347,35 @@ export function renderPlayerCreator(ui, editingCareer = null) {
   });
 }
 
-/** Hub principal del Modo Carrera de Jugador. */
-export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
+export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMilestone = false) {
   const g = ui.game;
   const career = loadPlayerCareer();
   if (!career) {
     renderPlayerCreator(ui, null);
     return;
   }
+  const nar = ensureNarrativeState(career);
+  if (nar.retired && nar.legacy) {
+    renderLegacyScreen(ui, career, () => {
+      deletePlayerCareer();
+      renderPlayerCreator(ui, null);
+    }, () => ui.main());
+    return;
+  }
+  if (!skipMilestone) {
+    const ms = popPendingMilestone(career);
+    if (ms) {
+      savePlayerCareer(career);
+      playCinematic(ui, career, ms.event, ms.extra, () => renderPlayerCareerHub(ui, tab, notice, false));
+      return;
+    }
+  }
   const p = career.player;
   const club = getTeam(career.clubId) || TEAMS[0];
   const nextFx = getNextFixture(career);
   const xpPct = Math.round((p.xp / Math.max(1, p.xpNeed)) * 100);
   const seasonDone = !nextFx;
+  const nextIsClassic = nextFx ? isClassicMatch(career.clubId, nextFx.opponentId) : false;
 
   let bodyHtml = '';
 
@@ -373,7 +408,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
           ${nextFx ? `
             <div class="pc-next-match">
               <div>
-                <strong>${esc(nextFx.label)}</strong>
+                <strong>${esc(nextFx.label)}${nextIsClassic ? ' · 🔥 CLÁSICO' : ''}</strong>
                 <p>${nextFx.home ? 'LOCAL' : 'VISITA'} vs <b>${esc(nextFx.opponentName)}</b> (${nextFx.opponentOvr})</p>
               </div>
               <div class="pc-next-btns">
@@ -541,6 +576,275 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
         </section>
       </div>
     `;
+  } else if (tab === 'historia') {
+    const riv = nar.rival;
+    bodyHtml = `
+      <div class="pc-grid2 pc-hub-cols">
+        <section class="pc-card">
+          <h3>MEDIDORES DE CARRERA Y REPUTACIÓN</h3>
+          <div class="pc-status-bars">
+            ${NARRATIVE_METERS.map((m) => `
+              <div class="pc-sbar">
+                <span>${esc(m.label)}</span>
+                <i style="width:${nar.meters[m.key] ?? 50}%;background:${m.color}"></i>
+                <b>${nar.meters[m.key] ?? 50}%</b>
+              </div>
+            `).join('')}
+          </div>
+          <h4>🔥 RIVALIDAD ACTIVA</h4>
+          <div class="pc-next-match">
+            <strong>${esc(riv.name)} (${esc(riv.clubName)})</strong>
+            <p>Intensidad: <b>${riv.intensity}%</b> · Duelos: <b>${riv.duelsWon}G - ${riv.duelsLost}P</b></p>
+            <div class="pc-next-btns">
+              <button class="btn go" data-act="triggerInterview">RUEDA DE PRENSA ▶</button>
+              <button class="btn" data-act="triggerRivalry">CAREO CON RIVAL</button>
+            </div>
+          </div>
+          <h4>OBJETIVOS DE RIVALIDAD Y EXTRA</h4>
+          <div class="pc-objs">
+            ${nar.bonusObjectives.length ? nar.bonusObjectives.map((bo) => `
+              <div class="pc-obj${bo.done ? ' done' : ''}">
+                <span>${bo.done ? '✓' : '🎯'} ${esc(bo.label)}</span>
+                <b>+${bo.rewardSp} PTS</b>
+              </div>
+            `).join('') : `<p class="pc-muted">Responde con carácter en clásicos o duelos directos para desbloquear objetivos extra.</p>`}
+          </div>
+        </section>
+        <section class="pc-card">
+          <h3>DIARIO, PREMIOS Y LEGADO</h3>
+          <div class="pc-mini-stats">
+            <span>RACHA V <b>${nar.winStreak || 0}</b></span>
+            <span>TROFEOS <b>${nar.trophies.length}</b></span>
+            <span>PREMIOS <b>${nar.awards.length}</b></span>
+          </div>
+          <div class="pc-cal-list">
+            ${nar.journal.length ? nar.journal.map((j) => `
+              <div class="pc-cal-row">
+                <span>T${j.season}·S${j.week} · <b>${esc(j.title)}</b></span>
+                <b>${esc(j.tone)}</b>
+              </div>
+            `).join('') : `<p class="pc-muted">Aún no hay entrevistas ni eventos registrados.</p>`}
+          </div>
+          <h4>CIERRE DE CARRERA</h4>
+          <div class="pc-next-btns">
+            <button class="btn warn" data-act="retirePlayer">RETIRAR JUGADOR Y VER LEGADO</button>
+          </div>
+        </section>
+      </div>
+    `;
+  } else if (tab === 'vida') {
+    const op = ensureOffPitchState(career);
+    const bon = getOffPitchBonuses(career);
+    const fame = nar.meters?.fame ?? 0;
+    bodyHtml = `
+      <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.55)), url('${PLAYER_CAREER_ASSETS.lockerBanner}')">
+        <div class="pc-banner-left">
+          <div>
+            <h2>VIDA FUERA DE CANCHA Y AGENTE</h2>
+            <p>Invierte tu salario en recuperación, imagen, patrocinadores y negociación de contrato.</p>
+          </div>
+        </div>
+        <div class="pc-banner-kpis">
+          <div><b>$${op.balanceK.toFixed(1)}k</b><span>SALDO</span></div>
+          <div><b>${fame}%</b><span>FAMA</span></div>
+          <div><b>+${bon.fitnessPerWeek}</b><span>ENERGÍA/S</span></div>
+          <div><b>+${bon.xpBonusPct}%</b><span>XP BONUS</span></div>
+        </div>
+      </div>
+      <div class="pc-grid2 pc-hub-cols">
+        <section class="pc-card">
+          <h3>ESTILO DE VIDA Y MEJORAS</h3>
+          <div class="pc-cal-list lf-list">
+            ${LIFESTYLE_ITEMS.map((it) => {
+              const owned = op.ownedLifestyle.includes(it.id);
+              const afford = op.balanceK >= it.costK;
+              return `
+                <div class="lf-row${owned ? ' owned' : ''}">
+                  <div>
+                    <strong>${esc(it.name)} <span>${esc(it.category)}</span></strong>
+                    <p>${esc(it.desc)}</p>
+                  </div>
+                  ${owned
+                    ? `<b class="eco-badge ok">ACTIVO</b>`
+                    : `<button class="btn${afford ? ' go' : ''}" data-act="buyLifestyle" data-arg="${it.id}" ${afford ? '' : 'disabled'}>$${it.costK}k</button>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+        <section class="pc-card">
+          <h3>PATROCINADORES (FAMA ${fame}%)</h3>
+          <div class="pc-cal-list lf-list">
+            ${SPONSOR_DEALS.map((d) => {
+              const active = op.activeSponsors.includes(d.id);
+              const locked = fame < d.minFame;
+              return `
+                <div class="lf-row${active ? ' owned' : ''}">
+                  <div>
+                    <strong>${esc(d.brand)} <span>+$${d.weeklyK}k/sem</span></strong>
+                    <p>${esc(d.desc)} · Req. Fama ${d.minFame}%</p>
+                  </div>
+                  ${active
+                    ? `<b class="eco-badge ok">FIRMADO</b>`
+                    : `<button class="btn${!locked ? ' go' : ''}" data-act="signSponsor" data-arg="${d.id}" ${locked ? 'disabled' : ''}>${locked ? `FAMA ${d.minFame}` : 'FIRMAR'}</button>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <h4>GESTIÓN DE AGENTE · BONO POR GOL $${op.goalBonusK}k</h4>
+          <div class="pc-chips">
+            ${AGENT_TIERS.map((t) => `
+              <button class="pc-chip${op.agentTier === t.id ? ' on' : ''}" data-act="setAgent" data-arg="${t.id}" ${op.agentTier === t.id ? 'disabled' : ''}>
+                ${esc(t.name)}${t.hireCostK ? ` ($${t.hireCostK}k)` : ''}
+              </button>
+            `).join('')}
+          </div>
+          <div class="pc-next-btns">
+            <button class="btn" data-act="negGoalBonus">NEGOCIAR BONO POR GOL</button>
+          </div>
+        </section>
+      </div>
+    `;
+  } else if (tab === 'habilidades') {
+    const st = ensureSkillTreeState(career);
+    const roles = ROLE_STYLE_MAP[p.pos] || ROLE_STYLE_MAP.CAM;
+    bodyHtml = `
+      <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.48)), url('${PLAYER_CAREER_ASSETS.trainingBanner}')">
+        <div class="pc-banner-left">
+          <div>
+            <h2>ÁRBOL DE HABILIDADES Y ARQUETIPOS</h2>
+            <p>Desbloquea rasgos únicos con tus puntos de mejora · Rol actual: <b>${esc(p.roleStyle || roles[0])}</b></p>
+          </div>
+        </div>
+        <div class="pc-banner-kpis">
+          <div><b>${p.skillPoints}</b><span>PTS MEJORA</span></div>
+          <div><b>${st.traits.length}</b><span>RASGOS</span></div>
+          <div><b>${p.ovr}</b><span>MEDIA</span></div>
+        </div>
+      </div>
+      <section class="pc-card">
+        <h3>RASGOS ACTIVOS Y ROL TÁCTICO (${p.pos})</h3>
+        <div class="pc-chips">
+          ${roles.map((r) => `<button class="pc-chip${p.roleStyle === r ? ' on' : ''}" data-act="setRole" data-arg="${esc(r)}">${esc(r)}</button>`).join('')}
+        </div>
+        <div class="pc-chips eco-traits">
+          ${st.traits.length
+            ? st.traits.map((tr) => `<span class="eco-badge ok">★ ${esc(tr)}</span>`).join('')
+            : `<p class="pc-muted">Aún no desbloqueas rasgos especiales. Elige un nodo abajo.</p>`}
+        </div>
+      </section>
+      <div class="st-grid">
+        ${SKILL_ARCHETYPES.map((arch) => `
+          <section class="pc-card st-arch" style="border-top:3px solid ${arch.color}">
+            <h3 style="color:${arch.color}">${esc(arch.name)}</h3>
+            <p class="pc-muted">${esc(arch.desc)}</p>
+            <div class="st-nodes">
+              ${arch.nodes.map((node) => {
+                const done = st.unlocked.includes(node.id);
+                const reqOk = !node.req || st.unlocked.includes(node.req);
+                const canBuy = !done && reqOk && p.skillPoints >= node.cost;
+                const bonusTxt = Object.entries(node.attrs || {}).map(([k, v]) => `+${v} ${ATTR_LABELS[k] || k}`).join(', ');
+                return `
+                  <div class="st-node${done ? ' done' : reqOk ? '' : ' locked'}">
+                    <div>
+                      <strong>${esc(node.name)}</strong>
+                      <p>${esc(bonusTxt)} · Rasgo: <b>${esc(node.trait)}</b></p>
+                    </div>
+                    ${done
+                      ? `<b class="eco-badge ok">✓</b>`
+                      : `<button class="btn${canBuy ? ' go' : ''}" data-act="unlockSkill" data-arg="${node.id}" ${canBuy ? '' : 'disabled'}>${node.cost} PTS</button>`}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `).join('')}
+      </div>
+    `;
+  } else if (tab === 'liga') {
+    const eco = ensureEcosystemState(career);
+    const nt = ensureNationalTeamState(career);
+    const boards = getLeagueLeaderboards(career);
+    const rec = eco.records;
+    bodyHtml = `
+      <div class="pc-grid2 pc-hub-cols">
+        <section class="pc-card">
+          <h3>CLUB, TITULARIDAD Y SELECCIÓN</h3>
+          <div class="nt-card">
+            <div>
+              <strong>Estatus en ${esc(club.short)}</strong>
+              <p><span class="eco-badge status-${eco.squadStatus}">${esc(getSquadStatusLabel(eco.squadStatus))}</span></p>
+            </div>
+            <div>
+              <strong>Selección de ${esc(nt.country)}</strong>
+              <p>${nt.caps} PJ · ${nt.goals}G ${nt.assists}A · ${nt.trophies.length} 🏆</p>
+            </div>
+          </div>
+          ${nt.pendingEvent ? `
+            <div class="pc-next-match">
+              <div>
+                <strong>🌎 ¡CONVOCATORIA! ${esc(nt.pendingEvent.label)}</strong>
+                <p>${esc(nt.country)} vs <b>${esc(nt.pendingEvent.opponent)}</b> · +${nt.pendingEvent.xp} XP</p>
+              </div>
+              <button class="btn go" data-act="playNational">JUGAR PARTIDO ▶</button>
+            </div>
+          ` : `<p class="pc-muted">${nt.calledUp ? 'Próxima convocatoria disponible en la fecha FIFA.' : 'Sube tu media (70+) y forma (66+) para recibir el llamado.'}</p>`}
+          <h4>QUÍMICA CON COMPAÑEROS</h4>
+          <div class="pc-status-bars">
+            ${(eco.teammates || []).map((tm) => `
+              <div class="pc-sbar"><span>${esc(tm.name)} (${esc(tm.pos)})</span><i style="width:${tm.bond}%;background:#38bdf8"></i><b>${tm.bond}%</b></div>
+            `).join('')}
+          </div>
+          <h4>RÉCORDS PERSONALES</h4>
+          <div class="pc-mini-stats">
+            <span>TÍTULOS <b>${rec.titles}</b></span>
+            <span>MVP <b>${rec.mvpAwards}</b></span>
+            <span>BOTA ORO <b>${rec.goldenBoots}</b></span>
+            <span>BALÓN ORO <b>${rec.goldenBalls}</b></span>
+            <span>HAT-TRICKS <b>${rec.hatTricks}</b></span>
+            <span>RÉC. GOLES <b>${rec.bestSeasonGoals}</b></span>
+          </div>
+          <h4>HISTORIAL POR TEMPORADA</h4>
+          <div class="pc-cal-list">
+            ${(career.history || []).length ? career.history.map((h) => `
+              <div class="pc-cal-row">
+                <span>T${h.season} · ${esc(h.clubName)} (Media ${h.ovrEnd})</span>
+                <b>${h.apps}PJ · ${h.goals}G ${h.assists}A · ★${h.avgRating || '-'}</b>
+              </div>
+            `).join('') : `<p class="pc-muted">Completa tu primera temporada para registrar estadísticas históricas.</p>`}
+          </div>
+        </section>
+        <section class="pc-card">
+          <h3>TABLA DE GOLEADORES</h3>
+          <div class="pc-cal-list">
+            ${boards.scorers.map((r, i) => `
+              <div class="lb-row${r.isSelf ? ' self' : ''}">
+                <span>${i + 1}. <b>${esc(r.name)}</b> (${esc(r.clubShort)})</span>
+                <b>${r.goals} G</b>
+              </div>
+            `).join('')}
+          </div>
+          <h4>TABLA DE ASISTENCIAS</h4>
+          <div class="pc-cal-list">
+            ${boards.assists.map((r, i) => `
+              <div class="lb-row${r.isSelf ? ' self' : ''}">
+                <span>${i + 1}. <b>${esc(r.name)}</b> (${esc(r.clubShort)})</span>
+                <b>${r.assists} A</b>
+              </div>
+            `).join('')}
+          </div>
+          <h4>PRENSA Y REDES SOCIALES</h4>
+          <div class="soc-list">
+            ${(eco.socialFeed || []).slice(0, 6).map((post) => `
+              <div class="soc-post">
+                <div><b>${esc(post.author)}</b> <span>S${post.week} · ❤ ${post.likes}</span></div>
+                <p>${esc(post.text)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      </div>
+    `;
   }
 
   ui.render('player-career', `
@@ -551,7 +855,11 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
     <div class="pc-tabs">
       <button class="pc-tab${tab === 'resumen' ? ' on' : ''}" data-act="tab" data-arg="resumen">RESUMEN Y CALENDARIO</button>
       <button class="pc-tab${tab === 'entrenamiento' ? ' on' : ''}" data-act="tab" data-arg="entrenamiento">ENTRENAMIENTO (${p.skillPoints})</button>
-      <button class="pc-tab${tab === 'mercado' ? ' on' : ''}" data-act="tab" data-arg="mercado">MERCADO Y CONTRATO (${career.offers.length})</button>
+      <button class="pc-tab${tab === 'habilidades' ? ' on' : ''}" data-act="tab" data-arg="habilidades">HABILIDADES</button>
+      <button class="pc-tab${tab === 'vida' ? ' on' : ''}" data-act="tab" data-arg="vida">VIDA Y AGENTE</button>
+      <button class="pc-tab${tab === 'liga' ? ' on' : ''}" data-act="tab" data-arg="liga">LIGA Y SELECCIÓN</button>
+      <button class="pc-tab${tab === 'historia' ? ' on' : ''}" data-act="tab" data-arg="historia">HISTORIA Y PRENSA</button>
+      <button class="pc-tab${tab === 'mercado' ? ' on' : ''}" data-act="tab" data-arg="mercado">MERCADO (${career.offers.length})</button>
       <button class="pc-tab" data-act="editPlayer">EDITAR JUGADOR</button>
       <button class="pc-tab" data-act="back">MENÚ PRINCIPAL</button>
     </div>
@@ -573,23 +881,32 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
     playMatch: () => {
       if (!nextFx || p.injuryWeeks > 0) return;
       stopDrillTimer(ui);
-      const baseHome = getTeam(career.clubId) || TEAMS[0];
-      const homeTeam = injectPlayerIntoTeam(baseHome, p);
-      const awayTeam = getTeam(nextFx.opponentId) || TEAMS[1];
-      const s = g.save.settings;
-      g.activePlayerCareer = { fxWeek: nextFx.week, home: nextFx.home, clubId: career.clubId };
-      g.audio.ui('ok');
-      g.startMatch({
-        home: nextFx.home ? homeTeam : awayTeam,
-        away: nextFx.home ? awayTeam : homeTeam,
-        userSide: nextFx.home ? 0 : 1,
-        difficulty: s.difficulty,
-        halfMinutes: s.halfMinutes,
-        stadiumWeather: s.stadiumWeather || 'soleado',
-        turfCondition: s.turfCondition || 'auto',
-        ballStyle: g.save.data?.meta?.equippedBall || 'clasico',
-        playerCareerMode: true,
-      });
+      const launch = () => {
+        const freshCareer = loadPlayerCareer() || career;
+        const baseHome = getTeam(freshCareer.clubId) || TEAMS[0];
+        const homeTeam = injectPlayerIntoTeam(baseHome, freshCareer.player);
+        const awayTeam = getTeam(nextFx.opponentId) || TEAMS[1];
+        const s = g.save.settings;
+        g.activePlayerCareer = { fxWeek: nextFx.week, home: nextFx.home, clubId: freshCareer.clubId };
+        g.audio.ui('ok');
+        g.startMatch({
+          home: nextFx.home ? homeTeam : awayTeam,
+          away: nextFx.home ? awayTeam : homeTeam,
+          userSide: nextFx.home ? 0 : 1,
+          difficulty: s.difficulty,
+          halfMinutes: s.halfMinutes,
+          stadiumWeather: s.stadiumWeather || 'soleado',
+          turfCondition: s.turfCondition || 'auto',
+          ballStyle: g.save.data?.meta?.equippedBall || 'clasico',
+          playerCareerMode: true,
+        });
+      };
+      const preEvent = evaluateNarrativeTrigger(career, 'pre', { fixture: nextFx, opponentId: nextFx.opponentId });
+      if (preEvent) {
+        playCinematic(ui, career, preEvent, { fixture: nextFx, opponentId: nextFx.opponentId }, launch);
+      } else {
+        launch();
+      }
     },
     simMatch: () => {
       const res = simulateNextFixture(career);
@@ -598,7 +915,34 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
       const rTxt = res.perf.rating
         ? `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} · ★${res.perf.rating} · +${res.perf.xpGain} XP${res.perf.injury ? ` · 🚑 ${res.perf.injury.name}` : ''}`
         : `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} (baja por lesión)`;
-      renderPlayerCareerHub(ui, 'resumen', rTxt);
+      const postEvent = res.perf.rating
+        ? evaluateNarrativeTrigger(career, 'post', { opponentId: res.fx.opponentId, calificacion: res.perf.rating })
+        : null;
+      if (postEvent) {
+        playCinematic(ui, career, postEvent, { opponentId: res.fx.opponentId, calificacion: res.perf.rating }, () => {
+          renderPlayerCareerHub(ui, 'resumen', rTxt);
+        });
+      } else {
+        renderPlayerCareerHub(ui, 'resumen', rTxt);
+      }
+    },
+    triggerInterview: () => {
+      const ev = evaluateNarrativeTrigger(career, 'post', { calificacion: Math.max(8.0, nar.lastRating || 8.0) })
+        || evaluateNarrativeTrigger(career, 'pre', { forceAmbient: true });
+      if (ev) playCinematic(ui, career, ev, {}, () => renderPlayerCareerHub(ui, 'historia', 'Declaraciones registradas.', true));
+    },
+    triggerRivalry: () => {
+      const ev = evaluateNarrativeTrigger(career, 'pre', { rivalidad: true, opponentId: nar.rival.clubId });
+      if (ev) playCinematic(ui, career, ev, { opponentId: nar.rival.clubId }, () => renderPlayerCareerHub(ui, 'historia', '¡Tensión al máximo con tu rival!', true));
+    },
+    retirePlayer: () => {
+      retirePlayerCareer(career);
+      savePlayerCareer(career);
+      g.audio.ui('ok');
+      renderLegacyScreen(ui, career, () => {
+        deletePlayerCareer();
+        renderPlayerCreator(ui, null);
+      }, () => renderPlayerCareerHub(ui, 'historia', '', true));
     },
     nextSeason: () => {
       startNextPlayerSeason(career);
@@ -695,6 +1039,48 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '') {
       const r = rejectMarketOffer(career, id);
       savePlayerCareer(career);
       renderPlayerCareerHub(ui, 'mercado', r.msg);
+    },
+    buyLifestyle: (id) => {
+      const r = buyLifestyleItem(career, id);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'vida', r.msg, true);
+    },
+    signSponsor: (id) => {
+      const r = signSponsorDeal(career, id);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'vida', r.msg, true);
+    },
+    setAgent: (id) => {
+      const r = setAgentTier(career, id);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'vida', r.msg, true);
+    },
+    negGoalBonus: () => {
+      const r = negotiateGoalBonus(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'vida', r.msg, true);
+    },
+    unlockSkill: (id) => {
+      const r = unlockSkillNode(career, id);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'habilidades', r.msg, true);
+    },
+    setRole: (roleName) => {
+      const r = changeTacticalRole(career, roleName);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'habilidades', r.msg, true);
+    },
+    playNational: () => {
+      const r = playNationalFixture(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'liga', r.msg, true);
     },
     exportJson: () => {
       try {
