@@ -2234,6 +2234,10 @@ kbd {
 .sb-crest-svg { width: 1.15em; height: 1.15em; display: block; color: #f8fafc; filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)); }
 .banner-ico { display: inline-flex; align-items: center; justify-content: center; margin-bottom: 0.14em; font-style: normal; }
 .banner-ico .b-ico { width: 1.75em; height: 1.75em; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45)); }
+.hud-micro-svg { display: inline-block; vertical-align: -0.18em; margin-right: 0.34em; flex-shrink: 0; filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.25)); }
+.replay b, .so-head b { display: inline-flex; align-items: center; gap: 0.18em; }
+.shot-pill { display: inline-flex; align-items: center; gap: 0.2em; }
+
 
 
 

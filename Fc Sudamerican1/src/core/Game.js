@@ -644,14 +644,19 @@ export class Game {
         break;
       case 'netImpact':
         this.view.triggerNetImpact(d.x, d.y, d.z, d.vx, d.vy, d.vz);
+        if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(d.x ?? m.ball.x, Math.max(0.85, d.y ?? m.ball.y), d.z ?? m.ball.z, 4.4);
         break;
       case 'net':
         a.net();
         this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
+        if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(0.95, m.ball.y), m.ball.z, 5.1);
         break;
       case 'post':
         a.post(d.speed);
         this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
+        if (this.view.spawnPostClangSpark && d.speed > 5) {
+          this.view.spawnPostClangSpark(m.ball.x, Math.max(0.6, m.ball.y), m.ball.z, d.speed > 12 ? 4.2 : 3.0);
+        }
         if (d.speed > 6) {
           a.ooh(0.9);
           this.view.excite(0.5, 0.5, 0.6);
@@ -659,7 +664,10 @@ export class Game {
           if (d.speed > 10) hud.toast(d.bar ? '¡AL LARGUERO!' : '¡AL PALO!', 'warn', 1.7);
         }
         break;
-      case 'whistle': a.whistle(d.kind); break;
+      case 'whistle':
+        a.whistle(d.kind);
+        if (this.view.spawnWhistleWave) this.view.spawnWhistleWave(m.ball.x, m.ball.z, d.kind === 'long' ? 11.5 : 8.5);
+        break;
       case 'tackleStart': a.tackle(d.slide); break;
       case 'shoulder': a.shoulderBump(); break;
       case 'trap': a.trap(); break;
@@ -700,6 +708,7 @@ export class Game {
         if (this.view && this.view.spawnGkSaveBurst && m && m.ball) {
           this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.85, m.ball.y), m.ball.z, 3.2, 0.5, [1.0, 0.94, 0.45]);
         }
+        if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 2.2);
         this.view.excite(0.45, 0.45, 0.65);
         this.view.director.shake(0.24, 0.2);
         hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
@@ -714,6 +723,8 @@ export class Game {
         if (mine && !d.own) this.unlockAch('first_goal');
         if (m.shotsLog.length) m.shotsLog[m.shotsLog.length - 1].goal = true;
         this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
+        if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(1.2, m.ball.y), m.ball.z, 6.2);
+        if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 3.2);
         if (this.view.spawnGoalFlare) {
           this.view.spawnGoalFlare(m.ball.x, 3.2, m.ball.z, 9.2);
           this.view.spawnGoalFlare(m.ball.x * 0.92, 4.4, m.ball.z + 2.8, 7.2, [0.55, 1.0, 0.85]);
@@ -806,7 +817,8 @@ export class Game {
         hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.playerName, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
         break;
       case 'offside':
-        hud.banner('FUERA DE JUEGO', d.playerShort, 1.8);
+        if (this.view.spawnOffsideBeam) this.view.spawnOffsideBeam(d.x ?? m.ball.x, m.ball.z);
+        hud.banner('FUERA DE JUEGO', d.playerShort, 1.8, 'offside');
         break;
       case 'setPiece': {
         this.cut();
@@ -847,14 +859,14 @@ export class Game {
       case 'halfTime': {
         const mySide = this.networkMode === 'guest' ? 1 : 0;
         if (d.half === 1 && m.teams[mySide].score < m.teams[1 - mySide].score) this.halftimeBehind = true;
-        hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5);
+        hud.banner(d.extraTime ? 'PRÓRROGA' : 'DESCANSO', '', 2.5, 'whistle');
         this.later(2.0, () => { if (this.match === m) { this.audio.music('select'); this.hud.setVisible(false); this.ui.halfTime(); } });
         break;
       }
       case 'fullTime': {
         this.onlineMvp = d.mvp || null;
         if (d.shootout) m.shootoutWinner = d.winnerSide !== null ? m.teams[d.winnerSide] : null;
-        hud.banner('FINAL DEL PARTIDO', '', 3);
+        hud.banner('FINAL DEL PARTIDO', '', 3, 'trophy');
         a.cheer(0.7, 5);
         this.view.excite(0.8, 0.5, 6);
         const mySide = this.networkMode === 'guest' ? 1 : 0;
@@ -1052,14 +1064,21 @@ export class Game {
       a.bounce(d.v);
       this.view.triggerBounce(d.x ?? m.ball.x, d.z ?? m.ball.z, d.v);
     });
-    m.on('netImpact', (d) => this.view.triggerNetImpact(d.x, d.y, d.z, d.vx, d.vy, d.vz));
+    m.on('netImpact', (d) => {
+      this.view.triggerNetImpact(d.x, d.y, d.z, d.vx, d.vy, d.vz);
+      if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(d.x ?? m.ball.x, Math.max(0.85, d.y ?? m.ball.y), d.z ?? m.ball.z, 4.4);
+    });
     m.on('net', (d) => {
       a.net();
       this.view.triggerNetRipple(m.ball.x, d.speed || 18, m.ball.z);
+      if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(0.95, m.ball.y), m.ball.z, 5.1);
     });
     m.on('post', (d) => {
       a.post(d.speed);
       this.view.triggerPostHit(m.ball.x, m.ball.y, m.ball.z, d.speed || 14);
+      if (this.view.spawnPostClangSpark && d.speed > 5) {
+        this.view.spawnPostClangSpark(m.ball.x, Math.max(0.6, m.ball.y), m.ball.z, d.speed > 12 ? 4.2 : 3.0);
+      }
       if (d.speed > 6) {
         a.ooh(0.9);
         this.view.excite(0.5, 0.5, 0.6);
@@ -1070,7 +1089,10 @@ export class Game {
         }
       }
     });
-    m.on('whistle', (d) => a.whistle(d.kind));
+    m.on('whistle', (d) => {
+      a.whistle(d.kind);
+      if (this.view.spawnWhistleWave) this.view.spawnWhistleWave(m.ball.x, m.ball.z, d.kind === 'long' ? 11.5 : 8.5);
+    });
     m.on('tackleStart', (d) => a.tackle(d.slide));
     m.on('tackle', (d) => { if (d.shoulder) a.shoulderBump(); });
     m.on('trap', () => a.trap());
@@ -1116,6 +1138,7 @@ export class Game {
       if (this.view && this.view.spawnGkSaveBurst) {
         this.view.spawnGkSaveBurst(m.ball.x, Math.max(0.85, m.ball.y), m.ball.z, 3.2, 0.5, [1.0, 0.94, 0.45]);
       }
+      if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 2.2);
       this.view.excite(0.45, 0.45, 0.65);
       this.view.director.shake(0.24, 0.2);
       hud.toast('¡SALVADA EN LA LÍNEA!', 'adv', 2.2);
@@ -1128,6 +1151,8 @@ export class Game {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
+      if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(1.2, m.ball.y), m.ball.z, 6.2);
+      if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 3.2);
       this.view.launchFireworks(m.ball.x, m.ball.z, [d.team.kit.shirt, d.team.kit.accent || '#fbbf24', '#38bdf8']);
       if (this.view.spawnGoalFlare) {
         this.view.spawnGoalFlare(m.ball.x, 3.2, m.ball.z, 9.2);
@@ -1258,6 +1283,10 @@ export class Game {
     });
     m.on('powerupPickup', (d) => {
       a.powerupPickup(d.kind);
+      if (this.view.spawnStaminaRing && d.player) {
+        const col = d.kind === 'cannon' ? [1.0, 0.56, 0.25] : d.kind === 'magnet' ? [0.45, 0.82, 1.0] : d.kind === 'shield' ? [1.0, 0.88, 0.35] : [0.28, 1.0, 0.82];
+        this.view.spawnStaminaRing(d.player.x, d.player.z, 3.5, col);
+      }
       const names = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
       const label = names[d.kind] || d.kind;
       hud.toast(`${label} · ${d.player.data.short}`, 'adv', 2.2);
@@ -1271,6 +1300,9 @@ export class Game {
     });
     m.on('onFire', (d) => {
       a.onFireIgnite();
+      if (this.view.spawnStaminaRing && d.player) {
+        this.view.spawnStaminaRing(d.player.x, d.player.z, 3.8, [1.0, 0.72, 0.28]);
+      }
       hud.toast(`🔥 ${d.player.data.short} EN RACHA`, 'warn', 2.4);
       this.speakCommentary(`¡Atención! ¡${d.player.data.short} está encendido, en racha imparable!`, 'hot');
     });
@@ -1353,7 +1385,10 @@ export class Game {
       hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
       this.speakCommentary(d.card === 'yellow' ? `Amarilla para ${d.player.data.short}.` : `¡Tarjeta roja directa para ${d.player.data.short}!`, 'warn', true);
     });
-    m.on('offside', (d) => hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8));
+    m.on('offside', (d) => {
+      if (this.view.spawnOffsideBeam && d.player) this.view.spawnOffsideBeam(d.player.x, d.player.z);
+      hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8, 'offside');
+    });
     m.on('varCheck', (d) => {
       a.whistle('short');
       if (this.view && this.view.spawnCardFlash) this.view.spawnCardFlash(m.ball.x, 2.4, m.ball.z, 4.2, [0.32, 0.84, 1.0]);
@@ -1922,6 +1957,8 @@ export class Game {
         ballScale: m.ball ? (m.ball.radiusScale || 1) : 1,
         topBinsActive: !!(m.freekickMode || m.state === STATE.FREE_KICK),
         goalCeleb: m.state === STATE.GOAL,
+        isKickoff: m.state === STATE.KICKOFF,
+        isIntro: m.state === STATE.INTRO,
         spray: this.buildSprayOverlay(m),
       };
       const buildOverlay = (p, user, inp, isP2) => {
@@ -2049,6 +2086,9 @@ export class Game {
         controlled: -1,
         controlled2: -1,
         trailGold: this.trailGoldT > 0,
+        goalCeleb: m.state === STATE.GOAL,
+        isKickoff: m.state === STATE.KICKOFF,
+        isIntro: m.state === STATE.INTRO,
         spray: this.buildSprayOverlay(m),
       };
       if (m.state !== STATE.GOAL && m.state !== STATE.INTRO) {

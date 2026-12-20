@@ -181,4 +181,164 @@ export const EVENT_ICON_SVGS = {
   adv: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#22c55e" fill-opacity="0.24" stroke="#4ade80" stroke-width="1.8"/><path d="M8 12.4l2.7 2.8L16.3 9" fill="none" stroke="#dcfce7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   warn: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ef4444" fill-opacity="0.26" stroke="#f87171" stroke-width="1.8"/><path d="M9 9l6 6M15 9l-6 6" stroke="#fee2e2" stroke-width="2.2" stroke-linecap="round"/></svg>`,
   info: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 2.5z" fill="#fbbf24" fill-opacity="0.92"/></svg>`,
+  offside: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 21V4" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4l13 2-13 8z" fill="#ef4444" stroke="#fef08a" stroke-width="1.2" stroke-linejoin="round"/><path d="M6 9h10" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="2 2"/></svg>`,
+  whistle: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="9.5" cy="13.5" r="5.5" fill="#e2e8f0" fill-opacity="0.22" stroke="#f8fafc" stroke-width="1.9"/><path d="M13 9h7l-2 4h-3" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round"/><path d="M5 7 3.5 5.5M10 5V3M15 6l1.5-1.5" stroke="#fde047" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  trophy: `<svg class="b-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="#fbbf24" fill-opacity="0.32" stroke="#fde047" stroke-width="1.7"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8.5 20h7" stroke="#fde68a" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>`,
 };
+
+/** Asset nuevo #7: Tapete radial luminoso de concentración para el punto de penalti. */
+export function createPenaltyBoxStripeTexture() {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+
+  ctx.clearRect(0, 0, S, S);
+  const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, 122);
+  halo.addColorStop(0, 'rgba(255, 240, 175, 0.36)');
+  halo.addColorStop(0.5, 'rgba(255, 200, 75, 0.14)');
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 122, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anillo punteado de retransmisión
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(255, 232, 130, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 98, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Cuatro marcas cardinales de precisión
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 3.5;
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -116);
+    ctx.lineTo(0, -82);
+    ctx.stroke();
+  }
+
+  // Anillo interior fino
+  ctx.strokeStyle = 'rgba(94, 234, 212, 0.72)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  return c;
+}
+
+/** Asset nuevo #8: Haz láser lineal de tecnología de gol (Goal-Line Tech). */
+export function createGoalLineGlowTexture() {
+  const W = 512;
+  const H = 64;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const vGrad = ctx.createLinearGradient(0, 0, 0, H);
+  vGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  vGrad.addColorStop(0.35, 'rgba(52, 211, 153, 0.42)');
+  vGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.95)');
+  vGrad.addColorStop(0.65, 'rgba(52, 211, 153, 0.42)');
+  vGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Ticks luminosos de escaneo a lo largo de la línea
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  for (let x = 24; x < W; x += 32) {
+    ctx.fillRect(x, H * 0.25, 4, H * 0.5);
+  }
+
+  // Fundido suave en los bordes laterales
+  ctx.globalCompositeOperation = 'destination-in';
+  const hFade = ctx.createLinearGradient(0, 0, W, 0);
+  hFade.addColorStop(0, 'rgba(0,0,0,0)');
+  hFade.addColorStop(0.12, 'rgba(0,0,0,1)');
+  hFade.addColorStop(0.88, 'rgba(0,0,0,1)');
+  hFade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hFade;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+
+  return c;
+}
+
+/** Asset nuevo #9: Retícula táctica direccional con chevrones bajo el jugador activo. */
+export function createPlayerRingChevronTexture() {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Halo suave inferior
+  const g = ctx.createRadialGradient(0, 0, 62, 0, 0, 122);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.55, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, 122, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arcos segmentados de precisión (estilo broadcast profesional)
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const a0 = i * (Math.PI / 2) + 0.24;
+    const a1 = a0 + Math.PI / 2 - 0.48;
+    ctx.beginPath();
+    ctx.arc(0, 0, 86, a0, a1);
+    ctx.stroke();
+  }
+
+  // Anillo interior fino continuo
+  ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 66, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 4 micro-chevrones externos
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate(i * (Math.PI / 2));
+    ctx.beginPath();
+    ctx.moveTo(116, 0);
+    ctx.lineTo(100, -10);
+    ctx.lineTo(105, 0);
+    ctx.lineTo(100, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+  return c;
+}
+
+/** Asset nuevo #10: Pack de micro-iconos vectoriales SVG para repetición, tanda de penaltis y telemetría. */
+export const HUD_BROADCAST_SVGS = {
+  replay: `<svg class="hud-micro-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M4 4v4.7h4.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="#f87171"/></svg>`,
+  shootout: `<svg class="hud-micro-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 19V7h16v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="14" r="2.6" fill="#fde047"/></svg>`,
+  speed: `<svg class="hud-micro-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 15l4-5" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="15" r="1.8" fill="currentColor"/></svg>`,
+  goalBurst: `<svg class="hud-micro-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5l3.2 2.3-1.2 3.7H10l-1.2-3.7L12 7.5z" fill="#fde047"/></svg>`,
+};
+

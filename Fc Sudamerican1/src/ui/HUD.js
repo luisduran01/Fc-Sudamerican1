@@ -4,7 +4,7 @@
 import { PITCH } from '../core/Config.js';
 import { crestURL } from '../render/Crests.js';
 import { POS_LABEL } from '../data/TeamsData.js';
-import { SCOREBOARD_CREST_SVG, EVENT_ICON_SVGS } from '../render/FreeAssets.js';
+import { SCOREBOARD_CREST_SVG, EVENT_ICON_SVGS, HUD_BROADCAST_SVGS } from '../render/FreeAssets.js';
 
 const { HL, HW } = PITCH;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -56,7 +56,7 @@ export class HUD {
       </div>
       <div class="ticker" hidden><b>🎙️ EN VIVO</b><span></span></div>
       <div class="so-track" hidden>
-        <div class="so-head"><b>TANDA DE PENALTIS</b><span class="so-who"></span></div>
+        <div class="so-head"><b>${HUD_BROADCAST_SVGS.shootout}TANDA DE PENALTIS</b><span class="so-who"></span></div>
         <div class="so-rows">
           <div class="so-row h"><span class="so-n"></span><div class="so-dots"></div><b class="so-sc">0</b></div>
           <div class="so-row a"><span class="so-n"></span><div class="so-dots"></div><b class="so-sc">0</b></div>
@@ -85,7 +85,7 @@ export class HUD {
         </div>
       </div>
       <div class="replay" hidden>
-        <b>REPETICIÓN</b>
+        <b>${HUD_BROADCAST_SVGS.replay}REPETICIÓN</b>
         <em class="rep-meta"></em>
         <div class="rep-btns">
           <button type="button" data-rep="angle">C: ÁNGULO</button>
@@ -316,8 +316,9 @@ export class HUD {
     const e = this.el;
     const kmh = Math.round(speedKmh || 0);
     const xgTxt = Number(xg || 0).toFixed(2);
-    const extra = perfect ? ' · ¡TIRO PERFECTO!' : kind ? ` · ${kind}` : '';
-    e.shotPill.textContent = `${kmh} KM/H · xG ${xgTxt}${extra}`;
+    const extra = perfect ? ' · ¡TIRO PERFECTO!' : kind ? ` · ${esc(kind)}` : '';
+    const ico = perfect ? HUD_BROADCAST_SVGS.goalBurst : HUD_BROADCAST_SVGS.speed;
+    e.shotPill.innerHTML = `${ico}<span>${kmh} KM/H · xG ${xgTxt}${extra}</span>`;
     e.shotPill.className = 'shot-pill' + (perfect ? ' perfect' : '');
     e.shotPill.hidden = false;
     this.shotT = 2.7;

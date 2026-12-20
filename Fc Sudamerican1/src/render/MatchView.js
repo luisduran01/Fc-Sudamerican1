@@ -9,6 +9,9 @@ import {
   createCenterPitchCrestTexture,
   createSparkFlareTexture,
   createWeatherGlintTexture,
+  createPenaltyBoxStripeTexture,
+  createGoalLineGlowTexture,
+  createPlayerRingChevronTexture,
 } from './FreeAssets.js';
 import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
@@ -377,6 +380,127 @@ export class MatchView {
       mat: { map: glintTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
     });
 
+    // === 9 NUEVOS ASSETS GRATUITOS ADICIONALES (6 raster VFX + 3 procedurales) ===
+    // #N1 Onda hexagonal luminosa de impacto en la red
+    const netRippleTex = r.loadImageTexture('/src/assets/images/net_ripple_glow_1797738017128.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.netRippleCap = 6;
+    this.netRippleBatch = r.batch(this.billGeo, this.netRippleCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.netRippleBatch,
+      mat: { map: netRippleTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.netRipples = Array.from({ length: this.netRippleCap }, () => ({
+      life: 0, max: 0.72, x: 0, y: 1.3, z: 0, s0: 0.6, s1: 4.8, r: 0.45, g: 1, b: 0.72,
+    }));
+    this.netRippleHead = 0;
+
+    // #N2 Haz láser de fuera de juego estilo retransmisión
+    const offsideBeamTex = r.loadImageTexture('/src/assets/images/offside_flag_beam_1797738021504.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.offsideBeamCap = 3;
+    this.offsideBeamBatch = r.batch(this.quadGeo, this.offsideBeamCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.offsideBeamBatch,
+      mat: { map: offsideBeamTex, blend: 'add', unlit: true, noShadow: true, offset: true, doubleSided: true },
+    });
+    this.offsideBeams = Array.from({ length: this.offsideBeamCap }, () => ({
+      life: 0, max: 1.75, x: 0, y: 0.04, z: 0, width: 68,
+    }));
+    this.offsideBeamHead = 0;
+
+    // #N3 Halo dorado de saque inicial e intro en el círculo central
+    const kickoffHaloTex = r.loadImageTexture('/src/assets/images/kickoff_halo_ring_1797738021530.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.kickoffHaloBatch = r.batch(this.quadGeo, 2);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.kickoffHaloBatch,
+      mat: { map: kickoffHaloTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+
+    // #N4 Anillo de energía con chevrones para power-ups, racha e intercepciones
+    const staminaRingTex = r.loadImageTexture('/src/assets/images/stamina_pulse_ring_1797738022472.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.staminaRingCap = 10;
+    this.staminaRingBatch = r.batch(this.quadGeo, this.staminaRingCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.staminaRingBatch,
+      mat: { map: staminaRingTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+    this.staminaRings = Array.from({ length: this.staminaRingCap }, () => ({
+      life: 0, max: 0.68, x: 0, y: 0.045, z: 0, s0: 0.8, s1: 3.4, r: 0.35, g: 1, b: 0.88,
+    }));
+    this.staminaRingHead = 0;
+
+    // #N5 Chispas metálicas incandescentes al impactar palo o larguero
+    const postSparkTex = r.loadImageTexture('/src/assets/images/post_clang_spark_1797738022846.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.postSparkCap = 6;
+    this.postSparkBatch = r.batch(this.billGeo, this.postSparkCap);
+    this.scene.add({
+      geo: this.billGeo,
+      batch: this.postSparkBatch,
+      mat: { map: postSparkTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true },
+    });
+    this.postSparks = Array.from({ length: this.postSparkCap }, () => ({
+      life: 0, max: 0.56, x: 0, y: 1.5, z: 0, s0: 0.45, s1: 3.6, r: 1, g: 0.88, b: 0.62,
+    }));
+    this.postSparkHead = 0;
+
+    // #N6 Ondas acústicas expansivas del silbato arbitral
+    const whistleWaveTex = r.loadImageTexture('/src/assets/images/whistle_sound_wave_1797738023460.jpg', {
+      mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
+    });
+    this.whistleWaveCap = 6;
+    this.whistleWaveBatch = r.batch(this.quadGeo, this.whistleWaveCap);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.whistleWaveBatch,
+      mat: { map: whistleWaveTex, blend: 'add', unlit: true, noShadow: true, offset: true },
+    });
+    this.whistleWaves = Array.from({ length: this.whistleWaveCap }, () => ({
+      life: 0, max: 0.85, x: 0, y: 0.05, z: 0, s0: 0.9, s1: 9.5, r: 0.82, g: 0.95, b: 1,
+    }));
+    this.whistleWaveHead = 0;
+
+    // #N7 Tapete radial luminoso procedural para el punto de penalti
+    const penSpotMatTex = r.texture(createPenaltyBoxStripeTexture());
+    this.penSpotMatBatch = r.batch(this.quadGeo, 2);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.penSpotMatBatch,
+      mat: { map: penSpotMatTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
+    });
+
+    // #N8 Haz láser procedural de línea de gol (Goal-Line Tech)
+    const goalLineGlowTex = r.texture(createGoalLineGlowTexture());
+    this.goalLineGlowBatch = r.batch(this.quadGeo, 4);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.goalLineGlowBatch,
+      mat: { map: goalLineGlowTex, blend: 'add', unlit: true, noShadow: true, offset: true, doubleSided: true },
+    });
+    this.goalLineGlowT = 0;
+    this.goalLineGlowSide = 0;
+
+    // #N9 Retícula direccional con chevrones bajo el jugador activo
+    const activeRingTex = r.texture(createPlayerRingChevronTexture());
+    this.activeRingBatch = r.batch(this.quadGeo, 4);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.activeRingBatch,
+      mat: { map: activeRingTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
+    });
+
     this.prev = new Float32Array(FRAME_SIZE);
     this.cur = new Float32Array(FRAME_SIZE);
     this.f = new Float32Array(FRAME_SIZE);
@@ -617,6 +741,10 @@ export class MatchView {
     if (this.powerAuraBatch) this.powerAuraBatch.reset();
     if (this.centerCrestBatch) this.centerCrestBatch.reset();
     if (this.glintBatch) this.glintBatch.reset();
+    if (this.kickoffHaloBatch) this.kickoffHaloBatch.reset();
+    if (this.penSpotMatBatch) this.penSpotMatBatch.reset();
+    if (this.goalLineGlowBatch) this.goalLineGlowBatch.reset();
+    if (this.activeRingBatch) this.activeRingBatch.reset();
     this.bills.reset();
     this.puBatch.reset();
     const night = this.env.night;
@@ -894,9 +1022,16 @@ export class MatchView {
         const k = HEADER + idx * STRIDE;
         if (f[k + 6] < 0) return;
         const x = f[k], z = f[k + 2];
-        M.fromTranslation(T, x, 0.02, z);
-        M.scale(T, T, 1.5, 1, 1.5);
-        this.marks.push(T, color[0], color[1], color[2], 0.95, 0, 0, 0.25, 1);
+        if (this.activeRingBatch) {
+          M.fromTranslation(T, x, 0.022, z);
+          M.rotateY(T, T, time * 1.15);
+          M.scale(T, T, 1.88, 1, 1.88);
+          this.activeRingBatch.push(T, color[0], color[1], color[2], 0.92);
+        } else {
+          M.fromTranslation(T, x, 0.02, z);
+          M.scale(T, T, 1.5, 1, 1.5);
+          this.marks.push(T, color[0], color[1], color[2], 0.95, 0, 0, 0.25, 1);
+        }
         this.billboard(T, x, f[k + 1] + 2.25, z, 0.42);
         this.bills.push(T, color[0], color[1], color[2], 0.95, 0.75, 0, 0.25, 1);
       };
@@ -1299,6 +1434,63 @@ export class MatchView {
     s.r = color[0]; s.g = color[1]; s.b = color[2];
   }
 
+  spawnNetRippleGlow(x, y, z, scale = 4.6, color = [0.45, 1.0, 0.72]) {
+    if (!this.netRipples || this.qPreset?.id === 'ultrabaja') return;
+    const now = performance.now();
+    if (this._netRippleAt && now - this._netRippleAt < 220 && scale < 5.5) return;
+    this._netRippleAt = now;
+    const n = this.netRipples[this.netRippleHead];
+    this.netRippleHead = (this.netRippleHead + 1) % this.netRipples.length;
+    n.life = 0.72; n.max = 0.72;
+    n.x = x; n.y = Math.max(0.7, y); n.z = z;
+    n.s0 = scale * 0.16; n.s1 = scale;
+    n.r = color[0]; n.g = color[1]; n.b = color[2];
+  }
+
+  spawnOffsideBeam(x, z = 0) {
+    if (!this.offsideBeams || this.qPreset?.id === 'ultrabaja') return;
+    const b = this.offsideBeams[this.offsideBeamHead];
+    this.offsideBeamHead = (this.offsideBeamHead + 1) % this.offsideBeams.length;
+    b.life = 1.75; b.max = 1.75;
+    b.x = x; b.y = 0.04; b.z = z;
+    b.width = PITCH.HW * 2.05;
+  }
+
+  spawnStaminaRing(x, z, scale = 3.2, color = [0.35, 1.0, 0.88]) {
+    if (!this.staminaRings || this.qPreset?.id === 'ultrabaja') return;
+    const s = this.staminaRings[this.staminaRingHead];
+    this.staminaRingHead = (this.staminaRingHead + 1) % this.staminaRings.length;
+    s.life = 0.68; s.max = 0.68;
+    s.x = x; s.y = 0.045; s.z = z;
+    s.s0 = scale * 0.25; s.s1 = scale;
+    s.r = color[0]; s.g = color[1]; s.b = color[2];
+  }
+
+  spawnPostClangSpark(x, y, z, scale = 3.6, color = [1.0, 0.88, 0.62]) {
+    if (!this.postSparks || this.qPreset?.id === 'ultrabaja') return;
+    const p = this.postSparks[this.postSparkHead];
+    this.postSparkHead = (this.postSparkHead + 1) % this.postSparks.length;
+    p.life = 0.56; p.max = 0.56;
+    p.x = x; p.y = Math.max(0.45, y); p.z = z;
+    p.s0 = scale * 0.14; p.s1 = scale;
+    p.r = color[0]; p.g = color[1]; p.b = color[2];
+  }
+
+  spawnWhistleWave(x, z, scale = 9.0, color = [0.82, 0.95, 1.0]) {
+    if (!this.whistleWaves || this.qPreset?.id === 'ultrabaja') return;
+    const w = this.whistleWaves[this.whistleWaveHead];
+    this.whistleWaveHead = (this.whistleWaveHead + 1) % this.whistleWaves.length;
+    w.life = 0.85; w.max = 0.85;
+    w.x = x; w.y = 0.05; w.z = z;
+    w.s0 = 0.9; w.s1 = scale;
+    w.r = color[0]; w.g = color[1]; w.b = color[2];
+  }
+
+  triggerGoalLineGlow(side = 0, dur = 2.0) {
+    this.goalLineGlowSide = side;
+    this.goalLineGlowT = Math.max(this.goalLineGlowT || 0, dur);
+  }
+
   updatePolishFX(dt, time, bx, by, bz, bSpeed, overlay, night) {
     const step = dt && dt > 0 ? Math.min(dt, 0.05) : 0;
     const lowSpec = this.qPreset?.id === 'ultrabaja';
@@ -1433,6 +1625,131 @@ export class MatchView {
         const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.94;
         this.billboard(T, s.x, s.y + p * 0.45, s.z, sc);
         this.sparkBatch.push(T, s.r, s.g, s.b, a);
+      }
+    }
+
+    // === ACTUALIZACIÓN DE LOS 9 NUEVOS ASSETS ===
+    // #N3 Halo dorado de saque inicial e intro
+    if (!lowSpec && this.kickoffHaloBatch && (overlay.isKickoff || overlay.isIntro)) {
+      const pulse = 1 + Math.sin(time * 2.8) * 0.04;
+      M.fromTranslation(T, 0, 0.025, 0);
+      M.rotateY(T, T, time * 0.22);
+      M.scale(T, T, 11.2 * pulse, 1, 11.2 * pulse);
+      this.kickoffHaloBatch.push(T, 1.0, 0.92, 0.68, night ? 0.58 : 0.42);
+    }
+
+    // #N7 Tapete radial luminoso en el punto de penalti durante PENALTY/SHOOTOUT
+    if (this.penSpotMatBatch && overlay.penTarget) {
+      const px = (overlay.penTarget.x >= 0 ? 1 : -1) * (PITCH.HL - 11);
+      const pulse = 1 + Math.sin(time * 4.5) * 0.05;
+      M.fromTranslation(T, px, 0.024, 0);
+      M.rotateY(T, T, -time * 0.5);
+      M.scale(T, T, 3.8 * pulse, 1, 3.8 * pulse);
+      this.penSpotMatBatch.push(T, 1, 1, 1, 0.88);
+    }
+
+    // #N8 Haz láser de tecnología de gol (Goal-Line Tech)
+    if (this.goalLineGlowT > 0) this.goalLineGlowT = Math.max(0, this.goalLineGlowT - step);
+    if (!lowSpec && this.goalLineGlowBatch && (this.goalLineGlowT > 0 || overlay.goalCeleb || overlay.penTarget)) {
+      const alpha = this.goalLineGlowT > 0
+        ? clamp(this.goalLineGlowT * 0.7, 0.25, 0.88)
+        : overlay.goalCeleb ? 0.72 : 0.40;
+      const drawGoalLine = (gx) => {
+        M.fromTranslation(T, gx, 0.032, 0);
+        M.rotateY(T, T, Math.PI * 0.5);
+        M.scale(T, T, 8.6, 1, 0.95);
+        this.goalLineGlowBatch.push(T, 0.35, 1.0, 0.74, alpha);
+      };
+      if (this.goalLineGlowSide === 1) drawGoalLine(PITCH.HL - 0.05);
+      else if (this.goalLineGlowSide === -1) drawGoalLine(-PITCH.HL + 0.05);
+      else {
+        drawGoalLine(PITCH.HL - 0.05);
+        drawGoalLine(-PITCH.HL + 0.05);
+      }
+    }
+
+    // #N1 Ondas hexagonales en la red
+    if (this.netRippleBatch && this.netRipples) {
+      this.netRippleBatch.reset();
+      for (let i = 0; i < this.netRipples.length; i++) {
+        const n = this.netRipples[i];
+        if (n.life <= 0) continue;
+        if (step > 0) n.life -= step;
+        if (n.life <= 0) continue;
+        const p = 1 - n.life / n.max;
+        const sc = lerp(n.s0, n.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.88;
+        this.billboard(T, n.x, n.y, n.z, sc);
+        this.netRippleBatch.push(T, n.r, n.g, n.b, a);
+      }
+    }
+
+    // #N2 Haces láser de fuera de juego
+    if (this.offsideBeamBatch && this.offsideBeams) {
+      this.offsideBeamBatch.reset();
+      for (let i = 0; i < this.offsideBeams.length; i++) {
+        const b = this.offsideBeams[i];
+        if (b.life <= 0) continue;
+        if (step > 0) b.life -= step;
+        if (b.life <= 0) continue;
+        const p = 1 - b.life / b.max;
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.92;
+        M.fromTranslation(T, b.x, b.y, 0);
+        M.rotateY(T, T, Math.PI * 0.5);
+        M.scale(T, T, b.width, 1, 2.4);
+        this.offsideBeamBatch.push(T, 1.0, 0.36, 0.28, a);
+      }
+    }
+
+    // #N4 Anillos de energía con chevrones
+    if (this.staminaRingBatch && this.staminaRings) {
+      this.staminaRingBatch.reset();
+      for (let i = 0; i < this.staminaRings.length; i++) {
+        const s = this.staminaRings[i];
+        if (s.life <= 0) continue;
+        if (step > 0) s.life -= step;
+        if (s.life <= 0) continue;
+        const p = 1 - s.life / s.max;
+        const sc = lerp(s.s0, s.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.90;
+        M.fromTranslation(T, s.x, s.y, s.z);
+        M.rotateY(T, T, p * 2.2);
+        M.scale(T, T, sc, 1, sc);
+        this.staminaRingBatch.push(T, s.r, s.g, s.b, a);
+      }
+    }
+
+    // #N5 Chispas metálicas de palo/larguero
+    if (this.postSparkBatch && this.postSparks) {
+      this.postSparkBatch.reset();
+      for (let i = 0; i < this.postSparks.length; i++) {
+        const s = this.postSparks[i];
+        if (s.life <= 0) continue;
+        if (step > 0) s.life -= step;
+        if (s.life <= 0) continue;
+        const p = 1 - s.life / s.max;
+        const sc = lerp(s.s0, s.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.96;
+        this.billboard(T, s.x, s.y, s.z, sc);
+        this.postSparkBatch.push(T, s.r, s.g, s.b, a);
+      }
+    }
+
+    // #N6 Ondas acústicas del silbato
+    if (this.whistleWaveBatch && this.whistleWaves) {
+      this.whistleWaveBatch.reset();
+      for (let i = 0; i < this.whistleWaves.length; i++) {
+        const w = this.whistleWaves[i];
+        if (w.life <= 0) continue;
+        if (step > 0) w.life -= step;
+        if (w.life <= 0) continue;
+        const p = 1 - w.life / w.max;
+        const sc = lerp(w.s0, w.s1, 1 - (1 - p) * (1 - p));
+        const a = Math.sin((1 - p) * Math.PI * 0.5) * 0.72;
+        M.fromTranslation(T, w.x, w.y, w.z);
+        M.rotateY(T, T, p * 0.6);
+        M.scale(T, T, sc, 1, sc);
+        this.whistleWaveBatch.push(T, w.r, w.g, w.b, a);
       }
     }
   }
