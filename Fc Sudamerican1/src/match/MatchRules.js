@@ -8,7 +8,7 @@ import { predictGoalCross } from './Physics.js';
 import * as Act from './Actions.js';
 import { decide } from './PlayerAI.js';
 import { GESTURE } from './Referee.js';
-import { evaluateDissentYellowCard } from './MatchController.js';
+import { evaluateDissentYellowCard, evaluateVARReview, ensureRealismState } from './MatchController.js';
 import { computeTimeWastingBehavior } from './TacticalAI.js';
 import {
   solveFreeKickWallArr,
@@ -211,7 +211,9 @@ export class MatchRules {
       if (d.x * dir < victim.x * dir - 1) coverers++;
     }
     const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall && !info.handball;
-    const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > 4.2 && (info.behind || info.late);
+    const aiBias = m.ais?.[team.side]?.coachPlan?.tacticalFoulBias || 0;
+    const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > (4.2 - aiBias * 1.1) && (info.behind || info.late || (aiBias > 0.2 && rng.chance(aiBias * 0.4)));
+    if (tactical && !m.training) ensureRealismState(m).tacticalFouls++;
     const sevBoost = info.cardSeverity ? Math.max(0, info.cardSeverity - 1) * 0.14 : 0;
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025 + sevBoost;
     const u = x * dir;
@@ -305,6 +307,13 @@ export class MatchRules {
         protester.facing = Math.atan2(z - protester.z, x - protester.x);
         protester.setState('gesture', 1.45, -2);
       }
+    }
+    if (penalty) {
+      const penVar = evaluateVARReview(m, 'penalty', { teamSide: victim.team.side });
+      if (penVar && penVar.overturned) penalty = false;
+    } else if (card === 'red') {
+      const redVar = evaluateVARReview(m, 'red', { teamSide: team.side });
+      if (redVar && redVar.overturned) card = offender.yellow >= 1 ? 'second' : 'yellow';
     }
     if (card === 'yellow') {
       offender.yellow++;

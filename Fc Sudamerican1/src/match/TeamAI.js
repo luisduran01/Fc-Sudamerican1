@@ -7,7 +7,13 @@ import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
-import { computeZonalTacticalOverlay, computeMicroSupportRole } from './TacticalAI.js';
+import {
+  computeZonalTacticalOverlay,
+  computeMicroSupportRole,
+  evaluateAdaptiveCoachPlan,
+  tryAdaptiveCoachSubstitution,
+} from './TacticalAI.js';
+import { evaluateHumanError, ensureRealismState } from './MatchController.js';
 import {
   evalPressingTrapArr,
   scoreSupportRunsArr,
@@ -106,9 +112,24 @@ export class TeamAI {
       timeNorm, scoreDiff, ownRed, oppRed, momSign,
       team.tactics.tempo, team.tactics.line, team.tactics.pressing, _tempoOut,
     );
-    this.dynTempo = _tempoOut[0];
-    this.dynLine = _tempoOut[1];
-    this.dynPress = _tempoOut[2];
+    const coach = evaluateAdaptiveCoachPlan(this);
+    this.coachPlan = coach;
+    const isAICoach = (!m.userTeam || m.userTeam !== team) && (!m.remoteTeam || m.remoteTeam !== team);
+    if (isAICoach && coach.mode !== 'balanced') {
+      const rs = ensureRealismState(m);
+      if (this._lastCoachMode !== coach.mode) {
+        this._lastCoachMode = coach.mode;
+        rs.coachAdaptations.push({ side: team.side, team: team.short || team.name, label: coach.label, min: m.minute ? m.minute() : 0 });
+        m.emit('coachAdapt', { side: team.side, teamName: team.short || team.name, label: coach.label, mode: coach.mode });
+      }
+      if (coach.wantsFreshWinger && (m.tick % 90 === 0)) {
+        const subDone = tryAdaptiveCoachSubstitution(m, team, coach);
+        if (subDone) rs.aiSubs++;
+      }
+    }
+    this.dynTempo = clamp(_tempoOut[0] + (isAICoach ? coach.tempoShift : 0), 0.15, 0.98);
+    this.dynLine = clamp(_tempoOut[1] + (isAICoach ? coach.lineShift : 0), 0.18, 0.95);
+    this.dynPress = clamp(_tempoOut[2] + (isAICoach ? coach.pressShift : 0), 0.15, 0.98);
 
     let stamSum = 0, fatSum = 0, outCount = 0;
     for (const p of team.players) {
@@ -261,6 +282,16 @@ export class TeamAI {
     const micro = computeMicroSupportRole(this, p);
     u += micro.du;
     v += micro.dv;
+    if (this.coachPlan && this.coachPlan.doubleStriker && (p.role === 'CAM' || p.role === 'LW' || p.role === 'RW') && A > 0.45) {
+      u += 8.5;
+      v *= 0.65;
+    }
+    if (line === 'DEF' && A < 0.5 && this.m.tick % 120 === (p.index || 0) % 120) {
+      const defSlip = evaluateHumanError(this.m, p, 'defLine', 0.35);
+      if (defSlip.triggered) {
+        u += defSlip.lineDrift;
+      }
+    }
     ai.microTag = micro.tag;
     ai.au = clamp(u, -HL + 4, HL - 3);
     ai.av = clamp(v, -HW + 1.5, HW - 1.5);

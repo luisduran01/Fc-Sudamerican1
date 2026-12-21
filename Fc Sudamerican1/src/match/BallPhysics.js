@@ -168,7 +168,7 @@ export function evaluateFirstTouchProfile(player, ball, pressureLevel = 0, recei
  * - Césped húmedo acelera el bote raso (skid) al deslizar.
  * - Parches gastados introducen un leve bote irregular y desvío lateral.
  */
-export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto') {
+export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto', turfWear = null) {
   if (!ball || ball.owner || ball.frozen || ball.held) return false;
   if (ball.y > 0.26) return false;
   const sp = Math.hypot(ball.vx, ball.vz);
@@ -176,10 +176,15 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
 
   const wet = weather === 'lluvia' || turfMode === 'humedo';
   const heavy = weather === 'nieve' || turfMode === 'pesado';
-  // Aproximación rápida de desgaste en zonas críticas (centro y áreas)
-  const inBoxZone = Math.abs(ball.x) > 36 && Math.abs(ball.z) < 18;
+  // Desgaste progresivo en zonas críticas (centro y áreas)
+  const inHomeBox = ball.x < -36 && Math.abs(ball.z) < 18;
+  const inAwayBox = ball.x > 36 && Math.abs(ball.z) < 18;
   const inCenter = Math.hypot(ball.x, ball.z) < 11;
-  const wear = inBoxZone ? 0.28 : inCenter ? 0.22 : 0.06;
+  const dynWear = turfWear
+    ? (inHomeBox ? (turfWear.homeBox || 0) : inAwayBox ? (turfWear.awayBox || 0) : inCenter ? (turfWear.center || 0) : 0)
+    : 0;
+  const baseWear = (inHomeBox || inAwayBox) ? 0.22 : inCenter ? 0.18 : 0.05;
+  const wear = clamp(baseWear + dynWear * 0.45, 0.05, 0.78);
 
   if (wet) {
     // El balón se desliza más rápido y bajo sobre césped mojado
@@ -191,14 +196,14 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
     ball.vz *= 0.9968;
   }
 
-  if (wear > 0.15 && sp > 7.5) {
-    // Leve bote irregular determinista-rápido al pisar zona castigada
-    const jitter = Math.sin(ball.x * 1.9 + ball.z * 2.3) * 0.045 * wear;
+  if (wear > 0.15 && sp > 7.0) {
+    // Leve bote irregular determinista-rápido que empeora con el césped castigado
+    const jitter = Math.sin(ball.x * 1.9 + ball.z * 2.3) * 0.055 * wear;
     const tx = -ball.vz / sp;
     const tz = ball.vx / sp;
     ball.vx += tx * jitter;
     ball.vz += tz * jitter;
-    if (ball.vy <= 0.1 && Math.abs(jitter) > 0.008) ball.vy += 0.16 * wear;
+    if (ball.vy <= 0.12 && Math.abs(jitter) > 0.007) ball.vy += 0.2 * wear;
     return true;
   }
   return wet || heavy;

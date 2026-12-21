@@ -511,6 +511,22 @@ export class AudioEngine {
     }
   }
 
+  /** Silencio tenso en la grada tras un gol visitante o revisión VAR. */
+  crowdSilence(dur = 2.6) {
+    if (!this.crowdOn || !this.ctx || !this.crowdGain) return;
+    const t = this.ctx.currentTime;
+    this.crowdGain.gain.setTargetAtTime(0.055, t, 0.22);
+    this.crowdBP.frequency.setTargetAtTime(520, t, 0.3);
+    this.crowdGain.gain.setTargetAtTime(0.12 + this.crowdLevel * 0.38, t + dur, 0.85);
+  }
+
+  /** Sonido breve de aviso VAR televisivo. */
+  varSting() {
+    if (!this.ctx) return;
+    this.tone(this.sfxBus, { freq: 523.25, f2: 523.25, a: 0.02, d: 0.14, peak: 0.18, type: 'triangle' });
+    this.tone(this.sfxBus, { freq: 659.25, f2: 659.25, a: 0.02, d: 0.22, peak: 0.18, type: 'triangle', delay: 0.12 });
+  }
+
   /** Palmas rítmicas de la grada. */
   clapPattern() {
     if (!this.ctx) return;

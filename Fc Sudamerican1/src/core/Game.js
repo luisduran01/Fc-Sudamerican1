@@ -743,11 +743,15 @@ export class Game {
           this.view.spawnGoalFlare(m.ball.x, 3.2, m.ball.z, 9.2);
           this.view.spawnGoalFlare(m.ball.x * 0.92, 4.4, m.ball.z + 2.8, 7.2, [0.55, 1.0, 0.85]);
         }
-        a.cheer(mine ? 1 : 0.45, mine ? 6 : 3.5);
-        a.drumPattern(mine ? 1 : 0.7);
-        a.chantPattern(mine ? 1 : 0.7);
-        if (!mine) a.boo(0.3);
-        a.crowdSet(mine ? 0.9 : 0.3);
+        if (mine) {
+          a.cheer(1, 6);
+          a.drumPattern(1);
+          a.chantPattern(1);
+          a.crowdSet(0.9);
+        } else {
+          a.crowdSilence(3.0);
+          a.boo(0.42);
+        }
         this.view.excite(home ? 1 : 0.02, home ? 0.02 : 1, 7);
         this.view.director.shake(0.45, 0.35);
         const team = m.teams[d.side];
@@ -769,9 +773,31 @@ export class Game {
       case 'advantage':
         hud.toast('LEY DE LA VENTAJA', 'adv', 2.4);
         break;
-      case 'cramp':
-        hud.toast(`CALAMBRE: ${d.playerShort}`, 'warn', 2.6);
+      case 'interception': {
+        const mySide = this.networkMode === 'guest' ? 1 : 0;
+        if (d.player && d.player.team && d.player.team.side === mySide) {
+          a.cheer(0.28, 1.15);
+          this.view.excite(mySide === 0 ? 0.35 : 0.08, mySide === 0 ? 0.08 : 0.35, 0.45);
+        }
         break;
+      }
+      case 'cramp':
+        hud.toast(d.minorInjury ? `LESIÓN LEVE: ${d.playerShort} (COJEANDO)` : `CALAMBRE: ${d.playerShort}`, 'warn', 2.8);
+        break;
+      case 'coachAdapt':
+        hud.toast(`DT RIVAL (${d.teamName}): ${d.label}`, 'tac', 2.4);
+        break;
+      case 'varReview': {
+        a.varSting();
+        a.crowdSilence(1.9);
+        hud.banner('REVISIÓN VAR', 'Analizando jugada en cabina...', 1.45, 'tac');
+        this.later(1.35, () => {
+          if (this.match !== m) return;
+          hud.banner(`VAR · ${d.verdict}`, d.note || '', 2.6, d.overturned ? 'alert' : 'yellow');
+          if (d.overturned) a.boo(0.65); else a.cheer(0.45, 2.0);
+        });
+        break;
+      }
       case 'sub': {
         a.subChime();
         const t = m.teams[d.side];
@@ -1623,6 +1649,11 @@ export class Game {
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
             this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            const realismRep = m.getRealismReport ? m.getRealismReport() : null;
+            if (realismRep) {
+              pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
+              pc.realismHistory = [...(pc.realismHistory || []), pc.lastRealismReport].slice(-12);
+            }
             recordMatchNarrative(pc, fx, perf, result);
             updateEcosystemAfterMatch(pc, fx, perf, result);
             advanceCareerWeek(pc, perf);

@@ -21,6 +21,9 @@ import { computeAerialDuelMicroBonus } from './TacticalAI.js';
 import {
   tickInMatchInjuryRisk, buildLiveMatchStats,
   recordPlayerHeatmapSample, recordMatchKeyAction, buildPlayerHeatmapReport,
+  evaluatePlayerComposure, evaluateHumanError,
+  tickProgressiveTurfWear, ensureRealismState,
+  evaluateVARReview, buildRealismReport,
 } from './MatchController.js';
 import {
   resolvePlayerCollisionsArr,
@@ -767,12 +770,14 @@ export class Match {
 
     // Control de pecho garantizado para el jugador humano si recibe un balón aéreo sin pedir cabezazo manual.
     const ftProf = evaluateFirstTouchProfile(p, b, press, receiveAngle);
+    const ftComp = evaluatePlayerComposure(this, p, press);
+    const recvErr = evaluateHumanError(this, p, 'receive', press);
     const forceChest = isHuman && b.y > 1.1 && !enemyShot && !firstTouchKnock;
     if (forceChest || (diff < 1 && _rcOut[5] < 0.5)) {
-      // Control orientado (FIFA/PES): amortiguación pecho/muslo/empeine bajo presión y pie hábil
-      const settle = _ftOut[1] * ftProf.settleMul;
-      const touchAngle = firstTouchKnock ? receiveAngle : ftProf.orientedAngle;
-      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance), 0.28 + (1 - settle) * 0.16, 0.96);
+      // Control orientado (FIFA/PES): amortiguación pecho/muslo/empeine bajo presión, compostura y pie hábil
+      const settle = _ftOut[1] * ftProf.settleMul * (1 - ftComp.nervesPenalty * 0.14);
+      const touchAngle = firstTouchKnock ? receiveAngle : (ftProf.orientedAngle + recvErr.angleJitter);
+      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance) * (1 + ftComp.nervesPenalty * 0.18), 0.28 + (1 - settle) * 0.16, 1.08);
       const snap = firstTouchKnock ? 0.72 : 0.58;
       b.x = lerp(b.x, p.x + Math.cos(touchAngle) * touchDistance, snap);
       b.z = lerp(b.z, p.z + Math.sin(touchAngle) * touchDistance, snap);
@@ -1111,6 +1116,19 @@ export class Match {
     else if (last) { scorer = last; own = true; }
     else scorer = team.players[team.players.length - 1];
     const doubleValue = !own && this.arcadeMode === 'longshot2' && isOutside;
+    const closeGoalCall = !own && (distM < 12 || (bShot && bShot.kind === 'volley') || (last && last.u > 32));
+    const goalVar = evaluateVARReview(this, 'goal', { own, closeCall: closeGoalCall, teamSide: team.side });
+    if (goalVar && goalVar.overturned) {
+      // Gol anulado por el VAR: se revierte marcador y se reanuda con saque de puerta/libre
+      const defendTeam = team.opponent;
+      this.advantage = null;
+      this.chanceFlag = null;
+      this.referee.signal(GESTURE.flag, 1.8);
+      this.deadBall(STATE.OFFSIDE, 2.2, { type: 'FREE_KICK', team: defendTeam, x: clamp(b.x * 0.85, -HL + 8, HL - 8), z: clamp(b.z, -HW + 4, HW - 4) });
+      this.emit('whistle', { kind: 'long' });
+      this.emit('offside', { player: scorer, playerShort: scorer?.data?.short || '', team: team, x: b.x, z: b.z, varCall: true });
+      return;
+    }
     team.score += doubleValue ? 2 : 1;
     if (this.training) this.training.goals++;
     const topBins = !own && Math.abs(b.z) >= PITCH.GOAL_HW - 0.88 && b.y >= PITCH.GOAL_H - 0.88;
@@ -1123,7 +1141,7 @@ export class Match {
       team, scorer, own, minute: this.minute() + 1,
       score: [this.teams[0].score, this.teams[1].score],
       outsideBox: isOutside, distM, doubleValue, topBins, superNova, spectacular,
-      speedKmh, kind: bShot?.kind || 'goal', goldEventBonus,
+      speedKmh, kind: bShot?.kind || 'goal', goldEventBonus, varConfirmed: !!(goalVar && !goalVar.overturned),
     };
     this.goalInfo = info;
     this.scorers.push(info);
@@ -2567,7 +2585,8 @@ export class Match {
 
     if (this.state === STATE.PLAYING) {
       resolveBallBodyDeflections(this);
-      applyTurfWearDeflection(b, this.currentWeather, this.turf);
+      tickProgressiveTurfWear(this, dt);
+      applyTurfWearDeflection(b, this.currentWeather, this.turf, ensureRealismState(this).turfWear);
       tickInMatchInjuryRisk(this, dt);
       recordPlayerHeatmapSample(this, dt);
       if (this.combo.count > 0 && this.clock > this.combo.expiresAt) {
@@ -2655,6 +2674,10 @@ export class Match {
 
   getHeatmapReport() {
     return buildPlayerHeatmapReport(this);
+  }
+
+  getRealismReport() {
+    return buildRealismReport(this);
   }
 
   updateSetPiece(dt) {

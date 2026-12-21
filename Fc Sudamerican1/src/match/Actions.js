@@ -20,7 +20,7 @@ import {
 } from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
 import { applyPreferredFootCurve } from './BallPhysics.js';
-import { getStaminaImpact } from './MatchController.js';
+import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact } from './MatchController.js';
 
 const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
@@ -291,10 +291,14 @@ export function findThroughTarget(match, p, dirx, dirz, power) {
 
 function passSigma(match, p, ang, base, first) {
   const pen = kickPenalty(p, ang);
+  const pressVal = pressure(match, p);
+  const comp = evaluatePlayerComposure(match, p, pressVal);
+  const musc = getMuscleMemoryImpact(p, match);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const chem = (match.chemistry && match.chemistry[p.team.side]) || 70;
   const chemMul = chem >= 80 ? 1 - (chem - 75) * 0.004 : 1 + (70 - chem) * 0.003;
-  const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressure(match, p) * 0.5) * pen.err *
+  const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressVal * 0.5) * pen.err *
+    comp.errorMul * musc.errorMul *
     p.team.profile.passError * (first ? 1.2 : 1) * (1 + p.fatigue * 0.25) * cap * chemMul;
   return { sigma: s, pow: pen.pow };
 }
@@ -349,8 +353,9 @@ export function pass(match, p, o = {}) {
   const passSpin = (p.a.pase >= 70 && t && (risk > 0.16 || (driven && relAng > 0.25)))
     ? Math.sign(relRaw || 1) * (0.2 + (p.a.pase / 100) * 0.18) : 0;
   ang -= passSpin * 0.018 * Math.min(1.2, d / 16);
-  ang += rng.gauss() * e.sigma;
-  speed *= Math.max(0.95, e.pow) * (1 + rng.gauss() * 0.025);
+  const passErr = evaluateHumanError(match, p, 'pass', pressure(match, p));
+  ang += rng.gauss() * e.sigma + passErr.angleJitter;
+  speed *= Math.max(0.95, e.pow) * (1 + rng.gauss() * 0.025) * passErr.speedMul;
 
   const dink = !!o.dink;
   const backheel = !dink && !driven && !first && relAng > 2.15 && p.a.pase >= 68;
@@ -735,7 +740,11 @@ export function shoot(match, p, o = {}) {
   }
   const sol = solveShot(D, speed, yT, spin, b.y, lift);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
-  let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.34) * pen.err *
+  const shotPress = pressure(match, p);
+  const shotComp = evaluatePlayerComposure(match, p, shotPress);
+  const shotMusc = getMuscleMemoryImpact(p, match);
+  let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
+    shotComp.errorMul * shotMusc.errorMul *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
@@ -878,7 +887,9 @@ export function clearBall(match, p, o = {}) {
   }
   // Nunca hacia la propia portería si está cerca.
   if (dx * dir < 0.15 && b.x * dir < -HL + 30) dx = dir * 0.4;
-  let ang = Math.atan2(dz, dx) + rng.gauss() * 0.11;
+  const clrErr = evaluateHumanError(match, p, 'clear', pressure(match, p));
+  speed *= clrErr.speedMul;
+  let ang = Math.atan2(dz, dx) + rng.gauss() * 0.11 + clrErr.angleJitter;
   const first = b.owner !== p;
   const onOwnLine = b.x * dir < -HL + 1.8 && Math.abs(b.z) < PITCH.GOAL_HW + 0.55 && b.lastKicker && b.lastKicker.team !== p.team;
   startKick(p, 2, first ? 0.05 : 0.1, 0.34, ang, () => {

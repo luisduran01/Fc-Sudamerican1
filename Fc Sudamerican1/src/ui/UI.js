@@ -2337,6 +2337,22 @@ export class UI {
         </div>
       </div>` : '';
 
+    const rl = (!isSpecial && m.getRealismReport) ? m.getRealismReport() : null;
+    const rlHtml = rl ? `
+      <div class="realism-box">
+        <div class="hm-head"><span>🧠 LECTURA TÁCTICA Y PRESIÓN</span><b>Compostura ${rl.avgComposurePct}% (mín ${rl.minComposurePct}%)</b></div>
+        <div class="rl-grid">
+          <div><b>${rl.humanErrors}</b><span>Errores humanos</span></div>
+          <div><b>${rl.tacticalFouls}</b><span>Faltas tácticas</span></div>
+          <div><b>${rl.aiSubs}</b><span>Cambios DT IA</span></div>
+          <div><b>${rl.minorInjuries}</b><span>Lesiones leves</span></div>
+          <div><b>${rl.turfWear.centerPct}% / ${Math.max(rl.turfWear.homeBoxPct, rl.turfWear.awayBoxPct)}%</b><span>Desgaste (Centro / Área)</span></div>
+          <div><b>${rl.varChecks.length}</b><span>Revisiones VAR</span></div>
+        </div>
+        ${rl.coachAdaptations.length ? `<div class="rl-notes">${rl.coachAdaptations.map((c) => `<span>📋 ${esc(c.min)}' ${esc(c.team)}: ${esc(c.label)}</span>`).join('')}</div>` : ''}
+        ${rl.varChecks.length ? `<div class="rl-notes">${rl.varChecks.map((v) => `<span>📺 VAR ${esc(v.min)}' · ${esc(v.verdict)}</span>`).join('')}</div>` : ''}
+      </div>` : '';
+
     this.render('full', `
       <div class="report">
         <div class="report-tag">${modeTag}</div>
@@ -2351,6 +2367,7 @@ export class UI {
         ${awardsHtml}
         ${!isSpecial ? this.statsTable(m) : ''}
         ${hmHtml}
+        ${rlHtml}
         <div class="report-btns">
           ${isPlayerCareer ? '<button class="btn go big" data-nav data-default data-act="playerCareerHub">VOLVER A MI CARRERA ▶</button>' : ''}
           ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}

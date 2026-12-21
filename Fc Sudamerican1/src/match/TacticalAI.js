@@ -163,3 +163,104 @@ export function computeTimeWastingBehavior(match, team) {
   return { active, delaySec: active ? 0.55 : 0 };
 }
 
+/**
+ * IA adaptativa del entrenador en vivo según marcador, minuto y contexto:
+ * - Si va perdiendo desde el 65'-70': adelanta líneas, sube presión y activa doble punta / extremos frescos.
+ * - Si va ganando desde el 70': repliega bloque, temporiza y eleva sesgo de falta táctica para cortar contras.
+ */
+export function evaluateAdaptiveCoachPlan(teamAI) {
+  if (!teamAI || !teamAI.team || !teamAI.team.opponent) {
+    return {
+      mode: 'balanced',
+      label: '',
+      lineShift: 0,
+      pressShift: 0,
+      tempoShift: 0,
+      doubleStriker: false,
+      tacticalFoulBias: 0,
+      wantsFreshWinger: false,
+    };
+  }
+  const m = teamAI.m;
+  const min = m && m.minute ? m.minute() : 0;
+  const half = m ? m.half : 1;
+  const diff = teamAI.team.score - teamAI.team.opponent.score;
+  const late = half >= 2 && min >= 68;
+  const veryLate = half >= 2 && min >= 78;
+
+  if (late && diff < 0) {
+    return {
+      mode: veryLate ? 'all_out_attack' : 'push_high',
+      label: veryLate ? 'DOBLE PUNTA · VOLCADO' : 'ADELANTA LÍNEAS',
+      lineShift: veryLate ? 0.24 : 0.16,
+      pressShift: veryLate ? 0.26 : 0.18,
+      tempoShift: veryLate ? 0.2 : 0.14,
+      doubleStriker: true,
+      tacticalFoulBias: 0,
+      wantsFreshWinger: true,
+    };
+  }
+
+  if (half >= 2 && min >= 70 && diff > 0) {
+    return {
+      mode: veryLate ? 'park_block' : 'protect_lead',
+      label: veryLate ? 'CERROJO DEFENSIVO' : 'CERRAR ESPACIOS',
+      lineShift: veryLate ? -0.22 : -0.14,
+      pressShift: veryLate ? -0.14 : -0.06,
+      tempoShift: veryLate ? -0.22 : -0.12,
+      doubleStriker: false,
+      tacticalFoulBias: veryLate ? 0.42 : 0.28,
+      wantsFreshWinger: false,
+    };
+  }
+
+  return {
+    mode: 'balanced',
+    label: '',
+    lineShift: 0,
+    pressShift: 0,
+    tempoShift: 0,
+    doubleStriker: false,
+    tacticalFoulBias: 0,
+    wantsFreshWinger: false,
+  };
+}
+
+/**
+ * Ejecuta una sustitución táctica automática para equipos dirigidos por la IA
+ * (nunca reemplaza al jugador bloqueado en Modo Carrera de Jugador).
+ */
+export function tryAdaptiveCoachSubstitution(match, team, plan) {
+  if (!match || !team || !plan || !plan.wantsFreshWinger) return null;
+  if (!Array.isArray(team.bench) || !team.bench.length || (team.subsUsed || 0) >= 5) return null;
+  if (team.players.length <= 7) return null;
+  if (!team._adaptiveSubStage) team._adaptiveSubStage = {};
+  if (team._adaptiveSubStage[plan.mode]) return null;
+
+  // Buscar el atacante/extremo/medio más cansado que no sea el pro ni el portero
+  let outP = null;
+  for (const p of team.players) {
+    if (p.isGK || p.sentOff || (p.data && p.data.isCareerPro)) continue;
+    const isFront = p.role === 'ST' || p.role === 'CF' || p.role === 'LW' || p.role === 'RW' || p.role === 'LM' || p.role === 'RM' || p.role === 'CAM';
+    if (!isFront && (p.stamina ?? 1) > 0.45) continue;
+    if (!outP || (p.stamina ?? 1) < (outP.stamina ?? 1)) outP = p;
+  }
+  if (!outP) return null;
+
+  // Priorizar extremo o delantero fresco del banquillo
+  const benchIdx = team.bench.findIndex((b) => {
+    const pos = (b.pos || b.role || '').toUpperCase();
+    return pos === 'ST' || pos === 'CF' || pos === 'LW' || pos === 'RW' || pos === 'LM' || pos === 'RM' || pos === 'CAM';
+  });
+  const inEntry = team.bench[benchIdx >= 0 ? benchIdx : 0];
+  if (!inEntry) return null;
+
+  team._adaptiveSubStage[plan.mode] = true;
+  if (typeof match.substitute === 'function') {
+    const ok = match.substitute(team.side, outP.data.id, inEntry.id);
+    if (ok) return { side: team.side, outShort: outP.data.short || outP.role, inShort: inEntry.short || inEntry.name, reason: plan.label };
+  }
+  return null;
+}
+
+

@@ -3306,6 +3306,49 @@ kbd {
   margin-right: 4px;
   vertical-align: middle;
 }
+.realism-box {
+  margin: 12px auto 6px;
+  max-width: 680px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+.rl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.rl-grid > div {
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.55);
+  text-align: center;
+}
+.rl-grid b {
+  display: block;
+  color: #f8fafc;
+  font-size: 14px;
+}
+.rl-grid span {
+  display: block;
+  color: #94a3b8;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.rl-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #e2e8f0;
+  justify-content: center;
+}
+
 
 
 

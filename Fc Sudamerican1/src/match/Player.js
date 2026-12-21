@@ -85,6 +85,11 @@ export class Player {
     this.manualJump = false;
     this.crampT = 0;
     this.crampCd = 0;
+    this._muscleFatigue = 0;
+    this._sprintBursts = 0;
+    this._minorInjuryT = 0;
+    this._subRequested = false;
+    this._composure = 0.85;
     this.benchLookIdx = -1;
     this.onFire = 0;
     this._fireStreak = 0;
@@ -116,6 +121,11 @@ export class Player {
     this.sentOff = false;
     this.crampT = 0;
     this.crampCd = 0;
+    this._muscleFatigue = 0;
+    this._sprintBursts = 0;
+    this._minorInjuryT = 0;
+    this._subRequested = false;
+    this._composure = 0.85;
     this.cooldownControl = 0;
     this.cooldownTackle = 0;
     this.cooldownFeint = 0;
@@ -146,16 +156,20 @@ export class Player {
     const turf = this.turfProfile();
     const surface = this.surface === 'nieve' ? 0.88 : this.surface === 'lluvia' ? 0.97 : (0.93 + 0.07 * turf.grip);
     const cramp = this.crampT > 0 ? 0.72 : 1;
+    const limp = this._minorInjuryT > 0 ? 0.78 : 1;
+    const muscleSpd = 1 - Math.min(0.14, (this._muscleFatigue || 0) * 0.12);
     const fireMul = this.onFire > 0 ? 1.07 : 1;
     const turboMul = this.powerup && this.powerup.kind === 'turbo' ? 1.18 : 1;
     const legendMul = this.legendActive ? 1.15 : 1;
     const evMul = this.eventTurbo ? 1.15 : 1;
-    return base * surface * cramp * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
+    return base * surface * cramp * limp * muscleSpd * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
   }
 
   accel() {
     const boost = (this.onFire > 0 ? 1.12 : 1) * (this.powerup && this.powerup.kind === 'turbo' ? 1.24 : 1) * (this.legendActive ? 1.22 : 1) * (this.eventTurbo ? 1.2 : 1);
-    return (8.5 + (9 * this.a.aceleracion) / 100) * boost;
+    const muscleAcc = 1 - Math.min(0.22, (this._muscleFatigue || 0) * 0.18);
+    const limpAcc = this._minorInjuryT > 0 ? 0.74 : 1;
+    return (8.5 + (9 * this.a.aceleracion) / 100) * boost * muscleAcc * limpAcc;
   }
 
   setState(state, dur = 0, aux = 0, animVar = 0) {
@@ -297,11 +311,23 @@ export class Player {
     this.pace = sp < 0.35 ? 'idle' : sp < 3.2 ? 'walk' : sp < 6.1 ? 'jog' : 'sprint';
     evalFatigueStepArr(this.stamina, this.fatigue, this.a.resistencia, sp, this.sprintBlend, sprinting, dt, _fatOut);
     this.stamina = _fatOut[0];
-    if (sprinting && sp > 5) this.fatigue = Math.max(this.fatigue, _fatOut[1]);
+    if (sprinting && sp > 5) {
+      this.fatigue = Math.max(this.fatigue, _fatOut[1]);
+      this._sprintBursts = Math.min(999, (this._sprintBursts || 0) + dt);
+      const rResist = clamp(1.25 - (this.a.resistencia || 72) / 120, 0.45, 0.95);
+      this._muscleFatigue = Math.min(1, (this._muscleFatigue || 0) + dt * 0.0085 * rResist);
+    } else if (!sprinting && this._muscleFatigue > 0) {
+      this._muscleFatigue = Math.max(0, this._muscleFatigue - dt * 0.0012);
+    }
+    if (this._minorInjuryT > 0) {
+      this._minorInjuryT = Math.max(0, this._minorInjuryT - dt);
+      if (this._minorInjuryT > 12) this._subRequested = true;
+    }
     if (this.burstSprint && sp > 3.5) {
       const rNorm = clamp(this.a.resistencia / 100, 0.35, 0.99);
       this.stamina = Math.max(0, this.stamina - dt * (0.11 - 0.042 * rNorm));
       this.fatigue = Math.min(0.95, this.fatigue + dt * 0.011);
+      this._muscleFatigue = Math.min(1, (this._muscleFatigue || 0) + dt * 0.015);
       if (this.stamina <= 0.05) {
         this.burstSprint = false;
         it.burstSprint = false;
