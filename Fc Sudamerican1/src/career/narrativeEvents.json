@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "meters": {
     "coachTrust": "Confianza del DT",
     "teamChem": "Química del plantel",
@@ -19,10 +19,22 @@
       "speaker": "coach",
       "speakerLabel": "Director Técnico",
       "badge": "DEBUT OFICIAL",
-      "conditions": { "esDebut": true },
+      "conditions": {
+        "esDebut": true
+      },
       "shots": [
-        { "camera": "stadium", "speaker": "narrator", "speakerLabel": "Estadio", "text": "Las luces se encienden sobre el césped. Hoy comienza tu historia profesional con la camiseta de {club}." },
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Es tu debut oficial, {player}. Juega simple los primeros minutos y cuando veas el espacio, atrévete. ¿Qué mensaje quieres dejar en tu estreno?" }
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Estadio",
+          "text": "Las luces se encienden sobre el césped. Hoy comienza tu historia profesional con la camiseta de {club}."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Es tu debut oficial, {player}. Juega simple los primeros minutos y cuando veas el espacio, atrévete. ¿Qué mensaje quieres dejar en tu estreno?"
+        }
       ],
       "choices": [
         {
@@ -30,21 +42,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Daré todo por el equipo y ayudaré en defensa",
           "reply": "Eso es mentalidad ganadora. El vestuario valora esa entrega desde el primer día.",
-          "effects": { "coachTrust": 10, "teamChem": 10, "fanSupport": 4, "fame": 2, "morale": 4 }
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 10,
+            "fanSupport": 4,
+            "fame": 2,
+            "morale": 4
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Hoy voy a demostrar por qué merezco ser titular",
           "reply": "Me gusta esa ambición. Ahora respalda tus palabras dentro de la cancha.",
-          "effects": { "coachTrust": 4, "teamChem": -3, "fanSupport": 7, "fame": 9, "morale": 5 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -3,
+            "fanSupport": 7,
+            "fame": 9,
+            "morale": 5
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "{rivalClub} no está listo para lo que les espera",
           "reply": "Cuidado con calentar el partido antes del pitazo inicial... la grada ya ruge.",
-          "effects": { "coachTrust": -6, "teamChem": 2, "fanSupport": 11, "fame": 12, "rivalIntensity": 12 }
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 2,
+            "fanSupport": 11,
+            "fame": 12,
+            "rivalIntensity": 12
+          }
         }
       ]
     },
@@ -60,10 +90,22 @@
       "speaker": "coach",
       "speakerLabel": "Prensa y Directiva",
       "badge": "NUEVO FICHAJE",
-      "conditions": { "esFichaje": true },
+      "conditions": {
+        "esFichaje": true
+      },
       "shots": [
-        { "camera": "stadium", "speaker": "narrator", "speakerLabel": "Sala de Prensa", "text": "Flashes por toda la sala. Sostienes tu nueva camiseta de {club} frente a decenas de micrófonos." },
-        { "camera": "player", "speaker": "press", "speakerLabel": "Periodista", "text": "Bienvenido a {club}, {player}. ¿Cuál es tu gran objetivo en esta nueva etapa de tu carrera?" }
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Sala de Prensa",
+          "text": "Flashes por toda la sala. Sostienes tu nueva camiseta de {club} frente a decenas de micrófonos."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "Bienvenido a {club}, {player}. ¿Cuál es tu gran objetivo en esta nueva etapa de tu carrera?"
+        }
       ],
       "choices": [
         {
@@ -71,21 +113,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Vengo a aprender, competir y sumar títulos con mis compañeros",
           "reply": "Gran ovación en la sala. La afición celebra tu respeto por la historia del club.",
-          "effects": { "coachTrust": 8, "teamChem": 9, "fanSupport": 7, "fame": 4, "morale": 6 }
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 9,
+            "fanSupport": 7,
+            "fame": 4,
+            "morale": 6
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Llegué para liderar este proyecto y ser la figura del torneo",
           "reply": "Declaración contundente. Las portadas deportivas ya destacan tu nombre.",
-          "effects": { "coachTrust": 3, "teamChem": -4, "fanSupport": 8, "fame": 13, "morale": 6 }
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": -4,
+            "fanSupport": 8,
+            "fame": 13,
+            "morale": 6
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Por fin estoy en un club con verdadera grandeza",
           "reply": "Murmullo general y titulares encendidos. Tu exafición no olvidará esa frase.",
-          "effects": { "coachTrust": -4, "teamChem": 1, "fanSupport": 12, "fame": 14, "rivalIntensity": 10 }
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 1,
+            "fanSupport": 12,
+            "fame": 14,
+            "rivalIntensity": 10
+          }
         }
       ]
     },
@@ -101,11 +161,27 @@
       "speaker": "rival",
       "speakerLabel": "{rivalName}",
       "badge": "CLÁSICO CALIENTE",
-      "conditions": { "esClasico": true },
-      "bonusObjective": { "id": "rival_classic_goal", "label": "Marcar o asistir en el clásico ante {rivalClub}", "rewardSp": 2 },
+      "conditions": {
+        "esClasico": true
+      },
+      "bonusObjective": {
+        "id": "rival_classic_goal",
+        "label": "Marcar o asistir en el clásico ante {rivalClub}",
+        "rewardSp": 2
+      },
       "shots": [
-        { "camera": "tunnel", "speaker": "narrator", "speakerLabel": "Túnel de Vestuarios", "text": "El ruido del estadio hace vibrar las paredes. Frente a ti aparece {rivalName} ({rivalClub}) con una sonrisa desafiante." },
-        { "camera": "rival", "speaker": "rival", "speakerLabel": "{rivalName} · {rivalClub}", "text": "Dicen que eres la promesa de {club}... pero en los clásicos se desaparece fácil. ¿Seguro que aguantas la presión?" }
+        {
+          "camera": "tunnel",
+          "speaker": "narrator",
+          "speakerLabel": "Túnel de Vestuarios",
+          "text": "El ruido del estadio hace vibrar las paredes. Frente a ti aparece {rivalName} ({rivalClub}) con una sonrisa desafiante."
+        },
+        {
+          "camera": "rival",
+          "speaker": "rival",
+          "speakerLabel": "{rivalName} · {rivalClub}",
+          "text": "Dicen que eres la promesa de {club}... pero en los clásicos se desaparece fácil. ¿Seguro que aguantas la presión?"
+        }
       ],
       "choices": [
         {
@@ -113,21 +189,40 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Hablamos en el césped. Nosotros jugamos como un solo bloque",
           "reply": "{rivalName} deja de reír y asiente tenso. Tu DT aplaude tu templanza.",
-          "effects": { "coachTrust": 9, "teamChem": 8, "fanSupport": 5, "fame": 3, "morale": 4 }
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 8,
+            "fanSupport": 5,
+            "fame": 3,
+            "morale": 4
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Mírame bien hoy, porque vas a recordar mi dorsal toda la temporada",
           "reply": "Miradas clavadas en silencio antes de salir al campo. Objetivo extra desbloqueado.",
-          "effects": { "coachTrust": 4, "teamChem": 0, "fanSupport": 9, "fame": 10, "morale": 5, "rivalIntensity": 14 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 0,
+            "fanSupport": 9,
+            "fame": 10,
+            "morale": 5,
+            "rivalIntensity": 14
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "El que siempre tiembla en los clásicos eres tú. Prepara la excusa",
           "reply": "¡Tensión máxima! Tus compañeros te separan mientras el público estalla.",
-          "effects": { "coachTrust": -7, "teamChem": 5, "fanSupport": 13, "fame": 14, "rivalIntensity": 22 }
+          "effects": {
+            "coachTrust": -7,
+            "teamChem": 5,
+            "fanSupport": 13,
+            "fame": 14,
+            "rivalIntensity": 22
+          }
         }
       ]
     },
@@ -143,10 +238,22 @@
       "speaker": "coach",
       "speakerLabel": "DT · {club}",
       "badge": "GRAN FINAL",
-      "conditions": { "esFinal": true },
+      "conditions": {
+        "esFinal": true
+      },
       "shots": [
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Hoy se decide todo. Un año entero de sacrificio se juega en noventa minutos contra {rivalClub}." },
-        { "camera": "player", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "El vestuario te mira, {player}. Tienes la palabra antes de salir al campo." }
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Hoy se decide todo. Un año entero de sacrificio se juega en noventa minutos contra {rivalClub}."
+        },
+        {
+          "camera": "player",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "El vestuario te mira, {player}. Tienes la palabra antes de salir al campo."
+        }
       ],
       "choices": [
         {
@@ -154,21 +261,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Corramos el uno por el otro hasta el último segundo. ¡Vamos equipo!",
           "reply": "El vestuario ruge unido. Todos salen con la piel de gallina y máxima química.",
-          "effects": { "coachTrust": 10, "teamChem": 14, "fanSupport": 6, "fame": 4, "morale": 8 }
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 14,
+            "fanSupport": 6,
+            "fame": 4,
+            "morale": 8
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Dénme el balón cuando queme. Yo nos traigo esa copa",
           "reply": "Algunos sonríen motivados y otros te miran con exigencia: hoy tienes que cumplir.",
-          "effects": { "coachTrust": 4, "teamChem": -3, "fanSupport": 8, "fame": 12, "morale": 8 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -3,
+            "fanSupport": 8,
+            "fame": 12,
+            "morale": 8
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "{rivalClub} no merece pisar esta final. Vamos a pasarles por encima",
           "reply": "Adrenalina pura en el vestuario. El partido será una batalla total.",
-          "effects": { "coachTrust": -4, "teamChem": 6, "fanSupport": 12, "fame": 11, "rivalIntensity": 16 }
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 6,
+            "fanSupport": 12,
+            "fame": 11,
+            "rivalIntensity": 16
+          }
         }
       ]
     },
@@ -184,11 +309,27 @@
       "speaker": "rival",
       "speakerLabel": "{rivalName}",
       "badge": "RIVALIDAD PERSONAL",
-      "conditions": { "rivalidad": true },
-      "bonusObjective": { "id": "rival_duel_win", "label": "Superar calificación 7.6 en el duelo frente a {rivalName}", "rewardSp": 2 },
+      "conditions": {
+        "rivalidad": true
+      },
+      "bonusObjective": {
+        "id": "rival_duel_win",
+        "label": "Superar calificación 7.6 en el duelo frente a {rivalName}",
+        "rewardSp": 2
+      },
       "shots": [
-        { "camera": "rival", "speaker": "rival", "speakerLabel": "{rivalName} · {rivalClub}", "text": "Volvemos a cruzarnos, {player}. Esta vez no te voy a regalar ni un centímetro." },
-        { "camera": "player", "speaker": "press", "speakerLabel": "Reportero de Campo", "text": "Se habla de un duelo personal con {rivalName}. ¿Cómo respondes a sus palabras?" }
+        {
+          "camera": "rival",
+          "speaker": "rival",
+          "speakerLabel": "{rivalName} · {rivalClub}",
+          "text": "Volvemos a cruzarnos, {player}. Esta vez no te voy a regalar ni un centímetro."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Reportero de Campo",
+          "text": "Se habla de un duelo personal con {rivalName}. ¿Cómo respondes a sus palabras?"
+        }
       ],
       "choices": [
         {
@@ -196,21 +337,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Respeto su nivel, pero lo único importante son los tres puntos",
           "reply": "Respuesta profesional que calma el ambiente y te gana al DT.",
-          "effects": { "coachTrust": 8, "teamChem": 7, "fanSupport": 3, "fame": 2, "morale": 3 }
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 7,
+            "fanSupport": 3,
+            "fame": 2,
+            "morale": 3
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Que tome nota de cómo se juega en esta posición",
           "reply": "La prensa se frota las manos con el choque estelar de la fecha.",
-          "effects": { "coachTrust": 2, "teamChem": -2, "fanSupport": 8, "fame": 11, "rivalIntensity": 10 }
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": -2,
+            "fanSupport": 8,
+            "fame": 11,
+            "rivalIntensity": 10
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Solo habla de mí para salir en los titulares",
           "reply": "¡Bomba mediática! El duelo queda al rojo vivo en redes y tribunas.",
-          "effects": { "coachTrust": -5, "teamChem": 1, "fanSupport": 10, "fame": 14, "rivalIntensity": 18 }
+          "effects": {
+            "coachTrust": -5,
+            "teamChem": 1,
+            "fanSupport": 10,
+            "fame": 14,
+            "rivalIntensity": 18
+          }
         }
       ]
     },
@@ -226,10 +385,22 @@
       "speaker": "press",
       "speakerLabel": "Zona Mixta",
       "badge": "CRISIS DE RESULTADOS",
-      "conditions": { "rachaDerrotasMin": 2 },
+      "conditions": {
+        "rachaDerrotasMin": 2
+      },
       "shots": [
-        { "camera": "coach", "speaker": "narrator", "speakerLabel": "Sala de Prensa", "text": "Silencio incómodo en el vestuario tras otra derrota dolorosa. Los micrófonos apuntan directo hacia ti." },
-        { "camera": "player", "speaker": "press", "speakerLabel": "Periodista", "text": "La hinchada está impaciente por la mala racha. ¿A qué atribuyes este bajón de {club}?" }
+        {
+          "camera": "coach",
+          "speaker": "narrator",
+          "speakerLabel": "Sala de Prensa",
+          "text": "Silencio incómodo en el vestuario tras otra derrota dolorosa. Los micrófonos apuntan directo hacia ti."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "La hinchada está impaciente por la mala racha. ¿A qué atribuyes este bajón de {club}?"
+        }
       ],
       "choices": [
         {
@@ -237,21 +408,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Asumo mi parte. Trabajaremos el doble con el DT para revertirlo",
           "reply": "Tu autocrítica baja la tensión y fortalece el respaldo del cuerpo técnico.",
-          "effects": { "coachTrust": 11, "teamChem": 9, "fanSupport": 6, "fame": 1, "morale": 3 }
+          "effects": {
+            "coachTrust": 11,
+            "teamChem": 9,
+            "fanSupport": 6,
+            "fame": 1,
+            "morale": 3
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Yo estoy rindiendo bien; es cuestión de que el equipo me acompañe",
           "reply": "Frase incómoda en el vestuario. El DT toma nota de tu postura individualista.",
-          "effects": { "coachTrust": -8, "teamChem": -12, "fanSupport": -2, "fame": 8, "morale": 2 }
+          "effects": {
+            "coachTrust": -8,
+            "teamChem": -12,
+            "fanSupport": -2,
+            "fame": 8,
+            "morale": 2
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "El arbitraje y la suerte nos están perjudicando semana tras semana",
           "reply": "Tu defensa encendida agrada a parte de la hinchada, aunque arriesga sanción y críticas.",
-          "effects": { "coachTrust": -6, "teamChem": 4, "fanSupport": 9, "fame": 11, "morale": -2 }
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 4,
+            "fanSupport": 9,
+            "fame": 11,
+            "morale": -2
+          }
         }
       ]
     },
@@ -267,9 +456,16 @@
       "speaker": "press",
       "speakerLabel": "Flash Interview",
       "badge": "PARTIDAZO ★",
-      "conditions": { "calificacionMin": 8.0 },
+      "conditions": {
+        "calificacionMin": 8
+      },
       "shots": [
-        { "camera": "player", "speaker": "press", "speakerLabel": "Reportero Oficial", "text": "¡Noche inolvidable con calificación ★{rating}! El estadio coreó tu nombre. ¿Qué te llevas de este partido?" }
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Reportero Oficial",
+          "text": "¡Noche inolvidable con calificación ★{rating}! El estadio coreó tu nombre. ¿Qué te llevas de este partido?"
+        }
       ],
       "choices": [
         {
@@ -277,21 +473,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Sin mis compañeros y el apoyo de la hinchada nada sería posible",
           "reply": "Aplausos unánimes. Te consolidas como líder querido dentro y fuera del campo.",
-          "effects": { "coachTrust": 8, "teamChem": 10, "fanSupport": 10, "fame": 5, "morale": 6 }
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 10,
+            "fanSupport": 10,
+            "fame": 5,
+            "morale": 6
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Trabajo para noches así. Todavía no han visto mi mejor versión",
           "reply": "Tu seguridad despierta ilusión mundial y dispara tu cotización.",
-          "effects": { "coachTrust": 4, "teamChem": -2, "fanSupport": 8, "fame": 13, "morale": 7 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -2,
+            "fanSupport": 8,
+            "fame": 13,
+            "morale": 7
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Esto va dedicado a todos los que dudaban de mí y a {rivalClub}",
           "reply": "El video se vuelve viral en minutos. La hinchada vibra y los rivales toman nota.",
-          "effects": { "coachTrust": -5, "teamChem": 2, "fanSupport": 12, "fame": 15, "rivalIntensity": 12 }
+          "effects": {
+            "coachTrust": -5,
+            "teamChem": 2,
+            "fanSupport": 12,
+            "fame": 15,
+            "rivalIntensity": 12
+          }
         }
       ]
     },
@@ -307,10 +521,22 @@
       "speaker": "coach",
       "speakerLabel": "Cuerpo Médico / DT",
       "badge": "BAJA MÉDICA",
-      "conditions": { "lesionGrave": true },
+      "conditions": {
+        "lesionGrave": true
+      },
       "shots": [
-        { "camera": "medical", "speaker": "narrator", "speakerLabel": "Enfermería del Club", "text": "El silencio en el vestuario lo dice todo. El diagnóstico confirma una lesión que te alejará varias semanas del césped." },
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Te necesitamos sano, {player}. Tómate el tiempo necesario para volver más fuerte. ¿Cómo afrontas este golpe?" }
+        {
+          "camera": "medical",
+          "speaker": "narrator",
+          "speakerLabel": "Enfermería del Club",
+          "text": "El silencio en el vestuario lo dice todo. El diagnóstico confirma una lesión que te alejará varias semanas del césped."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Te necesitamos sano, {player}. Tómate el tiempo necesario para volver más fuerte. ¿Cómo afrontas este golpe?"
+        }
       ],
       "choices": [
         {
@@ -318,21 +544,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Apoyaré al plantel desde fuera y seguiré cada indicación médica",
           "reply": "Ejemplo de profesionalismo. El DT promete guardarte tu lugar.",
-          "effects": { "coachTrust": 10, "teamChem": 9, "fanSupport": 7, "fame": 2, "morale": 4 }
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 9,
+            "fanSupport": 7,
+            "fame": 2,
+            "morale": 4
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Volveré en tiempo récord y a un nivel aún más alto",
           "reply": "Mentalidad de acero. La afición manda mensajes de fuerza sin parar.",
-          "effects": { "coachTrust": 5, "teamChem": 2, "fanSupport": 9, "fame": 8, "morale": 6 }
+          "effects": {
+            "coachTrust": 5,
+            "teamChem": 2,
+            "fanSupport": 9,
+            "fame": 8,
+            "morale": 6
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Me sacaron con juego sucio. Cuando vuelva nos veremos las caras",
           "reply": "Declaraciones cargadas de fuego. El próximo choque promete chispas.",
-          "effects": { "coachTrust": -4, "teamChem": 4, "fanSupport": 10, "fame": 10, "rivalIntensity": 14 }
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 4,
+            "fanSupport": 10,
+            "fame": 10,
+            "rivalIntensity": 14
+          }
         }
       ]
     },
@@ -348,10 +592,22 @@
       "speaker": "player",
       "speakerLabel": "Ceremonia Oficial",
       "badge": "PREMIO INDIVIDUAL",
-      "conditions": { "premio": true },
+      "conditions": {
+        "premio": true
+      },
       "shots": [
-        { "camera": "trophy", "speaker": "narrator", "speakerLabel": "Gala Sudamericana", "text": "El auditorio se pone de pie cuando anuncian tu nombre como una de las grandes figuras del año." },
-        { "camera": "player", "speaker": "press", "speakerLabel": "Presentador", "text": "Felicidades, {player}. Tienes el trofeo en tus manos: ¿a quién le dedicas este reconocimiento?" }
+        {
+          "camera": "trophy",
+          "speaker": "narrator",
+          "speakerLabel": "Gala Sudamericana",
+          "text": "El auditorio se pone de pie cuando anuncian tu nombre como una de las grandes figuras del año."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Presentador",
+          "text": "Felicidades, {player}. Tienes el trofeo en tus manos: ¿a quién le dedicas este reconocimiento?"
+        }
       ],
       "choices": [
         {
@@ -359,21 +615,42 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Este premio lleva el nombre de todo mi plantel y la gente de {club}",
           "reply": "Ovación cerrada. Tu liderazgo se convierte en referente del club.",
-          "effects": { "coachTrust": 10, "teamChem": 12, "fanSupport": 12, "fame": 10, "skillPoints": 1, "morale": 10 }
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 12,
+            "fanSupport": 12,
+            "fame": 10,
+            "skillPoints": 1,
+            "morale": 10
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Es fruto de mi obsesión diaria. Solo es el primero de muchos",
           "reply": "Los reflectores brillan al máximo. Tu reputación internacional se dispara.",
-          "effects": { "coachTrust": 4, "teamChem": -2, "fanSupport": 8, "fame": 18, "skillPoints": 1, "morale": 9 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -2,
+            "fanSupport": 8,
+            "fame": 18,
+            "skillPoints": 1,
+            "morale": 9
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Por fin reconocen la realidad: en la cancha no tengo rival",
           "reply": "Aplausos divididos y debate encendido en toda Sudamérica.",
-          "effects": { "coachTrust": -4, "teamChem": -3, "fanSupport": 10, "fame": 20, "skillPoints": 1, "rivalIntensity": 14 }
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": -3,
+            "fanSupport": 10,
+            "fame": 20,
+            "skillPoints": 1,
+            "rivalIntensity": 14
+          }
         }
       ]
     },
@@ -389,10 +666,22 @@
       "speaker": "coach",
       "speakerLabel": "DT y Afición",
       "badge": "OBJETIVO HISTÓRICO",
-      "conditions": { "ascenso": true },
+      "conditions": {
+        "ascenso": true
+      },
       "shots": [
-        { "camera": "trophy", "speaker": "narrator", "speakerLabel": "Plaza del Estadio", "text": "Papel picado, bengalas y miles de hinchas desbordados de alegría: ¡lo lograron!" },
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Escribimos una página dorada para {club}, {player}. Disfruta este momento con la gente." }
+        {
+          "camera": "trophy",
+          "speaker": "narrator",
+          "speakerLabel": "Plaza del Estadio",
+          "text": "Papel picado, bengalas y miles de hinchas desbordados de alegría: ¡lo lograron!"
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Escribimos una página dorada para {club}, {player}. Disfruta este momento con la gente."
+        }
       ],
       "choices": [
         {
@@ -400,21 +689,42 @@
           "toneLabel": "Humilde / Equipo",
           "label": "¡Esto es de todos! Gracias afición por creer siempre",
           "reply": "La tribuna entona tu nombre al unísono en una noche eterna.",
-          "effects": { "coachTrust": 12, "teamChem": 14, "fanSupport": 16, "fame": 12, "skillPoints": 1, "morale": 12 }
+          "effects": {
+            "coachTrust": 12,
+            "teamChem": 14,
+            "fanSupport": 16,
+            "fame": 12,
+            "skillPoints": 1,
+            "morale": 12
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Lo prometí desde el primer día y cumplí mi palabra",
           "reply": "Foto icónica levantando los brazos en el centro del campo.",
-          "effects": { "coachTrust": 6, "teamChem": 2, "fanSupport": 12, "fame": 18, "skillPoints": 1, "morale": 12 }
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 2,
+            "fanSupport": 12,
+            "fame": 18,
+            "skillPoints": 1,
+            "morale": 12
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Ahora que se preparen los grandes: vamos por todos ellos",
           "reply": "Grito de guerra absoluto. Todos esperan tu próxima temporada.",
-          "effects": { "coachTrust": 2, "teamChem": 6, "fanSupport": 16, "fame": 18, "skillPoints": 1, "rivalIntensity": 16 }
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 6,
+            "fanSupport": 16,
+            "fame": 18,
+            "skillPoints": 1,
+            "rivalIntensity": 16
+          }
         }
       ]
     },
@@ -430,10 +740,22 @@
       "speaker": "coach",
       "speakerLabel": "Vestuario de {club}",
       "badge": "GOLPE DURO",
-      "conditions": { "descenso": true },
+      "conditions": {
+        "descenso": true
+      },
       "shots": [
-        { "camera": "wide", "speaker": "narrator", "speakerLabel": "Estadio en Silencio", "text": "La temporada cierra de la forma más amarga. El equipo no alcanzó los resultados y toca reconstruir." },
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Duele, {player}, pero el fútbol siempre da revancha. ¿Cuál es tu postura de cara al próximo año?" }
+        {
+          "camera": "wide",
+          "speaker": "narrator",
+          "speakerLabel": "Estadio en Silencio",
+          "text": "La temporada cierra de la forma más amarga. El equipo no alcanzó los resultados y toca reconstruir."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Duele, {player}, pero el fútbol siempre da revancha. ¿Cuál es tu postura de cara al próximo año?"
+        }
       ],
       "choices": [
         {
@@ -441,21 +763,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "No abandono el barco. Vamos a devolver a {club} adonde pertenece",
           "reply": "Tu lealtad emociona a la hinchada y te eleva a ídolo del vestuario.",
-          "effects": { "coachTrust": 12, "teamChem": 14, "fanSupport": 14, "fame": 4, "morale": 4 }
+          "effects": {
+            "coachTrust": 12,
+            "teamChem": 14,
+            "fanSupport": 14,
+            "fame": 4,
+            "morale": 4
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Mi nivel está para competir arriba; escucharé todas las ofertas",
           "reply": "El mercado se agita alrededor de tu pase mientras la afición queda dividida.",
-          "effects": { "coachTrust": -6, "teamChem": -8, "fanSupport": -6, "fame": 10, "morale": 0 }
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": -8,
+            "fanSupport": -6,
+            "fame": 10,
+            "morale": 0
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Si no hay refuerzos serios, este club no volverá a pelear nada",
           "reply": "Crítica brutal a la directiva. Estás en boca de toda la prensa.",
-          "effects": { "coachTrust": -12, "teamChem": -4, "fanSupport": 6, "fame": 12, "morale": -4 }
+          "effects": {
+            "coachTrust": -12,
+            "teamChem": -4,
+            "fanSupport": 6,
+            "fame": 12,
+            "morale": -4
+          }
         }
       ]
     },
@@ -471,9 +811,16 @@
       "speaker": "press",
       "speakerLabel": "Prensa Deportiva",
       "badge": "RACHA DE VICTORIAS",
-      "conditions": { "rachaVictoriasMin": 3 },
+      "conditions": {
+        "rachaVictoriasMin": 3
+      },
       "shots": [
-        { "camera": "player", "speaker": "press", "speakerLabel": "Periodista", "text": "Tres victorias seguidas y un juego brillante. ¿Ya se ven peleando el título este año?" }
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "Tres victorias seguidas y un juego brillante. ¿Ya se ven peleando el título este año?"
+        }
       ],
       "choices": [
         {
@@ -481,21 +828,39 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Paso a paso, partido a partido. Hay que mantener los pies en la tierra",
           "reply": "Discurso de campeón. El DT valora tu foco absoluto.",
-          "effects": { "coachTrust": 9, "teamChem": 8, "fanSupport": 5, "fame": 4, "morale": 5 }
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 8,
+            "fanSupport": 5,
+            "fame": 4,
+            "morale": 5
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "A este ritmo somos muy difíciles de frenar",
           "reply": "La hinchada se ilusiona y el estadio promete llenos totales.",
-          "effects": { "coachTrust": 4, "teamChem": 2, "fanSupport": 9, "fame": 10, "morale": 6 }
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 2,
+            "fanSupport": 9,
+            "fame": 10,
+            "morale": 6
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Que los demás se preocupen por nosotros, no al revés",
           "reply": "Titular arrogante que añade picante a la próxima jornada.",
-          "effects": { "coachTrust": -4, "teamChem": 0, "fanSupport": 11, "fame": 12, "rivalIntensity": 10 }
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 0,
+            "fanSupport": 11,
+            "fame": 12,
+            "rivalIntensity": 10
+          }
         }
       ]
     },
@@ -513,8 +878,18 @@
       "badge": "CHARLA TÁCTICA",
       "conditions": {},
       "shots": [
-        { "camera": "stadium", "speaker": "narrator", "speakerLabel": "Día de Partido", "text": "Todo listo antes de saltar al campo ante {rivalClub}." },
-        { "camera": "coach", "speaker": "coach", "speakerLabel": "DT · {club}", "text": "Hoy necesito tu mejor versión, {player}. ¿Cuál será tu enfoque?" }
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Día de Partido",
+          "text": "Todo listo antes de saltar al campo ante {rivalClub}."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Hoy necesito tu mejor versión, {player}. ¿Cuál será tu enfoque?"
+        }
       ],
       "choices": [
         {
@@ -522,21 +897,2128 @@
           "toneLabel": "Humilde / Equipo",
           "label": "Jugar asociado y abrir espacios para el equipo",
           "reply": "Excelente. Con orden y toque controlaremos el partido.",
-          "effects": { "coachTrust": 6, "teamChem": 6, "fanSupport": 2, "fame": 1, "morale": 3 }
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 6,
+            "fanSupport": 2,
+            "fame": 1,
+            "morale": 3
+          }
         },
         {
           "tone": "confiada",
           "toneLabel": "Confiada / Ego",
           "label": "Encarar el uno contra uno y buscar el gol sin dudar",
           "reply": "Atrevimiento puro. Los hinchas quieren magia.",
-          "effects": { "coachTrust": 2, "teamChem": -1, "fanSupport": 6, "fame": 6, "morale": 4 }
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": -1,
+            "fanSupport": 6,
+            "fame": 6,
+            "morale": 4
+          }
         },
         {
           "tone": "polemica",
           "toneLabel": "Polémica / Rivalidad",
           "label": "Marcar territorio desde el primer choque y presionar alto",
           "reply": "Intensidad al límite. No dejes que se sientan cómodos.",
-          "effects": { "coachTrust": -2, "teamChem": 3, "fanSupport": 7, "fame": 5, "rivalIntensity": 8 }
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": 3,
+            "fanSupport": 7,
+            "fame": 5,
+            "rivalIntensity": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "ec_debut_oficial",
+      "category": "entrevistas_clasicos",
+      "timing": "post",
+      "trigger": "debut_oficial",
+      "priority": 102,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "PRIMEROS MICRÓFONOS · DEBUT",
+      "camera": "player",
+      "reaction": "proud",
+      "speaker": "press",
+      "speakerLabel": "Reportero de Campo",
+      "badge": "DEBUT OFICIAL",
+      "conditions": {
+        "esDebut": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Zona Mixta",
+          "text": "Tu camiseta aún tiene el sudor del estreno con {club}. Decenas de cámaras apuntan hacia ti tras tus primeros minutos oficiales."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "Noche soñada, {player}. ¿Qué sentiste al escuchar tu nombre por la megafonía del estadio?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Fue emocionante, pero lo más valioso fue sumar junto al grupo",
+          "reply": "Tu sencillez conquista tanto a la prensa como al vestuario.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 9,
+            "fanSupport": 7,
+            "fame": 4,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Me sentí como en casa. Esto apenas es el principio de mi era",
+          "reply": "Frase directa a portada: la expectativa sobre ti se dispara.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": -3,
+            "fanSupport": 9,
+            "fame": 12,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Muchos pensaron que me quedaría grande; hoy se llevaron una sorpresa",
+          "reply": "Respuesta picante que enciende las redes de toda la liga.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 1,
+            "fanSupport": 10,
+            "fame": 14,
+            "morale": 4,
+            "rivalIntensity": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "ec_gol_ultimo_minuto",
+      "category": "entrevistas_clasicos",
+      "timing": "post",
+      "trigger": "gol_ultimo_minuto",
+      "priority": 97,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "HÉROE EN EL DESCUENTO",
+      "camera": "player",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Flash Interview",
+      "badge": "GOL AL 90+",
+      "conditions": {
+        "golUltimoMinuto": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Estadio en Delirio",
+          "text": "La tribuna todavía tiembla tras tu gol decisivo en tiempo agregado frente a {rivalClub}."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Reportero TV",
+          "text": "¡Qué locura, {player}! La pelota quemaba en el último suspiro. ¿En qué pensaste antes de definir?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "En el pase de mis compañeros y en no bajar los brazos jamás",
+          "reply": "El vestuario celebra tu espíritu colectivo bajo las luces.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 11,
+            "fanSupport": 12,
+            "fame": 6,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Siempre supe que el balón iba a caer en mis pies para cerrarlo",
+          "reply": "Aura de killer nato. Tu cotización mediática sube de golpe.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -1,
+            "fanSupport": 11,
+            "fame": 15,
+            "morale": 10,
+            "balanceK": 5
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Quise ver la cara de silencio de {rivalClub} cuando entró el balón",
+          "reply": "Celebración verbal incendiaria que nadie en el país olvidará.",
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 2,
+            "fanSupport": 14,
+            "fame": 16,
+            "morale": 6,
+            "rivalIntensity": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "ec_derrota_humillante",
+      "category": "entrevistas_clasicos",
+      "timing": "post",
+      "trigger": "derrota_humillante",
+      "priority": 95,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "NOCHE PARA EL OLVIDO",
+      "camera": "wide",
+      "reaction": "shocked",
+      "speaker": "press",
+      "speakerLabel": "Conferencia Post-Partido",
+      "badge": "GOLEADA EN CONTRA",
+      "conditions": {
+        "derrotaHumillante": true
+      },
+      "shots": [
+        {
+          "camera": "wide",
+          "speaker": "narrator",
+          "speakerLabel": "Sala de Prensa",
+          "text": "Una derrota abultada ante {rivalClub} deja caras largas en todo el plantel de {club}."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "El marcador fue muy duro hoy. ¿Qué explicación le das a la hinchada tras este golpe?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Pedimos disculpas a la gente. No estuvimos a la altura y trabajaremos duro",
+          "reply": "La autocrítica honesta frena el incendio con la afición.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 7,
+            "fanSupport": 5,
+            "fame": 0,
+            "morale": -2
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Un accidente así no define quién soy. El próximo fin de semana marco",
+          "reply": "Tu temple evita que te hundas, aunque algunos lo ven apresurado.",
+          "effects": {
+            "coachTrust": 1,
+            "teamChem": -5,
+            "fanSupport": -3,
+            "fame": 6,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "No hubo actitud ni orden táctico desde el pitazo inicial",
+          "reply": "Señalamiento público durísimo que sacude los cimientos del vestuario.",
+          "effects": {
+            "coachTrust": -12,
+            "teamChem": -10,
+            "fanSupport": 4,
+            "fame": 10,
+            "morale": -5
+          }
+        }
+      ]
+    },
+    {
+      "id": "ec_previa_caliente_clasico",
+      "category": "entrevistas_clasicos",
+      "timing": "pre",
+      "trigger": "previa_caliente_clasico",
+      "priority": 96,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "PREVIA EN LLAMAS · CLÁSICO",
+      "camera": "tunnel",
+      "reaction": "fired_up",
+      "speaker": "press",
+      "speakerLabel": "Rueda Pre-Clásico",
+      "badge": "CLÁSICO",
+      "conditions": {
+        "esClasico": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Semana de Clásico",
+          "text": "La ciudad entera está paralizada antes del duelo entre {club} y {rivalClub}."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Cronista",
+          "text": "Desde {rivalClub} aseguran que llegan con ventaja anímica. ¿Cómo respondes antes del pitazo?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Estos partidos se ganan con cabeza fría, sacrificio y corazón",
+          "reply": "El DT asiente satisfecho con tu madurez en la previa.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 8,
+            "fanSupport": 6,
+            "fame": 3,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Las estadísticas no marcan goles; nuestro talento sí",
+          "reply": "Titular brillante que llena de confianza a los hinchas.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": 1,
+            "fanSupport": 10,
+            "fame": 11,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Que disfruten hablar ahora, porque el domingo se van callados",
+          "reply": "¡La ciudad explota! El ambiente del clásico será infernal.",
+          "effects": {
+            "coachTrust": -5,
+            "teamChem": 4,
+            "fanSupport": 14,
+            "fame": 14,
+            "rivalIntensity": 18
+          }
+        }
+      ]
+    },
+    {
+      "id": "ec_partido_sin_goles",
+      "category": "entrevistas_clasicos",
+      "timing": "post",
+      "trigger": "partido_sin_goles",
+      "priority": 82,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "EMPATE CERRADO 0-0",
+      "camera": "player",
+      "reaction": "calm",
+      "speaker": "press",
+      "speakerLabel": "Zona Mixta",
+      "badge": "SIN GOLES",
+      "conditions": {
+        "partidoSinGoles": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "Partido trabado, cero a cero ante {rivalClub}. ¿Sientes que faltó pólvora en ataque o el punto sirve?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Mantuvimos el arco en cero y competimos con orden; el gol ya llegará",
+          "reply": "Equilibrio total que agrada al cuerpo técnico.",
+          "effects": {
+            "coachTrust": 7,
+            "teamChem": 6,
+            "fanSupport": 2,
+            "fame": 1,
+            "morale": 2
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Me cerraron con dos marcas todo el partido; la próxima la meto igual",
+          "reply": "Muestras hambre de gol y ambición constante.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": -1,
+            "fanSupport": 5,
+            "fame": 7,
+            "morale": 3
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Es imposible jugar buen fútbol cuando el rival solo vino a colgarse del arco",
+          "reply": "Polémica servida: los hinchas aplauden, los rivales responden.",
+          "effects": {
+            "coachTrust": -3,
+            "teamChem": 2,
+            "fanSupport": 7,
+            "fame": 9,
+            "rivalIntensity": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "vd_enviado_banquillo",
+      "category": "vestuario_dt",
+      "timing": "pre",
+      "trigger": "enviado_banquillo",
+      "priority": 88,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "DECISIÓN DEL DT · BANQUILLO",
+      "camera": "coach",
+      "reaction": "tense",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "VESTUARIO",
+      "conditions": {
+        "enBanquillo": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Hoy vas a empezar desde el banco, {player}. Necesito frescura y competencia sana dentro de {club}. ¿Cómo lo tomas?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Respeto su decisión, míster. Cuando entre dejaré la piel por el club",
+          "reply": "El entrenador valora tu compromiso y promete darte minutos pronto.",
+          "effects": {
+            "coachTrust": 12,
+            "teamChem": 10,
+            "fanSupport": 4,
+            "fame": 0,
+            "morale": 2
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "No estoy de acuerdo, pero voy a demostrar entrenando que merezco volver",
+          "reply": "Firmeza respetuosa: el DT te reta a superarte cada día.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 0,
+            "fanSupport": 3,
+            "fame": 4,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si sigo fuera sin motivo, quizá mi lugar esté en otro equipo",
+          "reply": "Choque fuerte en la oficina técnica. La prensa pronto lo filtrará.",
+          "effects": {
+            "coachTrust": -14,
+            "teamChem": -7,
+            "fanSupport": -4,
+            "fame": 9,
+            "morale": -5
+          }
+        }
+      ]
+    },
+    {
+      "id": "vd_nombramiento_capitan",
+      "category": "vestuario_dt",
+      "timing": "milestone",
+      "trigger": "nombramiento_capitan",
+      "priority": 97,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "EL BRAZALETE DE CAPITÁN",
+      "camera": "coach",
+      "reaction": "proud",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "CAPITANÍA",
+      "conditions": {
+        "esCapitan": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Te has ganado el respeto de todos, {player}. A partir de hoy llevas el brazalete de capitán de {club}."
+        },
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Vestuario",
+          "text": "Tus compañeros golpean las taquillas en señal de apoyo mientras sostienes la cinta en tu mano."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Es un honor inmenso. Este brazalete nos pertenece a todos los del plantel",
+          "reply": "Unión inquebrantable en el vestuario de {club}.",
+          "effects": {
+            "coachTrust": 14,
+            "teamChem": 16,
+            "fanSupport": 14,
+            "fame": 10,
+            "morale": 10
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Nací para liderar equipos grandes. Vamos por todos los títulos",
+          "reply": "Ambición pura que ilumina los ojos de la afición.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 5,
+            "fanSupport": 12,
+            "fame": 15,
+            "morale": 11,
+            "balanceK": 10
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Conmigo de capitán se acabaron las excusas y las medias tintas",
+          "reply": "Exigencia máxima: algunos tiemblan, pero nadie se relaja.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -6,
+            "fanSupport": 11,
+            "fame": 12,
+            "morale": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "vd_regano_mala_nota",
+      "category": "vestuario_dt",
+      "timing": "post",
+      "trigger": "regano_mala_nota",
+      "priority": 91,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "CHARLA DURA DEL MÍSTER",
+      "camera": "coach",
+      "reaction": "tense",
+      "speaker": "coach",
+      "speakerLabel": "Oficina del DT",
+      "badge": "EXIGENCIA",
+      "conditions": {
+        "calificacionMax": 5.8
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Hoy te desconectaste del partido (★{rating}). Un jugador con tu talento no puede regalar ventajas así."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Tiene razón, míster. Revisaré el video y corregiré cada error",
+          "reply": "Así responde un profesional. Tendrás otra oportunidad enseguida.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 6,
+            "fanSupport": 2,
+            "fame": 0,
+            "morale": 1
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Fue solo un mal día; mi nivel real está muy por encima de eso",
+          "reply": "El entrenador espera hechos, no solo confianza verbal.",
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": -2,
+            "fanSupport": 1,
+            "fame": 4,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si el sistema me aísla lejos del área, es difícil brillar",
+          "reply": "Discusión tensa sobre la pizarra táctica. El ambiente queda cargado.",
+          "effects": {
+            "coachTrust": -12,
+            "teamChem": -6,
+            "fanSupport": 2,
+            "fame": 8,
+            "morale": -4
+          }
+        }
+      ]
+    },
+    {
+      "id": "vd_apoyo_penal_fallado",
+      "category": "vestuario_dt",
+      "timing": "post",
+      "trigger": "apoyo_penal_fallado",
+      "priority": 89,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "RESPIRA · PENAL FALLADO",
+      "camera": "coach",
+      "reaction": "calm",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "APOYO DEL DT",
+      "conditions": {
+        "falloPenal": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Solo fallan penales los que tienen el valor de patearlos, {player}. No bajes la cabeza ahora."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Gracias, míster. Me quedaré practicando definiciones tras cada sesión",
+          "reply": "La constancia paga siempre. El vestuario te arropa.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 9,
+            "fanSupport": 6,
+            "fame": 1,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "El próximo penal lo vuelvo a patear yo y lo clavo al ángulo",
+          "reply": "Personalidad de sobra para asumir la responsabilidad.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 0,
+            "fanSupport": 8,
+            "fame": 7,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "El arquero rival se adelantó y nadie dijo nada",
+          "reply": "Crítica al árbitro que divide opiniones entre los aficionados.",
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 2,
+            "fanSupport": 5,
+            "fame": 9,
+            "morale": 0,
+            "rivalIntensity": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "vd_motivacion_final",
+      "category": "vestuario_dt",
+      "timing": "pre",
+      "trigger": "motivacion_final",
+      "priority": 95,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "ÚLTIMO ABRAZO ANTES DE LA FINAL",
+      "camera": "coach",
+      "reaction": "fired_up",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "FINALÍSIMA",
+      "conditions": {
+        "esFinal": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Pasillo al Césped",
+          "text": "El trofeo brilla al borde del campo mientras el humo de colores envuelve la salida de ambos equipos."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Respira hondo, {player}. Sal ahí y juega el partido de tu vida."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Dejaré el alma por esta camiseta y por mis compañeros",
+          "reply": "Piel de gallina en todo el once inicial.",
+          "effects": {
+            "coachTrust": 11,
+            "teamChem": 13,
+            "fanSupport": 9,
+            "fame": 5,
+            "morale": 10
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Hoy levantamos la copa y me llevo el balón a casa",
+          "reply": "Determinación feroz antes del silbato inicial.",
+          "effects": {
+            "coachTrust": 5,
+            "teamChem": 1,
+            "fanSupport": 11,
+            "fame": 13,
+            "morale": 12
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Que {rivalClub} mire bien la copa, porque se queda en nuestra casa",
+          "reply": "El grito de guerra resuena hasta el vestuario visitante.",
+          "effects": {
+            "coachTrust": -3,
+            "teamChem": 6,
+            "fanSupport": 15,
+            "fame": 14,
+            "rivalIntensity": 18
+          }
+        }
+      ]
+    },
+    {
+      "id": "rt_cruce_tenso_tunel",
+      "category": "rivalidades_tunel",
+      "timing": "pre",
+      "trigger": "cruce_tenso_tunel",
+      "priority": 87,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "MIRADAS EN EL TÚNEL",
+      "camera": "tunnel",
+      "reaction": "tense",
+      "speaker": "rival",
+      "speakerLabel": "{rivalName}",
+      "badge": "TÚNEL TENSO",
+      "conditions": {
+        "rivalidad": true
+      },
+      "shots": [
+        {
+          "camera": "tunnel",
+          "speaker": "rival",
+          "speakerLabel": "{rivalName} · {rivalClub}",
+          "text": "Qué raro verte por aquí sin esconderte detrás de la prensa, {player}. Hoy no hay cámaras que te salven."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Solo concéntrate en jugar limpio. Que gane el mejor equipo",
+          "reply": "Serenidad total: {rivalName} pierde el ritmo antes de empezar.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 6,
+            "fanSupport": 4,
+            "fame": 2,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "En 90 minutos te pido que no mires el marcador al salir",
+          "reply": "Risa fría y máxima tensión hacia el círculo central.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": 0,
+            "fanSupport": 8,
+            "fame": 10,
+            "morale": 5,
+            "rivalIntensity": 12
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si juegas igual de flojo que hablas, hoy me hago un festín",
+          "reply": "Un auxiliar tiene que ponerse en medio antes de salir al campo.",
+          "effects": {
+            "coachTrust": -7,
+            "teamChem": 4,
+            "fanSupport": 12,
+            "fame": 14,
+            "rivalIntensity": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "rt_provocacion_defensor",
+      "category": "rivalidades_tunel",
+      "timing": "post",
+      "trigger": "provocacion_defensor",
+      "priority": 83,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "DUELO ASPERO CON EL MARCADOR",
+      "camera": "rival",
+      "reaction": "tense",
+      "speaker": "rival",
+      "speakerLabel": "{rivalName}",
+      "badge": "FRICCIÓN",
+      "conditions": {
+        "esClasico": true
+      },
+      "shots": [
+        {
+          "camera": "rival",
+          "speaker": "rival",
+          "speakerLabel": "{rivalName} · {rivalClub}",
+          "text": "Tanto truco y tanto lujo... al final con una marca seria se te acaba la fantasía."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Buen duelo físico. Nos veremos en la vuelta con el mismo respeto",
+          "reply": "Respeto deportivo que realza tu imagen profesional.",
+          "effects": {
+            "coachTrust": 7,
+            "teamChem": 6,
+            "fanSupport": 4,
+            "fame": 3,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Te pasaste el partido persiguiendo mi sombra",
+          "reply": "Las cámaras captan el cruce y lo vuelven tendencia.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 1,
+            "fanSupport": 9,
+            "fame": 11,
+            "morale": 6,
+            "rivalIntensity": 10
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Solo sabes frenarme con patadas porque con balón no te alcanza",
+          "reply": "Titular explosivo que enciende el próximo cruce liguero.",
+          "effects": {
+            "coachTrust": -5,
+            "teamChem": 3,
+            "fanSupport": 12,
+            "fame": 15,
+            "rivalIntensity": 18
+          }
+        }
+      ]
+    },
+    {
+      "id": "rt_revancha_clasico",
+      "category": "rivalidades_tunel",
+      "timing": "pre",
+      "trigger": "revancha_clasico",
+      "priority": 98,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "SED DE REVANCHA EN EL CLÁSICO",
+      "camera": "tunnel",
+      "reaction": "fired_up",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "REVANCHA",
+      "conditions": {
+        "revanchaClasico": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "Todavía duele cómo celebraron en el clásico anterior. Hoy {rivalClub} pisa nuestra cancha, {player}."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Jugaremos con inteligencia y coraje para darle la revancha a la gente",
+          "reply": "Mentalidad de bloque invencible para la gran tarde.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 12,
+            "fanSupport": 10,
+            "fame": 4,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Esta vez la historia cambia gracias a mis goles",
+          "reply": "La grada vibra esperando una actuación inolvidable.",
+          "effects": {
+            "coachTrust": 5,
+            "teamChem": 1,
+            "fanSupport": 11,
+            "fame": 12,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Les debemos una goleada y hoy nos la vamos a cobrar",
+          "reply": "Promesa atrevida que convierte el partido en una guerra total.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 5,
+            "fanSupport": 16,
+            "fame": 15,
+            "rivalIntensity": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "rt_choque_entrenamiento",
+      "category": "rivalidades_tunel",
+      "timing": "milestone",
+      "trigger": "choque_entrenamiento",
+      "priority": 85,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "CHISPAS EN EL ENTRENAMIENTO",
+      "camera": "coach",
+      "reaction": "tense",
+      "speaker": "coach",
+      "speakerLabel": "Práctica del Plantel",
+      "badge": "CONVIVENCIA",
+      "conditions": {
+        "choqueEntrenamiento": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "narrator",
+          "speakerLabel": "Campo de Entrenamiento",
+          "text": "Una entrada fuerte en el rondo termina en empujones con un compañero. El DT detiene la sesión de inmediato."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Le pido disculpas y le tiendo la mano frente a todo el grupo",
+          "reply": "Aplausos en el césped. El vestuario sale más unido.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 13,
+            "fanSupport": 4,
+            "fame": 1,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Aquí se entrena al límite para ganar. No voy a bajar el ritmo",
+          "reply": "Carácter competitivo que divide opiniones entre veteranos.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": -4,
+            "fanSupport": 4,
+            "fame": 6,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Que no se acerque si no aguanta la intensidad de un titular",
+          "reply": "Tensión en el vestuario y rumores inmediatos en los programas deportivos.",
+          "effects": {
+            "coachTrust": -11,
+            "teamChem": -12,
+            "fanSupport": -3,
+            "fame": 10,
+            "morale": -4
+          }
+        }
+      ]
+    },
+    {
+      "id": "rt_saludo_respetuoso",
+      "category": "rivalidades_tunel",
+      "timing": "post",
+      "trigger": "saludo_respetuoso",
+      "priority": 86,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "RESPETO ENTRE FIGURAS",
+      "camera": "rival",
+      "reaction": "proud",
+      "speaker": "rival",
+      "speakerLabel": "{rivalName}",
+      "badge": "GAME RECOGNIZES GAME",
+      "conditions": {
+        "calificacionMin": 8.2
+      },
+      "shots": [
+        {
+          "camera": "rival",
+          "speaker": "rival",
+          "speakerLabel": "{rivalName} · {rivalClub}",
+          "text": "Hoy jugaste a otro ritmo (★{rating}). Te dejo mi camiseta, crack; ojalá nos volvamos a cruzar en una final."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Gracias, hermano. Fue un privilegio competir contra ti hoy",
+          "reply": "Imagen icónica del fair play que da la vuelta al mundo.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 8,
+            "fanSupport": 10,
+            "fame": 10,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Guárdala bien, porque la próxima temporada la mía valdrá el doble",
+          "reply": "Sonrisas cómplices y titulares de admiración mundial.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": 0,
+            "fanSupport": 8,
+            "fame": 14,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Gracias, pero no cambio colores del clásico en medio del estadio",
+          "reply": "Los ultras celebran tu fanatismo, aunque la prensa critica el gesto.",
+          "effects": {
+            "coachTrust": -3,
+            "teamChem": 3,
+            "fanSupport": 13,
+            "fame": 12,
+            "rivalIntensity": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "mf_primera_oferta_europa",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "primera_oferta_europa",
+      "priority": 97,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "¡LLAMADA DESDE EUROPA!",
+      "camera": "stadium",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Tu Agente",
+      "badge": "MERCADO ÉLITE",
+      "conditions": {
+        "ofertaEuropa": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Despacho Privado",
+          "text": "Tu teléfono no deja de sonar: emisarios de las 5 grandes ligas europeas han preguntado formalmente por tu fichaje."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Prensa Internacional",
+          "text": "Todo el continente habla del interés europeo en {player}. ¿Está lista tu maleta?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Es un orgullo enorme, pero respeto mi contrato con {club}",
+          "reply": "Madurez ejemplar que blinda el cariño de la hinchada.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 9,
+            "fanSupport": 11,
+            "fame": 10,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Mi sueño siempre fue jugar en la élite europea y creo que ya estoy listo",
+          "reply": "Portadas en Londres, Madrid y Milán al instante.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": -3,
+            "fanSupport": 2,
+            "fame": 18,
+            "morale": 10,
+            "balanceK": 15
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si llega una gran oferta, {club} debe abrirme la puerta sin trabas",
+          "reply": "Presión directa a la directiva y debate encendido entre hinchas.",
+          "effects": {
+            "coachTrust": -11,
+            "teamChem": -6,
+            "fanSupport": -8,
+            "fame": 16,
+            "morale": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "mf_rechazo_prestamo",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "rechazo_prestamo",
+      "priority": 88,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "PRÉSTAMO BLOQUEADO POR EL CLUB",
+      "camera": "coach",
+      "reaction": "tense",
+      "speaker": "coach",
+      "speakerLabel": "Directiva y DT",
+      "badge": "MERCADO",
+      "conditions": {
+        "rechazoPrestamo": true
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT · {club}",
+          "text": "La directiva decidió no dejarte salir cedido este mercado. Contamos contigo dentro de {club}."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Entendido. Me quedo a pelear un lugar como titular en cada práctica",
+          "reply": "Tu respuesta profesional reconquista al entrenador.",
+          "effects": {
+            "coachTrust": 11,
+            "teamChem": 8,
+            "fanSupport": 6,
+            "fame": 1,
+            "morale": 3
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Si me retienen es para darme minutos de protagonista",
+          "reply": "Exigencia clara de protagonismo en el vestuario.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": -2,
+            "fanSupport": 5,
+            "fame": 6,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Frenar mi crecimiento así perjudica a todas las partes",
+          "reply": "Declaración dura que pone en alerta a los medios de traspasos.",
+          "effects": {
+            "coachTrust": -12,
+            "teamChem": -6,
+            "fanSupport": -5,
+            "fame": 9,
+            "morale": -5
+          }
+        }
+      ]
+    },
+    {
+      "id": "mf_negociacion_salarial",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "negociacion_salarial",
+      "priority": 89,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "NEGOCIACIÓN DE CONTRATO",
+      "camera": "player",
+      "reaction": "calm",
+      "speaker": "press",
+      "speakerLabel": "Mesa de Negociación",
+      "badge": "CONTRATO",
+      "conditions": {
+        "negociacionSalario": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Sala de Juntas",
+          "text": "Tu agente pone tu rendimiento sobre la mesa para mejorar tus bonos y tu salario en {club}."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Priorizo estabilidad y bonos por objetivos colectivos del club",
+          "reply": "La directiva agradece el gesto y libera una prima fiel.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 7,
+            "fanSupport": 6,
+            "fame": 3,
+            "balanceK": 15,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Mi rendimiento vale dinero grande: exijo prima inmediata",
+          "reply": "Negociación firme que engrosa tu cuenta bancaria.",
+          "effects": {
+            "coachTrust": 0,
+            "teamChem": -3,
+            "fanSupport": 2,
+            "fame": 8,
+            "balanceK": 30,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si no me valoran aquí, otros clubes sí están dispuestos a pagarlo",
+          "reply": "Tensión máxima en los despachos, aunque logras un incentivo extra.",
+          "effects": {
+            "coachTrust": -10,
+            "teamChem": -6,
+            "fanSupport": -5,
+            "fame": 11,
+            "balanceK": 20,
+            "morale": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "mf_firma_patrocinador",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "firma_patrocinador",
+      "priority": 90,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "GRAN CAMPAÑA PUBLICITARIA",
+      "camera": "stadium",
+      "reaction": "proud",
+      "speaker": "press",
+      "speakerLabel": "Director de Marca",
+      "badge": "PATROCINADOR",
+      "conditions": {
+        "firmaPatrocinador": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Estudio Comercial",
+          "text": "Tu rostro ya ocupa vallas publicitarias en la avenida principal. Acabas de cerrar un acuerdo comercial mayor."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Dedico parte del acuerdo a clínicas juveniles de nuestra ciudad",
+          "reply": "Ola de cariño popular y respeto absoluto en {club}.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 6,
+            "fanSupport": 14,
+            "fame": 9,
+            "balanceK": 10,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Es el reflejo del trabajo duro: mi marca personal recién despega",
+          "reply": "Éxito comercial rotundo con bono publicitario adicional.",
+          "effects": {
+            "coachTrust": 1,
+            "teamChem": -2,
+            "fanSupport": 5,
+            "fame": 15,
+            "balanceK": 28,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Mientras otros hacen ruido, las grandes marcas eligen al número uno",
+          "reply": "Spot viral lleno de arrogancia que divide a los aficionados.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": -5,
+            "fanSupport": 4,
+            "fame": 18,
+            "balanceK": 22,
+            "rivalIntensity": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "mf_presentacion_nuevo_club",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "presentacion_nuevo_club",
+      "priority": 99,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "CONFERENCIA DE PRESENTACIÓN",
+      "camera": "stadium",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Sala de Prensa Oficial",
+      "badge": "NUEVA ETAPA",
+      "conditions": {
+        "esFichaje": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Estadio de {club}",
+          "text": "Miles de hinchas se acercaron para ver tus primeros toques con la camiseta de {club}."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista Local",
+          "text": "Las expectativas son enormes, {player}. ¿Qué le prometes a esta afición en tu primer día?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Prometo entrega total y máximo respeto por cada compañero y rival",
+          "reply": "Ovación cerrada de la afición y sonrisa del DT.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 10,
+            "fanSupport": 11,
+            "fame": 6,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Prometo goles, espectáculo y pelear por todos los títulos",
+          "reply": "Ilusión disparada y camisetas agotadas en la tienda oficial.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": -1,
+            "fanSupport": 12,
+            "fame": 14,
+            "morale": 10,
+            "balanceK": 15
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Vine a un club gigante porque mi ambición ya no cabía atrás",
+          "reply": "Titulares explosivos tanto aquí como en tu anterior ciudad.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 0,
+            "fanSupport": 13,
+            "fame": 16,
+            "rivalIntensity": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "vp_viral_golazo",
+      "category": "vida_prensa",
+      "timing": "post",
+      "trigger": "viral_golazo",
+      "priority": 92,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "TENDENCIA MUNDIAL EN REDES",
+      "camera": "player",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Fenómeno Viral",
+      "badge": "VIRAL +2M VISTAS",
+      "conditions": {
+        "golesPartidoMin": 2
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Redes Sociales",
+          "text": "Tu exhibición goleadora ya superó los millones de reproducciones. Influencers, exfutbolistas y marcas comentan tus jugadas."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Comparto el video etiquetando a mis asistentes y al equipo médico",
+          "reply": "Gesto de clase que multiplica la química en el grupo.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 10,
+            "fanSupport": 11,
+            "fame": 12,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Subo una compilación propia con frase de superestrella",
+          "reply": "Lluvia de seguidores y patrocinio flash directo a tu cuenta.",
+          "effects": {
+            "coachTrust": 0,
+            "teamChem": -3,
+            "fanSupport": 8,
+            "fame": 18,
+            "balanceK": 18,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Etiqueto al club rival deseándoles mejor suerte la próxima vez",
+          "reply": "Explosión absoluta en redes: te ganas enemigos y miles de clics.",
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 1,
+            "fanSupport": 13,
+            "fame": 20,
+            "rivalIntensity": 16
+          }
+        }
+      ]
+    },
+    {
+      "id": "vp_critica_periodista",
+      "category": "vida_prensa",
+      "timing": "post",
+      "trigger": "critica_periodista",
+      "priority": 81,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "ATAQUE EN PROGRAMA DE TV",
+      "camera": "press",
+      "reaction": "tense",
+      "speaker": "press",
+      "speakerLabel": "Columnista Crítico",
+      "badge": "POLÉMICA",
+      "conditions": {
+        "calificacionMax": 6.2
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Panelista",
+          "text": "Algunos dicen en televisión que estás sobrevalorado y te pesa la camiseta en partidos cerrados. ¿Qué respondes?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Acepto la crítica constructiva y responderé mejorando en el campo",
+          "reply": "Elegancia total que desarma a tus detractores.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 6,
+            "fanSupport": 6,
+            "fame": 2,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Los críticos hablan en el estudio; yo escribo mi historia en el césped",
+          "reply": "Frase memorable que aplauden hinchas de todo el continente.",
+          "effects": {
+            "coachTrust": 3,
+            "teamChem": 2,
+            "fanSupport": 9,
+            "fame": 10,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Ese periodista nunca tocó un balón profesional en su vida",
+          "reply": "Guerra declarada con el programa: máxima fama y riesgo mediático.",
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": 1,
+            "fanSupport": 10,
+            "fame": 15,
+            "morale": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "vp_evento_benefico",
+      "category": "vida_prensa",
+      "timing": "milestone",
+      "trigger": "evento_benefico",
+      "priority": 86,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "NOCHE DE GALA BENÉFICA",
+      "camera": "stadium",
+      "reaction": "proud",
+      "speaker": "press",
+      "speakerLabel": "Fundación Comunitaria",
+      "badge": "VIDA FUERA DE CANCHA",
+      "conditions": {
+        "eventoBenefico": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Evento Solidario",
+          "text": "Una fundación infantil local te invita como embajador de la gala benéfica de la temporada."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Asisto, dono $12k y firmo camisetas para los chicos",
+          "reply": "Noche inolvidable: te conviertes en ídolo dentro y fuera de la cancha.",
+          "effects": {
+            "coachTrust": 7,
+            "teamChem": 8,
+            "fanSupport": 16,
+            "fame": 11,
+            "balanceK": -12,
+            "morale": 12
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Asisto solo a la alfombra roja para dar visibilidad al proyecto",
+          "reply": "Buenas fotos y cobertura de prensa sin comprometer mucho presupuesto.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 1,
+            "fanSupport": 6,
+            "fame": 9,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Declino la invitación para enfocarme únicamente en mi preparación",
+          "reply": "El DT respeta tu foco, aunque la prensa critica tu frialdad.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": -3,
+            "fanSupport": -9,
+            "fame": -3,
+            "morale": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "vp_rumor_falso_traspaso",
+      "category": "vida_prensa",
+      "timing": "milestone",
+      "trigger": "rumor_falso_traspaso",
+      "priority": 84,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "RUMOR FALSO EN LOS MEDIOS",
+      "camera": "player",
+      "reaction": "shocked",
+      "speaker": "press",
+      "speakerLabel": "Prensa de Rumores",
+      "badge": "FAKE NEWS",
+      "conditions": {
+        "rumorTraspaso": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Redacción Deportiva",
+          "text": "Una cuenta viral inventó que negociaste en secreto con el rival directo de {club}. ¿Lo desmientes?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Es totalmente falso. Mi corazón y mi enfoque están en {club}",
+          "reply": "Aplauso general de la afición y tranquilidad en el vestuario.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 10,
+            "fanSupport": 12,
+            "fame": 2,
+            "morale": 5
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Cuando un jugador destaca siempre inventan historias; me halaga",
+          "reply": "Dejas el rumor respirando un poco y subes tu caché mediático.",
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": -4,
+            "fanSupport": -3,
+            "fame": 11,
+            "morale": 4
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Antes de creer esa basura, respeten a mi familia y a esta hinchada",
+          "reply": "Enérgica respuesta que enciende al club y a las redes.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 3,
+            "fanSupport": 13,
+            "fame": 12,
+            "rivalIntensity": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "vp_compra_estilo_vida",
+      "category": "vida_prensa",
+      "timing": "milestone",
+      "trigger": "compra_estilo_vida",
+      "priority": 85,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "INVERSIÓN EN TU ESTILO DE VIDA",
+      "camera": "player",
+      "reaction": "proud",
+      "speaker": "press",
+      "speakerLabel": "Revistas de Tendencia",
+      "badge": "LUJO Y FAMA",
+      "conditions": {
+        "compraEstiloVida": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Portada de Revista",
+          "text": "Tu nueva adquisición fuera de las canchas no pasó desapercibida y ya aparece en programas deportivos."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Todo lo que invierto busca cuidar mi cuerpo y rendir mejor",
+          "reply": "Imagen madura y profesional aplaudida por el DT.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 5,
+            "fanSupport": 6,
+            "fame": 5,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Trabajé desde niño para disfrutar estos logros y soñar más grande",
+          "reply": "La afición joven te admira y tu marca sube como la espuma.",
+          "effects": {
+            "coachTrust": 1,
+            "teamChem": -1,
+            "fanSupport": 7,
+            "fame": 12,
+            "morale": 10
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "A quien le moleste cómo gasto mi salario, que entrene más fuerte",
+          "reply": "Frase desafiante que divide portadas y genera debate.",
+          "effects": {
+            "coachTrust": -5,
+            "teamChem": -4,
+            "fanSupport": -3,
+            "fame": 14,
+            "morale": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "hs_primera_convocatoria",
+      "category": "hitos_seleccion_lesiones",
+      "timing": "milestone",
+      "trigger": "primera_convocatoria",
+      "priority": 99,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "¡CONVOCADO A LA SELECCIÓN!",
+      "camera": "stadium",
+      "reaction": "celebrate",
+      "speaker": "coach",
+      "speakerLabel": "Selección Nacional",
+      "badge": "ORGULLO NACIONAL",
+      "conditions": {
+        "primeraConvocatoria": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Lista Oficial",
+          "text": "Tu nombre aparece en la convocatoria de tu país. Tu familia rompe en lágrimas de alegría."
+        },
+        {
+          "camera": "player",
+          "speaker": "press",
+          "speakerLabel": "Periodista Nacional",
+          "text": "¡Felicidades, {player}! Es tu primera vez con la selección mayor. ¿Qué significa defender estos colores?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Es el sueño más grande de mi vida. Gracias a mi familia y a {club}",
+          "reply": "Todo el país aplaude tus palabras de gratitud.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 10,
+            "fanSupport": 16,
+            "fame": 16,
+            "morale": 14
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Voy a pelear un lugar titular y llevar a mi país a lo más alto",
+          "reply": "Ilusión nacional absoluta en torno a tu figura.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 2,
+            "fanSupport": 14,
+            "fame": 20,
+            "morale": 14,
+            "balanceK": 12
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Esta convocatoria llegó tarde, pero ahora no me saca nadie",
+          "reply": "Confianza desbordada que mete presión positiva sobre la prensa.",
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": 0,
+            "fanSupport": 11,
+            "fame": 18,
+            "morale": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "hs_lesion_muscular",
+      "category": "hitos_seleccion_lesiones",
+      "timing": "milestone",
+      "trigger": "lesion_muscular",
+      "priority": 96,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "ALARMA MUSCULAR",
+      "camera": "medical",
+      "reaction": "shocked",
+      "speaker": "coach",
+      "speakerLabel": "Servicio Médico",
+      "badge": "LESIÓN",
+      "conditions": {
+        "lesionGrave": true
+      },
+      "shots": [
+        {
+          "camera": "medical",
+          "speaker": "narrator",
+          "speakerLabel": "Clínica del Club",
+          "text": "Una sobrecarga muscular te frena justo en pleno ritmo competitivo. Toca pausar y recuperarse con inteligencia."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Costearé terapia extra (-$10k) para regresar al 100% junto al plantel",
+          "reply": "Profesionalismo total que emociona al cuerpo médico y al DT.",
+          "effects": {
+            "coachTrust": 11,
+            "teamChem": 8,
+            "fanSupport": 8,
+            "fame": 2,
+            "balanceK": -10,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Mi físico es mi mayor arma; volveré volando antes de lo previsto",
+          "reply": "La afición se llena de optimismo por tu regreso.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 1,
+            "fanSupport": 9,
+            "fame": 7,
+            "morale": 7
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "El calendario apretado está destruyendo a los futbolistas",
+          "reply": "Crítica valiente que respaldan muchos compañeros y aficionados.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": 7,
+            "fanSupport": 10,
+            "fame": 11,
+            "morale": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "hs_regreso_canchas",
+      "category": "hitos_seleccion_lesiones",
+      "timing": "milestone",
+      "trigger": "regreso_canchas",
+      "priority": 94,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "¡DE VUELTA AL CÉSPED!",
+      "camera": "stadium",
+      "reaction": "fired_up",
+      "speaker": "coach",
+      "speakerLabel": "DT · {club}",
+      "badge": "ALTA MÉDICA",
+      "conditions": {
+        "regresoLesion": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Ovación del Estadio",
+          "text": "Las semanas de rehabilitación quedaron atrás. Hoy vuelves a pisar el césped con la camiseta de {club}."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Gracias a los médicos y a cada hincha que me esperó con paciencia",
+          "reply": "El estadio te dedica una ovación emocionante.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 10,
+            "fanSupport": 14,
+            "fame": 6,
+            "morale": 12
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "He vuelto con más hambre que nunca. Que tiemble la liga",
+          "reply": "Tu regreso enciende el ánimo de todo el plantel.",
+          "effects": {
+            "coachTrust": 6,
+            "teamChem": 4,
+            "fanSupport": 11,
+            "fame": 12,
+            "morale": 13
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "A los que celebraron mi baja: prepárense, ya estoy de vuelta",
+          "reply": "Mensaje directo al vestuario rival con eco en toda la prensa.",
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": 5,
+            "fanSupport": 13,
+            "fame": 14,
+            "rivalIntensity": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "hs_nominacion_premio",
+      "category": "hitos_seleccion_lesiones",
+      "timing": "milestone",
+      "trigger": "nominacion_premio",
+      "priority": 98,
+      "repeatable": true,
+      "cooldownSeasons": 1,
+      "title": "NOMINADO A MVP / BALÓN DE ORO",
+      "camera": "trophy",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Comité de Premios",
+      "badge": "ÉLITE MUNDIAL",
+      "conditions": {
+        "premio": true
+      },
+      "shots": [
+        {
+          "camera": "trophy",
+          "speaker": "narrator",
+          "speakerLabel": "Lista Finalista",
+          "text": "Tu nombre figura entre los tres finalistas al gran premio individual de la temporada tras un año extraordinario."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Estar nominado junto a estos cracks ya es un triunfo del equipo",
+          "reply": "Aplausos globales por tu humildad de campeón.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 12,
+            "fanSupport": 13,
+            "fame": 14,
+            "morale": 11,
+            "skillPoints": 1
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Los números hablan solos: merezco levantar ese premio este año",
+          "reply": "Campaña imparable que te pone en lo más alto del foco mundial.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 0,
+            "fanSupport": 10,
+            "fame": 20,
+            "morale": 12,
+            "balanceK": 20,
+            "skillPoints": 1
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Si no gano yo, quedará claro que votan por marketing y no por fútbol",
+          "reply": "Polémica de época en todas las mesas de debate.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": -3,
+            "fanSupport": 11,
+            "fame": 22,
+            "rivalIntensity": 12,
+            "skillPoints": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hs_oferta_retiro_leyenda",
+      "category": "hitos_seleccion_lesiones",
+      "timing": "milestone",
+      "trigger": "oferta_retiro_leyenda",
+      "priority": 101,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "OFERTA DE LEYENDA DEL CLUB",
+      "camera": "trophy",
+      "reaction": "proud",
+      "speaker": "coach",
+      "speakerLabel": "Presidencia de {club}",
+      "badge": "LEGADO ETERNO",
+      "conditions": {
+        "edadRetiroMin": 34
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Palco de Honor",
+          "text": "Has recorrido un camino legendario. La directiva de {club} te ofrece un homenaje inolvidable para cerrar tu etapa como ídolo eterno."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Me enorgullece quedarme como guía de los jóvenes antes de colgar las botas",
+          "reply": "Tu legado inspira a la siguiente generación de {club}.",
+          "effects": {
+            "coachTrust": 14,
+            "teamChem": 16,
+            "fanSupport": 18,
+            "fame": 14,
+            "morale": 12
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Todavía me queda magia para una temporada más en la cima",
+          "reply": "Ovación eterna de la hinchada pidiendo un año más.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 6,
+            "fanSupport": 16,
+            "fame": 18,
+            "morale": 14,
+            "balanceK": 25
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Me retiro cuando yo lo decida y levantando otra copa en la cara del rival",
+          "reply": "Despedida con carácter legendario que retumba en todo el estadio.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 4,
+            "fanSupport": 18,
+            "fame": 20,
+            "rivalIntensity": 16,
+            "morale": 10
+          }
         }
       ]
     }

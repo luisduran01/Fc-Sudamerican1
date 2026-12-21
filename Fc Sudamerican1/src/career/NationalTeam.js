@@ -2,7 +2,7 @@
 // amistosos, eliminatorias y torneos internacionales para el Modo Carrera de Jugador.
 
 import { clamp } from '../core/MathUtils.js';
-import { ensureNarrativeState } from './NarrativeSystem.js';
+import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
 import { addPlayerXp } from './ProgressionSystem.js';
 
 const INT_OPPONENTS = [
@@ -65,6 +65,11 @@ export function checkNationalCallup(career) {
       week: career.week,
       text: `¡Convocado por ${nt.country}! ${t.label} vs ${opp}.`,
     });
+    const nar = ensureNarrativeState(career);
+    if (!nar.firstCallupDone) {
+      nar.firstCallupDone = true;
+      queueNarrativeMilestone(career, { primeraConvocatoria: true });
+    }
   }
   return nt.pendingEvent;
 }

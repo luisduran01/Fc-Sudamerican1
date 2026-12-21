@@ -13,6 +13,7 @@ import {
   evalGkWallCoordArr,
 } from './PhysicsBridge.js';
 import * as Act from './Actions.js';
+import { computeGkParryVector } from './TacticalAI.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
 const _gkPosOut = new Float64Array(4);
@@ -494,20 +495,21 @@ export class GoalkeeperAI {
         impactY,
         _gkSaveOut,
       );
+      const smartParry = computeGkParryVector(p, ball, dir, impactY, kSkill);
       if (tipOver) {
         // Manotazo para enviarla por encima del larguero a córner
-        ball.vx = back * Math.max(2.2, Math.abs(ball.vx) * 0.24);
-        ball.vz = side * (2.2 + rng.next() * 2.6);
-        ball.vy = 4.4 + rng.next() * 2.2;
+        ball.vx = lerp(back * Math.max(2.2, Math.abs(ball.vx) * 0.24), smartParry.vx, 0.5);
+        ball.vz = lerp(side * (2.2 + rng.next() * 2.6), smartParry.vz, 0.45);
+        ball.vy = Math.max(smartParry.vy, 4.4 + rng.next() * 2.2);
       } else if (footParry) {
         // Parada refleja abajo con el pie hacia un lateral seguro
         ball.vx = -back * (3.5 + rng.next() * 4.5);
         ball.vz = side * (5.2 + rng.next() * 4.2);
         ball.vy = 1.2 + rng.next() * 1.8;
       } else if (wide) {
-        // Rechazo dirigido hacia el costado exterior lejos de rivales (vector de desvío nativo)
-        ball.vx = lerp(-back * Math.max(4.5, Math.abs(ball.vx) * 0.25), _gkSaveOut[2], 0.65);
-        ball.vz = Math.abs(_gkSaveOut[4]) > 4.5 ? Math.sign(side) * Math.abs(_gkSaveOut[4]) : side * (6.2 + rng.next() * 3.4);
+        // Rechazo dirigido hacia el costado exterior lejos de rivales (vector de desvío nativo + TacticalAI)
+        ball.vx = lerp(-back * Math.max(4.5, Math.abs(ball.vx) * 0.25), lerp(_gkSaveOut[2], smartParry.vx, 0.45), 0.65);
+        ball.vz = Math.abs(_gkSaveOut[4]) > 4.5 ? Math.sign(side) * Math.abs(_gkSaveOut[4]) : lerp(side * (6.2 + rng.next() * 3.4), smartParry.vz, 0.55);
         ball.vy = _gkSaveOut[3] + rng.next() * 1.6;
       } else {
         // Rechazo al centro por disparo potente a quemarropa o parada muy forzada

@@ -7,6 +7,7 @@ import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
+import { computeZonalTacticalOverlay } from './TacticalAI.js';
 import {
   evalPressingTrapArr,
   scoreSupportRunsArr,
@@ -200,14 +201,16 @@ export class TeamAI {
       lineVal, t.profile.marking || 0.7, _offOut,
     );
     this.offsideTrapSuggested = _offOut[1] > 0.5;
-    const defA = clamp(this.ballU - 30 + m * 3 + lineVal * 8, -38, 10 + lineVal * 12);
-    const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5, -46.5, 5 + lineVal * 10);
+    const zonal = computeZonalTacticalOverlay(this);
+    this.zonal = zonal;
+    const defA = clamp(this.ballU - 30 + m * 3 + lineVal * 8 + zonal.lineDelta * 0.65, -38, 12 + lineVal * 12);
+    const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5 + zonal.lineDelta * 0.45, -46.5, 7 + lineVal * 10);
     this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
     this.len = lerp(25 + tac.depth * 9, 33 + tac.depth * 13, A) * (1 + m * 0.03);
-    this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A);
+    this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A) * zonal.widthScale;
     this.vShift = this.ballV * lerp(0.42, 0.12, A);
     // Zona a partir de la cual el equipo sale a morder
-    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + pressVal * 55;
+    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + pressVal * 55 * zonal.pressScale;
     this.counterpress = counterpress;
   }
 

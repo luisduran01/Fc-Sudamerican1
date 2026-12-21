@@ -149,8 +149,9 @@ export function playCinematic(ui, career, event, extra = {}, onDone = () => {}) 
       ? `<div class="cin-deltas">
           ${Object.entries(resultState.deltas).map(([k, v]) => {
             const mLabel = NARRATIVE_METERS.find((x) => x.key === k)?.label
-              || (k === 'morale' ? 'Moral' : k === 'skillPoints' ? 'Pts Mejora' : k === 'rivalIntensity' ? 'Rivalidad' : k);
-            return `<span class="cin-delta ${v >= 0 ? 'pos' : 'neg'}">${esc(mLabel)} <b>${v >= 0 ? '+' : ''}${v}</b></span>`;
+              || (k === 'morale' ? 'Moral' : k === 'skillPoints' ? 'Pts Mejora' : k === 'rivalIntensity' ? 'Rivalidad' : k === 'balanceK' ? 'Dinero' : k);
+            const valStr = k === 'balanceK' ? `${v >= 0 ? '+$' : '-$'}${Math.abs(v)}k` : `${v >= 0 ? '+' : ''}${v}`;
+            return `<span class="cin-delta ${v >= 0 ? 'pos' : 'neg'}">${esc(mLabel)} <b>${valStr}</b></span>`;
           }).join('')}
           ${resultState.bonusUnlocked ? `<span class="cin-delta bonus">🎯 Nuevo objetivo: ${esc(resultState.bonusUnlocked.label)}</span>` : ''}
         </div>`

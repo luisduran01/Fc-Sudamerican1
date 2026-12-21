@@ -84,6 +84,13 @@ export function ensureNarrativeState(career) {
       pendingMilestones: [],
       rival: pickRivalForClub(career.clubId, career),
       seenIds: [],
+      seenBySeason: {},
+      lastClassicLost: false,
+      hadInjuryOut: false,
+      firstCallupDone: false,
+      lastMatchGoals: 0,
+      lastScoreFor: 0,
+      lastScoreAgainst: 0,
       bonusObjectives: [],
       awards: [],
       trophies: [],
@@ -96,6 +103,7 @@ export function ensureNarrativeState(career) {
   if (!n.meters) n.meters = { coachTrust: 64, teamChem: 66, fanSupport: 58, fame: 34 };
   if (!Array.isArray(n.pendingMilestones)) n.pendingMilestones = [];
   if (!Array.isArray(n.seenIds)) n.seenIds = [];
+  if (!n.seenBySeason || typeof n.seenBySeason !== 'object') n.seenBySeason = {};
   if (!Array.isArray(n.bonusObjectives)) n.bonusObjectives = [];
   if (!Array.isArray(n.awards)) n.awards = [];
   if (!Array.isArray(n.trophies)) n.trophies = [];
@@ -104,6 +112,13 @@ export function ensureNarrativeState(career) {
     n.rival = pickRivalForClub(career.clubId, career);
   }
   return n;
+}
+
+/** Encola de forma segura una cinemática de hito/evento para mostrarse en el hub. */
+export function queueNarrativeMilestone(career, flags = {}) {
+  const n = ensureNarrativeState(career);
+  if (!n) return;
+  n.pendingMilestones.push(flags);
 }
 
 /** Construye el objeto de contexto real para evaluar condiciones de disparo JSON. */
@@ -125,6 +140,31 @@ export function buildEventContext(career, timing, extra = {}) {
     premio: !!extra.premio,
     ascenso: !!extra.ascenso,
     descenso: !!extra.descenso,
+    golUltimoMinuto: !!extra.golUltimoMinuto || (
+      timing === 'post' && (n.lastMatchGoals || 0) >= 1 && (n.lastScoreFor || 0) === (n.lastScoreAgainst || 0) + 1
+    ),
+    derrotaHumillante: !!extra.derrotaHumillante || (
+      timing === 'post' && (n.lastScoreAgainst || 0) - (n.lastScoreFor || 0) >= 3
+    ),
+    partidoSinGoles: !!extra.partidoSinGoles || (
+      timing === 'post' && (n.lastScoreFor || 0) === 0 && (n.lastScoreAgainst || 0) === 0 && career.player.careerStats.apps > 0
+    ),
+    enBanquillo: !!extra.enBanquillo || (career.ecosystem?.squadStatus === 'banquillo'),
+    esCapitan: !!extra.esCapitan,
+    falloPenal: !!extra.falloPenal,
+    revanchaClasico: !!extra.revanchaClasico || (isClassicMatch(career.clubId, oppId) && !!n.lastClassicLost),
+    choqueEntrenamiento: !!extra.choqueEntrenamiento,
+    golesPartido: extra.golesPartido ?? n.lastMatchGoals ?? 0,
+    ofertaEuropa: !!extra.ofertaEuropa,
+    rechazoPrestamo: !!extra.rechazoPrestamo,
+    negociacionSalario: !!extra.negociacionSalario,
+    firmaPatrocinador: !!extra.firmaPatrocinador,
+    eventoBenefico: !!extra.eventoBenefico,
+    rumorTraspaso: !!extra.rumorTraspaso,
+    compraEstiloVida: !!extra.compraEstiloVida,
+    primeraConvocatoria: !!extra.primeraConvocatoria,
+    regresoLesion: !!extra.regresoLesion,
+    edadRetiro: career.player.age || 18,
     calificacion: extra.calificacion ?? n.lastRating ?? 0,
     rachaVictorias: n.winStreak || 0,
     rachaDerrotas: n.lossStreak || 0,
@@ -134,19 +174,24 @@ export function buildEventContext(career, timing, extra = {}) {
 
 function matchesConditions(cond, ctx) {
   if (!cond) return true;
-  if (cond.esDebut && !ctx.esDebut) return false;
-  if (cond.esClasico && !ctx.esClasico) return false;
-  if (cond.esFinal && !ctx.esFinal) return false;
-  if (cond.esFichaje && !ctx.esFichaje) return false;
-  if (cond.rivalidad && !ctx.rivalidad) return false;
-  if (cond.lesionGrave && !ctx.lesionGrave) return false;
-  if (cond.premio && !ctx.premio) return false;
-  if (cond.ascenso && !ctx.ascenso) return false;
-  if (cond.descenso && !ctx.descenso) return false;
+  const boolKeys = [
+    'esDebut', 'esClasico', 'esFinal', 'esFichaje', 'rivalidad',
+    'lesionGrave', 'premio', 'ascenso', 'descenso',
+    'golUltimoMinuto', 'derrotaHumillante', 'partidoSinGoles',
+    'enBanquillo', 'esCapitan', 'falloPenal', 'revanchaClasico',
+    'choqueEntrenamiento', 'ofertaEuropa', 'rechazoPrestamo',
+    'negociacionSalario', 'firmaPatrocinador', 'eventoBenefico',
+    'rumorTraspaso', 'compraEstiloVida', 'primeraConvocatoria', 'regresoLesion',
+  ];
+  for (const k of boolKeys) {
+    if (cond[k] && !ctx[k]) return false;
+  }
   if (cond.calificacionMin !== undefined && ctx.calificacion < cond.calificacionMin) return false;
   if (cond.calificacionMax !== undefined && ctx.calificacion > cond.calificacionMax) return false;
+  if (cond.golesPartidoMin !== undefined && ctx.golesPartido < cond.golesPartidoMin) return false;
   if (cond.rachaVictoriasMin !== undefined && ctx.rachaVictorias < cond.rachaVictoriasMin) return false;
   if (cond.rachaDerrotasMin !== undefined && ctx.rachaDerrotas < cond.rachaDerrotasMin) return false;
+  if (cond.edadRetiroMin !== undefined && ctx.edadRetiro < cond.edadRetiroMin) return false;
   return true;
 }
 
@@ -168,9 +213,17 @@ export function evaluateNarrativeTrigger(career, timing, extra = {}) {
   const n = ensureNarrativeState(career);
   const ctx = buildEventContext(career, timing, extra);
   const events = getNarrativeEventsCatalog();
+  const curSeason = career.season || 1;
   const eligible = events
     .filter((ev) => ev.timing === timing)
     .filter((ev) => ev.repeatable || !n.seenIds.includes(ev.id))
+    .filter((ev) => {
+      // Regla de cooldown / no repetición dentro de la misma temporada (persistida en el guardado)
+      const lastSeen = n.seenBySeason?.[ev.id];
+      const cd = Number(ev.cooldownSeasons ?? 0);
+      if (lastSeen !== undefined && cd > 0 && (curSeason - lastSeen) < cd) return false;
+      return true;
+    })
     .filter((ev) => matchesConditions(ev.conditions, ctx))
     .sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
@@ -219,6 +272,14 @@ export function applyNarrativeChoice(career, event, choiceIndex) {
     n.rival.intensity = clamp(n.rival.intensity + fx.rivalIntensity, 0, 100);
     deltas.rivalIntensity = fx.rivalIntensity;
   }
+  if (fx.balanceK) {
+    if (!career.offPitch) {
+      career.offPitch = { balanceK: 60, ownedLifestyle: [], activeSponsors: [], agentTier: 'standard', goalBonusK: 2.5, totalEarnedK: 60 };
+    }
+    career.offPitch.balanceK = Math.max(0, Math.round((career.offPitch.balanceK + fx.balanceK) * 10) / 10);
+    if (fx.balanceK > 0) career.offPitch.totalEarnedK = Math.round(((career.offPitch.totalEarnedK || 0) + fx.balanceK) * 10) / 10;
+    deltas.balanceK = fx.balanceK;
+  }
 
   let bonusUnlocked = null;
   if (event.bonusObjective) {
@@ -237,6 +298,7 @@ export function applyNarrativeChoice(career, event, choiceIndex) {
   if (!n.seenIds.includes(event.id) && !event.repeatable) {
     n.seenIds.push(event.id);
   }
+  n.seenBySeason[event.id] = career.season || 1;
   const replyText = fillNarrativeTemplate(choice.reply, career);
   n.journal.unshift({
     week: career.week,
@@ -267,6 +329,13 @@ export function recordMatchNarrative(career, fx, perf, result) {
     n.lossStreak = 0;
   }
   n.lastRating = perf?.rating || 0;
+  n.lastMatchGoals = perf?.goals || 0;
+  n.lastScoreFor = fx?.scoreFor ?? 0;
+  n.lastScoreAgainst = fx?.scoreAgainst ?? 0;
+
+  if (fx && isClassicMatch(career.clubId, fx.opponentId)) {
+    n.lastClassicLost = result === 'loss';
+  }
 
   // Duelo contra el club del rival personal
   if (fx && fx.opponentId === n.rival.clubId) {
@@ -296,7 +365,14 @@ export function recordMatchNarrative(career, fx, perf, result) {
 
   // Encolar cinemática de lesión grave si corresponde
   if (perf?.injury && perf.injury.weeks >= 2) {
+    n.hadInjuryOut = true;
     n.pendingMilestones.push({ lesionGrave: true, opponentId: fx?.opponentId });
+  }
+  // Disparar aleatoriamente vida fuera de cancha / rumores sin saturar
+  if (result === 'win' && (career.week % 5 === 0) && Math.random() < 0.35) {
+    n.pendingMilestones.push({ eventoBenefico: true });
+  } else if (Math.random() < 0.14 && n.meters.fame >= 45) {
+    n.pendingMilestones.push({ rumorTraspaso: true });
   }
 }
 

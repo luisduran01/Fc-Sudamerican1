@@ -19,6 +19,8 @@ import {
   solveClearanceSafetyProArr,
 } from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
+import { applyPreferredFootCurve } from './BallPhysics.js';
+import { getStaminaImpact } from './MatchController.js';
 
 const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
@@ -116,9 +118,10 @@ function kickPenalty(p, ang) {
   const body = off < 0.6 ? 0 : (off - 0.6) / 2.5;
   const bal = Math.max(0, p.speed - 5.5) / 6;
   const stab = clamp(p.balance ?? 1, 0.25, 1);
+  const stam = getStaminaImpact(p);
   return {
-    err: (1 + body * 1.2 + bal * 0.5) * (1 + (1 - stab) * 0.55),
-    pow: (1 - body * 0.3) * (0.86 + 0.14 * stab),
+    err: (1 + body * 1.2 + bal * 0.5) * (1 + (1 - stab) * 0.55) * stam.errorMul,
+    pow: (1 - body * 0.3) * (0.86 + 0.14 * stab) * clamp(0.92 + 0.08 * stam.speedMul, 0.85, 1),
   };
 }
 
@@ -148,7 +151,8 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   const pMul = sp ? (sp.powerMul || 1) : 1;
   const sMul = sp ? (sp.spinMul || 1) : 1;
   b.vx = vx * pMul; b.vy = vy * pMul; b.vz = vz * pMul;
-  b.spinY = (spinY || 0) * sMul;
+  const footCurve = applyPreferredFootCurve(p, spinY || 0, meta);
+  b.spinY = footCurve * sMul;
   b.lift = lift || 0;
   if (meta && meta.wx !== undefined) {
     b.wx = meta.wx * sMul;

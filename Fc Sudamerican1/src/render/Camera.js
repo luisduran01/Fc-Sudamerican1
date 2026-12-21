@@ -3,6 +3,7 @@
 
 import { clamp } from '../core/MathUtils.js';
 import { PITCH } from '../core/Config.js';
+import { computeBroadcastZoom, computeBroadcastBreath } from './BroadcastCam.js';
 
 const { HL, HW } = PITCH;
 const DEG = Math.PI / 180;
@@ -179,15 +180,18 @@ export class CameraDirector {
         break;
       }
       default: {
-        // Retransmisión: lateral elevada con anticipación suave hacia el espacio libre
+        // Retransmisión: lateral elevada con zoom contextual y respiración en tensión
         const s = this.style;
+        const ballSp = Math.hypot(this.velX, this.velZ);
         const leadX = clamp(this.velX * 0.36, -5.2, 5.2);
         const leadZ = clamp(this.velZ * 0.22, -2.4, 2.4);
-        const cx = clamp(fx + leadX, -48.5, 48.5);
+        const breath = computeBroadcastBreath(this.t, p.tension || (p.epicTime ? 0.65 : 0.1));
+        const cx = clamp(fx + leadX + breath.dx, -48.5, 48.5);
         const cz = clamp(fz + leadZ, -HW, HW);
-        tx = cx; ty = 0.5; tz = cz * (p.zk ?? 0.6) - 1.5;
+        tx = cx; ty = 0.5 + breath.dy; tz = cz * (p.zk ?? 0.6) - 1.5;
         px = cx * 0.82; py = s.h; pz = s.d + clamp(fz + leadZ * 0.5, -HW, HW) * 0.12;
-        fov = s.fov - (fz < -15 ? 1.2 : 0) + (p.zoom || 0) + (p.fovDelta || 0);
+        const tvZoom = computeBroadcastZoom(fx, fz, ballSp, !!p.epicTime);
+        fov = s.fov + tvZoom + (p.zoom || 0) + (p.fovDelta || 0);
         rate = 3.8;
       }
     }

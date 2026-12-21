@@ -4,7 +4,7 @@
 
 import { TEAMS, SA_TEAMS, EU_TEAMS, getTeam, getTeamRegion } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
-import { ensureNarrativeState } from './NarrativeSystem.js';
+import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
 
 const STATUS_LABELS = {
   banquillo: 'Banquillo / Promesa',
@@ -123,6 +123,7 @@ export function updateEcosystemAfterMatch(career, fx, perf, result) {
   if (nextStatus !== e.squadStatus) {
     e.squadStatus = nextStatus;
     career.news.unshift({ week: career.week, text: `Nuevo estatus en el club: ${getSquadStatusLabel(nextStatus)}.` });
+    if (nextStatus === 'capitan') queueNarrativeMilestone(career, { esCapitan: true });
   }
 
   // Récord de hat-tricks

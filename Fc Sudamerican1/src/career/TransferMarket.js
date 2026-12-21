@@ -4,7 +4,7 @@
 import { TEAMS, SA_TEAMS, EU_TEAMS, getTeam, getTeamRegion } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { calcWeeklyWage } from './PlayerCreator.js';
-import { ensureNarrativeState } from './NarrativeSystem.js';
+import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
 import { ensureContinentalState } from './ContinentalCups.js';
 import { rebuildFixturesOnTransfer } from './CareerSave.js';
 
@@ -119,6 +119,7 @@ export function requestEuropeanTransfer(career) {
   const spawned = generateMarketOffers(career, 'transfer', 2, true);
   if (!spawned) return { ok: false, msg: 'No hay nuevas ofertas europeas esta semana.' };
   career.news.unshift({ week: career.week, text: `Tu agente abrió conversaciones con ${spawned} club(es) de la élite europea.` });
+  queueNarrativeMilestone(career, { ofertaEuropa: true });
   return { ok: true, msg: `¡Llegaron ${spawned} oferta(s) de las 5 grandes ligas europeas!` };
 }
 

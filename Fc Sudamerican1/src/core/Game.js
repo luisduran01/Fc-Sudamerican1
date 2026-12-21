@@ -13,6 +13,7 @@ import { findPassTarget } from '../match/Actions.js';
 import { FRAME_SIZE } from '../match/Replay.js';
 import { Renderer } from '../render/GL.js';
 import { CAMERA_STYLES, REPLAY_ANGLES } from '../render/Camera.js';
+import { selectReplayAngles } from '../render/BroadcastCam.js';
 import { MatchView, viewSetup } from '../render/MatchView.js';
 import { MenuScene, menuSetup } from '../render/MenuScene.js';
 import { AudioEngine } from '../audio/Audio.js';
@@ -1746,9 +1747,13 @@ export class Game {
     const end = goal ? Math.max(1.5, Math.min(len - 0.05, len - since + 1.1)) : len - 0.25;
     const lastBallX = clip.frames[(Math.max(0, Math.floor(end * 60) - 1)) * FRAME_SIZE];
     const side = lastBallX >= 0 ? 1 : -1;
+    const seq = selectReplayAngles(reason);
     const segs = goal
-      ? [{ angle: 'tvzoom', from: Math.max(0, end - 5.2), to: end, speed: 0.8 }, { angle: 'behind', from: Math.max(0, end - 3.4), to: end, speed: 0.45 }]
-      : [{ angle: Math.random() < 0.5 ? 'lateral' : 'close', from: Math.max(0, end - 4.5), to: end, speed: 0.65 }];
+      ? [
+          { angle: seq[0] || 'tvzoom', from: Math.max(0, end - 5.2), to: end, speed: 0.8 },
+          { angle: seq[1] || 'behind', from: Math.max(0, end - 3.4), to: end, speed: 0.45 },
+        ]
+      : [{ angle: seq[Math.random() < 0.5 ? 0 : 1] || 'lateral', from: Math.max(0, end - 4.2), to: end, speed: 0.65 }];
     this.replayAngleIdx = Math.max(0, REPLAY_ANGLES.indexOf(segs[0].angle));
     this.replay = { clip, segs, idx: 0, t: segs[0].from, side, goal, manual };
     this.view.director.setMode('replay', { angle: segs[0].angle, goalSide: side }, true);
@@ -1997,13 +2002,15 @@ export class Game {
           this.startReplay(rq.reason);
           if (this.replay) { this.frameReplay(0); this.afterFrame(dt); return; }
         }
-        this.audio.crowdTick(dt, m.state === STATE.PLAYING);
+        const liveTension = m.epicTime ? 0.95 : (m.addedAnnounced ? 0.8 : Math.abs(m.momentum || 0) * 0.45);
+        const homeBias = m.possession ? (m.possession.side === 0 ? 0.85 : 0.35) : 0.55;
+        this.audio.crowdTick(dt, m.state === STATE.PLAYING, homeBias, liveTension);
         this.crowdT -= dt;
         if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
           this.crowdT = 0.6;
           const bx = Number.isFinite(m.ball.x) ? m.ball.x : 0;
           const danger = Math.max(0, (Math.abs(bx) - 25) / 27);
-          this.audio.crowdSet(0.35 + danger * 0.35);
+          this.audio.crowdSet(0.35 + danger * 0.38, liveTension * 0.85);
         }
       }
 
@@ -2099,7 +2106,9 @@ export class Game {
       }
 
       if (view.director.mode === 'tv') {
-        view.director.params.fovDelta = m.epicTime ? -2.2 : 0;
+        view.director.params.epicTime = !!m.epicTime;
+        view.director.params.tension = m.epicTime ? 0.9 : (m.addedAnnounced ? 0.72 : Math.max(0, (Math.abs(m.ball.x) - 28) / 24) * 0.5);
+        view.director.params.fovDelta = m.epicTime ? -1.4 : 0;
       }
       if (m.state === STATE.GOAL && m.celebHero) {
         const h = m.celebHero;

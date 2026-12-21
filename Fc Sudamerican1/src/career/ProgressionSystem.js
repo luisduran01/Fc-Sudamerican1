@@ -13,7 +13,7 @@ export const TRAINING_DRILLS = [
     xpBase: 95,
     spReward: 1,
     fatigueCost: 9,
-    desc: 'Detén el medidor en la zona dorada para clavar remates a la escuadra.',
+    desc: 'Haz clic rápido en la diana dorada de la portería (6 rondas).',
   },
   {
     id: 'dribble_drill',
@@ -23,7 +23,7 @@ export const TRAINING_DRILLS = [
     xpBase: 90,
     spReward: 1,
     fatigueCost: 8,
-    desc: 'Pulsa la dirección correcta en cada cono antes de que acabe el ritmo.',
+    desc: 'Esquiva los conos eligiendo el carril libre en cada quiebre (6 conos).',
   },
   {
     id: 'passing_drill',
@@ -33,7 +33,7 @@ export const TRAINING_DRILLS = [
     xpBase: 85,
     spReward: 1,
     fatigueCost: 7,
-    desc: 'Encuentra los espacios libres con precisión continua para sumar combo.',
+    desc: 'Pasa al primer toque al compañero libre en el rondo (6 pases).',
   },
   {
     id: 'fitness_drill',
@@ -43,7 +43,7 @@ export const TRAINING_DRILLS = [
     xpBase: 88,
     spReward: 1,
     fatigueCost: 11,
-    desc: 'Alterna pulsaciones de ritmo para completar la serie atlética al 100%.',
+    desc: 'Marca el ritmo dentro de la zona verde durante 3 series atléticas.',
   },
   {
     id: 'recovery_session',

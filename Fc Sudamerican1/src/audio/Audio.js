@@ -576,19 +576,21 @@ export class AudioEngine {
     }
   }
 
-  /** Llamar cada fotograma durante el partido para los cánticos espontáneos. */
-  crowdTick(dt, playing) {
+  /** Llamar cada fotograma durante el partido para los cánticos espontáneos y tensión en descuento. */
+  crowdTick(dt, playing, homeBias = 0.5, tension = 0) {
     if (!this.crowdOn || !playing) return;
-    this.chantT -= dt;
-    this.drumT -= dt;
+    const pace = 1 + Math.max(0, tension) * 0.65;
+    const bias = Math.max(0.25, Math.min(1.25, 0.72 + homeBias * 0.5));
+    this.chantT -= dt * pace;
+    this.drumT -= dt * pace;
     if (this.chantT <= 0) {
-      this.chantT = 14 + Math.random() * 22;
+      this.chantT = (12 + Math.random() * 19) / pace;
       this.clapPattern();
-      this.chantPattern(0.55 + this.crowdLevel * 0.45);
+      this.chantPattern(Math.min(1, (0.5 + this.crowdLevel * 0.42 + tension * 0.18) * bias));
     }
     if (this.drumT <= 0) {
-      this.drumT = 18 + Math.random() * 26;
-      this.drumPattern(0.55 + this.crowdLevel * 0.45);
+      this.drumT = (15 + Math.random() * 21) / pace;
+      this.drumPattern(Math.min(1, (0.52 + this.crowdLevel * 0.42 + tension * 0.2) * bias));
     }
   }
 

@@ -16,6 +16,8 @@ import { Replay, HEADER, STRIDE } from './Replay.js';
 import { PSTATE } from './Player.js';
 import * as Act from './Actions.js';
 import { getBallDef } from '../core/Progression.js';
+import { resolveBallBodyDeflections } from './BallPhysics.js';
+import { tickInMatchInjuryRisk, buildLiveMatchStats } from './MatchController.js';
 import {
   resolvePlayerCollisionsArr,
   computeReceptionArr,
@@ -2553,6 +2555,8 @@ export class Match {
     b.update(dt, this);
 
     if (this.state === STATE.PLAYING) {
+      resolveBallBodyDeflections(this);
+      tickInMatchInjuryRisk(this, dt);
       if (this.combo.count > 0 && this.clock > this.combo.expiresAt) {
         this.combo = { side: -1, count: 0, lastPlayer: null, expiresAt: 0 };
       }
@@ -2630,6 +2634,10 @@ export class Match {
 
     this.referee.update(dt);
     this.replay.record();
+  }
+
+  getLiveMatchStats() {
+    return buildLiveMatchStats(this);
   }
 
   updateSetPiece(dt) {

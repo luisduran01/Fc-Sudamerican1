@@ -6,7 +6,7 @@ import { clamp } from '../core/MathUtils.js';
 import { createPlayerProfile } from './PlayerCreator.js';
 import { generateSeasonObjectives, evaluateMatchPerformance } from './ProgressionSystem.js';
 import { createInitialContract, tickMarketOffers } from './TransferMarket.js';
-import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones } from './NarrativeSystem.js';
+import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone } from './NarrativeSystem.js';
 import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
 import { ensureSkillTreeState } from './SkillTree.js';
 import { ensureEcosystemState, updateEcosystemAfterMatch, updateEcosystemSeasonEnd } from './LeagueEcosystem.js';
@@ -257,6 +257,10 @@ export function advanceCareerWeek(career, perf = null) {
     if (p.injuryWeeks === 0) {
       career.news.unshift({ week: career.week, text: '¡Alta médica! Estás listo para volver a competir.' });
       p.injuryName = '';
+      if (career.narrative?.hadInjuryOut) {
+        career.narrative.hadInjuryOut = false;
+        queueNarrativeMilestone(career, { regresoLesion: true });
+      }
     }
   }
   if (career.contract.onLoanFrom && career.contract.loanWeeksLeft > 0) {
@@ -304,6 +308,9 @@ export function startNextPlayerSeason(career) {
   career.fixtures = buildSeasonCalendar(career.clubId, career.season);
   ensureContinentalState(career, true);
   career.news.unshift({ week: 1, text: `Inicio de la Temporada ${career.season} con ${club.name}.` });
+  if (p.age >= 34) {
+    queueNarrativeMilestone(career, { edadRetiroMin: p.age });
+  }
   if (p.age >= 36) {
     career.news.unshift({
       week: 1,

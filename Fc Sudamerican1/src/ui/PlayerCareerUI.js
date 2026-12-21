@@ -11,7 +11,7 @@ import {
   defaultCreatorDraft, computePlayerOvr, injectPlayerIntoTeam,
 } from '../career/PlayerCreator.js';
 import {
-  TRAINING_DRILLS, applyTrainingResult, spendSkillPoint,
+  TRAINING_DRILLS, spendSkillPoint,
 } from '../career/ProgressionSystem.js';
 import {
   requestTransfer, requestLoan, requestEuropeanTransfer, cancelMarketRequest, acceptMarketOffer,
@@ -44,6 +44,9 @@ import {
 import {
   ensureContinentalState, getContinentalCupInfo, playContinentalTie, getEuropeanEliteStatus,
 } from '../career/ContinentalCups.js';
+import { getNextWeeklyStop } from '../career/CareerLoop.js';
+import { openTrainingMinigame } from './InteractiveTraining.js';
+import { openKeyMomentsMatch, openInteractiveSimMatch } from './InteractiveMatchDay.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -385,6 +388,9 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
   const region = club.region || 'sa';
   const winInfo = getSeasonWindowInfo(region);
   const canSuggestRetire = p.age >= 36;
+  const opHud = ensureOffPitchState(career);
+  const loopFlags = (ui.state.loopFlags ||= { offersSeenWeek: -1, preSeenWeek: -1 });
+  const nextStop = getNextWeeklyStop(career, loopFlags);
 
   if (tab === 'resumen') {
     bodyHtml = `
@@ -425,8 +431,13 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                 <p>${nextFx.home ? 'LOCAL' : 'VISITA'} vs <b>${esc(nextFx.opponentName)}</b> (${nextFx.opponentOvr})</p>
               </div>
               <div class="pc-next-btns">
-                ${p.injuryWeeks <= 0 ? `<button class="btn go" data-act="playMatch">JUGAR 3D ▶</button>` : ''}
-                <button class="btn" data-act="simMatch">SIMULACIÓN RÁPIDA</button>
+                ${p.injuryWeeks <= 0 ? `
+                  <button class="btn go" data-act="playMatch">JUGAR 3D COMPLETO ▶</button>
+                  <button class="btn eu-btn" data-act="playMoments">MOMENTOS CLAVE ⚡</button>
+                  <button class="btn" data-act="playLiveSim">SIM EN VIVO 📺</button>
+                ` : `
+                  <button class="btn warn" data-act="simMatch">AVANZAR SEMANA (LESIÓN)</button>
+                `}
               </div>
             </div>
           ` : `
@@ -476,13 +487,12 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       </div>
     `;
   } else if (tab === 'entrenamiento') {
-    const activeDrill = ui.state.activeDrill || null;
     bodyHtml = `
       <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.48)), url('${PLAYER_CAREER_ASSETS.trainingBanner}')">
         <div class="pc-banner-left">
           <div>
             <h2>CENTRO DE ENTRENAMIENTO</h2>
-            <p>Supera drills interactivos para ganar XP y puntos de mejora · Disponibles: <b>${p.skillPoints} PTS</b></p>
+            <p>Supera minijuegos activos para ganar XP y puntos de mejora · Estado semanal: <b>${career.trainedThisWeek ? 'SESIÓN COMPLETADA' : 'DISPONIBLE'}</b></p>
           </div>
         </div>
         <div class="pc-banner-kpis">
@@ -490,20 +500,6 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           <div><b>${p.fitness}%</b><span>ENERGÍA</span></div>
         </div>
       </div>
-
-      ${activeDrill ? `
-        <section class="pc-card pc-drill-stage">
-          <h3>🎯 ${esc(activeDrill.name)} — ${esc(activeDrill.desc)}</h3>
-          <div class="pc-drill-track">
-            <div class="pc-drill-sweet" style="left:${activeDrill.sweetLeft}%;width:${activeDrill.sweetW}%"></div>
-            <div class="pc-drill-cursor" id="pc-drill-cursor" style="left:${activeDrill.cursor}%"></div>
-          </div>
-          <div class="pc-drill-btns">
-            <button class="btn go big" data-act="hitDrill">¡EJECUTAR AHORA! (CLIC)</button>
-            <button class="btn" data-act="cancelDrill">CANCELAR</button>
-          </div>
-        </section>
-      ` : ''}
 
       <div class="pc-grid2 pc-hub-cols">
         <section class="pc-card">
@@ -515,7 +511,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                   <b>${esc(d.name)}</b> <em>${esc(d.category)}</em>
                   <p>${esc(d.desc)}</p>
                 </div>
-                <button class="btn${d.id === 'recovery_session' ? '' : ' go'}" data-act="startDrill" data-arg="${d.id}">${d.id === 'recovery_session' ? 'DESCANSAR' : 'ENTRENAR'}</button>
+                <button class="btn${d.id === 'recovery_session' ? '' : ' go'}" data-act="startDrill" data-arg="${d.id}">${d.id === 'recovery_session' ? 'DESCANSAR' : 'JUGAR DRILL'}</button>
               </div>
             `).join('')}
           </div>
@@ -902,6 +898,19 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       <button class="pc-tab" data-act="editPlayer">EDITAR JUGADOR</button>
       <button class="pc-tab" data-act="back">MENÚ PRINCIPAL</button>
     </div>
+    <div class="pc-live-hud">
+      <div class="pc-hud-stats">
+        <span class="pc-hud-stat">DT <b>${nar.meters.coach}%</b></span>
+        <span class="pc-hud-stat">PLANTEL <b>${nar.meters.squad}%</b></span>
+        <span class="pc-hud-stat">HINCHADA <b>${nar.meters.fans}%</b></span>
+        <span class="pc-hud-stat">FAMA <b>${nar.meters.fame}%</b></span>
+        <span class="pc-hud-stat">MORAL <b>${p.morale}%</b></span>
+        <span class="pc-hud-stat">SALDO <b>$${Math.round(opHud.balanceK || 0)}k</b></span>
+        <span class="pc-hud-stat">VALOR <b>$${p.marketValue.toFixed(1)}M</b></span>
+        <span class="pc-hud-stat">PTS <b>${p.skillPoints}</b></span>
+      </div>
+      <button class="btn go pc-advance-btn" data-act="advanceLoop">AVANZAR: ${esc(nextStop.label)} ▶</button>
+    </div>
     ${notice ? `<div class="mp-notice">${esc(notice)}</div>` : ''}
     ${bodyHtml}
   `, {
@@ -965,6 +974,101 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         renderPlayerCareerHub(ui, 'resumen', rTxt);
       }
     },
+    advanceLoop: () => {
+      stopDrillTimer(ui);
+      const stop = getNextWeeklyStop(career, loopFlags);
+      if (stop.type === 'milestone') {
+        const ms = popPendingMilestone(career);
+        if (ms) {
+          savePlayerCareer(career);
+          playCinematic(ui, career, ms.event, ms.extra, () => renderPlayerCareerHub(ui, 'resumen', 'Evento resuelto.', true));
+          return;
+        }
+        renderPlayerCareerHub(ui, 'resumen', 'Sin eventos pendientes.', true);
+      } else if (stop.type === 'season_end') {
+        startNextPlayerSeason(career);
+        g.audio.ui('ok');
+        renderPlayerCareerHub(ui, 'resumen', `¡Temporada ${career.season} iniciada!`);
+      } else if (stop.type === 'cup_tie') {
+        const r = playContinentalTie(career);
+        savePlayerCareer(career);
+        if (r.ok) g.audio.ui('ok');
+        renderPlayerCareerHub(ui, 'liga', r.msg, true);
+      } else if (stop.type === 'national_callup') {
+        const r = playNationalFixture(career);
+        savePlayerCareer(career);
+        if (r.ok) g.audio.ui('ok');
+        renderPlayerCareerHub(ui, 'liga', r.msg, true);
+      } else if (stop.type === 'market_offer') {
+        loopFlags.offersSeenWeek = career.week;
+        renderPlayerCareerHub(ui, 'mercado', `Tienes ${career.offers.length} oferta(s) de mercado para decidir.`, true);
+      } else if (stop.type === 'training') {
+        renderPlayerCareerHub(ui, 'entrenamiento', 'Elige un minijuego de entrenamiento para sumar XP y puntos de mejora.', true);
+      } else if (stop.type === 'pre_interview') {
+        loopFlags.preSeenWeek = career.week;
+        playCinematic(ui, career, stop.event, stop.extra || {}, () => {
+          renderPlayerCareerHub(ui, 'resumen', '¡Declaraciones listas! Elige cómo jugar el partido.', true);
+        });
+      } else if (stop.type === 'match_day' && nextFx) {
+        if (p.injuryWeeks > 0) {
+          const res = simulateNextFixture(career);
+          if (res) renderPlayerCareerHub(ui, 'resumen', `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} (baja por lesión).`);
+          return;
+        }
+        openKeyMomentsMatch(ui, career, nextFx, (committed) => {
+          if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
+          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+          if (committed.postEvent) {
+            playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
+              renderPlayerCareerHub(ui, 'resumen', rTxt);
+            });
+          } else {
+            renderPlayerCareerHub(ui, 'resumen', rTxt);
+          }
+        });
+      }
+    },
+    playMoments: () => {
+      if (!nextFx || p.injuryWeeks > 0) return;
+      stopDrillTimer(ui);
+      const launchMoments = () => {
+        openKeyMomentsMatch(ui, career, nextFx, (committed) => {
+          if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
+          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+          if (committed.postEvent) {
+            playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
+              renderPlayerCareerHub(ui, 'resumen', rTxt);
+            });
+          } else {
+            renderPlayerCareerHub(ui, 'resumen', rTxt);
+          }
+        });
+      };
+      if (loopFlags.preSeenWeek !== career.week) {
+        const preEvent = evaluateNarrativeTrigger(career, 'pre', { fixture: nextFx, opponentId: nextFx.opponentId });
+        if (preEvent) {
+          loopFlags.preSeenWeek = career.week;
+          playCinematic(ui, career, preEvent, { fixture: nextFx, opponentId: nextFx.opponentId }, launchMoments);
+          return;
+        }
+      }
+      launchMoments();
+    },
+    playLiveSim: () => {
+      if (!nextFx || p.injuryWeeks > 0) return;
+      stopDrillTimer(ui);
+      openInteractiveSimMatch(ui, career, nextFx, (committed) => {
+        if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
+        const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+        if (committed.postEvent) {
+          playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
+            renderPlayerCareerHub(ui, 'resumen', rTxt);
+          });
+        } else {
+          renderPlayerCareerHub(ui, 'resumen', rTxt);
+        }
+      });
+    },
     triggerInterview: () => {
       const ev = evaluateNarrativeTrigger(career, 'post', { calificacion: Math.max(8.0, nar.lastRating || 8.0) })
         || evaluateNarrativeTrigger(career, 'pre', { forceAmbient: true });
@@ -995,53 +1099,17 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       }
     },
     startDrill: (drillId) => {
-      const d = TRAINING_DRILLS.find((x) => x.id === drillId);
-      if (!d) return;
-      if (d.id === 'recovery_session') {
-        const res = applyTrainingResult(career, d.id, 100);
-        savePlayerCareer(career);
-        g.audio.ui('ok');
-        renderPlayerCareerHub(ui, 'entrenamiento', `${res.drillName}: ${res.message}`);
-        return;
-      }
       stopDrillTimer(ui);
-      ui.state.activeDrill = {
-        ...d,
-        cursor: 0,
-        dir: 1,
-        sweetLeft: 32 + Math.floor(Math.random() * 30),
-        sweetW: 16,
-      };
-      renderPlayerCareerHub(ui, 'entrenamiento');
-      ui.state.drillTimer = setInterval(() => {
-        const ad = ui.state.activeDrill;
-        if (!ad) { stopDrillTimer(ui); return; }
-        ad.cursor += ad.dir * 3.4;
-        if (ad.cursor >= 100) { ad.cursor = 100; ad.dir = -1; }
-        if (ad.cursor <= 0) { ad.cursor = 0; ad.dir = 1; }
-        const el = ui.root.querySelector('#pc-drill-cursor');
-        if (el) el.style.left = `${ad.cursor}%`;
-      }, 32);
-    },
-    hitDrill: () => {
-      const ad = ui.state.activeDrill;
-      if (!ad) return;
-      const center = ad.sweetLeft + ad.sweetW * 0.5;
-      const dist = Math.abs(ad.cursor - center);
-      const score = dist <= ad.sweetW * 0.5 ? 95 : Math.max(30, Math.round(92 - dist * 1.45));
-      stopDrillTimer(ui);
-      const res = applyTrainingResult(career, ad.id, score);
-      savePlayerCareer(career);
-      g.audio.ui('ok');
-      renderPlayerCareerHub(
-        ui,
-        'entrenamiento',
-        `${res.drillName}: ${res.grade} (${res.score} pts) · +${res.xpGain} XP · +${res.spGain} pts mejora${res.attrGains.length ? ` · +1 ${ATTR_LABELS[res.attrGains[0]]}` : ''}`,
-      );
-    },
-    cancelDrill: () => {
-      stopDrillTimer(ui);
-      renderPlayerCareerHub(ui, 'entrenamiento');
+      openTrainingMinigame(ui, career, drillId, (res) => {
+        if (!res) {
+          renderPlayerCareerHub(ui, 'entrenamiento', 'Sesión cancelada.', true);
+          return;
+        }
+        const msg = res.grade === 'RECUPERADO'
+          ? `${res.drillName}: ${res.message}`
+          : `${res.drillName}: ${res.grade} (${res.score} pts) · +${res.xpGain} XP · +${res.spGain} pts mejora${res.attrGains.length ? ` · +1 ${ATTR_LABELS[res.attrGains[0]]}` : ''}`;
+        renderPlayerCareerHub(ui, 'entrenamiento', msg, true);
+      });
     },
     reqLoan: () => {
       const r = requestLoan(career);

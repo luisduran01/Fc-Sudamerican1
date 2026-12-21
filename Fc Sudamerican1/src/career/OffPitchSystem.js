@@ -2,7 +2,7 @@
 // acuerdos con patrocinadores según fama y gestión de agente (primas, cláusula, bono por gol).
 
 import { clamp } from '../core/MathUtils.js';
-import { ensureNarrativeState } from './NarrativeSystem.js';
+import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
 
 export const LIFESTYLE_ITEMS = [
   {
@@ -177,6 +177,7 @@ export function buyLifestyleItem(career, itemId) {
   if (item.fameBonus) nar.meters.fame = clamp(nar.meters.fame + item.fameBonus, 0, 100);
   if (item.moralePerWeek) career.player.morale = clamp(career.player.morale + 5, 0, 100);
   career.news.unshift({ week: career.week, text: `Adquiriste ${item.name} (-$${item.costK}k).` });
+  queueNarrativeMilestone(career, { compraEstiloVida: true });
   return { ok: true, msg: `¡${item.name} adquirido! Bonos activos.` };
 }
 
@@ -195,6 +196,7 @@ export function signSponsorDeal(career, dealId) {
   op.totalEarnedK = Math.round((op.totalEarnedK + signBonus) * 10) / 10;
   nar.meters.fame = clamp(nar.meters.fame + deal.fameTick + 2, 0, 100);
   career.news.unshift({ week: career.week, text: `Nuevo patrocinador: ${deal.brand} (+$${deal.weeklyK}k/sem, prima $${signBonus}k).` });
+  queueNarrativeMilestone(career, { firmaPatrocinador: true });
   return { ok: true, msg: `¡Firmaste con ${deal.brand}! Prima +$${signBonus}k.` };
 }
 
@@ -222,6 +224,7 @@ export function negotiateGoalBonus(career) {
     op.goalBonusK = Math.min(maxBonus, Math.round((op.goalBonusK + 1.5) * 10) / 10);
     const clause = Math.round(career.player.marketValue * tier.clauseMul * 10) / 10;
     career.contract.releaseClause = clause;
+    queueNarrativeMilestone(career, { negociacionSalario: true });
     return { ok: true, msg: `¡Éxito! Bono por gol subido a $${op.goalBonusK}k (cláusula $${clause}M).` };
   }
   return { ok: false, msg: 'La directiva rechazó la mejora por ahora.' };
