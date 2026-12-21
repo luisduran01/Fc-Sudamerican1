@@ -209,3 +209,67 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
   return wet || heavy;
 }
 
+/**
+ * Calcula la separación y cadencia lateral de conducción según velocidad,
+ * sprint, fatiga, pivote 180° y pie hábil del jugador.
+ */
+export function computeDribbleTouchOffset(player, speed = 0, sprinting = false, stridePhase = 0) {
+  const control = clamp((player?.a?.control ?? 72) / 100, 0.45, 0.99);
+  const fat = clamp(player?.fatigue ?? 0, 0, 1);
+  const pivoting = (player?._pivotT || 0) > 0;
+  const strideSin = Math.sin(stridePhase * 2);
+  const touch = 0.5 + 0.5 * strideSin;
+  const foot = (player?.data && player.data.preferredFoot) || 'right';
+  const footSign = foot === 'left' ? -1 : 1;
+
+  // Al caminar/trotar o en pivote el balón va más pegado; en sprint se adelanta más
+  const touchLead = sprinting ? (0.14 + (1 - control) * 0.18 + fat * 0.08) : (pivoting ? 0.04 : 0.072);
+  const baseLead = pivoting ? 0.28 : 0.32;
+  const lead = baseLead + speed * (sprinting ? 0.095 : 0.068) + touch * speed * touchLead;
+  const latAmp = sprinting ? 0.046 : pivoting ? 0.06 : 0.094;
+  const lat = (Math.sin(stridePhase) * latAmp + footSign * 0.036) * Math.min(1, speed / 2.0);
+  const hop = (speed > 2.8 && !pivoting) ? Math.max(0, strideSin) * 0.022 * Math.min(1, speed / 6.5) : 0;
+
+  return { lead, lat, hop, tight: pivoting || !sprinting };
+}
+
+/**
+ * Perfila el efecto (spinY) y el empuje vertical (lift) según tipo de golpeo
+ * y pie hábil del ejecutor:
+ * - 'raso_interno': ligero efecto natural de borde interno
+ * - 'filtrado': curva sutil para esquivar al central
+ * - 'centro_globo': backspin suave para que el centro caiga en zona
+ * - 'potente_empeine': menos spin lateral + caída (knuckle/dip)
+ * - 'colocado_rosca': comba acentuada con pie natural
+ * - 'vaselina_picada': backspin alto para frenar al botar
+ * - 'volea_primera': golpe seco descendente
+ */
+export function applyStrikeSpinProfile(player, strikeKind, rawSpin = 0, power = 0.5) {
+  const foot = (player?.data && player.data.preferredFoot) || 'right';
+  const dir = player?.team ? player.team.dir : 1;
+  const natSign = foot === 'left' ? -dir : dir;
+  const spin = Number.isFinite(rawSpin) ? rawSpin : 0;
+
+  if (strikeKind === 'potente_empeine') {
+    return { spinY: clamp(spin * 0.22, -0.45, 0.45), lift: -0.22 - power * 0.14 };
+  }
+  if (strikeKind === 'colocado_rosca') {
+    const base = Math.abs(spin) > 0.08 ? spin : natSign * 0.85;
+    return { spinY: clamp(applyPreferredFootCurve(player, base, { type: 'shot', shot: { kind: 'finesse' } }), -1.9, 1.9), lift: -0.18 };
+  }
+  if (strikeKind === 'vaselina_picada') {
+    return { spinY: clamp(spin * 0.35, -0.4, 0.4), lift: 0.24 };
+  }
+  if (strikeKind === 'volea_primera') {
+    return { spinY: clamp(spin * 0.55, -1.0, 1.0), lift: -0.28 };
+  }
+  if (strikeKind === 'centro_globo') {
+    return { spinY: clamp(spin * 0.85, -1.2, 1.2), lift: 0.14 };
+  }
+  if (strikeKind === 'filtrado') {
+    return { spinY: clamp(applyPreferredFootCurve(player, spin, { type: 'through' }), -1.4, 1.4), lift: 0 };
+  }
+  return { spinY: clamp(applyPreferredFootCurve(player, spin, { type: 'pass' }), -1.1, 1.1), lift: 0 };
+}
+
+

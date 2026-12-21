@@ -4,6 +4,7 @@
 import { clamp, angDiff } from '../core/MathUtils.js';
 import { PITCH, resolveTurf } from '../core/Config.js';
 import { resolveTackle } from './Actions.js';
+import { evaluateLocomotionKinematics } from './MatchController.js';
 import {
   solveLocomotionTractionArr,
   evalFatigueStepArr,
@@ -284,7 +285,9 @@ export class Player {
       const controlBrake = hasBall ? 0.86 + (this.a.control / 100) * 0.14 : 1;
       const sprintBrake = sprinting && alignment < 0.7 ? 0.82 : 1;
       const balFactor = 0.72 + 0.28 * this.balance;
-      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake : this.accel() * turnBoost * sprintAccel) * grip * balFactor;
+      const loco = evaluateLocomotionKinematics(this, mx, mz, hasBall, dt);
+      if (loco.pivotBalanceLoss > 0) this.balance = Math.max(0.2, this.balance - loco.pivotBalanceLoss);
+      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake * loco.pivotBrakeMul : this.accel() * turnBoost * sprintAccel * loco.inertiaDrag) * grip * balFactor;
       if (target < 1e-3 && postSpeed < 1.35) {
         const settle = Math.exp(-10.5 * grip * dt);
         this.vx *= settle;

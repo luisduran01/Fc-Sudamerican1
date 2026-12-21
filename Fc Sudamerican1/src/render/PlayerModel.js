@@ -204,16 +204,32 @@ export class Figures {
     }
 
     // Personalidad única en cancha: postura al correr, braceo y zancada por jugador
+    // sincronizados con velocidad real (reposo → caminar → trote → sprint) y fatiga.
     const pers = look.personality;
-    if (pers && state === 0 && !gkReady && !shield && !(aux >= 1 && aux <= 7)) {
-      lean += pers.runLean * wMove;
-      shLx *= pers.armSwing;
-      shRx *= pers.armSwing;
-      elL = clamp(elL + pers.elbowOff * wMove, 0.08, 2.25);
-      elR = clamp(elR + pers.elbowOff * wMove, 0.08, 2.25);
-      head += pers.headBob * wMove;
-      torsoYaw += Math.sin(phase) * pers.torsoYaw * wMove;
-      yOff += Math.abs(Math.sin(phase)) * pers.strideBob * wMove;
+    const armSpeedSync = clamp(0.68 + wJog * 0.24 + wRun * 0.28 - (tired ? 0.14 : 0), 0.56, 1.24);
+    if (state === 0 && !gkReady && !shield && !(aux >= 1 && aux <= 7)) {
+      shLx *= armSpeedSync;
+      shRx *= armSpeedSync;
+      // Inclinación centrípeta orgánica al girar rápido / paso de frenado en pivote
+      const cutBank = clamp(turnRate * 0.055 * (0.35 + wMove * 0.85), -0.26, 0.26);
+      roll += cutBank;
+      if (cutForce > 0.45) {
+        const piv = clamp((cutForce - 0.45) * 0.75, 0, 0.65);
+        hipOff -= 0.055 * piv;
+        knL += 0.14 * piv;
+        knR += 0.14 * piv;
+        lean -= 0.08 * piv;
+      }
+      if (pers) {
+        lean += pers.runLean * wMove + (tired ? 0.075 * wMove : 0);
+        shLx *= pers.armSwing;
+        shRx *= pers.armSwing;
+        elL = clamp(elL + pers.elbowOff * wMove + (tired ? 0.1 * wMove : 0), 0.08, 2.25);
+        elR = clamp(elR + pers.elbowOff * wMove + (tired ? 0.1 * wMove : 0), 0.08, 2.25);
+        head += pers.headBob * wMove;
+        torsoYaw += Math.sin(phase) * pers.torsoYaw * wMove;
+        yOff += Math.abs(Math.sin(phase)) * pers.strideBob * wMove;
+      }
     }
 
     // Inclinación centrípeta + apoyo de recorte ya resueltos en C++20 #51
@@ -414,6 +430,21 @@ export class Figures {
         lean = _target32[26]; torsoYaw = _target32[27]; roll = _target32[28];
         head = _target32[29]; headYaw = _target32[30]; headRoll = _target32[31];
         yOff = _extra4[0]; pitch = _extra4[1]; hipOff = _extra4[2];
+        // Acento biomecánico de pierna de apoyo, rotación de cadera y seguimiento (follow-through)
+        // respetando el preset visual de cada jugador.
+        if (ground) {
+          const coil = Math.sin(clamp(prog / 0.42, 0, 1) * Math.PI);
+          const follow = smoothstep(0.36, 0.72, prog) * (1 - smoothstep(0.76, 1.0, prog));
+          const powerBoost = (aux === 5 || aux === 3 || aux === 6) ? 1.25 : aux === 2 ? 0.8 : 0.95;
+          const pLean = pers ? pers.runLean * 0.45 : 0;
+          const pArm = pers ? pers.armSwing : 1;
+          torsoYaw += facingSign * (-0.14 * coil + 0.22 * follow) * powerBoost;
+          lean += (-0.06 * coil + 0.1 * follow) * powerBoost + pLean;
+          shLx *= clamp(pArm * (0.94 + follow * 0.14), 0.75, 1.32);
+          shRx *= clamp(pArm * (0.94 + follow * 0.14), 0.75, 1.32);
+          if (facingSign > 0) knL = clamp(knL + 0.12 * coil, 0.04, 2.25);
+          else knR = clamp(knR + 0.12 * coil, 0.04, 2.25);
+        }
         break;
       }
       case 2:

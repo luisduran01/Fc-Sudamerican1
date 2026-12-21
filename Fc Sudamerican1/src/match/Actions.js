@@ -19,8 +19,8 @@ import {
   solveClearanceSafetyProArr,
 } from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
-import { applyPreferredFootCurve } from './BallPhysics.js';
-import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact } from './MatchController.js';
+import { applyPreferredFootCurve, applyStrikeSpinProfile } from './BallPhysics.js';
+import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact, evaluateKickTechniqueProfile } from './MatchController.js';
 
 const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
@@ -358,6 +358,9 @@ export function pass(match, p, o = {}) {
   speed *= Math.max(0.95, e.pow) * (1 + rng.gauss() * 0.025) * passErr.speedMul;
 
   const dink = !!o.dink;
+  const passTech = evaluateKickTechniqueProfile(p, dink ? 'centro_globo' : 'raso_interno', { ang, power, first });
+  const passSpinProf = applyStrikeSpinProfile(p, dink ? 'centro_globo' : 'raso_interno', passSpin, power);
+  p._kickTech = passTech;
   const backheel = !dink && !driven && !first && relAng > 2.15 && p.a.pase >= 68;
   const rabona = !dink && !driven && !first && !backheel && relAng > 1.1 && (p.a.pase >= 80 || p.a.regate >= 82);
   const trivela = !dink && !first && !backheel && !rabona && relAng > 0.55 && relAng <= 1.15 && p.a.pase >= 76 && risk > 0.16;
@@ -367,16 +370,16 @@ export function pass(match, p, o = {}) {
   const kickVar = noLook ? 1 : 0;
   const kickFace = (backheel || noLook) ? p.facing : rabona ? p.facing + Math.sign(relRaw) * 0.42 : ang;
   const vy = dink ? clamp(2.1 + (speed - 8) * 0.08, 2.0, 3.2) : 0;
-  const windup = first ? 0.045 : d < 12 ? 0.085 : 0.105;
-  const total = first ? 0.28 : d < 12 ? 0.31 : 0.35;
+  const windup = Math.max(first ? 0.045 : 0.075, passTech.windupSec);
+  const total = Math.max(first ? 0.27 : 0.30, passTech.totalSec);
   p.quickPassFollow = !!(o.oneTwo || (first && d < 14));
   const bootSurface = dink ? 'chip' : trivela ? 'outside' : curled ? 'inside' : 'instep';
   const contact = computeFootBallContact(p, b, ang, speed, vy > 0 ? Math.atan2(vy, speed) : 0, {
-    surface: bootSurface, power, spinSign: Math.sign(passSpin || 0),
+    surface: bootSurface, power, spinSign: Math.sign(passSpinProf.spinY || 0),
   });
   startKick(p, kickAnim, windup, total, kickFace, () => {
-    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpin || contact.spinY * 0.35, dink ? 0.05 : 0, {
-      type: 'pass', target: t, wx: contact.wx, wy: passSpin ? passSpin * 14 : contact.wy, wz: contact.wz,
+    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpinProf.spinY || contact.spinY * 0.35, dink ? 0.05 : passSpinProf.lift, {
+      type: 'pass', target: t, wx: contact.wx, wy: passSpinProf.spinY ? passSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
       if (noLook) {
@@ -440,17 +443,20 @@ export function throughPass(match, p, o = {}) {
     ang += rng.gauss() * e.sigma;
     v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
   }
+  const thruTech = evaluateKickTechniqueProfile(p, blocked ? 'centro_globo' : 'filtrado', { ang, power, first });
+  const thruSpinProf = applyStrikeSpinProfile(p, blocked ? 'centro_globo' : 'filtrado', throughSpin, power);
+  p._kickTech = thruTech;
   const kickAnim = blocked ? 2 : Math.abs(throughSpin) > 0.2 ? 3 : 0;
   p.quickPassFollow = !!o.oneTwo;
   const thSp = Math.hypot(v.vx, v.vy, v.vz);
   const contact = computeFootBallContact(p, b, ang, thSp, blocked ? 0.44 : 0, {
     surface: blocked ? 'chip' : Math.abs(throughSpin) > 0.15 ? 'inside' : 'instep',
     power,
-    spinSign: Math.sign(throughSpin || 0),
+    spinSign: Math.sign(thruSpinProf.spinY || 0),
   });
-  startKick(p, kickAnim, first ? 0.045 : 0.1, first ? 0.22 : 0.28, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, throughSpin, blocked ? 0.22 : 0, {
-      type: 'through', target: plan.t, wx: contact.wx, wy: throughSpin ? throughSpin * 14 : contact.wy, wz: contact.wz,
+  startKick(p, kickAnim, thruTech.windupSec, thruTech.totalSec, ang, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, thruSpinProf.spinY, blocked ? 0.22 : thruSpinProf.lift, {
+      type: 'through', target: plan.t, wx: contact.wx, wy: thruSpinProf.spinY ? thruSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
       plan.t.ai.runTo = { x: plan.x, z: plan.z, until: match.clock + plan.time + 1.6 };
@@ -500,12 +506,15 @@ export function lob(match, p, o = {}) {
     const sp = 17.5 + power * 15.5;
     v = { vx: Math.cos(ang) * sp * 0.88, vy: sp * 0.48, vz: Math.sin(ang) * sp * 0.88 };
   }
+  const lobTech = evaluateKickTechniqueProfile(p, 'centro_globo', { ang, power, first });
+  const lobSpinProf = applyStrikeSpinProfile(p, 'centro_globo', 0, power);
+  p._kickTech = lobTech;
   const e = passSigma(match, p, ang, 0.032, first);
-  rotate(v, rng.gauss() * e.sigma);
-  const k = e.pow * 1.08 * (1 + rng.gauss() * 0.03);
+  rotate(v, rng.gauss() * e.sigma * lobTech.sigmaMul);
+  const k = e.pow * lobTech.powerMul * 1.04 * (1 + rng.gauss() * 0.03);
   v.vx *= k; v.vy *= k; v.vz *= k;
-  startKick(p, 2, first ? 0.08 : 0.15, 0.36, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, 0, 0.12, { type: 'lob', target: t })) p.team.stats.passes++;
+  startKick(p, 2, lobTech.windupSec, lobTech.totalSec, ang, () => {
+    if (release(match, p, v.vx, v.vy, v.vz, lobSpinProf.spinY, lobSpinProf.lift || 0.14, { type: 'lob', target: t })) p.team.stats.passes++;
   });
   return true;
 }
@@ -738,13 +747,26 @@ export function shoot(match, p, o = {}) {
     lift = Math.min(lift, _volOut[2]);
     volleyBonusErr = clamp(_volOut[3] / 0.14, 0.78, 1.35);
   }
-  const sol = solveShot(D, speed, yT, spin, b.y, lift);
+  const isChip = !!(o.chip || o.chipPen || style === 'chip');
+  const isVolleyStrike = first && b.y > 0.38;
+  const shotArch = isChip ? 'vaselina_picada' : isVolleyStrike ? 'volea_primera' : (finesse || style === 'outside') ? 'colocado_rosca' : 'potente_empeine';
+  const shotTech = evaluateKickTechniqueProfile(p, shotArch, { ang, power, first });
+  const shotSpinProf = applyStrikeSpinProfile(p, shotArch, spin, power);
+  p._kickTech = shotTech;
+  if (isChip) {
+    speed *= 0.72;
+    lift = Math.max(lift, shotSpinProf.lift);
+    spin = shotSpinProf.spinY;
+  } else {
+    spin = shotSpinProf.spinY || spin;
+  }
+  const sol = solveShot(D, speed, isChip ? Math.max(2.15, yT + 0.95) : yT, spin, b.y, lift);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const shotPress = pressure(match, p);
   const shotComp = evaluatePlayerComposure(match, p, shotPress);
   const shotMusc = getMuscleMemoryImpact(p, match);
   let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
-    shotComp.errorMul * shotMusc.errorMul *
+    shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
@@ -760,11 +782,11 @@ export function shoot(match, p, o = {}) {
   const scorpion = first && b.y >= 0.65 && b.y <= 1.44 && Math.abs(angDiff(p.facing, ang)) > 1.78 && p.speed > 2.6 && (p.a.tiro >= 70 || p.a.regate >= 74);
   const bicycle = !scorpion && first && b.y > 0.85 && Math.abs(angDiff(p.facing, ang)) > 1.25;
   const scissor = !scorpion && !bicycle && first && b.y >= 0.58 && b.y <= 1.28 && Math.abs(angDiff(p.facing, ang)) >= 0.72;
-  const kind = o.underWall ? 'underwall' : scorpion ? 'scorpion' : bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
-  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : o.chipPen ? 2 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  const kind = o.underWall ? 'underwall' : isChip ? 'chip' : scorpion ? 'scorpion' : bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
+  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : isChip ? 2 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
   const kickVar = (scorpion || bicycle) ? 1 : 0;
-  const wind = isFK ? 0.19 : isPen ? 0.14 : first ? 0.05 : 0.11;
-  const total = isFK ? 0.42 : isPen ? 0.46 : (kickAnim === 4 || kickAnim === 7 || scorpion ? 0.42 : 0.36);
+  const wind = isFK ? 0.19 : isPen ? 0.14 : Math.max(first ? 0.05 : 0.09, shotTech.windupSec);
+  const total = isFK ? 0.42 : isPen ? 0.46 : (kickAnim === 4 || kickAnim === 7 || scorpion ? 0.42 : Math.max(0.32, shotTech.totalSec));
   const bootSurface = o.underWall ? 'inside' : style === 'outside' ? 'outside' : finesse ? 'inside' : 'instep';
   const contact = computeFootBallContact(p, b, ang, speed, elev, {
     surface: bootSurface, power, spinSign: Math.sign(spin || 0),

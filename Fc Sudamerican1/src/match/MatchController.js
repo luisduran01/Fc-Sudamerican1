@@ -438,4 +438,126 @@ export function buildRealismReport(match) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Locomoción orgánica con peso, pivote 180° y perfiles técnicos de golpeo
+// ---------------------------------------------------------------------------
+
+/**
+ * Calcula banda de marcha (reposo → caminar → trote → sprint), inercia progresiva,
+ * penalización por giro de 180° en pleno sprint (paso de frenado/pivote), inclinación
+ * lateral en curva y amplitud de braceo sincronizada con velocidad y fatiga.
+ */
+export function evaluateLocomotionKinematics(player, mx = 0, mz = 0, hasBall = false, dt = 1 / 60) {
+  if (!player) {
+    return {
+      gaitBand: 'reposo',
+      isPivot180: false,
+      pivotBrakeMul: 1,
+      pivotBalanceLoss: 0,
+      turnLean: 0,
+      armSwingMul: 1,
+      inertiaDrag: 1,
+    };
+  }
+  const sp = Math.hypot(player.vx || 0, player.vz || 0);
+  const fat = clamp(player.fatigue || 0, 0, 1);
+  const mf = clamp(player._muscleFatigue || 0, 0, 1);
+  const gaitBand = sp < 0.35 ? 'reposo' : sp < 3.1 ? 'caminar' : sp < 6.0 ? 'trote' : 'sprint';
+
+  const len = Math.hypot(mx, mz);
+  let alignment = 1;
+  let crossSign = 0;
+  if (sp > 0.25 && len > 0.01) {
+    const ux = mx / len;
+    const uz = mz / len;
+    const vxN = player.vx / sp;
+    const vzN = player.vz / sp;
+    alignment = vxN * ux + vzN * uz;
+    crossSign = vxN * uz - vzN * ux;
+  }
+
+  // Detectar cambio brusco de dirección (~125°-180°) yendo en sprint/trote alto
+  const isPivot180 = sp > 4.6 && len > 0.2 && alignment < -0.45;
+  if (isPivot180) {
+    player._pivotT = Math.max(player._pivotT || 0, hasBall ? 0.3 : 0.24);
+  } else if ((player._pivotT || 0) > 0) {
+    player._pivotT = Math.max(0, player._pivotT - dt);
+  }
+
+  const ctrlNorm = clamp((player.a?.control ?? 72) / 100, 0.45, 0.99);
+  const pivotBrakeMul = isPivot180 ? (hasBall ? 0.62 + ctrlNorm * 0.14 : 0.72) : ((player._pivotT || 0) > 0 ? 0.84 : 1);
+  const pivotBalanceLoss = isPivot180 ? (hasBall ? 0.14 : 0.09) * dt * 6 : 0;
+
+  // Inclinación del cuerpo al girar rápido en carrera (se suaviza exponencialmente)
+  const targetLean = sp > 1.8 ? clamp(crossSign * clamp(sp / 7.2, 0.25, 1.15) * 0.34, -0.36, 0.36) : 0;
+  const prevLean = player._turnLean || 0;
+  const leanRate = 1 - Math.exp(-10.5 * dt);
+  player._turnLean = prevLean + (targetLean - prevLean) * leanRate;
+  player._gaitBand = gaitBand;
+
+  // Balanceo de brazos orgánico sincronizado con velocidad y fatiga (menor tono en fatiga alta)
+  const speedNorm = clamp(sp / 7.5, 0, 1);
+  const armSwingMul = clamp(0.65 + speedNorm * 0.58 - (fat * 0.14 + mf * 0.1), 0.55, 1.28);
+  const inertiaDrag = clamp(1 - (hasBall ? 0.06 : 0) - fat * 0.07 - mf * 0.08, 0.78, 1.0);
+
+  return {
+    gaitBand,
+    isPivot180,
+    pivotBrakeMul,
+    pivotBalanceLoss,
+    turnLean: player._turnLean,
+    armSwingMul,
+    inertiaDrag,
+  };
+}
+
+/**
+ * Perfiles técnicos de golpeo para pases y tiros:
+ * - Pases: 'raso_interno', 'filtrado', 'centro_globo'
+ * - Tiros: 'potente_empeine', 'colocado_rosca', 'vaselina_picada', 'volea_primera'
+ * Ajusta windup, follow-through, rotación de cadera, flexión de pierna de apoyo,
+ * potencia y precisión según perfil corporal, carrera, equilibrio y fatiga.
+ */
+export function evaluateKickTechniqueProfile(player, kind, options = {}) {
+  const ang = options.ang ?? (player?.facing || 0);
+  const power = clamp(options.power ?? 0.5, 0, 1);
+  const first = !!options.first;
+  const offAxis = player ? Math.abs(Math.atan2(Math.sin(ang - (player.facing || 0)), Math.cos(ang - (player.facing || 0)))) : 0;
+  const sp = player ? Math.hypot(player.vx || 0, player.vz || 0) : 0;
+  const bal = clamp(player?.balance ?? 1, 0.25, 1);
+  const fat = clamp((player?.fatigue || 0) + (player?._muscleFatigue || 0) * 0.45, 0, 1.15);
+
+  const alignedPenalty = offAxis < 0.55 ? 0 : clamp((offAxis - 0.55) / 2.2, 0, 0.85);
+  const runPenalty = sp < 4.8 ? 0 : clamp((sp - 4.8) / 5.5, 0, 0.65);
+  const offBalancePenalty = clamp(1 - bal, 0, 0.75);
+
+  const PRESETS = {
+    raso_interno:    { windup: 0.08, total: 0.30, hipTwist: 0.28, plantBend: 0.24, follow: 0.46, basePow: 1.00, baseErr: 0.94 },
+    filtrado:        { windup: 0.095, total: 0.31, hipTwist: 0.34, plantBend: 0.28, follow: 0.56, basePow: 1.03, baseErr: 1.02 },
+    centro_globo:    { windup: 0.145, total: 0.40, hipTwist: 0.42, plantBend: 0.36, follow: 0.78, basePow: 1.05, baseErr: 1.08 },
+    potente_empeine: { windup: 0.135, total: 0.40, hipTwist: 0.48, plantBend: 0.38, follow: 0.92, basePow: 1.12, baseErr: 1.06 },
+    colocado_rosca:  { windup: 0.115, total: 0.37, hipTwist: 0.44, plantBend: 0.32, follow: 0.76, basePow: 0.96, baseErr: 0.86 },
+    vaselina_picada: { windup: 0.085, total: 0.30, hipTwist: 0.20, plantBend: 0.30, follow: 0.38, basePow: 0.84, baseErr: 0.92 },
+    volea_primera:   { windup: 0.055, total: 0.38, hipTwist: 0.56, plantBend: 0.22, follow: 0.96, basePow: 1.10, baseErr: 1.18 },
+  };
+  const cfg = PRESETS[kind] || PRESETS.raso_interno;
+
+  const windupSec = (first ? Math.min(cfg.windup, 0.065) : cfg.windup) * (0.9 + power * 0.22 + fat * 0.12);
+  const totalSec = (first ? cfg.total * 0.94 : cfg.total) * (0.94 + power * 0.18 + fat * 0.1);
+  const powerMul = clamp(cfg.basePow * (1 - alignedPenalty * 0.18 - offBalancePenalty * 0.14 - fat * 0.07), 0.72, 1.2);
+  const sigmaMul = clamp(cfg.baseErr * (1 + alignedPenalty * 0.34 + runPenalty * 0.24 + offBalancePenalty * 0.32 + fat * 0.18), 0.78, 1.85);
+
+  return {
+    kind,
+    windupSec,
+    totalSec,
+    hipTwist: cfg.hipTwist,
+    plantBend: cfg.plantBend,
+    followThrough: cfg.follow,
+    powerMul,
+    sigmaMul,
+  };
+}
+
+
 
