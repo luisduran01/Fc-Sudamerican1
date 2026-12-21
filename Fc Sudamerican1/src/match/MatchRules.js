@@ -8,6 +8,8 @@ import { predictGoalCross } from './Physics.js';
 import * as Act from './Actions.js';
 import { decide } from './PlayerAI.js';
 import { GESTURE } from './Referee.js';
+import { evaluateDissentYellowCard } from './MatchController.js';
+import { computeTimeWastingBehavior } from './TacticalAI.js';
 import {
   solveFreeKickWallArr,
   evalAdvantagePlayProArr,
@@ -238,7 +240,7 @@ export class MatchRules {
     const r = rng.next();
     let card = null;
     if (r < pR || (_refOut[1] >= 2.8 && lastMan)) card = 'red';
-    else if (r < pR + pY || tactical) card = 'yellow';
+    else if (r < pR + pY || tactical || evaluateDissentYellowCard(m, offender)) card = 'yellow';
     if (card === 'yellow' && offender.yellow >= 1) card = 'second';
     if (m.referee) m.referee.recordFoul(team.side, !!card);
     const b = m.ball;
@@ -286,6 +288,8 @@ export class MatchRules {
   applyFoulStop(offender, victim, card, penalty, x, z, team, tactical = false, hard = false) {
     const m = this.m;
     team.stats.fouls++;
+    const tw = computeTimeWastingBehavior(m, team);
+    if (tw.active && m.addStoppage) m.addStoppage(tw.delaySec);
     const hitAng = Math.atan2(offender.z - victim.z, offender.x - victim.x);
     const fromBehind = Math.abs(angDiff(victim.facing, hitAng)) > 1.9;
     const victimVar = fromBehind ? 1 : (tactical && !hard) ? 2 : 0;

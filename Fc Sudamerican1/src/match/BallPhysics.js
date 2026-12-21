@@ -125,3 +125,82 @@ export function resolveBallBodyDeflections(match) {
   }
   return null;
 }
+
+/**
+ * Micro-sistema de First Touch: selecciona amortiguación según altura del balón
+ * (empeine / muslo / pecho), penaliza controles largos bajo presión rival y
+ * favorece orientar el primer toque hacia el pie hábil o espacio libre.
+ */
+export function evaluateFirstTouchProfile(player, ball, pressureLevel = 0, receiveAngle = 0) {
+  const y = ball?.y ?? R;
+  const h = (player?.data && player.data.height) || 1;
+  const relH = y / Math.max(0.85, h);
+  const bodyPart = relH >= 0.62 ? 'pecho' : relH >= 0.31 ? 'muslo' : 'empeine';
+
+  const ctrl = clamp((player?.a?.control ?? 72) / 100, 0.45, 0.99);
+  const fat = clamp(player?.fatigue ?? 0, 0, 1);
+  const press = clamp(pressureLevel, 0, 1.6);
+
+  // Bajo presión alta y balón veloz, el control se alarga si no hay gran técnica
+  const speed = ball ? Math.hypot(ball.vx, ball.vz) : 0;
+  const heavyPenalty = clamp(press * 0.24 + Math.max(0, speed - 10) * 0.025 + fat * 0.14 - ctrl * 0.22, 0, 0.58);
+  const partCushion = bodyPart === 'pecho' ? 0.78 : bodyPart === 'muslo' ? 0.84 : 0.92;
+  const settleMul = clamp(partCushion - heavyPenalty * 0.22, 0.52, 0.95);
+  const touchDistance = clamp(0.32 + heavyPenalty * 0.65 + (bodyPart === 'empeine' ? 0.04 : 0.1), 0.28, 1.15);
+
+  // Sutil orientación hacia el pie hábil cuando no hay rival encima
+  const foot = (player?.data && player.data.preferredFoot) || 'right';
+  const dir = player?.team ? player.team.dir : 1;
+  const footBias = (foot === 'both' || press > 0.7) ? 0 : (foot === 'left' ? -0.09 : 0.09) * dir;
+  const orientedAngle = receiveAngle + footBias;
+
+  return {
+    bodyPart,
+    settleMul,
+    touchDistance,
+    orientedAngle,
+    heavyTouchPenalty: heavyPenalty,
+  };
+}
+
+/**
+ * Lluvia y zonas desgastadas del césped alteran trayectorias rasas:
+ * - Césped húmedo acelera el bote raso (skid) al deslizar.
+ * - Parches gastados introducen un leve bote irregular y desvío lateral.
+ */
+export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto') {
+  if (!ball || ball.owner || ball.frozen || ball.held) return false;
+  if (ball.y > 0.26) return false;
+  const sp = Math.hypot(ball.vx, ball.vz);
+  if (sp < 4.5) return false;
+
+  const wet = weather === 'lluvia' || turfMode === 'humedo';
+  const heavy = weather === 'nieve' || turfMode === 'pesado';
+  // Aproximación rápida de desgaste en zonas críticas (centro y áreas)
+  const inBoxZone = Math.abs(ball.x) > 36 && Math.abs(ball.z) < 18;
+  const inCenter = Math.hypot(ball.x, ball.z) < 11;
+  const wear = inBoxZone ? 0.28 : inCenter ? 0.22 : 0.06;
+
+  if (wet) {
+    // El balón se desliza más rápido y bajo sobre césped mojado
+    ball.vx *= 1.0012;
+    ball.vz *= 1.0012;
+    if (ball.vy > 0.4) ball.vy *= 0.92;
+  } else if (heavy) {
+    ball.vx *= 0.9968;
+    ball.vz *= 0.9968;
+  }
+
+  if (wear > 0.15 && sp > 7.5) {
+    // Leve bote irregular determinista-rápido al pisar zona castigada
+    const jitter = Math.sin(ball.x * 1.9 + ball.z * 2.3) * 0.045 * wear;
+    const tx = -ball.vz / sp;
+    const tz = ball.vx / sp;
+    ball.vx += tx * jitter;
+    ball.vz += tz * jitter;
+    if (ball.vy <= 0.1 && Math.abs(jitter) > 0.008) ball.vy += 0.16 * wear;
+    return true;
+  }
+  return wet || heavy;
+}
+

@@ -7,7 +7,7 @@ import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
-import { computeZonalTacticalOverlay } from './TacticalAI.js';
+import { computeZonalTacticalOverlay, computeMicroSupportRole } from './TacticalAI.js';
 import {
   evalPressingTrapArr,
   scoreSupportRunsArr,
@@ -258,6 +258,10 @@ export class TeamAI {
       u = lerp(u, _compOut[0] * dir, compW);
       v = lerp(v, _compOut[1] * dir, compW);
     }
+    const micro = computeMicroSupportRole(this, p);
+    u += micro.du;
+    v += micro.dv;
+    ai.microTag = micro.tag;
     ai.au = clamp(u, -HL + 4, HL - 3);
     ai.av = clamp(v, -HW + 1.5, HW - 1.5);
   }

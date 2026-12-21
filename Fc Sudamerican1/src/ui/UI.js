@@ -2301,6 +2301,42 @@ export class UI {
     const pcNote = isPlayerCareer ? (g.lastPlayerCareerNote || '') : '';
     const modeTag = isTargets ? 'TIRO AL BLANCO' : isFreekick ? 'MAESTRO DE FALTAS' : isGk ? 'PORTERO HEROICO' : isPlayerCareer ? 'CARRERA DE JUGADOR' : isCareer ? 'MODO CARRERA' : isCup ? 'COPA SUDAMERICANA' : 'FINAL DEL PARTIDO';
 
+    const hm = (!isSpecial && m.getHeatmapReport) ? m.getHeatmapReport() : null;
+    const hmHtml = hm ? `
+      <div class="hm-box">
+        <div class="hm-head"><span>🗺️ MAPA DE CALOR Y ACCIONES CLAVE</span><b>${esc(hm.playerName)}</b></div>
+        <svg class="hm-svg" viewBox="0 0 360 220" aria-label="Mapa de calor del jugador">
+          <rect x="0" y="0" width="360" height="220" rx="8" fill="#0d3b26"/>
+          <rect x="6" y="6" width="348" height="208" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+          <line x1="180" y1="6" x2="180" y2="214" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
+          <circle cx="180" cy="110" r="28" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
+          <rect x="6" y="54" width="52" height="112" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
+          <rect x="302" y="54" width="52" height="112" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.2"/>
+          ${hm.grid.map((v, i) => {
+            if (!v) return '';
+            const c = i % hm.cols;
+            const r = Math.floor(i / hm.cols);
+            const alpha = Math.min(0.85, 0.14 + (v / hm.maxVal) * 0.72).toFixed(2);
+            const fill = (v / hm.maxVal) > 0.65 ? '#ef4444' : (v / hm.maxVal) > 0.35 ? '#f59e0b' : '#22c55e';
+            return `<rect x="${(6 + c * (348 / hm.cols)).toFixed(1)}" y="${(6 + r * (208 / hm.rows)).toFixed(1)}" width="${(348 / hm.cols).toFixed(1)}" height="${(208 / hm.rows).toFixed(1)}" fill="${fill}" opacity="${alpha}" rx="4"/>`;
+          }).join('')}
+          ${hm.keyActions.map((ak) => {
+            const cx = (6 + ak.x * 348).toFixed(1);
+            const cy = (6 + ak.z * 208).toFixed(1);
+            const col = ak.kind === 'goal' ? '#fde047' : ak.kind === 'shot' ? '#fb7185' : ak.kind === 'block' ? '#c084fc' : '#38bdf8';
+            const rad = ak.kind === 'goal' ? 6 : 4;
+            return `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#020617" stroke-width="1.2"/>`;
+          }).join('')}
+        </svg>
+        <div class="hm-legend">
+          <span><i style="background:#fde047"></i> Gol</span>
+          <span><i style="background:#fb7185"></i> Tiro</span>
+          <span><i style="background:#38bdf8"></i> Pase / Control</span>
+          <span><i style="background:#c084fc"></i> Bloqueo</span>
+          <span>Acciones: <b>${hm.keyActions.length}</b></span>
+        </div>
+      </div>` : '';
+
     this.render('full', `
       <div class="report">
         <div class="report-tag">${modeTag}</div>
@@ -2314,6 +2350,7 @@ export class UI {
         ${mvpHtml}
         ${awardsHtml}
         ${!isSpecial ? this.statsTable(m) : ''}
+        ${hmHtml}
         <div class="report-btns">
           ${isPlayerCareer ? '<button class="btn go big" data-nav data-default data-act="playerCareerHub">VOLVER A MI CARRERA ▶</button>' : ''}
           ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}

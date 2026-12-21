@@ -102,6 +102,105 @@ export function buildLiveMatchStats(match) {
     blocks: [hs.blocks || 0, as.blocks || 0],
     mentality: ment.label,
     surfaceLabel: surface.label,
+    subAlert: suggestTacticalSub(match, uSide),
     proLive,
   };
 }
+
+const HM_COLS = 12;
+const HM_ROWS = 8;
+
+function ensureHeatmapState(match) {
+  if (!match._heatmap) {
+    match._heatmap = {
+      grid: new Array(HM_COLS * HM_ROWS).fill(0),
+      keyActions: [],
+      sampleAcc: 0,
+      playerName: '',
+    };
+  }
+  return match._heatmap;
+}
+
+/** Registra muestras de posición del jugador principal (Carrera Pro o usuario). */
+export function recordPlayerHeatmapSample(match, dt) {
+  if (!match || !match.userTeam) return;
+  const hm = ensureHeatmapState(match);
+  hm.sampleAcc += dt;
+  if (hm.sampleAcc < 0.22) return;
+  hm.sampleAcc = 0;
+
+  const pro = match.userTeam.players.find((pl) => pl.data && pl.data.isCareerPro) || match.controlled;
+  if (!pro || pro.sentOff) return;
+  hm.playerName = pro.data?.short || pro.data?.name || 'Tu jugador';
+
+  const dir = match.userTeam.dir || 1;
+  const ux = clamp((pro.x * dir + 52.5) / 105, 0, 0.999);
+  const uz = clamp((pro.z * dir + 34) / 68, 0, 0.999);
+  const col = Math.floor(ux * HM_COLS);
+  const row = Math.floor(uz * HM_ROWS);
+  hm.grid[row * HM_COLS + col] += 1;
+}
+
+/** Registra una acción clave (gol, tiro, asistencia, regate, entrada, control aéreo). */
+export function recordMatchKeyAction(match, player, kind) {
+  if (!match || !player || !match.userTeam || player.team !== match.userTeam) return;
+  const hm = ensureHeatmapState(match);
+  const dir = match.userTeam.dir || 1;
+  if (hm.keyActions.length >= 28) hm.keyActions.shift();
+  hm.keyActions.push({
+    kind,
+    min: match.minute ? match.minute() : 0,
+    x: clamp((player.x * dir + 52.5) / 105, 0.03, 0.97),
+    z: clamp((player.z * dir + 34) / 68, 0.05, 0.95),
+  });
+}
+
+/** Devuelve los datos del mapa de calor y acciones clave listos para el informe post-partido. */
+export function buildPlayerHeatmapReport(match) {
+  if (!match || !match._heatmap) return null;
+  const hm = match._heatmap;
+  const maxVal = Math.max(0, ...hm.grid);
+  if (maxVal <= 0 && hm.keyActions.length === 0) return null;
+  return {
+    playerName: hm.playerName || 'Tu jugador',
+    cols: HM_COLS,
+    rows: HM_ROWS,
+    grid: hm.grid,
+    maxVal: Math.max(1, maxVal),
+    keyActions: hm.keyActions.slice(-16),
+  };
+}
+
+/**
+ * Protestas y reiteración: si un jugador acumula faltas y no tiene tarjeta,
+ * el árbitro puede mostrar amarilla por reiteración/protesta leve.
+ */
+export function evaluateDissentYellowCard(match, offender) {
+  if (!match || !offender || offender.yellow >= 1 || offender.sentOff) return false;
+  offender._foulCount = (offender._foulCount || 0) + 1;
+  const strict = match.referee ? match.referee.strictness : 0.55;
+  if (offender._foulCount >= 3 && match.rng.chance(0.45 + strict * 0.4)) {
+    return true;
+  }
+  return false;
+}
+
+/** Detecta jugadores cansados en cancha para sugerir un cambio táctico real. */
+export function suggestTacticalSub(match, side = 0) {
+  const team = match?.teams?.[side];
+  if (!team) return null;
+  let tired = null;
+  for (const p of team.players) {
+    if (p.isGK || p.sentOff) continue;
+    if ((p.stamina ?? 1) < 0.3 && (!tired || p.stamina < tired.stamina)) {
+      tired = p;
+    }
+  }
+  if (!tired) return null;
+  return {
+    player: tired.data?.short || tired.role,
+    staminaPct: Math.round((tired.stamina ?? 0) * 100),
+  };
+}
+

@@ -95,3 +95,71 @@ export function computeGkParryVector(gk, ball, dir, impactY = 1.0, kSkill = 0.75
     kind: 'wide_parry',
   };
 }
+
+/**
+ * Micro-IA por rol táctico:
+ * - Laterales (LB/RB/LWB/RWB) doblan por banda cuando el equipo ataca en campo rival.
+ * - Mediocampistas temporizan y se ofrecen cerca si van ganando en los minutos finales.
+ * - Defensas basculan en bloque compacto hacia la banda del balón cuando repliegan.
+ */
+export function computeMicroSupportRole(teamAI, player) {
+  if (!teamAI || !player || player.isGK) return { du: 0, dv: 0, tag: 'normal' };
+  const role = player.role || '';
+  const mine = teamAI.attackness > 0.52;
+  const match = teamAI.m;
+  const min = match && match.minute ? match.minute() : 0;
+  const scoreDiff = teamAI.team.score - teamAI.team.opponent.score;
+
+  // 1. Laterales doblan por fuera en último tercio
+  if (mine && (role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB') && teamAI.ballU > 6) {
+    const flankSide = (role === 'LB' || role === 'LWB') ? -1 : 1;
+    const sameFlank = Math.sign(teamAI.ballV || flankSide) === flankSide;
+    if (sameFlank && player.stamina > 0.32) {
+      return { du: 7.5, dv: flankSide * 2.8, tag: 'overlap' };
+    }
+  }
+
+  // 2. Mediocampistas temporizan y aseguran el pase si van ganando tarde
+  if (mine && scoreDiff > 0 && min >= 68 && (role === 'CM' || role === 'CDM' || role === 'CAM')) {
+    return { du: -4.2, dv: (teamAI.ballV - player.v) * 0.16, tag: 'tempo_hold' };
+  }
+
+  // 3. Defensas basculan en bloque compacto hacia la zona del balón
+  if (!mine && (role === 'CB' || role === 'LCB' || role === 'RCB' || role === 'LB' || role === 'RB')) {
+    const compactPull = clamp((teamAI.ballV - player.v) * 0.22, -4.5, 4.5);
+    const depthDrop = (scoreDiff > 0 && min >= 75) ? -2.4 : 0;
+    return { du: depthDrop, dv: compactPull, tag: 'compact_shift' };
+  }
+
+  return { du: 0, dv: 0, tag: 'normal' };
+}
+
+/**
+ * Bono de disputa aérea realista: combina estatura/salto, anticipación a la caída
+ * del balón y carga de hombro (fuerza física).
+ */
+export function computeAerialDuelMicroBonus(player, ball) {
+  if (!player || !ball) return 0;
+  const height = (player.data && player.data.height) || 1;
+  const jump = (player.state === 'jump') ? 6.5 : 0;
+  const str = ((player.a?.fuerza ?? 72) - 70) * 0.18;
+  const phys = ((player.a?.fisico ?? 72) - 70) * 0.14;
+  // Anticipación: si el jugador ya corre hacia la trayectoria del balón
+  const dx = ball.x - player.x;
+  const dz = ball.z - player.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const closing = (player.vx * (dx / d) + player.vz * (dz / d)) * 0.55;
+  return (height - 1) * 28 + jump + str + phys + clamp(closing, -2, 3.5);
+}
+
+/**
+ * Detecta gestión de tiempo en los minutos finales cuando un equipo defiende ventaja.
+ */
+export function computeTimeWastingBehavior(match, team) {
+  if (!match || !team || !team.opponent) return { active: false, delaySec: 0 };
+  const min = match.minute ? match.minute() : 0;
+  const lead = team.score - team.opponent.score;
+  const active = match.half >= 2 && min >= 82 && lead > 0;
+  return { active, delaySec: active ? 0.55 : 0 };
+}
+

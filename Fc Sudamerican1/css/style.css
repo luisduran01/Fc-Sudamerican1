@@ -3260,6 +3260,53 @@ kbd {
   font-weight: 700;
 }
 
+/* ── Mapa de calor post-partido ── */
+.hm-box {
+  margin: 14px auto;
+  padding: 12px 14px;
+  max-width: 520px;
+  border-radius: 12px;
+  background: rgba(10, 16, 28, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.hm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  font-weight: 800;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+.hm-head b {
+  color: #f8fafc;
+  font-size: 12px;
+}
+.hm-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+.hm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  justify-content: center;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.hm-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
 
 
 

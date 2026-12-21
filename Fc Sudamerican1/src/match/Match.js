@@ -16,8 +16,12 @@ import { Replay, HEADER, STRIDE } from './Replay.js';
 import { PSTATE } from './Player.js';
 import * as Act from './Actions.js';
 import { getBallDef } from '../core/Progression.js';
-import { resolveBallBodyDeflections } from './BallPhysics.js';
-import { tickInMatchInjuryRisk, buildLiveMatchStats } from './MatchController.js';
+import { resolveBallBodyDeflections, evaluateFirstTouchProfile, applyTurfWearDeflection } from './BallPhysics.js';
+import { computeAerialDuelMicroBonus } from './TacticalAI.js';
+import {
+  tickInMatchInjuryRisk, buildLiveMatchStats,
+  recordPlayerHeatmapSample, recordMatchKeyAction, buildPlayerHeatmapReport,
+} from './MatchController.js';
 import {
   resolvePlayerCollisionsArr,
   computeReceptionArr,
@@ -270,6 +274,7 @@ export class Match {
     this.bus.on('passComplete', (d) => {
       if (!d.from || !d.to || d.from.team !== d.to.team) return;
       d.from.matchStats.passesOk++;
+      recordMatchKeyAction(this, d.from, 'pass');
       const side = d.to.team.side;
       this.addUltimateCharge(side, 6);
       if (this.combo.side === side && this.clock < this.combo.expiresAt) {
@@ -289,6 +294,10 @@ export class Match {
         this.emit('combo', { count: this.combo.count, team: d.to.team, player: d.to });
       }
     });
+    this.bus.on('shot', (d) => { if (d.player) recordMatchKeyAction(this, d.player, 'shot'); });
+    this.bus.on('goal', (d) => { if (d.scorer) recordMatchKeyAction(this, d.scorer, 'goal'); });
+    this.bus.on('block', (d) => { if (d.player) recordMatchKeyAction(this, d.player, 'block'); });
+    this.bus.on('trap', (d) => { if (d.player) recordMatchKeyAction(this, d.player, 'trap'); });
     this.bus.on('interception', (d) => {
       if (d.player) {
         d.player.matchStats.tackles++;
@@ -757,14 +766,16 @@ export class Match {
     computeReceptionArr(_rcIn, _rcOut);
 
     // Control de pecho garantizado para el jugador humano si recibe un balón aéreo sin pedir cabezazo manual.
+    const ftProf = evaluateFirstTouchProfile(p, b, press, receiveAngle);
     const forceChest = isHuman && b.y > 1.1 && !enemyShot && !firstTouchKnock;
     if (forceChest || (diff < 1 && _rcOut[5] < 0.5)) {
-      // Control orientado (FIFA/PES): amortiguación progresiva y primer toque al espacio
-      const settle = _ftOut[1];
-      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(_rcOut[7], 0.28 + (1 - settle) * 0.16, 0.72);
+      // Control orientado (FIFA/PES): amortiguación pecho/muslo/empeine bajo presión y pie hábil
+      const settle = _ftOut[1] * ftProf.settleMul;
+      const touchAngle = firstTouchKnock ? receiveAngle : ftProf.orientedAngle;
+      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance), 0.28 + (1 - settle) * 0.16, 0.96);
       const snap = firstTouchKnock ? 0.72 : 0.58;
-      b.x = lerp(b.x, p.x + Math.cos(receiveAngle) * touchDistance, snap);
-      b.z = lerp(b.z, p.z + Math.sin(receiveAngle) * touchDistance, snap);
+      b.x = lerp(b.x, p.x + Math.cos(touchAngle) * touchDistance, snap);
+      b.z = lerp(b.z, p.z + Math.sin(touchAngle) * touchDistance, snap);
       if (firstTouchKnock) {
         const pushSp = Math.min(p.topSpeed() * 0.94, 5.4 + p.a.control * 0.012);
         p.vx = Math.cos(receiveAngle) * pushSp;
@@ -774,7 +785,7 @@ export class Match {
         b.vx = _rcOut[0];
         b.vz = _rcOut[2];
       } else {
-        p.turnToward(receiveAngle, 18, 0.04, true);
+        p.turnToward(touchAngle, 18, 0.04, true);
         b.vx = lerp(_rcOut[0], p.vx * settle, 0.45);
         b.vz = lerp(_rcOut[2], p.vz * settle, 0.45);
         if (rel > 6.5 && !enemyShot) p.softTouchT = Math.max(0.22, _rcOut[4]);
@@ -782,9 +793,9 @@ export class Match {
       b.vy = 0;
       b.spinY = _rcOut[3];
       if ((forceChest || b.y >= 0.48) && !enemyShot && !firstTouchKnock) {
-        const chest = forceChest || b.y >= 0.85;
+        const chest = forceChest || ftProf.bodyPart === 'pecho';
         if (chest && b.y > 1.05) b.y = 1.05;
-        p.trapDur = chest ? 0.42 : 0.34;
+        p.trapDur = chest ? 0.42 : (ftProf.bodyPart === 'muslo' ? 0.34 : 0.26);
         p.trapT = p.trapDur;
         p.animVar = chest ? 2 : 1;
         if (chest) {
@@ -792,7 +803,7 @@ export class Match {
           b.vx = lerp(b.vx, p.vx * 0.82, 0.5);
           b.vz = lerp(b.vz, p.vz * 0.82, 0.5);
         }
-        this.emit('trap', { player: p, height: b.y, chest });
+        this.emit('trap', { player: p, height: b.y, chest, bodyPart: chest ? 'pecho' : ftProf.bodyPart });
       }
       this.giveBall(p, false);
       return;
@@ -867,7 +878,7 @@ export class Match {
           isHuman && jumping ? 1 : 0,
           _aerOut,
         );
-        const s = _aerOut[0] + this.rng.next() * 14;
+        const s = _aerOut[0] + computeAerialDuelMicroBonus(p, b) + this.rng.next() * 14;
         if (s > ws) {
           rs = ws; runnerUp = win;
           ws = s; win = p;
@@ -2556,7 +2567,9 @@ export class Match {
 
     if (this.state === STATE.PLAYING) {
       resolveBallBodyDeflections(this);
+      applyTurfWearDeflection(b, this.currentWeather, this.turf);
       tickInMatchInjuryRisk(this, dt);
+      recordPlayerHeatmapSample(this, dt);
       if (this.combo.count > 0 && this.clock > this.combo.expiresAt) {
         this.combo = { side: -1, count: 0, lastPlayer: null, expiresAt: 0 };
       }
@@ -2638,6 +2651,10 @@ export class Match {
 
   getLiveMatchStats() {
     return buildLiveMatchStats(this);
+  }
+
+  getHeatmapReport() {
+    return buildPlayerHeatmapReport(this);
   }
 
   updateSetPiece(dt) {
