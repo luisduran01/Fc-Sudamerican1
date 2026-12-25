@@ -3348,6 +3348,33 @@ kbd {
   color: #e2e8f0;
   justify-content: center;
 }
+.f16-trainer {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  z-index: 18;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(8, 15, 28, 0.78);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: opacity 0.2s, border-color 0.2s;
+}
+.f16-trainer.off {
+  opacity: 0.45;
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #94a3b8;
+}
+.f16-box {
+  border-color: rgba(56, 189, 248, 0.28);
+}
 
 
 

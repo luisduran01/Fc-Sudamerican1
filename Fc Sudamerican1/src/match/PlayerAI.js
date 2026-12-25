@@ -6,6 +6,7 @@ import { PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
 import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr } from './PhysicsBridge.js';
+import { FIFA16_TUNING } from './FIFA16Gameplay.js';
 
 const { HL, HW, BOX_D, BOX_HW } = PITCH;
 const _oppBuf4 = new Float64Array(48);
@@ -100,13 +101,13 @@ export function decide(m, p, tai, press) {
     const gk = team.opponent.gk;
     if (gk && dGoal > 14 && dGoal < 30) {
       const out = Math.hypot(gk.x - HL * dir, gk.z);
-      if (out > 9 && Math.hypot(gk.x - p.x, gk.z - p.z) < dGoal - 5) consider(0.55 + out * 0.03, { type: 'chip' });
+      if (out > FIFA16_TUNING.chipMinGkDist && Math.hypot(gk.x - p.x, gk.z - p.z) < dGoal - 4.5) consider(0.60 + out * 0.032, { type: 'chip' });
     }
   }
 
-  // Pases
+  // Pases (ritmo pausado de mediocampo estilo FIFA 16 "Play Beautiful")
   const mates = team.players;
-  const tempoK = 0.6 + tac.tempo * 0.8 + counterBoost * 0.28;
+  const tempoK = (0.58 + tac.tempo * 0.76 + counterBoost * 0.28) * FIFA16_TUNING.midfieldTempoFactor;
   for (let i = 0; i < mates.length; i++) {
     const t = mates[i];
     if (t === p) continue;
@@ -214,7 +215,7 @@ export function carrierAI(m, p, tai, dt) {
       case 'pass': {
         const dPass = Math.hypot(act.t.x - p.x, act.t.z - p.z);
         const pow = clamp(0.18 + dPass / 46, 0.18, 0.72);
-        const driven = dPass > 16 && p.a.pase >= 74 && Act.laneRisk(p.team, p.x, p.z, act.t.x, act.t.z, 17) > 0.24;
+        const driven = dPass > 14.5 && p.a.pase >= 72 && Act.laneRisk(p.team, p.x, p.z, act.t.x, act.t.z, 17) > 0.20;
         const oneTwo = p.u > -10 && prof.vision > 0.74 && act.t.u > p.u - 2 && rng.chance(0.24);
         Act.pass(m, p, { target: act.t, power: pow, driven, oneTwo });
         ai.lastPassTo = act.t;

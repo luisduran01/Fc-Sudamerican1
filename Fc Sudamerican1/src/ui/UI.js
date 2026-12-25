@@ -2353,6 +2353,20 @@ export class UI {
         ${rl.varChecks.length ? `<div class="rl-notes">${rl.varChecks.map((v) => `<span>📺 VAR ${esc(v.min)}' · ${esc(v.verdict)}</span>`).join('')}</div>` : ''}
       </div>` : '';
 
+    const f16 = (!isSpecial && m.getFIFA16Report) ? m.getFIFA16Report() : null;
+    const f16Html = f16 ? `
+      <div class="realism-box f16-box">
+        <div class="hm-head"><span>🎮 ${esc(f16.preset)}</span><b>Intercepciones ${f16.interceptions}</b></div>
+        <div class="rl-grid">
+          <div><b>${f16.noTouchFeints}</b><span>Amagues No-Touch</span></div>
+          <div><b>${f16.drivenPasses}</b><span>Pases tensos</span></div>
+          <div><b>${f16.heavyDrivenTouches}</b><span>Controles duros</span></div>
+          <div><b>${f16.slideCancels}</b><span>Barridas canceladas</span></div>
+          <div><b>${f16.clinicalFinishes}</b><span>Definiciones clínicas</span></div>
+          <div><b>${f16.chipShots}${f16.chipGoals ? ` (${f16.chipGoals} gol)` : ''}</b><span>Vaselinas</span></div>
+        </div>
+      </div>` : '';
+
     this.render('full', `
       <div class="report">
         <div class="report-tag">${modeTag}</div>
@@ -2368,6 +2382,7 @@ export class UI {
         ${!isSpecial ? this.statsTable(m) : ''}
         ${hmHtml}
         ${rlHtml}
+        ${f16Html}
         <div class="report-btns">
           ${isPlayerCareer ? '<button class="btn go big" data-nav data-default data-act="playerCareerHub">VOLVER A MI CARRERA ▶</button>' : ''}
           ${isCareer ? '<button class="btn go big" data-nav data-default data-act="careerHub">VOLVER AL MODO CARRERA ▶</button>' : ''}

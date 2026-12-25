@@ -14,6 +14,7 @@ import {
 } from './PhysicsBridge.js';
 import * as Act from './Actions.js';
 import { computeGkParryVector } from './TacticalAI.js';
+import { FIFA16_TUNING } from './FIFA16Gameplay.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
 const _gkPosOut = new Float64Array(4);
@@ -451,7 +452,8 @@ export class GoalkeeperAI {
     const shooter = shot ? shot.shooter : ball.lastKicker;
     const distShot = shooter ? Math.hypot(shooter.x - p.x, shooter.z - p.z) : 14;
     const kSkill = clamp((p.a.porteria || 70) / 100, 0.5, 0.99);
-    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) + (kSkill - 0.75) * 0.9, 0.04, 0.94);
+    const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? FIFA16_TUNING.gkLowDrivenVulnerability : 0;
+    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) - lowDrivenPen + (kSkill - 0.75) * 0.9, 0.04, 0.94);
     this.saveCd = 0.4;
     this.threat = null;
     // Mano blanda: llega muy forzado a un balón fuerte y no logra desviarlo del todo
@@ -476,9 +478,9 @@ export class GoalkeeperAI {
       const back = -dir; // hacia nuestra portería
       const tipOver = impactY > 1.78 && sp > 13.0;
       const footParry = impactY < 0.48;
-      // Porteros más fiables orientan el rechazo hacia los costados o a córner lejos de rematadores
-      const safeParryProb = clamp(0.38 + kSkill * 0.48 - stretch * 0.32 - (distShot < 9.5 ? 0.18 : 0), 0.14, 0.88);
-      const wide = rng.chance(safeParryProb);
+      // Porteros más fiables orientan el rechazo hacia los costados o a córner (sesgo amplio FIFA 16)
+      const safeParryProb = clamp(0.38 + kSkill * 0.48 - stretch * 0.32 - (distShot < 9.5 ? 0.18 : 0), 0.14, 0.92) * (0.9 + (FIFA16_TUNING.gkParryWideBias - 0.72));
+      const wide = rng.chance(clamp(safeParryProb, 0.14, 0.92));
       solveGkSaveProArr(
         p.z,
         p.a.porteria || 70,

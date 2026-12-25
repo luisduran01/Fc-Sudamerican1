@@ -26,6 +26,12 @@ import {
   evaluateVARReview, buildRealismReport,
 } from './MatchController.js';
 import {
+  stepNoTouchDribble,
+  evaluateFIFA16DrivenReception,
+  ensureFIFA16Stats,
+  buildFIFA16Report,
+} from './FIFA16Gameplay.js';
+import {
   resolvePlayerCollisionsArr,
   computeReceptionArr,
   solveFirstTouchProArr,
@@ -748,7 +754,9 @@ export class Match {
       enemyShot ? 1 : 0,
       _ftOut,
     );
-    const diff = _ftOut[0] + rng.next() * 0.35 * (1.3 - p.a.control / 100);
+    const f16Recv = evaluateFIFA16DrivenReception(p, b, press);
+    const diff = _ftOut[0] + f16Recv.diffAdd + rng.next() * 0.35 * (1.3 - p.a.control / 100);
+    if (f16Recv.heavy) ensureFIFA16Stats(this).heavyDrivenTouches++;
     const hasMove = !!(p.intent.mx || p.intent.mz);
     const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
     const receiveAngle = p.intent.face !== null ? p.intent.face
@@ -777,8 +785,8 @@ export class Match {
       // Control orientado (FIFA/PES): amortiguación pecho/muslo/empeine bajo presión, compostura y pie hábil
       const settle = _ftOut[1] * ftProf.settleMul * (1 - ftComp.nervesPenalty * 0.14);
       const touchAngle = firstTouchKnock ? receiveAngle : (ftProf.orientedAngle + recvErr.angleJitter);
-      const touchDistance = firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance) * (1 + ftComp.nervesPenalty * 0.18), 0.28 + (1 - settle) * 0.16, 1.08);
-      const snap = firstTouchKnock ? 0.72 : 0.58;
+      const touchDistance = (firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance) * (1 + ftComp.nervesPenalty * 0.18), 0.28 + (1 - settle) * 0.16, 1.08)) * f16Recv.touchDistMul;
+      const snap = firstTouchKnock ? 0.72 : (f16Recv.heavy ? 0.44 : 0.58);
       b.x = lerp(b.x, p.x + Math.cos(touchAngle) * touchDistance, snap);
       b.z = lerp(b.z, p.z + Math.sin(touchAngle) * touchDistance, snap);
       if (firstTouchKnock) {
@@ -795,7 +803,7 @@ export class Match {
         b.vz = lerp(_rcOut[2], p.vz * settle, 0.45);
         if (rel > 6.5 && !enemyShot) p.softTouchT = Math.max(0.22, _rcOut[4]);
       }
-      b.vy = 0;
+      b.vy = f16Recv.heavy ? Math.max(0, f16Recv.bounceVy) : 0;
       b.spinY = _rcOut[3];
       if ((forceChest || b.y >= 0.48) && !enemyShot && !firstTouchKnock) {
         const chest = forceChest || ftProf.bodyPart === 'pecho';
@@ -837,7 +845,10 @@ export class Match {
         this.emit('goalLineSave', { player: p, team: p.team, gk: false });
       }
     }
-    if (b.passTarget && b.passTarget.team !== p.team) b.passTarget = null;
+    if (b.passTarget && b.passTarget.team !== p.team) {
+      ensureFIFA16Stats(this).interceptions++;
+      b.passTarget = null;
+    }
     this.emit('touch', { player: p, block: enemyShot, speed: rel });
   }
 
@@ -1171,6 +1182,9 @@ export class Match {
     this.celebHero = hero || team.players[team.players.length - 1];
     this.referee.signal(GESTURE.point, 1.5);
     this.emit('whistle', { kind: 'goal' });
+    if (this.ball.shot && this.ball.shot.chip) {
+      ensureFIFA16Stats(this).chipGoals++;
+    }
     this.emit('goal', info);
     if (topBins) this.emit('topBins', { team, scorer, speedKmh });
     if (this.arcadeMode === 'roulette') this.rouletteT = 0.25;
@@ -2572,6 +2586,9 @@ export class Match {
     for (let i = 0; i < all.length; i++) {
       const p = all[i];
       p.update(dt, this);
+      if (p._noTouchT > 0 || p._noTouchCd > 0 || p._noTouchBurstT > 0) {
+        stepNoTouchDribble(this, p, dt);
+      }
       if (playing && !this.training) {
         const altDrain = (this.isHighAltitude && p.team.side === 1) ? 1.18 : 1;
         p.fatigue = Math.min(1, p.fatigue + fk * altDrain * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
@@ -2678,6 +2695,10 @@ export class Match {
 
   getRealismReport() {
     return buildRealismReport(this);
+  }
+
+  getFIFA16Report() {
+    return buildFIFA16Report(this);
   }
 
   updateSetPiece(dt) {

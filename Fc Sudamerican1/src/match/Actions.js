@@ -21,6 +21,7 @@ import {
 import { pickFutsalSkill } from './FutsalSkills.js';
 import { applyPreferredFootCurve, applyStrikeSpinProfile } from './BallPhysics.js';
 import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact, evaluateKickTechniqueProfile } from './MatchController.js';
+import { ensureFIFA16Stats, tuneFIFA16DrivenPass, tuneFIFA16Finishing } from './FIFA16Gameplay.js';
 
 const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
@@ -167,6 +168,7 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   b.lastTouch = p;
   b.kickTime = match.clock;
   b.kickType = meta.type;
+  b.driven = !!meta.driven;
   b.passTarget = meta.target || null;
   b.shot = meta.shot || null;
   b.kickId++;
@@ -353,8 +355,10 @@ export function pass(match, p, o = {}) {
   const passSpin = (p.a.pase >= 70 && t && (risk > 0.16 || (driven && relAng > 0.25)))
     ? Math.sign(relRaw || 1) * (0.2 + (p.a.pase / 100) * 0.18) : 0;
   ang -= passSpin * 0.018 * Math.min(1.2, d / 16);
+  const drivenTune = (driven && !o.dink) ? tuneFIFA16DrivenPass(p, d, power, speed) : null;
+  if (drivenTune) speed = drivenTune.speed;
   const passErr = evaluateHumanError(match, p, 'pass', pressure(match, p));
-  ang += rng.gauss() * e.sigma + passErr.angleJitter;
+  ang += (rng.gauss() * e.sigma * (drivenTune ? drivenTune.sigmaMul : 1)) + passErr.angleJitter;
   speed *= Math.max(0.95, e.pow) * (1 + rng.gauss() * 0.025) * passErr.speedMul;
 
   const dink = !!o.dink;
@@ -379,9 +383,10 @@ export function pass(match, p, o = {}) {
   });
   startKick(p, kickAnim, windup, total, kickFace, () => {
     if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpinProf.spinY || contact.spinY * 0.35, dink ? 0.05 : passSpinProf.lift, {
-      type: 'pass', target: t, wx: contact.wx, wy: passSpinProf.spinY ? passSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
+      type: 'pass', driven: !!drivenTune, target: t, wx: contact.wx, wy: passSpinProf.spinY ? passSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
+      if (drivenTune) ensureFIFA16Stats(match).drivenPasses++;
       if (noLook) {
         for (const opp of p.team.opponent.players) {
           if (Math.hypot(opp.x - p.x, opp.z - p.z) < 6.5) opp.cooldownControl = Math.max(opp.cooldownControl, 0.22);
@@ -765,8 +770,14 @@ export function shoot(match, p, o = {}) {
   const shotPress = pressure(match, p);
   const shotComp = evaluatePlayerComposure(match, p, shotPress);
   const shotMusc = getMuscleMemoryImpact(p, match);
+  const gkDistFromGoal = gk ? Math.hypot(gk.x - gx, gk.z) : 0;
+  const f16Kind = isChip ? 'chip' : style === 'driven' ? 'driven' : (finesse || style === 'outside') ? 'finesse' : 'normal';
+  const f16Finish = tuneFIFA16Finishing(p, f16Kind, D, angDiff(p.facing, ang), gkDistFromGoal);
+  speed *= f16Finish.speedMul;
+  spin *= f16Finish.spinMul;
+  if (f16Finish.yCap !== null) yT = Math.min(yT, f16Finish.yCap);
   let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
-    shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul *
+    shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul * f16Finish.sigmaMul *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
@@ -815,9 +826,14 @@ export function shoot(match, p, o = {}) {
         specialStyle: (style === 'cometDrop' || style === 'roarCannon') ? style : null,
         perfect: perfect || tq === 'green', timedGrade: tq,
         superNova: superNova || style === 'roarCannon' || (tq === 'green' && (p.onFire > 0 || legendMul > 1)),
-        outsideBox, time: match.clock,
+        outsideBox, time: match.clock, driven: style === 'driven', chip: isChip,
       },
     });
+    if (ok) {
+      const f16Stats = ensureFIFA16Stats(match);
+      if (isChip) f16Stats.chipShots++;
+      if (f16Finish.clinical) f16Stats.clinicalFinishes++;
+    }
     if (ok && (style === 'cometDrop' || style === 'roarCannon')) {
       match.emit('specialShot', {
         player: p, team: p.team, style,

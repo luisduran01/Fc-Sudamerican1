@@ -54,6 +54,7 @@ export class HUD {
         <button type="button" class="dt-cheer" data-coach="cheer">📣 M: ALENTAR</button>
         <button type="button" class="dt-press" data-coach="press">⚡ PRESIÓN</button>
       </div>
+      <button type="button" class="f16-trainer" data-f16-trainer hidden>ENTRENADOR 16: ON</button>
       <div class="ticker" hidden><b>🎙️ EN VIVO</b><span></span></div>
       <div class="so-track" hidden>
         <div class="so-head"><b>${HUD_BROADCAST_SVGS.shootout}TANDA DE PENALTIS</b><span class="so-who"></span></div>
@@ -136,6 +137,7 @@ export class HUD {
       varPill: q('.var-pill'), altPill: q('.alt-pill'), lockPill: q('.lock-pill'), fpsPill: q('.fps-pill'),
       ultPill: q('.ult-pill'), ultBar: q('.ult-bar'), ultTxt: q('.ult-txt'),
       dtBar: q('.dt-bar'), dtCheer: q('.dt-cheer'), dtPress: q('.dt-press'),
+      f16Trainer: q('.f16-trainer'),
       ticker: q('.ticker'), tickerTxt: q('.ticker span'),
       soTrack: q('.so-track'), soWho: q('.so-who'),
       soNameH: q('.so-row.h .so-n'), soDotsH: q('.so-row.h .so-dots'), soScH: q('.so-row.h .so-sc'),
@@ -161,6 +163,7 @@ export class HUD {
     this.tickerT = 0;
     this.last = {};
     this.showRadar = true;
+    this.showTrainer = true;
     this._handlers = {};
     this._bound = false;
   }
@@ -194,6 +197,12 @@ export class HUD {
       const coach = e.target.closest('[data-coach]');
       if (coach && this._handlers.onCoach) {
         this._handlers.onCoach(coach.dataset.coach);
+        return;
+      }
+      const f16 = e.target.closest('[data-f16-trainer]');
+      if (f16) {
+        this.showTrainer = !this.showTrainer;
+        this.last.f16Txt = '';
         return;
       }
       const tr = e.target.closest('[data-train]');
@@ -282,6 +291,7 @@ export class HUD {
     e.comboPill.hidden = true; e.puPill.hidden = true;
     e.targetPill.hidden = true; e.ticker.hidden = true;
     e.varPill.hidden = true; e.altPill.hidden = true; e.lockPill.hidden = true;
+    if (e.f16Trainer) e.f16Trainer.hidden = true;
     if (m.isHighAltitude && m.altitudeM) {
       e.altPill.textContent = `⛰️ ${m.altitudeM.toLocaleString('es-ES')}m · ALTITUD`;
     }
@@ -679,6 +689,29 @@ export class HUD {
       help = 'ESPACIO: saque rápido con la mano · R / E: despeje de volea · WASD: apuntar';
     }
     if (L.help !== help) { L.help = help; e.help.textContent = help || ''; e.help.hidden = !help; }
+
+    // Entrenador FIFA 16 (opcional y clicable)
+    const showF16 = !inReplay && !isSpecialChallenge && m.state === 'PLAYING' && !!mainPlayer;
+    if (e.f16Trainer) {
+      if (e.f16Trainer.hidden === showF16) e.f16Trainer.hidden = !showF16;
+      if (showF16) {
+        let f16Txt = 'ENTRENADOR 16: OFF';
+        if (this.showTrainer) {
+          const hasBall = m.ball.owner === mainPlayer;
+          const isSlide = mainPlayer.state === 'slide' || (mainPlayer.state === 'down' && mainPlayer.aux === 1);
+          const oppGk = mainPlayer.team && mainPlayer.team.opponent ? mainPlayer.team.opponent.gk : null;
+          const gkDist = oppGk ? Math.hypot(oppGk.x - mainPlayer.team.dir * HL, oppGk.z) : 0;
+          if (isSlide) f16Txt = 'SHIFT / C · CANCELAR BARRIDA';
+          else if (hasBall && mainPlayer._noTouchT > 0) f16Txt = 'NO-TOUCH · SHIFT PARA SALIR';
+          else if (hasBall && gkDist >= 7 && Math.hypot(mainPlayer.team.dir * HL - mainPlayer.x, mainPlayer.z) < 28) f16Txt = 'F · VASELINA SOBRE EL PORTERO';
+          else if (hasBall && Math.hypot(mainPlayer.team.dir * HL - mainPlayer.x, mainPlayer.z) < 21) f16Txt = 'C+E · FINESSE · E×2 RASO TENSO';
+          else if (hasBall) f16Txt = 'Q · NO-TOUCH · C+ESP PASE TENSO';
+          else f16Txt = 'C · JOCKEY · INTERCEPTA LA LÍNEA';
+        }
+        e.f16Trainer.classList.toggle('off', !this.showTrainer);
+        if (L.f16Txt !== f16Txt) { L.f16Txt = f16Txt; e.f16Trainer.textContent = f16Txt; }
+      }
+    }
 
     // Controles táctiles
     const showTouch = !!extraState.touchOn && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';

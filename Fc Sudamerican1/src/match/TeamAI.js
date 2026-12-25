@@ -14,6 +14,7 @@ import {
   tryAdaptiveCoachSubstitution,
 } from './TacticalAI.js';
 import { evaluateHumanError, ensureRealismState } from './MatchController.js';
+import { computeFIFA16InterceptionTarget } from './FIFA16Gameplay.js';
 import {
   evalPressingTrapArr,
   scoreSupportRunsArr,
@@ -544,6 +545,15 @@ export class TeamAI {
     // 4. Presión sobre el poseedor
     const pi = this.pressers.indexOf(p);
     if (pi >= 0 && pressAI(m, p, this, dt, pi)) return;
+
+    // 4b. FIFA 16: lectura proactiva e intercepción de líneas de pase
+    if (!ball.owner && ball.passTarget && ball.passTarget.team !== team && !p.isGK) {
+      const cut = computeFIFA16InterceptionTarget(ball, p);
+      if (cut) {
+        this.goTo(p, cut.x, cut.z, cut.sprint, 0.85);
+        return;
+      }
+    }
 
     // 5. Posicional
     let tu = ai.au, tv = ai.av, sprint = false;

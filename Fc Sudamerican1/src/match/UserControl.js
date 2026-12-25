@@ -4,6 +4,7 @@
 import { clamp } from '../core/MathUtils.js';
 import { PITCH, STATE } from '../core/Config.js';
 import * as Act from './Actions.js';
+import { triggerNoTouchDribble, trySlideTackleCancel } from './FIFA16Gameplay.js';
 
 const { HL } = PITCH;
 const CHARGE_TIME = 0.85;
@@ -257,6 +258,12 @@ export class UserControl {
     if (has && !taking && !ball.held && padDown('feint') && !this.idle && !p.shielding) {
       p.agile = true;
     }
+    // --- FIFA 16 No-Touch Dribbling (Q / LB / L1 llevando el balón en juego abierto) ---
+    if (has && !taking && !ball.held && st === STATE.PLAYING && (isPad ? padDown('switch') : inp.down('switch')) && !this.charge) {
+      if (triggerNoTouchDribble(m, p, mv.x, mv.z)) {
+        this.lastKind = 'NO-TOUCH';
+      }
+    }
     // --- Contención (jockey defensivo) ---
     if (!attacking && inp.down('shield')) {
       p.shielding = true;
@@ -272,6 +279,7 @@ export class UserControl {
         } else it.speed = 0.8;
       }
       it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
+      if (!this.lastKind || this.lastKind === 'NO-TOUCH') this.lastKind = 'JOCKEY';
     }
     // Presión del 2.º jugador: R1/RB en mando o Y/ALT en teclado
     m.ais[p.team.side].teammatePress = !attacking && (isPad ? padDown('feint') : inp.down('through'));
@@ -541,6 +549,14 @@ export class UserControl {
     const aerial = !b.owner && (b.y > 0.95 || b.vy > 1.1) && dBall < 4.4;
     const c = b.owner;
     const shotBlock = !!(c && c.team !== p.team && c.state === 'kick' && Math.hypot(c.x - p.x, c.z - p.z) < 3.4);
+
+    // --- FIFA 16 Slide-Tackle Cancel (sprint o contención tras barrida) ---
+    if ((p.state === 'slide' || (p.state === 'down' && p.aux === 1)) && (inp.pressed('sprint') || inp.pressed('shield'))) {
+      if (trySlideTackleCancel(m, p)) {
+        this.lastKind = 'CANCELAR BARRIDA';
+        return;
+      }
+    }
 
     if (inp.pressed('lob')) {
       if (aerial) {
