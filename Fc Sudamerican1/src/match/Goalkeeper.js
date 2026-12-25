@@ -15,6 +15,7 @@ import {
 import * as Act from './Actions.js';
 import { computeGkParryVector } from './TacticalAI.js';
 import { FIFA16_TUNING } from './FIFA16Gameplay.js';
+import { getGameplayTuning } from './NextGenGameplay.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
 const _gkPosOut = new Float64Array(4);
@@ -452,8 +453,9 @@ export class GoalkeeperAI {
     const shooter = shot ? shot.shooter : ball.lastKicker;
     const distShot = shooter ? Math.hypot(shooter.x - p.x, shooter.z - p.z) : 14;
     const kSkill = clamp((p.a.porteria || 70) / 100, 0.5, 0.99);
-    const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? FIFA16_TUNING.gkLowDrivenVulnerability : 0;
-    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) - lowDrivenPen + (kSkill - 0.75) * 0.9, 0.04, 0.94);
+    const ngGk = getGameplayTuning(m.gameplayMode);
+    const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? ngGk.gkLowDrivenVuln : 0;
+    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) - lowDrivenPen + ngGk.gkReactionBoost + (kSkill - 0.75) * 0.9, 0.04, 0.94);
     this.saveCd = 0.4;
     this.threat = null;
     // Mano blanda: llega muy forzado a un balón fuerte y no logra desviarlo del todo

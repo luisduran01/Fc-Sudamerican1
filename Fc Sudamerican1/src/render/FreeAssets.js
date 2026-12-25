@@ -342,3 +342,135 @@ export const HUD_BROADCAST_SVGS = {
   goalBurst: `<svg class="hud-micro-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5l3.2 2.3-1.2 3.7H10l-1.2-3.7L12 7.5z" fill="#fde047"/></svg>`,
 };
 
+/**
+ * Asset gratuito #11 (pivote en base [0.08, 0.5]):
+ * Flecha direccional de pase/tiro estilizada de retransmisión.
+ * Diseñada para rotar desde el pie del jugador sin desplazamiento visual.
+ */
+export function createPassArrowPivotTexture() {
+  const W = 256;
+  const H = 96;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const cy = H * 0.5;
+  const grad = ctx.createLinearGradient(16, cy, W - 12, cy);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 1.0)');
+
+  // Cuerpo progresivo con punta limpia
+  ctx.beginPath();
+  ctx.moveTo(20, cy - 8);
+  ctx.lineTo(186, cy - 16);
+  ctx.lineTo(186, cy - 30);
+  ctx.lineTo(242, cy);
+  ctx.lineTo(186, cy + 30);
+  ctx.lineTo(186, cy + 16);
+  ctx.lineTo(20, cy + 8);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Marcas internas de potencia (3 chevrones equidistantes)
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.42)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const x of [92, 128, 164]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 10, cy - 11);
+    ctx.lineTo(x + 2, cy);
+    ctx.lineTo(x - 10, cy + 11);
+    ctx.stroke();
+  }
+
+  // Ancla visual circular en el pivote de origen
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.beginPath();
+  ctx.arc(20, cy, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  c.pivotX = 20 / W;
+  c.pivotY = 0.5;
+  return c;
+}
+
+/**
+ * Asset gratuito #12 (pivote central [0.5, 0.5]):
+ * Retícula de fijación de receptor de pase y caída de balón parado.
+ */
+export function createSetPieceLandingPivotTexture() {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const cx = S * 0.5;
+  const cy = S * 0.5;
+  ctx.clearRect(0, 0, S, S);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Halo central suave
+  const rad = ctx.createRadialGradient(0, 0, 14, 0, 0, 118);
+  rad.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
+  rad.addColorStop(0.65, 'rgba(255, 255, 255, 0.08)');
+  rad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = rad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 118, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anillo exterior segmentado en 6 arcos
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a0 = i * (Math.PI / 3) + 0.14;
+    const a1 = a0 + (Math.PI / 3) - 0.28;
+    ctx.beginPath();
+    ctx.arc(0, 0, 96, a0, a1);
+    ctx.stroke();
+  }
+
+  // Cuatro marcas cardinales de precisión
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate(i * (Math.PI / 2));
+    ctx.beginPath();
+    ctx.moveTo(76, 0);
+    ctx.lineTo(54, -7);
+    ctx.lineTo(54, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Punto de pivote central
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+  c.pivotX = 0.5;
+  c.pivotY = 0.5;
+  return c;
+}
+
+/**
+ * Asset gratuito #13: Iconos vectoriales gratuitos con pivotes explícitos (data-pivot + transform-origin)
+ * listos para animaciones de rotación o balanceo limpio en HUD y overlays.
+ */
+export const PIVOTED_HUD_SVGS = {
+  cornerFlag: `<svg class="hud-pivot-svg" data-pivot="bottom-left" style="transform-origin: 22% 88%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><line x1="5" y1="21" x2="5" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 4h12l-2.8 4L17 12H5z" fill="#fbbf24" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+  captainArmband: `<svg class="hud-pivot-svg" data-pivot="center" style="transform-origin: 50% 50%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2" fill="#facc15" stroke="#0f172a" stroke-width="1.5"/><path d="M14.4 9.7a3 3 0 1 0 0 4.6" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round"/></svg>`,
+  tacticalCompass: `<svg class="hud-pivot-svg" data-pivot="center" style="transform-origin: 50% 50%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><polygon points="12,5 15.2,12 12,19 8.8,12" fill="#38bdf8" stroke="currentColor" stroke-width="1"/><circle cx="12" cy="12" r="1.6" fill="#0f172a"/></svg>`,
+  whistle: `<svg class="hud-pivot-svg" data-pivot="mouthpiece" style="transform-origin: 18% 58%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 13a4 4 0 1 0 8 0h8l-1-3h-8a4 4 0 0 0-7 3z" fill="currentColor"/><circle cx="8" cy="13" r="1.5" fill="#0f172a"/></svg>`,
+  passLock: `<svg class="hud-pivot-svg" data-pivot="center" style="transform-origin: 50% 50%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2.6" fill="#38bdf8"/></svg>`,
+};
+
+

@@ -12,6 +12,8 @@ import {
   createPenaltyBoxStripeTexture,
   createGoalLineGlowTexture,
   createPlayerRingChevronTexture,
+  createPassArrowPivotTexture,
+  createSetPieceLandingPivotTexture,
 } from './FreeAssets.js';
 import { REFEREE_KIT } from '../data/TeamsData.js';
 import { FRAME_SIZE, HEADER, STRIDE, ENTITIES } from '../match/Replay.js';
@@ -501,6 +503,24 @@ export class MatchView {
       mat: { map: activeRingTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
     });
 
+    // #N11 Flecha direccional pivotada en el pie del jugador para pase/tiro
+    const passArrowPivotTex = r.texture(createPassArrowPivotTexture());
+    this.passArrowBatch = r.batch(this.quadGeo, 6);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.passArrowBatch,
+      mat: { map: passArrowPivotTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
+    });
+
+    // #N12 Retícula pivotada de receptor de pase / zona de caída
+    const passLockPivotTex = r.texture(createSetPieceLandingPivotTexture());
+    this.passLockBatch = r.batch(this.quadGeo, 6);
+    this.scene.add({
+      geo: this.quadGeo,
+      batch: this.passLockBatch,
+      mat: { map: passLockPivotTex, blend: 'alpha', unlit: true, noShadow: true, offset: true },
+    });
+
     // === VFX DE TÉCNICAS ESPECIALES GENÉRICAS (Cometa Descendente & Cañón del Rugido) ===
     const cometTex = r.loadImageTexture('/src/assets/images/curve_drop_trail_1797799472210.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
@@ -776,6 +796,8 @@ export class MatchView {
     if (this.penSpotMatBatch) this.penSpotMatBatch.reset();
     if (this.goalLineGlowBatch) this.goalLineGlowBatch.reset();
     if (this.activeRingBatch) this.activeRingBatch.reset();
+    if (this.passArrowBatch) this.passArrowBatch.reset();
+    if (this.passLockBatch) this.passLockBatch.reset();
     this.bills.reset();
     this.puBatch.reset();
     const night = this.env.night;
@@ -1081,15 +1103,29 @@ export class MatchView {
       const tPulse = 1.3 + Math.sin(time * 8) * 0.16;
       if (overlay.target !== undefined && overlay.target >= 0) {
         const k = HEADER + overlay.target * STRIDE;
-        M.fromTranslation(T, f[k], 0.02, f[k + 2]);
-        M.scale(T, T, tPulse, 1, tPulse);
-        this.marks.push(T, 0.45, 0.92, 1, 0.65, 0.5, 0, 0.25, 1);
+        if (this.passLockBatch) {
+          M.fromTranslation(T, f[k], 0.025, f[k + 2]);
+          M.rotateY(T, T, -time * 1.45);
+          M.scale(T, T, tPulse * 1.18, 1, tPulse * 1.18);
+          this.passLockBatch.push(T, 0.35, 0.94, 1.0, 0.88);
+        } else {
+          M.fromTranslation(T, f[k], 0.02, f[k + 2]);
+          M.scale(T, T, tPulse, 1, tPulse);
+          this.marks.push(T, 0.45, 0.92, 1, 0.65, 0.5, 0, 0.25, 1);
+        }
       }
       if (overlay.target2 !== undefined && overlay.target2 >= 0 && overlay.target2 !== overlay.target) {
         const k = HEADER + overlay.target2 * STRIDE;
-        M.fromTranslation(T, f[k], 0.02, f[k + 2]);
-        M.scale(T, T, tPulse, 1, tPulse);
-        this.marks.push(T, mc2[0], mc2[1], mc2[2], 0.62, 0.5, 0, 0.25, 1);
+        if (this.passLockBatch) {
+          M.fromTranslation(T, f[k], 0.025, f[k + 2]);
+          M.rotateY(T, T, -time * 1.45);
+          M.scale(T, T, tPulse * 1.14, 1, tPulse * 1.14);
+          this.passLockBatch.push(T, mc2[0], mc2[1], mc2[2], 0.85);
+        } else {
+          M.fromTranslation(T, f[k], 0.02, f[k + 2]);
+          M.scale(T, T, tPulse, 1, tPulse);
+          this.marks.push(T, mc2[0], mc2[1], mc2[2], 0.62, 0.5, 0, 0.25, 1);
+        }
       }
       const drawAim = (a, color) => {
         if (!a) return;
@@ -1103,15 +1139,24 @@ export class MatchView {
         const cb = lerp(1, color[2], 0.25);
         const cx = a.x + Math.cos(a.angle) * (len * 0.52 + 0.55);
         const cz = a.z + Math.sin(a.angle) * (len * 0.52 + 0.55);
-        M.fromTranslation(T, cx, 0.032, cz);
-        M.rotateY(T, T, -a.angle);
-        M.scale(T, T, len, 1, wid);
-        this.aimBatch.push(T, cr, cg, cb, 0.96 * pulse, 0.28, 0.28, 0.53, 0.44);
-        // Eco de profundidad más suave para reforzar legibilidad en césped soleado o nocturno
-        M.fromTranslation(T, cx + Math.cos(a.angle) * 0.22, 0.028, cz + Math.sin(a.angle) * 0.22);
-        M.rotateY(T, T, -a.angle);
-        M.scale(T, T, len * 1.04, 1, wid * 1.18);
-        this.aimBatch.push(T, cr * 0.55, cg * 0.65, cb * 0.85, 0.42 * pulse, 0.28, 0.28, 0.53, 0.44);
+        if (this.passArrowBatch) {
+          // Pivote en la cola (pivotX = 0.08): se traslada al origen del balón y rota directo
+          const pivotOffset = len * 0.42 + 0.42;
+          M.fromTranslation(T, a.x + Math.cos(a.angle) * pivotOffset, 0.035, a.z + Math.sin(a.angle) * pivotOffset);
+          M.rotateY(T, T, -a.angle);
+          M.scale(T, T, len * 0.96, 1, wid * 0.78);
+          this.passArrowBatch.push(T, lerp(0.95, color[0], 0.55), lerp(0.98, color[1], 0.55), lerp(1, color[2], 0.55), 0.92 * pulse);
+        } else {
+          M.fromTranslation(T, cx, 0.032, cz);
+          M.rotateY(T, T, -a.angle);
+          M.scale(T, T, len, 1, wid);
+          this.aimBatch.push(T, cr, cg, cb, 0.96 * pulse, 0.28, 0.28, 0.53, 0.44);
+          // Eco de profundidad más suave para reforzar legibilidad en césped soleado o nocturno
+          M.fromTranslation(T, cx + Math.cos(a.angle) * 0.22, 0.028, cz + Math.sin(a.angle) * 0.22);
+          M.rotateY(T, T, -a.angle);
+          M.scale(T, T, len * 1.04, 1, wid * 1.18);
+          this.aimBatch.push(T, cr * 0.55, cg * 0.65, cb * 0.85, 0.42 * pulse, 0.28, 0.28, 0.53, 0.44);
+        }
       };
       drawAim(overlay.aim, mc);
       drawAim(overlay.aim2, mc2);

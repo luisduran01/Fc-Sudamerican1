@@ -173,7 +173,7 @@ export const GAMEPAD_ACTIONS = [
   { action: 'pass', label: 'Pase raso / Pared (+L1) · Entrada de pie', group: 'principal' },
   { action: 'shoot', label: 'Disparo / Vaselina (+L1) / Colocado (+R1) · Deslizante', group: 'principal' },
   { action: 'lob', label: 'Centro / Pase largo / Tenso (+R1) · Despeje', group: 'principal' },
-  { action: 'through', label: 'Pase al hueco / Salida portero (mantener en def.)', group: 'principal' },
+  { action: 'through', label: 'Pase filtrado raso (△) · ×2 Filtrado un poco levantado', group: 'principal' },
   { action: 'sprint', label: 'Sprint / Turbo Sprint con más consumo (×2 R2/RT)', group: 'principal' },
   { action: 'shield', label: 'Proteger balón / Trivela (+Tiro) / Jockey (Contención)', group: 'principal' },
   { action: 'switch', label: 'Cambiar jugador / Modificador Vaselina y Pared 1-2', group: 'principal' },

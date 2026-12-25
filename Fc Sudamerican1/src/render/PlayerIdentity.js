@@ -144,19 +144,22 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const posBulk = (isGK || pos === 'CB' || pos === 'DFC' || pos === 'ST' || pos === 'DC') ? 0.04 : (pos === 'LW' || pos === 'RW' || pos === 'EXI' || pos === 'EXD' ? -0.025 : 0);
   const shirtFit = data.shirtFit || (rng() < 0.42 ? 'fitted' : 'normal');
   const fitMul = shirtFit === 'fitted' ? 0.94 : 1.015;
-  const shoulderW = clamp(0.94 + rng() * 0.18 + posBulk, 0.90, 1.14);
+  const buildMap = { lean: -0.055, athletic: 0, muscular: 0.065, stocky: 0.095 };
+  const buildMul = data.build ? (buildMap[data.build] || 0) : 0;
+  const shoulderW = clamp(0.94 + rng() * 0.18 + posBulk + (data.build === 'muscular' ? 0.08 : data.build === 'stocky' ? 0.06 : data.build === 'lean' ? -0.04 : 0), 0.88, 1.18);
   const legLen = clamp(0.95 + rng() * 0.11, 0.93, 1.08);
-  const build = clamp((0.93 + rng() * 0.14 + posBulk + (isGK ? 0.03 : 0)) * fitMul, 0.89, 1.13);
+  const build = clamp((0.93 + rng() * 0.14 + posBulk + buildMul + (isGK ? 0.03 : 0)) * fitMul, 0.86, 1.18);
   const headScale = clamp(0.94 + rng() * 0.12, 0.92, 1.08);
   const faceIdx = data.facePreset !== undefined ? (Number(data.facePreset) % PRESET_DICTIONARY.facePresets.length) : Math.floor(rng() * PRESET_DICTIONARY.facePresets.length);
   const face = PRESET_DICTIONARY.facePresets[faceIdx] || PRESET_DICTIONARY.facePresets[0];
+  const browStyleMul = data.browStyle === 'thick' ? 1.32 : data.browStyle === 'sharp' ? 0.92 : 1;
   const faceMorph = {
     jawWidth: clamp(face.jawW + (rng() - 0.5) * 0.08, 0.84, 1.24),
     jawHeight: clamp(face.jawH + (rng() - 0.5) * 0.08, 0.84, 1.18),
     noseLen: clamp(face.noseLen + (rng() - 0.5) * 0.1, 0.82, 1.22),
     noseWidth: clamp(face.noseW + (rng() - 0.5) * 0.08, 0.80, 1.20),
-    browThick: clamp(face.browThick + (rng() - 0.5) * 0.16, 0.78, 1.44),
-    browTilt: clamp(face.browTilt + (rng() - 0.5) * 0.08, -0.22, 0.28),
+    browThick: clamp((face.browThick + (rng() - 0.5) * 0.16) * browStyleMul, 0.78, 1.56),
+    browTilt: clamp(face.browTilt + (data.browStyle === 'sharp' ? 0.1 : data.browStyle === 'arched' ? -0.05 : 0) + (rng() - 0.5) * 0.08, -0.22, 0.28),
     browDrop: clamp(face.browDrop + (rng() - 0.5) * 0.05, -0.12, 0.10),
     cheekbone: face.cheek,
   };
@@ -175,37 +178,55 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     || (detailRoll < 0.66 ? 'none' : detailRoll < 0.78 ? 'freckles' : detailRoll < 0.86 ? 'scar_brow' : detailRoll < 0.94 ? 'scar_cheek' : 'band_nose');
 
   const tatRoll = rng();
-  const tattoo = data.tattoo
+  const tattooRaw = data.tattoo
     || (tatRoll < 0.58 ? 'none' : tatRoll < 0.72 ? 'arm_l' : tatRoll < 0.84 ? 'arm_r' : tatRoll < 0.91 ? 'both_arms' : tatRoll < 0.96 ? 'calf_l' : 'neck');
+  // Mapear diseños extendidos a la zona 3D visible
+  const tatZone = data.tattooZone || 'arm_l';
+  const tattoo = (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tattooRaw))
+    ? (tatZone === 'chest' ? 'both_arms' : tatZone)
+    : tattooRaw;
+  const tattooInk = data.tattooInk ? hexToRgb(data.tattooInk) : [0.14, 0.16, 0.22];
 
   // --- 3. Cabello, degradado/mechas y accesorios ---
   const hairBaseRgb = data.hair ? hexToRgb(data.hair) : hexToRgb(pick(PRESET_DICTIONARY.hairBase, rng));
+  const fadeAmt = data.hairFade !== undefined ? clamp(Number(data.hairFade), 0, 1) : (0.28 + rng() * 0.18);
   const hairFadeRgb = data.hairGradient
-    ? hexToRgb(data.hairGradient)
-    : mixRgb(hairBaseRgb, skin, 0.28 + rng() * 0.18);
-  const hasHighlights = !!data.hairGradient || rng() < 0.24;
-  const hairHighlightRgb = data.hairGradient
-    ? hexToRgb(data.hairGradient)
-    : hexToRgb(pick(PRESET_DICTIONARY.hairHighlights, rng));
-  let hairStyle = data.hairStyle !== undefined ? clamp(Number(data.hairStyle), 0, 4) : Math.floor(rng() * 5);
+    ? mixRgb(hexToRgb(data.hairGradient), skin, fadeAmt * 0.45)
+    : mixRgb(hairBaseRgb, skin, fadeAmt);
+  const hasHighlights = data.hasHighlights !== undefined ? !!data.hasHighlights : (!!data.hairGradient || rng() < 0.24);
+  const hairHighlightRgb = data.hairHighlight
+    ? hexToRgb(data.hairHighlight)
+    : (data.hairGradient ? hexToRgb(data.hairGradient) : hexToRgb(pick(PRESET_DICTIONARY.hairHighlights, rng)));
+  const rawHairStyle = data.hairStyle !== undefined ? clamp(Number(data.hairStyle), 0, 9) : Math.floor(rng() * 5);
+  let hairStyle = rawHairStyle === 5 ? 1 : rawHairStyle === 6 ? 2 : rawHairStyle === 7 ? 3 : rawHairStyle === 8 || rawHairStyle === 9 ? 0 : clamp(rawHairStyle, 0, 4);
   if (!isCustom && data.hairStyle === 1 && rng() < 0.2) hairStyle = 4;
-  const hair = hasHighlights ? mixRgb(hairBaseRgb, hairHighlightRgb, 0.22) : hairBaseRgb;
-  const beardCol = mixRgb(hairBaseRgb, skin, 0.34);
+  const hair = hasHighlights ? mixRgb(hairBaseRgb, hairHighlightRgb, 0.20) : hairBaseRgb;
+  const beardCol = mixRgb(hairBaseRgb, skin, facialHair === 'profiled' ? 0.24 : 0.34);
 
   const bootPair = pick(PRESET_DICTIONARY.bootPalettes, rng);
   const boots = data.bootPrimary ? hexToRgb(data.bootPrimary) : hexToRgb(bootPair[0]);
   const bootAccent = data.bootAccent ? hexToRgb(data.bootAccent) : hexToRgb(bootPair[1]);
-  const bootStyle = Math.floor(rng() * 3); // 0 clásico, 1 botín alto, 2 speed bajo
+  const bootStyle = data.bootSole === 'chrome' || data.bootSole === 'gold' ? 2 : data.bootSole === 'neon' ? 1 : Math.floor(rng() * 3);
 
   const sockStyle = data.sockStyle || pick(PRESET_DICTIONARY.sockStyles, rng);
   const wristRoll = rng();
-  const wristMask = !isGK ? (wristRoll < 0.45 ? 0 : wristRoll < 0.65 ? 1 : wristRoll < 0.82 ? 2 : 3) : 0;
-  const wristCol = hexToRgb(pick(PRESET_DICTIONARY.wristColors, rng));
+  const wristMaskMap = { none: 0, left: 1, right: 2, both: 3, pro_tape: 3, band: 1 };
+  const wristMask = !isGK
+    ? (data.wristAcc !== undefined ? (wristMaskMap[data.wristAcc] ?? 0) : (wristRoll < 0.45 ? 0 : wristRoll < 0.65 ? 1 : wristRoll < 0.82 ? 2 : 3))
+    : 0;
+  const wristCol = data.wristColor ? hexToRgb(data.wristColor) : hexToRgb(pick(PRESET_DICTIONARY.wristColors, rng));
   const ankleTape = !isGK && (sockStyle === 'taped' || rng() < 0.36);
   const kneeTape = !isGK && rng() < 0.16;
-  const headband = !isGK && hairStyle >= 2 && rng() < 0.24;
-  const headbandCol = hexToRgb(kit.accent || '#f8fafc');
-  const longSleeve = !!isGK || (!isGK && rng() < 0.16);
+  const headbandOpt = data.headband;
+  const hbColors = { white: '#f8fafc', black: '#111827', gold: '#eab308', red: '#dc2626', club: kit.accent || '#f8fafc' };
+  const headband = !isGK && (
+    headbandOpt !== undefined
+      ? (headbandOpt && headbandOpt !== 'none')
+      : (hairStyle >= 2 && rng() < 0.24)
+  );
+  const headbandCol = hexToRgb((headbandOpt && hbColors[headbandOpt]) || kit.accent || '#f8fafc');
+  const longSleeve = !!isGK || (data.sleeveStyle ? (data.sleeveStyle === 'long' || data.sleeveStyle === 'thermal') : (!isGK && rng() < 0.16));
+  const faceAccessory = data.faceAccessory || 'none';
 
   // --- 4. Personalidad de movimiento y gestos ---
   const runStyleDef = PRESET_DICTIONARY.runStyles[Math.floor(rng() * PRESET_DICTIONARY.runStyles.length)];
@@ -229,13 +250,16 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     beard: facialHair !== 'clean',
     beardCol,
     detail,
+    faceAccessory,
     tattoo,
+    tattooInk,
     hair,
     hairBase: hairBaseRgb,
     hairFade: hairFadeRgb,
     hairHighlight: hairHighlightRgb,
     hasHighlights,
     hairStyle,
+    rawHairStyle,
     boots,
     bootAccent,
     bootStyle,

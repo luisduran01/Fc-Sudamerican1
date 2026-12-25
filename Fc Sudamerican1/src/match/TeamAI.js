@@ -15,6 +15,7 @@ import {
 } from './TacticalAI.js';
 import { evaluateHumanError, ensureRealismState } from './MatchController.js';
 import { computeFIFA16InterceptionTarget } from './FIFA16Gameplay.js';
+import { evaluateFCIQRoleBias, computeSupportTriangleOffset, ensureNextGenStats } from './NextGenGameplay.js';
 import {
   evalPressingTrapArr,
   scoreSupportRunsArr,
@@ -561,6 +562,11 @@ export class TeamAI {
     const line = LINE_OF[p.role];
 
     if (A < 0.55) {
+      // --- FC IQ Roles++ defensivo (Holding++ / Stopper++) + repliegue rápido ---
+      const defIq = evaluateFCIQRoleBias(p, false, this.ballU, this.ballV);
+      const transitionDrop = (this.lostT < 3.5 && (line === 'DEF' || p.role === 'CDM' || p.role === 'CM')) ? -3.2 : 0;
+      tu = clamp(tu + defIq.du + transitionDrop, -HL + 3, HL - 3);
+      tv = clamp(tv + defIq.dv * 0.35, -HW + 2, HW - 2);
       // --- Defensa: sombra de pase + compacidad (C++20 #35) ---
       const o = ai.mark;
       if (o) {
@@ -590,6 +596,11 @@ export class TeamAI {
       // --- Ataque ---
       const carrier = this.carrier;
       const cu = carrier ? carrier.u : this.ballU, cv = carrier ? carrier.v : this.ballV;
+      const atkIq = evaluateFCIQRoleBias(p, true, cu, cv);
+      const triOff = carrier && carrier !== p ? computeSupportTriangleOffset(p, carrier, team.opponent.players) : { du: 0, dv: 0 };
+      tu = clamp(tu + atkIq.du * 0.55 + triOff.du, -HL + 3, HL - 3);
+      tv = clamp(tv + atkIq.dv * 0.55 + triOff.dv, -HW + 2, HW - 2);
+      if (atkIq.runBoost && (m.tick % 90 === 0)) ensureNextGenStats(m).fciqRuns++;
       const tac = team.tactics;
       let limitOff = true;
       if (ai.boxSpot) {

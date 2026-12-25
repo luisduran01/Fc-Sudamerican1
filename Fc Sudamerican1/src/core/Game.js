@@ -391,7 +391,7 @@ export class Game {
     }
 
     this.view = new MatchView(this.renderer, viewSetup(match, match.currentWeather || cfg.stadiumWeather || (cfg.night ? 'noche' : 'soleado'), this.quality));
-    this.view.director.setStyle(this.save.settings.camera);
+    this.view.director.setStyle(cfg.playerCareerMode ? 'pro' : this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
     this.menuScene = null;
@@ -992,10 +992,15 @@ export class Game {
   cycleCameraStyle() {
     if (!this.view) return;
     const ids = Object.keys(CAMERA_STYLES);
-    const cur = this.save.settings.camera || 'tv';
+    const cur = (this.match && this.match.playerCareerMode && this.view.director.style?.id === 'pro')
+      ? 'pro'
+      : (this.save.settings.camera || 'tv');
     const next = ids[(ids.indexOf(cur) + 1) % ids.length];
     this.save.setSetting('camera', next);
     this.view.director.setStyle(next);
+    if (this.match && this.match.state === STATE.PLAYING) {
+      this.view.director.setMode(next === 'pro' ? 'pro' : 'tv', {}, false);
+    }
     this.hud.banner('CÁMARA', CAMERA_STYLES[next].name, 1.5);
   }
 
@@ -1339,36 +1344,10 @@ export class Game {
       hud.banner('CAMBIO CLIMÁTICO', rain ? '¡Se desata la lluvia en la segunda parte!' : 'Cae la noche sobre el estadio', 2.8, 'tac');
       this.speakCommentary(rain ? '¡Se desata la lluvia sobre el estadio para el segundo tiempo!' : '¡Se encienden los reflectores! Cae la noche en el complemento.', 'tac', true);
     });
-    m.on('powerupPickup', (d) => {
-      a.powerupPickup(d.kind);
-      if (this.view.spawnStaminaRing && d.player) {
-        const col = d.kind === 'cannon' ? [1.0, 0.56, 0.25] : d.kind === 'magnet' ? [0.45, 0.82, 1.0] : d.kind === 'shield' ? [1.0, 0.88, 0.35] : [0.28, 1.0, 0.82];
-        this.view.spawnStaminaRing(d.player.x, d.player.z, 3.5, col);
-      }
-      const names = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
-      const label = names[d.kind] || d.kind;
-      hud.toast(`${label} · ${d.player.data.short}`, 'adv', 2.2);
-      this.speakCommentary(`¡${d.player.data.short} activa ${label}!`);
-    });
-    m.on('combo', (d) => {
-      a.comboTick(d.count);
-      if (d.count >= 4) {
-        this.speakCommentary(`¡Jogo Bonito! ${d.count} toques consecutivos de ${d.team.short}.`);
-      }
-    });
-    m.on('onFire', (d) => {
-      a.onFireIgnite();
-      if (this.view.spawnStaminaRing && d.player) {
-        this.view.spawnStaminaRing(d.player.x, d.player.z, 3.8, [1.0, 0.72, 0.28]);
-      }
-      hud.toast(`🔥 ${d.player.data.short} EN RACHA`, 'warn', 2.4);
-      this.speakCommentary(`¡Atención! ¡${d.player.data.short} está encendido, en racha imparable!`, 'hot');
-    });
-    m.on('epicTime', () => {
-      a.crowdSet(0.98, 1.0);
-      hud.banner('⚡ ¡TIEMPO ÉPICO!', 'Últimos minutos de infarto', 2.8, 'yellow');
-      this.speakCommentary('¡Entramos en Tiempo Épico! Todo puede definirse en el suspiro final.', 'hot', true);
-    });
+    m.on('powerupPickup', () => {});
+    m.on('combo', () => {});
+    m.on('onFire', () => {});
+    m.on('epicTime', () => {});
     m.on('celebSwitch', (d) => {
       hud.toast(`CELEBRACIÓN: ${d.name}`, 'tac', 1.6);
     });
@@ -1498,7 +1477,8 @@ export class Game {
         a.heartbeat();
         hud.banner('PENALTI', 'A/D dirección · W/S altura', 2.5, 'alert');
       } else {
-        this.view.director.setMode('tv', {}, true);
+        const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
+        this.view.director.setMode(defaultPlayCam, {}, true);
       }
       this.updateScoreboard();
     });
@@ -1510,7 +1490,8 @@ export class Game {
     });
     m.on('restart', () => {
       if (this.view.director.mode === 'freekick' || this.view.director.mode === 'corner' || this.view.director.mode === 'penalty') {
-        this.view.director.setMode('tv', {}, false);
+        const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
+        this.view.director.setMode(defaultPlayCam, {}, false);
       } else {
         this.view.director.params = {};
       }
@@ -1758,7 +1739,7 @@ export class Game {
     if (!m || m.state !== STATE.INTRO) return;
     this.hud.el.banner.hidden = true;
     this.cut();
-    const camMode = m.targetMode ? 'targets' : (m.startMode === 'shootout' ? 'penalty' : 'tv');
+    const camMode = m.targetMode ? 'targets' : (m.startMode === 'shootout' ? 'penalty' : (m.playerCareerMode ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.startMode === 'shootout' ? { side: 1 } : {}, true);
     m.beginPlay();
     if (m.freekickMode) {
@@ -1803,7 +1784,7 @@ export class Game {
     this.view.hasPrev = false;
     this.view.ballLast = null;
     if (!this.networkMode) this.view.capture(m);
-    const camMode = m.targetMode ? 'targets' : (m.state === STATE.SHOOTOUT ? 'penalty' : 'tv');
+    const camMode = m.targetMode ? 'targets' : (m.state === STATE.SHOOTOUT ? 'penalty' : ((m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
     this.view.focusOverride = null;
     this.audio.crowdSet(0.4);
@@ -2046,26 +2027,17 @@ export class Game {
       }
 
       const ballDef = getBallDef(m.ballStyle || 'clasico');
-      const onFirePlayers = [];
-      const ultimatePlayers = [];
-      for (let i = 0; i < m.roster.length; i++) {
-        const rp = m.roster[i];
-        if (rp.onFire > 0) onFirePlayers.push(i);
-        if (!rp.sentOff && ((m.ultimateActive && (m.ultimateActive[rp.team.side] || 0) > 0) || rp.legendActive)) {
-          ultimatePlayers.push(i);
-        }
-      }
       const overlay = {
         controlled: -1,
         controlled2: -1,
-        trailGold: this.trailGoldT > 0,
-        ballTrailColor: ballDef.trail || null,
-        powerups: m.powerups,
+        trailGold: false,
+        ballTrailColor: null,
+        powerups: [],
         targets: m.targetGame ? m.targetGame.targets : null,
-        onFirePlayers,
-        ultimatePlayers,
-        bigHead: !!m.isBigHead,
-        ballScale: m.ball ? (m.ball.radiusScale || 1) : 1,
+        onFirePlayers: [],
+        ultimatePlayers: [],
+        bigHead: false,
+        ballScale: 1,
         topBinsActive: !!(m.freekickMode || m.state === STATE.FREE_KICK),
         goalCeleb: m.state === STATE.GOAL,
         isKickoff: m.state === STATE.KICKOFF,
@@ -2136,10 +2108,19 @@ export class Game {
         buildOverlay(m.remoteControlled, this.user2, this.input2, true);
       }
 
-      if (view.director.mode === 'tv') {
-        view.director.params.epicTime = !!m.epicTime;
-        view.director.params.tension = m.epicTime ? 0.9 : (m.addedAnnounced ? 0.72 : Math.max(0, (Math.abs(m.ball.x) - 28) / 24) * 0.5);
-        view.director.params.fovDelta = m.epicTime ? -1.4 : 0;
+      if (view.director.mode === 'tv' || view.director.mode === 'pro') {
+        const dp = view.director.params;
+        dp.epicTime = !!m.epicTime;
+        dp.tension = m.epicTime ? 0.9 : (m.addedAnnounced ? 0.72 : Math.max(0, (Math.abs(m.ball.x) - 28) / 24) * 0.5);
+        dp.fovDelta = m.epicTime ? -1.4 : 0;
+        const cp = m.controlled;
+        if (cp && (view.director.mode === 'pro' || view.director.style?.id === 'pro')) {
+          dp.px = cp.x;
+          dp.pz = cp.z;
+          dp.facing = cp.facing;
+          dp.goalDir = cp.team ? cp.team.dir : 1;
+          dp.sprint = cp.intent?.sprint && cp.speed > 4.2 ? clamp((cp.speed - 4.2) / 4.2, 0, 1) : 0;
+        }
       }
       if (m.state === STATE.GOAL && m.celebHero) {
         const h = m.celebHero;

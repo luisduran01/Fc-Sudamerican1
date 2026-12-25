@@ -42,13 +42,18 @@ export class MatchRules {
   onKick(p, meta) {
     const m = this.m, ball = m.ball;
     const sp = m.setPiece;
-    let noOffside = meta.type === 'tackle';
+    let noOffside = meta.type === 'tackle' || !!meta.shot?.isPen;
+    const spType = sp ? sp.type : null;
     if (sp) {
-      if (sp.type === 'THROW_IN' || sp.type === 'CORNER' || sp.type === 'GOAL_KICK') noOffside = true;
+      if (sp.type === 'THROW_IN' || sp.type === 'CORNER' || sp.type === 'GOAL_KICK' || sp.type === 'PENALTY' || sp.type === 'KICKOFF') {
+        noOffside = true;
+      }
       if (sp.type === 'THROW_IN') ball.entering = true;
       m.setPieceTaken(p, meta);
     }
+    ball.lastKickSetPiece = spType;
     ball.offside = null;
+    ball.lastPassOffsideClose = false;
     if (!noOffside) {
       const team = p.team, dir = team.dir;
       let a = -99, c = -99;
@@ -59,10 +64,17 @@ export class MatchRules {
       }
       const line = Math.max(c, ball.x * dir, 0);
       let set = null;
+      let closeCall = false;
       for (const t of team.players) {
-        if (t !== p && t.x * dir > line + 0.3) (set || (set = [])).push({ p: t, x: t.x, z: t.z });
+        if (t === p) continue;
+        const margin = t.x * dir - line;
+        if (margin > -0.25 && margin <= 1.25 && (meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'header')) {
+          closeCall = true;
+        }
+        if (margin > 0.3) (set || (set = [])).push({ p: t, x: t.x, z: t.z, margin });
       }
       if (set) ball.offside = { team, set };
+      ball.lastPassOffsideClose = closeCall;
     }
     if (meta.type === 'shot' && meta.shot) {
       const team = p.team;
@@ -90,9 +102,13 @@ export class MatchRules {
       m.lastShooter = { player: p, team, time: m.clock, xg: meta.shot.xg, onTarget: on, logIdx: m.shotsLog.length - 1 };
       m.emit('shot', { player: p, team, xg: meta.shot.xg, onTarget: on, kind: meta.shot.kind, dist: meta.shot.dist, speedKmh, perfect: !!meta.shot.perfect });
     }
-    // El control pasa al destinatario para que el usuario pueda recibir
-    if (m.userTeam === p.team && meta.target && !sp) m.setControlled(meta.target);
-    if (m.remoteTeam === p.team && meta.target && !sp) m.setRemoteControlled(meta.target);
+    // El control pasa al destinatario para que el usuario pueda recibir (incluidos córners/centros a balón parado)
+    if (m.userTeam === p.team && meta.target && (!sp || sp.type === 'CORNER' || (sp.type === 'FREE_KICK' && !sp.direct))) {
+      m.setControlled(meta.target);
+    }
+    if (m.remoteTeam === p.team && meta.target && (!sp || sp.type === 'CORNER' || (sp.type === 'FREE_KICK' && !sp.direct))) {
+      m.setRemoteControlled(meta.target);
+    }
   }
 
   /**
@@ -103,24 +119,36 @@ export class MatchRules {
     if (!off) return false;
     if (off.team !== p.team) {
       ball.offside = null;
+      ball.lastPassOffsideClose = false;
       return false;
     }
     if (m.state !== STATE.PLAYING) return false;
+    if (ball.lastKickSetPiece === 'PENALTY' || ball.lastKickSetPiece === 'CORNER' || ball.lastKickSetPiece === 'THROW_IN' || ball.lastKickSetPiece === 'GOAL_KICK' || ball.lastKickSetPiece === 'KICKOFF') {
+      ball.offside = null;
+      ball.lastPassOffsideClose = false;
+      return false;
+    }
     for (const e of off.set) {
       if (e.p === p) {
-        this.offside(p, e.x, e.z);
+        this.offside(p, e.x, e.z, e.margin ?? 0.6);
         return true;
       }
     }
     return false;
   }
 
-  offside(p, x, z) {
+  offside(p, x, z, margin = 0.6) {
     const m = this.m;
-    if (m.external && !m.varCheck && m.rng.chance(0.28)) {
+    const isTight = margin <= 1.1;
+    if (m.external && !m.varCheck && isTight && m.rng.chance(0.24)) {
       m.ball.offside = null;
+      m.ball.lastPassOffsideClose = false;
       m.triggerVarCheck('FUERA DE JUEGO', p.team, `Revisando posición de ${p.data.short}`, () => {
-        if (m.rng.chance(0.32)) {
+        if (m.rng.chance(0.28)) {
+          p.cooldownControl = 0;
+          if (!m.ball.owner && Math.hypot(m.ball.x - p.x, m.ball.z - p.z) < 6) {
+            m.giveBall(p, false);
+          }
           return { decision: 'ANULADO', detail: `${p.data.short} estaba habilitado · ¡SIGA!` };
         }
         p.team.stats.offsides++;
@@ -139,6 +167,7 @@ export class MatchRules {
     }
     p.team.stats.offsides++;
     m.ball.offside = null;
+    m.ball.lastPassOffsideClose = false;
     m.ball.owner = null;
     m.ball.passTarget = null;
     m.referee.flag(x);
@@ -201,6 +230,7 @@ export class MatchRules {
   // -------------------------------------------------------------------------
   foul(offender, victim, info) {
     const m = this.m, rng = m.rng;
+    if (!offender || !victim || offender.sentOff || victim.sentOff) return;
     if (m.state !== STATE.PLAYING || m.arcadeMode === 'nofoul' || m.targetMode) return;
     const team = offender.team;
     const x = clamp(victim.x, -HL + 0.5, HL - 0.5), z = clamp(victim.z, -HW + 0.5, HW - 0.5);
@@ -217,7 +247,7 @@ export class MatchRules {
     const sevBoost = info.cardSeverity ? Math.max(0, info.cardSeverity - 1) * 0.14 : 0;
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025 + sevBoost;
     const u = x * dir;
-    const penalty = u < -HL + BOX_D && Math.abs(z) < BOX_HW;
+    const penalty = u <= -HL + BOX_D && Math.abs(z) <= BOX_HW;
     const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
     const timeNorm = clamp(((m.half - 1) * 0.5) + (m.time / Math.max(1, hl)) * 0.5, 0, 1);
     const sevRaw = clamp((info.cardSeverity || (info.slide ? 2 : 1)) + (info.behind ? 0.65 : 0) + (info.late ? 0.35 : 0), 0.3, 3.6);
@@ -310,7 +340,15 @@ export class MatchRules {
     }
     if (penalty) {
       const penVar = evaluateVARReview(m, 'penalty', { teamSide: victim.team.side });
-      if (penVar && penVar.overturned) penalty = false;
+      if (penVar && penVar.overturned) {
+        penalty = false;
+        // Reglamento: si el VAR anula el penalti por infracción previa fuera del área,
+        // el tiro libre se saca SIEMPRE fuera del área grande, nunca dentro.
+        const defDir = team.dir;
+        if (x * defDir <= -HL + BOX_D && Math.abs(z) <= BOX_HW) {
+          x = clamp((-HL + BOX_D + 1.35) * defDir, -HL + 2, HL - 2);
+        }
+      }
     } else if (card === 'red') {
       const redVar = evaluateVARReview(m, 'red', { teamSide: team.side });
       if (redVar && redVar.overturned) card = offender.yellow >= 1 ? 'second' : 'yellow';
@@ -331,6 +369,8 @@ export class MatchRules {
     b.held = false;
     b.passTarget = null;
     b.offside = null;
+    b.lastPassOffsideClose = false;
+    b.lastKickSetPiece = null;
     b.vx *= 0.25; b.vz *= 0.25;
     m.advantage = null;
     const rx = clamp(x + (dir > 0 ? 2.4 : -2.4), -HL + 3, HL - 3);
@@ -451,13 +491,16 @@ export class MatchRules {
     const team = next.team, dir = team.dir;
     const type = next.type;
     ball.reset(ball.x, ball.z);
+    ball.offside = null;
+    ball.lastPassOffsideClose = false;
+    ball.lastKickSetPiece = type;
     for (const T of m.teams) for (const p of T.players) {
       p.fixed = false; p.holdHigh = false; p.ai.wall = false; p.ai.setRun = null;
     }
     let taker = null, minDist = CIRCLE_R, bx = next.x, bz = next.z, face = 0;
     const sp = {
       type, team, taker: null, decoy: null, shortMate: null, runners: [],
-      minDist, t: 0, delay: 1.6 + rng.next() * 0.8, direct: false, indirect: !!next.indirect,
+      minDist, t: 0, delay: 0.7 + rng.next() * 0.25, direct: false, indirect: !!next.indirect,
       wall: [],
     };
     m.refSpot = null;
@@ -477,7 +520,7 @@ export class MatchRules {
       taker.place(-0.5 * dir, 0.15, dir > 0 ? Math.PI : 0);
       if (fw[1]) fw[1].place(-3.5 * dir, 5, dir > 0 ? 0 : Math.PI);
       face = taker.facing;
-      sp.delay = 1.2;
+      sp.delay = 0.45;
     } else if (type === 'THROW_IN') {
       minDist = 2.5;
       this.placeGeneric(team, bx, bz, minDist, { attack: 0.7, defend: 0.2 });
@@ -490,7 +533,7 @@ export class MatchRules {
         .sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz));
       if (near[0]) near[0].place(clamp(bx + dir * 7, -HL + 2, HL - 2), k * (HW - 7), Math.atan2(k, 0));
       if (near[1]) near[1].place(clamp(bx - dir * 5, -HL + 2, HL - 2), k * (HW - 9), Math.atan2(k, 0));
-      sp.delay = 1.1 + rng.next() * 0.7;
+      sp.delay = 0.52 + rng.next() * 0.28;
     } else if (type === 'GOAL_KICK') {
       this.placeGeneric(team, bx, bz, CIRCLE_R, { attack: 0.55, defend: 0.35, outOfBox: true });
       taker = team.gk;
@@ -510,7 +553,7 @@ export class MatchRules {
       face = Math.atan2(-k * 0.92, -s * 0.28);
       taker.place(s * (HL + 0.32), k * (HW + 0.65), face);
       m.refSpot = { x: s * (HL - 14), z: k * (HW - 11), lookX: bx, lookZ: bz };
-      sp.delay = 2.0 + rng.next() * 0.7;
+      sp.delay = 0.85 + rng.next() * 0.28;
     } else if (type === 'PENALTY') {
       bx = (HL - PEN_SPOT) * dir; bz = 0;
       this.placePenalty(team, bx, sp);
@@ -522,7 +565,7 @@ export class MatchRules {
       taker.place(sx, sz, face);
       m.refSpot = { x: bx - dir * 5.2, z: -sideSign * 7.8, lookX: bx, lookZ: 0 };
       m.sprayInfo = { x: bx, z: 0, alpha: 1, fade: false };
-      sp.delay = 2.0 + rng.next() * 0.6;
+      sp.delay = 1.05 + rng.next() * 0.3;
       sp.direct = true;
       sp.penSideSign = sideSign;
     } else {
@@ -616,7 +659,7 @@ export class MatchRules {
       }
       const runBack = direct ? 0.96 : 0.6;
       taker.place(bx - Math.cos(face) * runBack, bz - Math.sin(face) * runBack, face);
-      sp.delay = direct ? 2.4 + rng.next() * 0.8 : 1.45 + rng.next() * 0.7;
+      sp.delay = direct ? 1.1 + rng.next() * 0.35 : 0.62 + rng.next() * 0.28;
     }
 
     sp.taker = taker;

@@ -3021,6 +3021,677 @@
           }
         }
       ]
+    },
+    {
+      "id": "st_nuevo_look_tatuaje_viral",
+      "category": "vida_prensa",
+      "timing": "pre",
+      "trigger": "nuevo_look_tatuaje_viral",
+      "priority": 76,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "NUEVO LOOK Y TATUAJE VIRAL",
+      "camera": "press",
+      "reaction": "proud",
+      "speaker": "press",
+      "speakerLabel": "Zona Mixta Digital",
+      "badge": "ESTILO PRO",
+      "conditions": {
+        "rachaVictoriasMin": 1
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Redes del Club",
+          "text": "Tu nuevo corte y tu tatuaje recién estrenado se hicieron tendencia mundial entre los hinchas de {club} antes del pitazo inicial."
+        },
+        {
+          "camera": "press",
+          "speaker": "press",
+          "speakerLabel": "Periodista",
+          "text": "¿{player}, este cambio de imagen marca una nueva versión de ti dentro de la cancha?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Solo es un detalle personal; lo importante hoy es ganar con {club}",
+          "reply": "Los hinchas aplauden tu madurez sin perder tu esencia.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 7,
+            "fanSupport": 9,
+            "fame": 10,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Cuando te ves bien, juegas mejor. Hoy se viene exhibición",
+          "reply": "Tu confianza dispara la expectativa de la tribuna.",
+          "effects": {
+            "coachTrust": 2,
+            "teamChem": 1,
+            "fanSupport": 8,
+            "fame": 16,
+            "morale": 10,
+            "balanceK": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Que {rivalClub} se preocupe por marcarme, no por mirar mi peinado",
+          "reply": "Titulares encendidos en la previa del partido.",
+          "effects": {
+            "coachTrust": -3,
+            "teamChem": 2,
+            "fanSupport": 10,
+            "fame": 15,
+            "rivalIntensity": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_botas_doradas_edicion",
+      "category": "mercado_fama",
+      "timing": "milestone",
+      "trigger": "botas_doradas_edicion",
+      "priority": 88,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "BOTAS DE EDICIÓN LIMITADA",
+      "camera": "player",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Director de Marca",
+      "badge": "IMAGEN GLOBAL",
+      "conditions": {
+        "firmaPatrocinador": true
+      },
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Estudio Privado",
+          "text": "Una caja negra sellada llega a tu taquilla en {club}. Adentro hay unas botas exclusivas diseñadas con tus iniciales y tu dorsal."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Regalo pares a las juveniles de {club} para inspirar a los chicos",
+          "reply": "Gesto enorme que enamora a todo el club.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 12,
+            "fanSupport": 14,
+            "fame": 10,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Las estreno en el próximo partido y prometo un gol con ellas",
+          "reply": "Las cámaras seguirán cada toque tuyo sobre el césped.",
+          "effects": {
+            "coachTrust": 4,
+            "fanSupport": 9,
+            "fame": 16,
+            "balanceK": 18,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Estas botas nacieron para pisar fuerte en la cancha de {rivalClub}",
+          "reply": "La marca celebra el impacto viral y la rivalidad arde.",
+          "effects": {
+            "coachTrust": -2,
+            "fanSupport": 10,
+            "fame": 19,
+            "balanceK": 15,
+            "rivalIntensity": 13
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_charla_nocturna_balcon",
+      "category": "vestuario_dt",
+      "timing": "pre",
+      "trigger": "charla_nocturna_balcon",
+      "priority": 72,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "CHARLA NOCTURNA EN EL ESTADIO",
+      "camera": "stadium",
+      "reaction": "calm",
+      "speaker": "coach",
+      "speakerLabel": "Entrenador de {club}",
+      "badge": "MOMENTO CLAVE",
+      "conditions": {
+        "esClasico": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Tribuna Vacía",
+          "text": "La noche antes del duelo, con los reflectores a media luz, te encuentras al entrenador mirando el césped en silencio."
+        },
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT",
+          "text": "Escucha el silencio, {player}. Mañana habrá miles gritando tu nombre. ¿Qué necesitas sentir para jugar libre?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Sentir que mis compañeros confían en mí para correr juntos",
+          "reply": "El DT asiente con una sonrisa serena.",
+          "effects": {
+            "coachTrust": 12,
+            "teamChem": 10,
+            "fanSupport": 4,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Dame el balón en los últimos veinte minutos y lo defino",
+          "reply": "El técnico valora tu hambre de protagonista.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 2,
+            "fame": 8,
+            "morale": 11
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Quiero entrar sin miedo y jugar al límite contra {rivalClub}",
+          "reply": "El DT te advierte sobre la cabeza fría, pero ama tu carácter.",
+          "effects": {
+            "coachTrust": 4,
+            "teamChem": 5,
+            "fanSupport": 8,
+            "rivalIntensity": 11,
+            "morale": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_duelo_capitanes_vestuario",
+      "category": "vestuario_dt",
+      "timing": "post",
+      "trigger": "duelo_capitanes_vestuario",
+      "priority": 79,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "TENSIÓN ENTRE REFERENTES",
+      "camera": "coach",
+      "reaction": "tense",
+      "speaker": "coach",
+      "speakerLabel": "Vestuario de {club}",
+      "badge": "LIDERAZGO",
+      "conditions": {
+        "calificacionMin": 7
+      },
+      "shots": [
+        {
+          "camera": "wide",
+          "speaker": "narrator",
+          "speakerLabel": "Tras el Pitazo Final",
+          "text": "Al terminar el encuentro, dos pesos pesados del vestuario discuten en voz alta por una marca perdida. Todo el plantel te mira a ti."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Calmo los ánimos y pido que se hable con la cabeza fría mañana",
+          "reply": "El vestuario respeta tu temple y unidad.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 14,
+            "morale": 8
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Asumo yo la responsabilidad táctica para quitarles presión",
+          "reply": "Das un paso al frente como verdadero líder.",
+          "effects": {
+            "coachTrust": 12,
+            "teamChem": 9,
+            "fanSupport": 6,
+            "fame": 7
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Les digo sin filtro que así no se le puede ganar a nadie",
+          "reply": "Chispas en el vestuario, pero nadie vuelve a relajarse.",
+          "effects": {
+            "coachTrust": -4,
+            "teamChem": -6,
+            "fame": 9,
+            "morale": 4,
+            "rivalIntensity": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_pelea_egos_tiro_libre",
+      "category": "rivalidades_tunel",
+      "timing": "pre",
+      "trigger": "pelea_egos_tiro_libre",
+      "priority": 74,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "¿QUIÉN PATEA EL TIRO LIBRE?",
+      "camera": "player",
+      "reaction": "fired_up",
+      "speaker": "narrator",
+      "speakerLabel": "Entrenamiento de Balón Parado",
+      "badge": "JERARQUÍA",
+      "conditions": {},
+      "shots": [
+        {
+          "camera": "player",
+          "speaker": "narrator",
+          "speakerLabel": "Borde del Área",
+          "text": "La práctica termina con una falta perfecta en la medialuna. El veterano del plantel toma la pelota, pero todos saben que tu pegada está intratable."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Respeto el turno del veterano y practico los rebotes",
+          "reply": "Ganaste el cariño del capitán para todo el torneo.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 12,
+            "morale": 5
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Lo reto a tres lanzamientos: el que meta más, patea el domingo",
+          "reply": "Duelo épico aplaudido por todo el cuerpo técnico.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 6,
+            "fanSupport": 5,
+            "fame": 9,
+            "morale": 10
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Tomo la pelota y digo que los tiros libres importantes son míos",
+          "reply": "Decisión de carácter que divide opiniones en el plantel.",
+          "effects": {
+            "coachTrust": -2,
+            "teamChem": -5,
+            "fame": 11,
+            "morale": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_visita_barrio_origen",
+      "category": "vida_prensa",
+      "timing": "milestone",
+      "trigger": "visita_barrio_origen",
+      "priority": 82,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "REGRESO AL POTRERO",
+      "camera": "wide",
+      "reaction": "proud",
+      "speaker": "narrator",
+      "speakerLabel": "Tu Barrio de Origen",
+      "badge": "RAÍCES",
+      "conditions": {
+        "eventoBenefico": true
+      },
+      "shots": [
+        {
+          "camera": "wide",
+          "speaker": "narrator",
+          "speakerLabel": "Cancha de Tierra",
+          "text": "Vuelves a la canchita donde pateaste tu primer balón. Decenas de niños corean tu nombre con camisetas pintadas a mano con tu dorsal."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Juego un picado con ellos y financio arcos y césped nuevo",
+          "reply": "Una imagen inolvidable que recorre todo el continente.",
+          "effects": {
+            "coachTrust": 7,
+            "teamChem": 8,
+            "fanSupport": 18,
+            "fame": 14,
+            "morale": 14,
+            "balanceK": -5
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Les prometo dedicarles mi próximo gol mirando a la cámara",
+          "reply": "Los chicos estallan de emoción con tu promesa.",
+          "effects": {
+            "fanSupport": 15,
+            "fame": 16,
+            "morale": 12
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Recuerdo a quienes me cerraron la puerta antes de llegar a {club}",
+          "reply": "Discurso crudo que enciende las redes sociales.",
+          "effects": {
+            "coachTrust": -1,
+            "fanSupport": 10,
+            "fame": 17,
+            "rivalIntensity": 8,
+            "morale": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_dt_cambia_posicion",
+      "category": "vestuario_dt",
+      "timing": "pre",
+      "trigger": "dt_cambia_posicion",
+      "priority": 75,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "GIRO TÁCTICO INESPERADO",
+      "camera": "coach",
+      "reaction": "shocked",
+      "speaker": "coach",
+      "speakerLabel": "Pizarra del DT",
+      "badge": "TÁCTICA",
+      "conditions": {
+        "rachaDerrotasMin": 1
+      },
+      "shots": [
+        {
+          "camera": "coach",
+          "speaker": "coach",
+          "speakerLabel": "DT",
+          "text": "El rival nos está estudiando muy bien, {player}. Hoy te quiero más suelto por bandas para romper su presión. ¿Aceptas el reto?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Juego donde el equipo me necesite, míster",
+          "reply": "Confianza total del entrenador en tu versatilidad.",
+          "effects": {
+            "coachTrust": 14,
+            "teamChem": 9,
+            "morale": 6
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Perfecto: desde la banda puedo desbordar y crear el doble",
+          "reply": "El plan táctico se diseña alrededor de tu talento.",
+          "effects": {
+            "coachTrust": 9,
+            "teamChem": 4,
+            "fame": 8,
+            "morale": 9
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Prefiero quedarme por el centro; ahí es donde decido partidos",
+          "reply": "Tensión táctica, pero dejas clara tu personalidad.",
+          "effects": {
+            "coachTrust": -6,
+            "teamChem": -2,
+            "fame": 7,
+            "morale": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_portada_revista_moda",
+      "category": "mercado_fama",
+      "timing": "post",
+      "trigger": "portada_revista_moda",
+      "priority": 81,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "PORTADA DE ESTILO Y FÚTBOL",
+      "camera": "press",
+      "reaction": "celebrate",
+      "speaker": "press",
+      "speakerLabel": "Revista Internacional",
+      "badge": "ÍCONO",
+      "conditions": {
+        "calificacionMin": 7.5
+      },
+      "shots": [
+        {
+          "camera": "press",
+          "speaker": "narrator",
+          "speakerLabel": "Sesión Fotográfica",
+          "text": "Tu gran momento futbolístico y tu estética única te llevan a la portada principal de una famosa revista de moda y deporte."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Llevo puesta la camiseta de {club} en la foto principal",
+          "reply": "Orgullo total en la directiva y la hinchada.",
+          "effects": {
+            "coachTrust": 8,
+            "teamChem": 8,
+            "fanSupport": 16,
+            "fame": 15,
+            "balanceK": 10
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Muestro mis tatuajes y mi look completo como sello propio",
+          "reply": "Te conviertes en referencia mundial de estilo.",
+          "effects": {
+            "fanSupport": 11,
+            "fame": 22,
+            "balanceK": 18,
+            "morale": 10
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Digo en la entrevista que la liga necesita más espectáculo y menos excusas",
+          "reply": "Debate explosivo en todos los programas deportivos.",
+          "effects": {
+            "coachTrust": -4,
+            "fanSupport": 9,
+            "fame": 21,
+            "rivalIntensity": 11,
+            "balanceK": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_tanda_penales_presion",
+      "category": "entrevistas_clasicos",
+      "timing": "post",
+      "trigger": "tanda_penales_presion",
+      "priority": 83,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "MEMORIA DE UN PENAL CLAVE",
+      "camera": "stadium",
+      "reaction": "tense",
+      "speaker": "press",
+      "speakerLabel": "Conferencia Postpartido",
+      "badge": "NERVIOS DE ACERO",
+      "conditions": {
+        "golUltimoMinuto": true
+      },
+      "shots": [
+        {
+          "camera": "stadium",
+          "speaker": "narrator",
+          "speakerLabel": "Estadio en Vilo",
+          "text": "El partido se definió por detalles mínimos y la presión fue asfixiante. La prensa te pregunta cómo mantuviste el pulso cuando el estadio rugía."
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Solo respiré hondo y pensé en todos los compañeros que lucharon",
+          "reply": "Discurso de ídolo que une a todo {club}.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 12,
+            "fanSupport": 14,
+            "morale": 11
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Nunca dudé. Estos momentos grandes son para los que se atreven",
+          "reply": "Tu aura competitiva crece partido a partido.",
+          "effects": {
+            "coachTrust": 6,
+            "fanSupport": 12,
+            "fame": 17,
+            "morale": 13
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Los rivales hablaban demasiado; les respondí donde importa",
+          "reply": "Fuego puro que los hinchas celebran como una final.",
+          "effects": {
+            "coachTrust": -1,
+            "fanSupport": 15,
+            "fame": 16,
+            "rivalIntensity": 14,
+            "morale": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "st_promesa_gran_final",
+      "category": "entrevistas_clasicos",
+      "timing": "pre",
+      "trigger": "promesa_gran_final",
+      "priority": 95,
+      "repeatable": false,
+      "cooldownSeasons": 1,
+      "title": "PROMESA ANTES DE LA FINAL",
+      "camera": "trophy",
+      "reaction": "fired_up",
+      "speaker": "press",
+      "speakerLabel": "Rueda de Prensa Oficial",
+      "badge": "NOCHE DE GLORIA",
+      "conditions": {
+        "esFinal": true
+      },
+      "shots": [
+        {
+          "camera": "trophy",
+          "speaker": "narrator",
+          "speakerLabel": "Sala de Trofeos",
+          "text": "El trofeo brilla frente a ti. Los flashes no dejan de disparar antes de la gran definición de la temporada."
+        },
+        {
+          "camera": "press",
+          "speaker": "press",
+          "speakerLabel": "Enviado Especial",
+          "text": "{player}, si levantas la copa hoy, ¿qué promesa cumples ante toda la hinchada de {club}?"
+        }
+      ],
+      "choices": [
+        {
+          "tone": "humilde",
+          "toneLabel": "Humilde / Equipo",
+          "label": "Me tatúo la fecha del título y la celebro en la calle con la gente",
+          "reply": "Explosión de aplausos y pasión en toda la ciudad.",
+          "effects": {
+            "coachTrust": 10,
+            "teamChem": 12,
+            "fanSupport": 20,
+            "fame": 14,
+            "morale": 14
+          }
+        },
+        {
+          "tone": "confiada",
+          "toneLabel": "Confiada / Ego",
+          "label": "Me tiño el pelo de dorado y firmo otra noche histórica",
+          "reply": "Promesa icónica que recorrerá el planeta fútbol.",
+          "effects": {
+            "coachTrust": 5,
+            "fanSupport": 16,
+            "fame": 22,
+            "morale": 15,
+            "balanceK": 15
+          }
+        },
+        {
+          "tone": "polemica",
+          "toneLabel": "Polémica / Rivalidad",
+          "label": "Hoy no solo ganamos un título: enterramos la esperanza de {rivalClub}",
+          "reply": "Máxima tensión y adrenalina antes del pitazo inicial.",
+          "effects": {
+            "coachTrust": 0,
+            "fanSupport": 18,
+            "fame": 20,
+            "rivalIntensity": 18,
+            "morale": 12
+          }
+        }
+      ]
     }
   ]
 }

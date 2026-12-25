@@ -7,6 +7,7 @@ import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
 import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr } from './PhysicsBridge.js';
 import { FIFA16_TUNING } from './FIFA16Gameplay.js';
+import { getGameplayTuning, detectPlayStylesPlus } from './NextGenGameplay.js';
 
 const { HL, HW, BOX_D, BOX_HW } = PITCH;
 const _oppBuf4 = new Float64Array(48);
@@ -105,9 +106,10 @@ export function decide(m, p, tai, press) {
     }
   }
 
-  // Pases (ritmo pausado de mediocampo estilo FIFA 16 "Play Beautiful")
+  // Pases (ritmo calibrado por modo: FC 26 + eFootball 26 / eFootball 26 / EA FC 26 / FIFA 16)
+  const ngTune = getGameplayTuning(m.gameplayMode);
   const mates = team.players;
-  const tempoK = (0.58 + tac.tempo * 0.76 + counterBoost * 0.28) * FIFA16_TUNING.midfieldTempoFactor;
+  const tempoK = (0.58 + tac.tempo * 0.76 + counterBoost * 0.28) * ngTune.tempoFactor;
   for (let i = 0; i < mates.length; i++) {
     const t = mates[i];
     if (t === p) continue;
@@ -120,6 +122,10 @@ export function decide(m, p, tai, press) {
     const gain = fieldValue(tu, tv) - myVal;
     let s = 0.42 + gain * 1.6 * tempoK + open * 0.22 - lr * 0.95 - (d > 30 ? 0.12 : 0) + press * 0.25 * (1 - lr);
     if (gain > 0.03 && lr < 0.22 && open > 0.45) s += 0.08;
+    // Pase atrás peligroso ("pase de la muerte" / cutback) desde línea de fondo
+    if (u > HL - 16 && Math.abs(v) > 8 && tu > HL - 20 && Math.abs(tv) < 9.5 && open > 0.35 && lr < 0.42) {
+      s += 0.28;
+    }
     if (t.isGK) s -= 0.25 + (press < 0.5 ? 0.4 : 0);
     if (tu - u < -5) s -= 0.08 * tac.tempo;
     if (p.ai.from === t && p.ai.holdT < 2) s -= 0.2;
@@ -203,11 +209,15 @@ export function carrierAI(m, p, tai, dt) {
       case 'shot': {
         const d = act.q.d;
         const power = clamp(0.32 + d / 45 + rng.gauss() * 0.1, 0.15, 0.9);
-        if (d > 19 && d < 29 && act.q.blockers === 0 && rng.chance(0.24)) {
+        const ps = detectPlayStylesPlus(p);
+        if (d > 19 && d < 29 && act.q.blockers === 0 && rng.chance(ps.includes('Power Shot+') ? 0.36 : 0.24)) {
           if (p.a.tiro >= 78 && rng.chance(0.5)) Act.outsideShot(m, p, { power: clamp(0.58 + rng.next() * 0.25, 0.5, 0.9) });
           else Act.powerShot(m, p, { power: clamp(0.78 + rng.next() * 0.2, 0.76, 0.98) });
+        } else if (d < 16.5 && ps.includes('Low Driven+') && rng.chance(0.34)) {
+          Act.shoot(m, p, { power: clamp(0.58 + rng.next() * 0.22, 0.55, 0.8), style: 'driven' });
         } else {
-          Act.shoot(m, p, { power, finesse: d < 18 && rng.chance(0.32) });
+          const finChance = ps.includes('Finesse Shot+') ? 0.54 : 0.32;
+          Act.shoot(m, p, { power, finesse: d < 21 && rng.chance(finChance) });
         }
         return;
       }

@@ -2354,16 +2354,17 @@ export class UI {
       </div>` : '';
 
     const f16 = (!isSpecial && m.getFIFA16Report) ? m.getFIFA16Report() : null;
-    const f16Html = f16 ? `
+    const ng = (!isSpecial && m.getNextGenReport) ? m.getNextGenReport() : null;
+    const f16Html = (ng || f16) ? `
       <div class="realism-box f16-box">
-        <div class="hm-head"><span>🎮 ${esc(f16.preset)}</span><b>Intercepciones ${f16.interceptions}</b></div>
+        <div class="hm-head"><span>⚽ RENDIMIENTO TÉCNICO</span><b>Intercepciones ${(f16 ? f16.interceptions : 0) + (ng ? ng.matchUpBlocks : 0)}</b></div>
         <div class="rl-grid">
-          <div><b>${f16.noTouchFeints}</b><span>Amagues No-Touch</span></div>
-          <div><b>${f16.drivenPasses}</b><span>Pases tensos</span></div>
-          <div><b>${f16.heavyDrivenTouches}</b><span>Controles duros</span></div>
-          <div><b>${f16.slideCancels}</b><span>Barridas canceladas</span></div>
-          <div><b>${f16.clinicalFinishes}</b><span>Definiciones clínicas</span></div>
-          <div><b>${f16.chipShots}${f16.chipGoals ? ` (${f16.chipGoals} gol)` : ''}</b><span>Vaselinas</span></div>
+          <div><b>${ng ? ng.matchUpBlocks : (f16 ? f16.interceptions : 0)}</b><span>Anticipaciones</span></div>
+          <div><b>${ng ? (ng.stunningPasses + ng.stunningShots) : (f16 ? f16.drivenPasses : 0)}</b><span>Golpeos tensos</span></div>
+          <div><b>${ng ? ng.lowDrivenShots : (f16 ? f16.clinicalFinishes : 0)}</b><span>Remates rasos</span></div>
+          <div><b>${ng ? ng.quickSteps : (f16 ? f16.noTouchFeints : 0)}</b><span>Arranques rápidos</span></div>
+          <div><b>${ng ? ng.shoulderDuelsWon : (f16 ? f16.slideCancels : 0)}</b><span>Duelos físicos</span></div>
+          <div><b>${ng ? ng.fciqRuns : 0}</b><span>Desmarques tácticos</span></div>
         </div>
       </div>` : '';
 

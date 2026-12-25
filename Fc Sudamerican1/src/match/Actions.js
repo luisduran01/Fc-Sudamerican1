@@ -22,6 +22,13 @@ import { pickFutsalSkill } from './FutsalSkills.js';
 import { applyPreferredFootCurve, applyStrikeSpinProfile } from './BallPhysics.js';
 import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact, evaluateKickTechniqueProfile } from './MatchController.js';
 import { ensureFIFA16Stats, tuneFIFA16DrivenPass, tuneFIFA16Finishing } from './FIFA16Gameplay.js';
+import {
+  tuneStunningAction,
+  evaluateNextGenFinishing,
+  evaluateShoulderCharge,
+  ensureNextGenStats,
+  computeIncisivePassCurve,
+} from './NextGenGameplay.js';
 
 const { HL, HW, GOAL_HW, BOX_D, BOX_HW } = PITCH;
 
@@ -231,19 +238,19 @@ export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
     const runAlong = t.vx * Math.cos(angTo) + t.vz * Math.sin(angTo);
     let s;
     if (useClosest) {
-      // Dirección primero + compañero más cercano en esa dirección
-      const distW = power > 0.78 ? d / 26 : d / 14;
-      s = ang * 1.18 + distW;
-      if (t.isGK) s += 0.28;
+      // Ayuda priorizando al compañero más cercano en la dirección elegida
+      const distW = power > 0.78 ? d / 22 : d / 8.5;
+      s = ang * 0.92 + distW;
+      if (t.isGK) s += 0.34;
       if (runAlong > 2.4) s -= 0.06;
       if (t.ai && t.ai.runMode === 'run') s -= 0.05;
-      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.14;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.12;
     } else {
-      s = ang * 1.38 + Math.abs(d - pref) / 30;
-      if (t.isGK) s += 0.32;
+      s = ang * 1.28 + Math.abs(d - pref) / 28;
+      if (t.isGK) s += 0.36;
       if (runAlong > 2.2) s -= 0.12;
       if (t.ai && t.ai.runMode === 'run') s -= 0.1;
-      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.36;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.28;
     }
     if (s < bs) { bs = s; best = t; }
   }
@@ -311,34 +318,41 @@ export function pass(match, p, o = {}) {
   const b = match.ball, rng = match.rng;
   const power = clamp(o.power ?? 0.3, 0, 1);
   const first = !!o.firstTouch || b.owner !== p;
-  const driven = !!o.driven || (power > 0.68 && !o.dink);
+  const driven = !!o.driven || power > 0.72;
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
   const hasDir = dirx !== 0 || dirz !== 0;
-  // Respeta siempre la dirección apuntada: busca el compañero más cercano en ese abanico
-  // y si no hay nadie ahí, el balón sale exactamente hacia la dirección indicada (sin voltear atrás).
-  const t = o.target || findPassTarget(match, p, dirx, dirz, power, o.opts)
-    || (hasDir ? findPassTarget(match, p, dirx, dirz, power, { maxAng: 1.12, max: 54, preferClosest: true }) : null);
-  let tx, tz, speed, d = 15;
+  // Ayuda de pase reforzada: siempre busca primero al compañero más cercano en la dirección
+  // y si no hay nadie ahí amplía el abanico al compañero más cercano disponible.
+  const t = o.target
+    || findPassTarget(match, p, dirx, dirz, power, o.opts)
+    || findPassTarget(match, p, dirx, dirz, power, { maxAng: 1.55, max: 46, preferClosest: true, lanes: false })
+    || findPassTarget(match, p, p.dirX, p.dirZ, power, { maxAng: Math.PI, max: 28, preferClosest: true, lanes: false });
+  let tx, tz, speed, d = 14;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
     const angleToTarget = Math.atan2(t.z - b.z, t.x - b.x);
     const runAlong = t.vx * Math.cos(angleToTarget) + t.vz * Math.sin(angleToTarget);
-    const vEnd = driven ? clamp(8.2 + power * 3.8, 7.8, 12.2) : clamp(4.4 + d0 * 0.11 + power * 4.2, 4.6, 10.6);
-    const estV0 = clamp(rollSpeedFor(d0, vEnd) * (driven ? 1.18 : 1.09 + power * 0.17), driven ? 15.0 : 9.4, 33.0);
-    const travelT = clamp(d0 / Math.max(9, (estV0 + vEnd) * 0.55), 0.07, 0.85);
-    const lead = t.speed > 1.3 ? travelT * (runAlong > 0 ? 0.88 : 0.62) : 0.08;
+    const vEnd = driven
+      ? clamp(8.2 + power * 3.8, 8.0, 12.2)
+      : (power < 0.36
+        ? clamp(4.2 + d0 * 0.08 + power * 2.4, 4.2, 7.6)
+        : clamp(4.9 + d0 * 0.11 + power * 3.6, 5.0, 10.6));
+    const estV0 = clamp(rollSpeedFor(d0, vEnd) * (driven ? 1.18 : 1.08 + power * 0.12), driven ? 14.5 : 8.6, 32.0);
+    const travelT = clamp(d0 / Math.max(9.0, (estV0 + vEnd) * 0.56), 0.06, 0.85);
+    const lead = t.speed > 1.2 ? travelT * (runAlong > 0 ? 0.90 : 0.65) : 0.06;
     tx = clamp(t.x + t.vx * lead, -HL + 1.4, HL - 1.4);
     tz = clamp(t.z + t.vz * lead, -HW + 1.4, HW - 1.4);
     d = Math.hypot(tx - b.x, tz - b.z);
-    speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.18 : 1.09 + power * 0.16), driven ? 15.0 : 9.2, 33.0);
+    const minGroundSp = d < 8 ? 6.8 : 8.6;
+    speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.18 : 1.08 + power * 0.12), driven ? 14.5 : minGroundSp, 32.0);
   } else {
     if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
     const len = Math.hypot(dirx, dirz) || 1;
     const ndx = dirx / len, ndz = dirz / len;
-    d = clamp(12 + power * 24, 12, 36);
+    d = clamp(8 + power * 22, 8, 30);
     tx = b.x + ndx * d;
     tz = b.z + ndz * d;
-    speed = driven ? 22 + power * 9.5 : 13.5 + power * 15.5;
+    speed = driven ? 20 + power * 9 : 10.5 + power * 13.5;
   }
   let ang = Math.atan2(tz - b.z, tx - b.x);
   if (!t && !hasDir) {
@@ -348,41 +362,50 @@ export function pass(match, p, o = {}) {
       ang += angDiff(ang, mAng) * 0.42;
     }
   }
-  const e = passSigma(match, p, ang, driven ? 0.018 : (d < 14 ? 0.015 : 0.021), first);
+  const e = passSigma(match, p, ang, driven ? 0.016 : (d < 14 ? 0.012 : 0.018), first);
   const risk = t ? laneRisk(p.team, b.x, b.z, tx, tz, speed) : 0;
   const relRaw = angDiff(p.facing, ang);
   const relAng = Math.abs(relRaw);
-  const passSpin = (p.a.pase >= 70 && t && (risk > 0.16 || (driven && relAng > 0.25)))
+  const incisive = (!o.dink && t) ? computeIncisivePassCurve(p, { x: tx, z: tz }, p.team.opponent.players, speed) : { spinDelta: 0, angOffset: 0, laneClear: true };
+  let passSpin = (p.a.pase >= 70 && t && (risk > 0.16 || (driven && relAng > 0.25)))
     ? Math.sign(relRaw || 1) * (0.2 + (p.a.pase / 100) * 0.18) : 0;
-  ang -= passSpin * 0.018 * Math.min(1.2, d / 16);
+  if (!incisive.laneClear) {
+    passSpin = clamp(passSpin * 0.35 + incisive.spinDelta, -0.58, 0.58);
+    ang += incisive.angOffset;
+  } else {
+    ang -= passSpin * 0.018 * Math.min(1.2, d / 16);
+  }
   const drivenTune = (driven && !o.dink) ? tuneFIFA16DrivenPass(p, d, power, speed) : null;
   if (drivenTune) speed = drivenTune.speed;
+  const stunPass = !o.dink ? tuneStunningAction(match, p, 'pass', power, match.gameplayMode) : { isStunning: false, speedMul: 1, spinMul: 1, liftAdd: 0, sigmaMul: 1, windupAdd: 0 };
+  if (stunPass.isStunning) speed *= stunPass.speedMul;
   const passErr = evaluateHumanError(match, p, 'pass', pressure(match, p));
-  ang += (rng.gauss() * e.sigma * (drivenTune ? drivenTune.sigmaMul : 1)) + passErr.angleJitter;
+  ang += (rng.gauss() * e.sigma * (drivenTune ? drivenTune.sigmaMul : 1) * stunPass.sigmaMul) + passErr.angleJitter;
   speed *= Math.max(0.95, e.pow) * (1 + rng.gauss() * 0.025) * passErr.speedMul;
 
-  const dink = !!o.dink;
-  const passTech = evaluateKickTechniqueProfile(p, dink ? 'centro_globo' : 'raso_interno', { ang, power, first });
-  const passSpinProf = applyStrikeSpinProfile(p, dink ? 'centro_globo' : 'raso_interno', passSpin, power);
+  const dink = false;
+  const passTech = evaluateKickTechniqueProfile(p, 'raso_interno', { ang, power, first });
+  const passSpinProf = applyStrikeSpinProfile(p, 'raso_interno', passSpin, power);
   p._kickTech = passTech;
-  const backheel = !dink && !driven && !first && relAng > 2.15 && p.a.pase >= 68;
-  const rabona = !dink && !driven && !first && !backheel && relAng > 1.1 && (p.a.pase >= 80 || p.a.regate >= 82);
-  const trivela = !dink && !first && !backheel && !rabona && relAng > 0.55 && relAng <= 1.15 && p.a.pase >= 76 && risk > 0.16;
-  const noLook = !dink && !first && !backheel && !rabona && !trivela && p.a.pase >= 75 && relAng > 0.24 && relAng < 1.1 && (risk > 0.14 || pressure(match, p) > 0.35);
-  const curled = !dink && !backheel && !rabona && !trivela && !noLook && (driven || Math.abs(passSpin) > 0.16);
-  const kickAnim = dink ? 2 : backheel ? -2 : rabona ? -1 : trivela ? 6 : curled ? 3 : 0;
+  const backheel = !driven && !first && relAng > 2.15 && p.a.pase >= 68;
+  const rabona = !driven && !first && !backheel && relAng > 1.1 && (p.a.pase >= 80 || p.a.regate >= 82);
+  const trivela = !first && !backheel && !rabona && relAng > 0.55 && relAng <= 1.15 && p.a.pase >= 76 && risk > 0.16;
+  const noLook = !first && !backheel && !rabona && !trivela && p.a.pase >= 75 && relAng > 0.24 && relAng < 1.1 && (risk > 0.14 || pressure(match, p) > 0.35);
+  const curled = !backheel && !rabona && !trivela && !noLook && (driven || Math.abs(passSpin) > 0.16);
+  const kickAnim = backheel ? -2 : rabona ? -1 : trivela ? 6 : curled ? 3 : 0;
   const kickVar = noLook ? 1 : 0;
   const kickFace = (backheel || noLook) ? p.facing : rabona ? p.facing + Math.sign(relRaw) * 0.42 : ang;
-  const vy = dink ? clamp(2.1 + (speed - 8) * 0.08, 2.0, 3.2) : 0;
-  const windup = Math.max(first ? 0.045 : 0.075, passTech.windupSec);
-  const total = Math.max(first ? 0.27 : 0.30, passTech.totalSec);
+  // El pase normal (X / Espacio) rueda SIEMPRE pegado al césped (vy = 0)
+  const vy = 0;
+  const windup = Math.max(first ? 0.045 : 0.075, passTech.windupSec) + stunPass.windupAdd;
+  const total = Math.max(first ? 0.27 : 0.30, passTech.totalSec) + stunPass.windupAdd;
   p.quickPassFollow = !!(o.oneTwo || (first && d < 14));
-  const bootSurface = dink ? 'chip' : trivela ? 'outside' : curled ? 'inside' : 'instep';
-  const contact = computeFootBallContact(p, b, ang, speed, vy > 0 ? Math.atan2(vy, speed) : 0, {
+  const bootSurface = trivela ? 'outside' : curled ? 'inside' : 'instep';
+  const contact = computeFootBallContact(p, b, ang, speed, 0, {
     surface: bootSurface, power, spinSign: Math.sign(passSpinProf.spinY || 0),
   });
   startKick(p, kickAnim, windup, total, kickFace, () => {
-    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpinProf.spinY || contact.spinY * 0.35, dink ? 0.05 : passSpinProf.lift, {
+    if (release(match, p, Math.cos(ang) * speed, vy, Math.sin(ang) * speed, passSpinProf.spinY || contact.spinY * 0.35, 0, {
       type: 'pass', driven: !!drivenTune, target: t, wx: contact.wx, wy: passSpinProf.spinY ? passSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
@@ -430,21 +453,30 @@ export function throughPass(match, p, o = {}) {
   let ang = Math.atan2(plan.z - b.z, plan.x - b.x);
   const e = passSigma(match, p, ang, 0.024, first);
   const risk = laneRisk(p.team, b.x, b.z, lerp(b.x, plan.x, 0.6), lerp(b.z, plan.z, 0.6), 18);
-  const blocked = !!o.lofted || (D > 17 && risk > 0.6);
+  // 1 toque de △ = SIEMPRE pase filtrado raso por el piso; 2 toques (o.lofted) = un poco levantado
+  const blocked = !!o.lofted;
+  const thruIncisive = !blocked ? computeIncisivePassCurve(p, { x: plan.x, z: plan.z }, p.team.opponent.players, 18) : { spinDelta: 0, angOffset: 0, laneClear: true };
   const relRaw = angDiff(p.facing, ang);
-  const throughSpin = !blocked && p.a.pase >= 72 && risk > 0.18
+  let throughSpin = !blocked && p.a.pase >= 72 && risk > 0.18
     ? Math.sign(relRaw || 1) * (0.24 + (p.a.pase / 100) * 0.14) : 0;
+  if (!thruIncisive.laneClear) {
+    throughSpin = clamp(throughSpin * 0.35 + thruIncisive.spinDelta, -0.58, 0.58);
+  }
   let v;
   if (blocked) {
-    // Por arriba: balón picado con retroceso a la espalda de la defensa.
-    v = aimVelocity(b.x, b.z, plan.x, plan.z, 0.4, throughSpin * 0.55, 0.2, b.y);
-    rotate(v, rng.gauss() * e.sigma);
+    // Pase filtrado un poco levantado (doble △): parábola baja y tensa sobre las piernas rivales (~1.3m–2.4m), nunca a las nubes.
+    const apex = clamp(1.15 + D * 0.048, 1.2, 2.45);
+    const flightT = Math.sqrt((8 * apex) / 9.81);
+    const vh = clamp(D / Math.max(0.55, flightT * 0.94), 9.5, 23.0) * Math.max(0.95, e.pow);
+    const vy = clamp(0.5 * 9.81 * flightT, 4.4, 6.85);
+    ang += rng.gauss() * e.sigma * 0.75;
+    v = { vx: Math.cos(ang) * vh, vy, vz: Math.sin(ang) * vh };
   } else {
-    const vEnd = clamp(3.9 + (1 - clamp(D / 30, 0, 1)) * 1.8 + power * 2.2, 3.8, 7.8);
+    const vEnd = clamp(4.1 + (1 - clamp(D / 30, 0, 1)) * 1.9 + power * 2.2, 4.0, 8.2);
     const weighted = rollSpeedFor(D, vEnd);
-    const timed = rollSpeedForTime(D, plan.time * 0.96);
-    const speed = clamp(lerp(weighted, timed, 0.34) * 1.16, 10.8, 30.5) * Math.max(0.95, e.pow);
-    ang -= throughSpin * 0.02 * Math.min(1.2, D / 18);
+    const timed = rollSpeedForTime(D, plan.time * 0.94);
+    const speed = clamp(lerp(weighted, timed, 0.38) * 1.16, 10.6, 30.5) * Math.max(0.96, e.pow);
+    ang += thruIncisive.laneClear ? (-throughSpin * 0.02 * Math.min(1.2, D / 18)) : thruIncisive.angOffset;
     ang += rng.gauss() * e.sigma;
     v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
   }
@@ -454,13 +486,13 @@ export function throughPass(match, p, o = {}) {
   const kickAnim = blocked ? 2 : Math.abs(throughSpin) > 0.2 ? 3 : 0;
   p.quickPassFollow = !!o.oneTwo;
   const thSp = Math.hypot(v.vx, v.vy, v.vz);
-  const contact = computeFootBallContact(p, b, ang, thSp, blocked ? 0.44 : 0, {
+  const contact = computeFootBallContact(p, b, ang, thSp, blocked ? 0.24 : 0, {
     surface: blocked ? 'chip' : Math.abs(throughSpin) > 0.15 ? 'inside' : 'instep',
     power,
     spinSign: Math.sign(thruSpinProf.spinY || 0),
   });
   startKick(p, kickAnim, thruTech.windupSec, thruTech.totalSec, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, thruSpinProf.spinY, blocked ? 0.22 : thruSpinProf.lift, {
+    if (release(match, p, v.vx, v.vy, v.vz, thruSpinProf.spinY, blocked ? 0.09 : 0, {
       type: 'through', target: plan.t, wx: contact.wx, wy: thruSpinProf.spinY ? thruSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
@@ -685,12 +717,12 @@ export function shoot(match, p, o = {}) {
   const D = Math.hypot(gx - b.x, zT - b.z);
   let ang = Math.atan2(zT - b.z, gx - b.x);
   const pen = kickPenalty(p, ang);
-  const cannonMul = p.powerup && p.powerup.kind === 'cannon' ? 1.28 : 1;
-  const fireShotMul = p.onFire > 0 ? 1.09 : 1;
-  const legendMul = (match.ultimateActive && match.ultimateActive[p.team.side] > 0) ? 1.18 : 1;
+  const cannonMul = 1;
+  const fireShotMul = 1;
+  const legendMul = 1;
   const perfect = !!o.perfect;
-  const superNova = !!(perfect && (legendMul > 1 || p.onFire > 0 || cannonMul > 1));
-  let speed = (19.2 + 16.8 * power) * (0.84 + (0.30 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.94, 1.12) * cannonMul * fireShotMul * legendMul;
+  const superNova = false;
+  let speed = (19.2 + 16.8 * power) * (0.84 + (0.30 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.94, 1.12);
   let yT;
   if (o.aimY !== undefined) yT = o.aimY;
   else if (finesse || style === 'outside') yT = 0.45 + power * 1.65;
@@ -773,11 +805,15 @@ export function shoot(match, p, o = {}) {
   const gkDistFromGoal = gk ? Math.hypot(gk.x - gx, gk.z) : 0;
   const f16Kind = isChip ? 'chip' : style === 'driven' ? 'driven' : (finesse || style === 'outside') ? 'finesse' : 'normal';
   const f16Finish = tuneFIFA16Finishing(p, f16Kind, D, angDiff(p.facing, ang), gkDistFromGoal);
-  speed *= f16Finish.speedMul;
-  spin *= f16Finish.spinMul;
+  const ngFinish = evaluateNextGenFinishing(match, p, f16Kind, D, match.gameplayMode);
+  const ngStun = !isChip ? tuneStunningAction(match, p, 'shot', power, match.gameplayMode) : { isStunning: false, speedMul: 1, spinMul: 1, liftAdd: 0, sigmaMul: 1, windupAdd: 0 };
+  speed *= f16Finish.speedMul * ngFinish.speedMul * ngStun.speedMul;
+  spin *= f16Finish.spinMul * ngFinish.spinMul * ngStun.spinMul;
+  lift += ngStun.liftAdd;
   if (f16Finish.yCap !== null) yT = Math.min(yT, f16Finish.yCap);
+  if (ngFinish.yCap !== null) yT = Math.min(yT, ngFinish.yCap);
   let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
-    shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul * f16Finish.sigmaMul *
+    shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul * f16Finish.sigmaMul * ngFinish.sigmaMul * ngStun.sigmaMul *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
@@ -826,7 +862,8 @@ export function shoot(match, p, o = {}) {
         specialStyle: (style === 'cometDrop' || style === 'roarCannon') ? style : null,
         perfect: perfect || tq === 'green', timedGrade: tq,
         superNova: superNova || style === 'roarCannon' || (tq === 'green' && (p.onFire > 0 || legendMul > 1)),
-        outsideBox, time: match.clock, driven: style === 'driven', chip: isChip,
+        outsideBox, time: match.clock, driven: style === 'driven', chip: isChip, stunning: ngStun.isStunning,
+        isPen: !!isPen, isFK: !!isFK, fromSetPiece: match.setPiece ? match.setPiece.type : null,
       },
     });
     if (ok) {
@@ -1423,8 +1460,12 @@ export function resolveTackle(match, p) {
     c.shielding = false;
     // Transferencia de momento y pérdida de equilibrio al recibir la entrada
     const pushK = clamp((p.mass || 72) / ((p.mass || 72) + (c.mass || 72)), 0.35, 0.7);
-    c.impulseX += Math.cos(p.tackleDir) * (slide ? 3.8 : 2.4) * pushK;
-    c.impulseZ += Math.sin(p.tackleDir) * (slide ? 3.8 : 2.4) * pushK;
+    const isShoulder = !slide && p.aux === 1;
+    const shEval = isShoulder ? evaluateShoulderCharge(p, c) : null;
+    if (isShoulder && shEval && shEval.success) ensureNextGenStats(match).shoulderDuelsWon++;
+    const pushPow = shEval ? shEval.pushImpulse : (slide ? 3.8 : 2.4);
+    c.impulseX += Math.cos(p.tackleDir) * pushPow * pushK;
+    c.impulseZ += Math.sin(p.tackleDir) * pushPow * pushK;
     c.balance = Math.max(0.15, (c.balance ?? 1) - (slide ? 0.55 : 0.35));
     const stunAux = (!slide && p.aux === 1) ? 1 : (c.balance < 0.35 ? 2 : 0);
     c.setState('stun', slide ? 0.52 : 0.34, stunAux);

@@ -57,6 +57,11 @@ export const HAIR_STYLES = [
   { id: 2, label: 'Rizado Volumen' },
   { id: 3, label: 'Melena / Cinta' },
   { id: 4, label: 'Rapado Clásico' },
+  { id: 5, label: 'Tupé Texturizado' },
+  { id: 6, label: 'Trenzas / Rastitas' },
+  { id: 7, label: 'Moño Samurái' },
+  { id: 8, label: 'Undercut Raya' },
+  { id: 9, label: 'Dibujado por ti' },
 ];
 
 export const HAIR_COLORS = [
@@ -67,6 +72,16 @@ export const HAIR_COLORS = [
   { id: '#b94426', label: 'Cobrizo' },
   { id: '#cfd4dc', label: 'Platino' },
   { id: '#1f77b4', label: 'Azul Fantasía' },
+  { id: '#991b1b', label: 'Borgoña' },
+];
+
+export const HIGHLIGHT_COLORS = [
+  { id: '#e2c275', label: 'Dorado' },
+  { id: '#e5e7eb', label: 'Ceniza' },
+  { id: '#b45309', label: 'Cobrizo' },
+  { id: '#38bdf8', label: 'Hielo' },
+  { id: '#f43f5e', label: 'Carmesí' },
+  { id: '#10b981', label: 'Esmeralda' },
 ];
 
 export const EYE_COLORS = [
@@ -78,24 +93,188 @@ export const EYE_COLORS = [
   { id: '#6e7682', label: 'Gris' },
 ];
 
+export const FACIAL_HAIR_OPTIONS = [
+  { id: 'clean', label: 'Limpio' },
+  { id: 'stubble', label: 'Barba 3 días' },
+  { id: 'full', label: 'Completa' },
+  { id: 'goatee', label: 'Candado' },
+  { id: 'mustache', label: 'Bigote' },
+  { id: 'profiled', label: 'Perfilada' },
+];
+
+export const BROW_STYLES = [
+  { id: 'natural', label: 'Naturales' },
+  { id: 'thick', label: 'Gruesas' },
+  { id: 'arched', label: 'Arqueadas' },
+  { id: 'sharp', label: 'Afiladas' },
+  { id: 'slit', label: 'Con corte' },
+];
+
+export const FACE_DETAIL_OPTIONS = [
+  { id: 'none', label: 'Ninguno' },
+  { id: 'scar_brow', label: 'Cicatriz ceja' },
+  { id: 'scar_cheek', label: 'Cicatriz mejilla' },
+  { id: 'freckles', label: 'Pecas' },
+  { id: 'band_nose', label: 'Tira nasal' },
+];
+
+export const FACE_ACC_OPTIONS = [
+  { id: 'none', label: 'Ninguno' },
+  { id: 'visor_mask', label: 'Máscara protectora' },
+  { id: 'sports_glasses', label: 'Gafas deportivas' },
+  { id: 'stud_earring', label: 'Aretes discretos' },
+];
+
+export const BUILD_OPTIONS = [
+  { id: 'lean', label: 'Delgado' },
+  { id: 'athletic', label: 'Atlético' },
+  { id: 'muscular', label: 'Musculoso' },
+  { id: 'stocky', label: 'Robusto' },
+];
+
+export const HEADBAND_OPTIONS = [
+  { id: 'none', label: 'Sin cinta' },
+  { id: 'white', label: 'Blanca', color: '#f8fafc' },
+  { id: 'black', label: 'Negra', color: '#111827' },
+  { id: 'club', label: 'Del club', color: null },
+  { id: 'gold', label: 'Dorada', color: '#eab308' },
+  { id: 'red', label: 'Roja', color: '#dc2626' },
+];
+
+export const SLEEVE_STYLES = [
+  { id: 'short', label: 'Corta' },
+  { id: 'fitted_short', label: 'Corta ajustada' },
+  { id: 'long', label: 'Manga larga' },
+  { id: 'thermal', label: 'Térmica debajo' },
+];
+
+export const WRIST_ACC_OPTIONS = [
+  { id: 'none', label: 'Ninguno', mask: 0 },
+  { id: 'left', label: 'Muñequera izq.', mask: 1 },
+  { id: 'right', label: 'Muñequera der.', mask: 2 },
+  { id: 'both', label: 'Ambas muñecas', mask: 3 },
+  { id: 'pro_tape', label: 'Vendaje pro', mask: 3 },
+  { id: 'band', label: 'Brazalete', mask: 1 },
+];
+
+export const WRIST_COLORS = [
+  { id: '#f8fafc', label: 'Blanco' },
+  { id: '#111827', label: 'Negro' },
+  { id: '#dc2626', label: 'Rojo' },
+  { id: '#0ea5e9', label: 'Celeste' },
+  { id: '#eab308', label: 'Dorado' },
+  { id: '#22c55e', label: 'Verde' },
+];
+
 export const TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuajes' },
+  { id: 'custom', label: 'Dibujado por ti' },
   { id: 'arm_l', label: 'Brazo izquierdo' },
   { id: 'arm_r', label: 'Brazo derecho' },
   { id: 'both_arms', label: 'Ambos brazos' },
+  { id: 'japanese', label: 'Manga Japonesa' },
+  { id: 'tribal', label: 'Tribal Polinesio' },
+  { id: 'lion_crown', label: 'León y Corona' },
+  { id: 'wolf_geo', label: 'Lobo Geométrico' },
+  { id: 'wings', label: 'Alas / Águila' },
   { id: 'neck', label: 'Cuello / Nuca' },
   { id: 'calf', label: 'Gemelos' },
   { id: 'full_tribal', label: 'Pack completo' },
 ];
 
+export const TATTOO_INK_COLORS = [
+  { id: '#111827', label: 'Tinta negra' },
+  { id: '#1e3a5f', label: 'Azul marino' },
+  { id: '#7f1d1d', label: 'Carmesí oscuro' },
+  { id: '#064e3b', label: 'Verde tinta' },
+  { id: '#4c1d95', label: 'Índigo' },
+  { id: '#92400e', label: 'Bronce' },
+];
+
+export const TATTOO_ZONES = [
+  { id: 'arm_l', label: 'Brazo izq.' },
+  { id: 'arm_r', label: 'Brazo der.' },
+  { id: 'both_arms', label: 'Ambos brazos' },
+  { id: 'neck', label: 'Cuello' },
+  { id: 'chest', label: 'Pecho' },
+  { id: 'calf', label: 'Gemelos' },
+];
+
 export const BOOT_COLORS = [
   { id: '#111827', label: 'Negro Ónix' },
+  { id: '#0b0f19', label: 'Negro Mate' },
+  { id: '#334155', label: 'Grafito' },
+  { id: '#d8dee9', label: 'Diamante Plata' },
   { id: '#f8fafc', label: 'Blanco Puro' },
-  { id: '#f97316', label: 'Naranja Fuego' },
-  { id: '#06b6d4', label: 'Cian Eléctrico' },
-  { id: '#eab308', label: 'Dorado' },
+  { id: '#f472b6', label: 'Diamante Rosa' },
+  { id: '#ec4899', label: 'Rosa Neón' },
+  { id: '#fbcfe8', label: 'Rosa Pastel' },
+  { id: '#e8a598', label: 'Oro Rosa' },
+  { id: '#fb7185', label: 'Coral Fuego' },
   { id: '#dc2626', label: 'Rojo Carmesí' },
+  { id: '#ff5a1f', label: 'Naranja Veneno' },
+  { id: '#f97316', label: 'Naranja Fuego' },
+  { id: '#eab308', label: 'Dorado' },
+  { id: '#f59e0b', label: 'Oro Real' },
+  { id: '#b45309', label: 'Cobre Metálico' },
+  { id: '#a3e635', label: 'Voltio Ácido' },
   { id: '#22c55e', label: 'Verde Neón' },
+  { id: '#2dd4bf', label: 'Turquesa Joya' },
+  { id: '#06b6d4', label: 'Cian Eléctrico' },
+  { id: '#bae6fd', label: 'Cromo Hielo' },
+  { id: '#1e3a8a', label: 'Azul Noche' },
+  { id: '#4f46e5', label: 'Índigo Galaxia' },
+  { id: '#a855f7', label: 'Violeta' },
+];
+
+export const BOOT_SOLE_OPTIONS = [
+  { id: 'matte', label: 'Mate' },
+  { id: 'chrome', label: 'Cromada' },
+  { id: 'gold', label: 'Dorada' },
+  { id: 'rose_gold', label: 'Oro Rosa' },
+  { id: 'iridescent', label: 'Tornasol' },
+  { id: 'neon', label: 'Neón' },
+];
+
+export const BOOT_DESIGNS = [
+  { id: 'diamond', label: 'Diamante' },
+  { id: 'venom_hex', label: 'Panal Ágil' },
+  { id: 'skull_street', label: 'Arte Urbano' },
+  { id: 'galaxy', label: 'Nebulosa' },
+  { id: 'speed_stripes', label: 'Rayas Pro' },
+  { id: 'flame', label: 'Llamas' },
+  { id: 'lightning', label: 'Relámpago' },
+  { id: 'gold_collar', label: 'Collar Dorado' },
+  { id: 'classic', label: 'Clásicas' },
+  { id: 'custom', label: 'Dibujadas por ti' },
+];
+
+export const BOOT_LACE_COLORS = [
+  { id: '#f8fafc', label: 'Blancos' },
+  { id: '#111827', label: 'Negros' },
+  { id: '#f472b6', label: 'Diamante Rosa' },
+  { id: '#d8dee9', label: 'Plata' },
+  { id: '#eab308', label: 'Dorados' },
+  { id: '#dc2626', label: 'Rojos' },
+  { id: '#a3e635', label: 'Voltio' },
+  { id: '#06b6d4', label: 'Cian' },
+  { id: '#a855f7', label: 'Violeta' },
+];
+
+/** Colección completa de botas ágiles de delantero con nombres genéricos (incluye la serie Diamante). */
+export const BOOT_EDITIONS = [
+  { id: 'diamante_liquido', label: 'Diamante Líquido', tag: 'ESPECIAL', bootPrimary: '#d8dee9', bootAccent: '#f472b6', bootLaces: '#f8fafc', bootSole: 'iridescent', bootDesign: 'diamond' },
+  { id: 'diamante_rosa', label: 'Diamante Rosa', tag: 'ESPECIAL', bootPrimary: '#f472b6', bootAccent: '#fbcfe8', bootLaces: '#f8fafc', bootSole: 'rose_gold', bootDesign: 'diamond' },
+  { id: 'pura_joya', label: 'Pura Joya Hielo', tag: 'DIAMANTE', bootPrimary: '#bae6fd', bootAccent: '#2dd4bf', bootLaces: '#f8fafc', bootSole: 'iridescent', bootDesign: 'diamond' },
+  { id: 'naranja_veneno', label: 'Naranja Veneno', tag: 'CLÁSICA', bootPrimary: '#ff5a1f', bootAccent: '#0b0f19', bootLaces: '#0b0f19', bootSole: 'matte', bootDesign: 'venom_hex' },
+  { id: 'oro_relampago', label: 'Oro Relámpago', tag: 'ESTELAR', bootPrimary: '#f59e0b', bootAccent: '#fef3c7', bootLaces: '#111827', bootSole: 'gold', bootDesign: 'gold_collar' },
+  { id: 'arte_urbano', label: 'Osadía Urbana', tag: 'CALLE', bootPrimary: '#f8fafc', bootAccent: '#111827', bootLaces: '#dc2626', bootSole: 'chrome', bootDesign: 'skull_street' },
+  { id: 'voltio_acido', label: 'Voltio Ácido', tag: 'AGILIDAD', bootPrimary: '#a3e635', bootAccent: '#111827', bootLaces: '#111827', bootSole: 'neon', bootDesign: 'venom_hex' },
+  { id: 'furia_carmesi', label: 'Furia Carmesí', tag: 'ATAQUE', bootPrimary: '#dc2626', bootAccent: '#0b0f19', bootLaces: '#f8fafc', bootSole: 'chrome', bootDesign: 'flame' },
+  { id: 'negro_sombra', label: 'Negro Sombra', tag: 'SIGILO', bootPrimary: '#0b0f19', bootAccent: '#eab308', bootLaces: '#111827', bootSole: 'gold', bootDesign: 'venom_hex' },
+  { id: 'blanco_hielo', label: 'Blanco Sónico', tag: 'PRECISIÓN', bootPrimary: '#f8fafc', bootAccent: '#ec4899', bootLaces: '#111827', bootSole: 'chrome', bootDesign: 'lightning' },
+  { id: 'grafito_menta', label: 'Grafito Menta', tag: 'URBANA', bootPrimary: '#334155', bootAccent: '#2dd4bf', bootLaces: '#2dd4bf', bootSole: 'matte', bootDesign: 'speed_stripes' },
+  { id: 'galaxia_noche', label: 'Galaxia Noche', tag: 'NOCTURNA', bootPrimary: '#1e3a8a', bootAccent: '#4f46e5', bootLaces: '#bae6fd', bootSole: 'iridescent', bootDesign: 'galaxy' },
 ];
 
 export const SOCK_STYLES = [
@@ -117,7 +296,117 @@ export const CELEBRATION_OPTIONS = [
   { id: 3, label: 'Voltereta acrobática' },
   { id: 4, label: 'Baile de fiesta' },
   { id: 5, label: 'Saludo a la grada' },
+  { id: 6, label: 'Firma con la mano' },
+  { id: 7, label: 'Silencio al rival' },
 ];
+
+export const CREATOR_PRESETS = [
+  {
+    id: 'estrella_urbana',
+    label: 'Estrella Urbana',
+    desc: 'Fade + mechas + manga',
+    pos: 'LW',
+    heightCm: 176,
+    appearance: {
+      skin: '#cc9268', facePreset: 1, hairStyle: 1, hairColor: '#161311', hairGradient: '#3a2618',
+      hairFade: 0.72, hasHighlights: true, hairHighlight: '#e2c275', eyeColor: '#3b2416',
+      facialHair: 'stubble', browStyle: 'slit', faceDetail: 'scar_brow', faceAccessory: 'stud_earring',
+      build: 'lean', headband: 'none', sleeveStyle: 'fitted_short', wristAcc: 'both', wristColor: '#f8fafc',
+      tattoo: 'japanese', tattooInk: '#111827', tattooZone: 'both_arms',
+      bootPrimary: '#f8fafc', bootAccent: '#eab308', bootSole: 'gold', sockStyle: 'low', shirtFit: 'fitted', celebration: 4,
+    },
+  },
+  {
+    id: 'clasico_10',
+    label: 'Clásico 10',
+    desc: 'Melena + cinta + elegancia',
+    pos: 'CAM',
+    heightCm: 175,
+    appearance: {
+      skin: '#e5b28c', facePreset: 0, hairStyle: 3, hairColor: '#3a2618', hairGradient: '#7a5230',
+      hairFade: 0.25, hasHighlights: false, hairHighlight: '#e2c275', eyeColor: '#8b6832',
+      facialHair: 'profiled', browStyle: 'arched', faceDetail: 'none', faceAccessory: 'none',
+      build: 'athletic', headband: 'club', sleeveStyle: 'long', wristAcc: 'left', wristColor: '#f8fafc',
+      tattoo: 'arm_l', tattooInk: '#1e3a5f', tattooZone: 'arm_l',
+      bootPrimary: '#111827', bootAccent: '#eab308', bootSole: 'chrome', sockStyle: 'high', shirtFit: 'normal', celebration: 5,
+    },
+  },
+  {
+    id: 'tanque_area',
+    label: 'Tanque de Área',
+    desc: 'Musculoso + barba + león',
+    pos: 'ST',
+    heightCm: 192,
+    appearance: {
+      skin: '#ad7048', facePreset: 3, hairStyle: 7, hairColor: '#161311', hairGradient: '#161311',
+      hairFade: 0.6, hasHighlights: false, hairHighlight: '#e5e7eb', eyeColor: '#1e1612',
+      facialHair: 'full', browStyle: 'thick', faceDetail: 'band_nose', faceAccessory: 'none',
+      build: 'muscular', headband: 'black', sleeveStyle: 'thermal', wristAcc: 'pro_tape', wristColor: '#111827',
+      tattoo: 'lion_crown', tattooInk: '#111827', tattooZone: 'both_arms',
+      bootPrimary: '#dc2626', bootAccent: '#f8fafc', bootSole: 'chrome', sockStyle: 'taped', shirtFit: 'fitted', celebration: 1,
+    },
+  },
+  {
+    id: 'extremo_viral',
+    label: 'Extremo Viral',
+    desc: 'Trenzas + máscara + neón',
+    pos: 'RW',
+    heightCm: 180,
+    appearance: {
+      skin: '#855132', facePreset: 4, hairStyle: 6, hairColor: '#161311', hairGradient: '#d4a64e',
+      hairFade: 0.68, hasHighlights: true, hairHighlight: '#38bdf8', eyeColor: '#3b2416',
+      facialHair: 'goatee', browStyle: 'sharp', faceDetail: 'none', faceAccessory: 'visor_mask',
+      build: 'athletic', headband: 'white', sleeveStyle: 'short', wristAcc: 'right', wristColor: '#0ea5e9',
+      tattoo: 'wolf_geo', tattooInk: '#1e3a5f', tattooZone: 'arm_r',
+      bootPrimary: '#06b6d4', bootAccent: '#22c55e', bootSole: 'neon', sockStyle: 'high', shirtFit: 'fitted', celebration: 6,
+    },
+  },
+];
+
+export function randomizeCreatorDraft(draft) {
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const pos = pick(CAREER_POSITIONS);
+  const roleList = ROLE_STYLE_MAP[pos.id] || ['Equilibrado'];
+  const skin = pick(SKIN_TONES).id;
+  const hairColor = pick(HAIR_COLORS).id;
+  const tat = pick(TATTOO_OPTIONS.filter((t) => t.id !== 'custom')).id;
+  draft.pos = pos.id;
+  draft.roleStyle = pick(roleList);
+  draft.foot = pick(FOOT_OPTIONS).id;
+  draft.heightCm = 166 + Math.floor(Math.random() * 32);
+  draft.number = 1 + Math.floor(Math.random() * 98);
+  draft.appearance = {
+    ...draft.appearance,
+    skin,
+    facePreset: pick(FACE_PRESETS).id,
+    hairStyle: pick(HAIR_STYLES).id,
+    hairColor,
+    hairGradient: Math.random() < 0.55 ? pick(HAIR_COLORS).id : hairColor,
+    hairFade: Math.round((0.15 + Math.random() * 0.78) * 100) / 100,
+    hasHighlights: Math.random() < 0.42,
+    hairHighlight: pick(HIGHLIGHT_COLORS).id,
+    eyeColor: pick(EYE_COLORS).id,
+    facialHair: pick(FACIAL_HAIR_OPTIONS).id,
+    browStyle: pick(BROW_STYLES).id,
+    faceDetail: Math.random() < 0.55 ? 'none' : pick(FACE_DETAIL_OPTIONS).id,
+    faceAccessory: Math.random() < 0.7 ? 'none' : pick(FACE_ACC_OPTIONS).id,
+    build: pick(BUILD_OPTIONS).id,
+    headband: Math.random() < 0.65 ? 'none' : pick(HEADBAND_OPTIONS).id,
+    sleeveStyle: pick(SLEEVE_STYLES).id,
+    wristAcc: pick(WRIST_ACC_OPTIONS).id,
+    wristColor: pick(WRIST_COLORS).id,
+    tattoo: tat,
+    tattooInk: pick(TATTOO_INK_COLORS).id,
+    tattooZone: pick(TATTOO_ZONES).id,
+    bootPrimary: pick(BOOT_COLORS).id,
+    bootAccent: pick(BOOT_COLORS).id,
+    bootSole: pick(BOOT_SOLE_OPTIONS).id,
+    sockStyle: pick(SOCK_STYLES).id,
+    shirtFit: pick(SHIRT_FITS).id,
+    celebration: pick(CELEBRATION_OPTIONS).id,
+  };
+  return draft;
+}
 
 export const ROLE_STYLE_MAP = {
   ST: ['Cazagoles', 'Delantero de Área', 'Segundo Punta'],
@@ -184,10 +473,29 @@ export function defaultCreatorDraft(teamId = null) {
       hairColor: '#161311',
       hairGradient: '#3a2618',
       hairFade: 0.45,
+      hasHighlights: false,
+      hairHighlight: '#e2c275',
       eyeColor: '#3b2416',
-      tattoo: 'arm_l',
+      facialHair: 'stubble',
+      browStyle: 'natural',
+      faceDetail: 'none',
+      faceAccessory: 'none',
+      build: 'athletic',
+      headband: 'none',
+      sleeveStyle: 'short',
+      wristAcc: 'none',
+      wristColor: '#f8fafc',
+      tattoo: 'japanese',
+      tattooInk: '#111827',
+      tattooZone: 'arm_l',
+      customTattoo: '',
+      customHair: '',
       bootPrimary: '#06b6d4',
       bootAccent: '#f8fafc',
+      bootSole: 'chrome',
+      bootDesign: 'speed_stripes',
+      bootLaces: '#f8fafc',
+      customBoot: '',
       sockStyle: 'high',
       shirtFit: 'fitted',
       celebration: 1,
@@ -254,6 +562,7 @@ export function createPlayerProfile(draft) {
 /** Convierte el futbolista creado al formato de plantilla compatible con el motor 3D de partidos. */
 export function toMatchPlayerData(player) {
   const heightNorm = clamp((player.heightCm || 178) / 178, 0.9, 1.14);
+  const ap = player.appearance || {};
   return {
     id: 'career_pro_user',
     name: player.name,
@@ -264,18 +573,35 @@ export function toMatchPlayerData(player) {
     age: player.age || 19,
     foot: player.foot || 'right',
     height: heightNorm,
-    skin: player.appearance?.skin || '#cc9268',
-    hair: player.appearance?.hairColor || '#161311',
-    hairStyle: player.appearance?.hairStyle ?? 1,
-    hairGradient: player.appearance?.hairGradient || player.appearance?.hairColor || '#3a2618',
-    hairFade: player.appearance?.hairFade ?? 0.4,
-    eyeColor: player.appearance?.eyeColor || '#3b2416',
-    tattoo: player.appearance?.tattoo || 'none',
-    bootPrimary: player.appearance?.bootPrimary || '#06b6d4',
-    bootAccent: player.appearance?.bootAccent || '#f8fafc',
-    sockStyle: player.appearance?.sockStyle || 'high',
-    shirtFit: player.appearance?.shirtFit || 'fitted',
-    celebration: player.appearance?.celebration ?? 0,
+    skin: ap.skin || '#cc9268',
+    facePreset: ap.facePreset ?? 1,
+    hair: ap.hairColor || '#161311',
+    hairStyle: ap.hairStyle ?? 1,
+    hairGradient: ap.hairGradient || ap.hairColor || '#3a2618',
+    hairFade: ap.hairFade ?? 0.4,
+    hasHighlights: !!ap.hasHighlights,
+    hairHighlight: ap.hairHighlight || '#e2c275',
+    eyeColor: ap.eyeColor || '#3b2416',
+    facialHair: ap.facialHair || 'clean',
+    browStyle: ap.browStyle || 'natural',
+    faceDetail: ap.faceDetail || 'none',
+    faceAccessory: ap.faceAccessory || 'none',
+    build: ap.build || 'athletic',
+    headband: ap.headband || 'none',
+    sleeveStyle: ap.sleeveStyle || 'short',
+    wristAcc: ap.wristAcc || 'none',
+    wristColor: ap.wristColor || '#f8fafc',
+    tattoo: ap.tattoo || 'none',
+    tattooInk: ap.tattooInk || '#111827',
+    tattooZone: ap.tattooZone || 'arm_l',
+    bootPrimary: ap.bootPrimary || '#06b6d4',
+    bootAccent: ap.bootAccent || '#f8fafc',
+    bootSole: ap.bootSole || 'chrome',
+    bootDesign: ap.bootDesign || 'classic',
+    bootLaces: ap.bootLaces || '#f8fafc',
+    sockStyle: ap.sockStyle || 'high',
+    shirtFit: ap.shirtFit || 'fitted',
+    celebration: ap.celebration ?? 0,
     attrs: { ...player.attrs },
     isCareerPro: true,
   };

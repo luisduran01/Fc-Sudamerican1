@@ -5,6 +5,12 @@ import { clamp } from '../core/MathUtils.js';
 import { PITCH, STATE } from '../core/Config.js';
 import * as Act from './Actions.js';
 import { triggerNoTouchDribble, trySlideTackleCancel } from './FIFA16Gameplay.js';
+import {
+  computeMatchUpTarget,
+  triggerQuickStepBurst,
+  applySmartAssistPass,
+  getPrimaryPlayStyleLabel,
+} from './NextGenGameplay.js';
 
 const { HL } = PITCH;
 const CHARGE_TIME = 0.85;
@@ -21,6 +27,8 @@ export class UserControl {
     this.lastPerfect = false;
     this.lastShootTap = -99;
     this.lastPassTap = -99;
+    this.lastThroughTap = -99;
+    this.pendingThrough = null;
     this.lastLobTap = -99;
     this.lastSprintTap = -99;
     this.burstSprint = false;
@@ -222,6 +230,9 @@ export class UserControl {
         m.emit('tacticalCall', { side: this.side, team: this.team, kind: 'turbo' });
       } else {
         this.lastSprintTap = m.clock;
+        if (has && !ball.held && triggerQuickStepBurst(m, p, mv.x, mv.z, m.gameplayMode)) {
+          this.lastKind = getPrimaryPlayStyleLabel(p) === 'Quick Step+' ? 'QUICK STEP+' : 'ARRANQUE';
+        }
       }
     }
     if (!inp.down('sprint') || p.stamina <= 0.05 || this.idle || taking || st !== STATE.PLAYING) {
@@ -264,22 +275,24 @@ export class UserControl {
         this.lastKind = 'NO-TOUCH';
       }
     }
-    // --- Contención (jockey defensivo) ---
+    // --- Match-Up (eFootball 26) + Jockey defensivo (FC 26) ---
+    p._matchUpActive = false;
     if (!attacking && inp.down('shield')) {
       p.shielding = true;
-      if (ball.owner && ball.owner.team !== p.team) {
-        const c = ball.owner;
-        const gx = -HL * p.team.dir;
-        let gdx = gx - c.x, gdz = -c.z;
-        const gl = Math.hypot(gdx, gdz) || 1;
-        const tx = c.x + (gdx / gl) * 2.3 + c.vx * 0.2, tz = c.z + (gdz / gl) * 2.3 + c.vz * 0.2;
+      p._matchUpActive = true;
+      const mu = computeMatchUpTarget(ball, p, ball.owner && ball.owner.team !== p.team ? ball.owner : null, m.gameplayMode);
+      if (mu) {
         if (this.idle) {
-          const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-          if (d > 0.3) { it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 2, 0.3, 1); it.sprint = d > 6; }
-        } else it.speed = 0.8;
+          const dx = mu.x - p.x, dz = mu.z - p.z, d = Math.hypot(dx, dz);
+          if (d > 0.28) { it.mx = dx / d; it.mz = dz / d; it.speed = clamp(d / 1.9, 0.34, 1); it.sprint = mu.sprint; }
+        } else it.speed = 0.84;
+        it.face = mu.face;
+      } else {
+        it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
       }
-      it.face = Math.atan2(ball.z - p.z, ball.x - p.x);
-      if (!this.lastKind || this.lastKind === 'NO-TOUCH') this.lastKind = 'JOCKEY';
+      if (!this.lastKind || this.lastKind === 'NO-TOUCH' || this.lastKind === 'JOCKEY') {
+        this.lastKind = m.gameplayMode === 'fifa16' ? 'JOCKEY' : 'MATCH-UP';
+      }
     }
     // Presión del 2.º jugador: R1/RB en mando o Y/ALT en teclado
     m.ais[p.team.side].teammatePress = !attacking && (isPad ? padDown('feint') : inp.down('through'));
@@ -391,7 +404,9 @@ export class UserControl {
               finesse = inp.down('shield');
             }
           } else if (type === 'pass') {
-            dink = (m.clock - this.lastPassTap) < 0.28;
+            // El pase normal (X / Espacio) va SIEMPRE raso por el piso; nunca se levanta por tocar rápido.
+            dink = false;
+            this.pendingThrough = null;
             this.lastPassTap = m.clock;
             driven = isPad ? padDown('feint') : inp.down('shield');
             if (isPad && padDown('feint')) this.feintComboUsed = true;
@@ -406,6 +421,7 @@ export class UserControl {
             dink, drivenCross, oneTwo,
             aimX: mv.x, aimZ: mv.z,
           };
+          this.pendingThrough = null;
           break;
         }
       }
@@ -448,7 +464,8 @@ export class UserControl {
         this.lastKind = 'VASELINA';
       } else if (c.type === 'shoot') {
         const style = c.driven ? 'driven' : '';
-        this.lastKind = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
+        const baseLbl = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
+        this.lastKind = (pow >= 0.86 && m.gameplayMode !== 'fifa16') ? `STUNNING ${baseLbl}` : c.driven ? 'LOW DRIVEN+' : c.finesse ? 'FINESSE+' : baseLbl;
       } else if (c.type === 'powerShot') {
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(clamp(0.76 + pow * 0.24, 0.76, 1), false, 'power')];
       } else if (c.type === 'outsideShot') {
@@ -458,7 +475,7 @@ export class UserControl {
       } else if (c.type === 'roarShot') {
         this.lastKind = Act.SHOT_NAMES.roarCannon;
       } else if (c.type === 'pass') {
-        this.lastKind = (c.driven || pow > 0.68) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : c.dink ? 'PASE PICADO' : 'PASE';
+        this.lastKind = (pow >= 0.86 && m.gameplayMode !== 'fifa16') ? 'PASE POTENTE' : (c.driven || pow > 0.72) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : 'PASE RASO';
       }
       const btn = c.btn || c.type;
       if (inp.released(btn) || !inp.down(btn) || c.t > CHARGE_TIME + 0.2) {
@@ -480,14 +497,57 @@ export class UserControl {
         this.fire(p, c.type, power, c.finesse, style, perfect, extra);
       }
     }
+    if (this.pendingThrough) {
+      if (m.state !== STATE.PLAYING || m.ball.owner !== p || m.ball.held) {
+        this.pendingThrough = null;
+      } else {
+        this.pendingThrough.t -= dt;
+        if (mv.x || mv.z) {
+          this.pendingThrough.dirx = mv.x;
+          this.pendingThrough.dirz = mv.z;
+        }
+        if (this.pendingThrough.t <= 0) {
+          const pt = this.pendingThrough;
+          this.pendingThrough = null;
+          this.lastKind = pt.oneTwo ? 'PARED FILTRADO' : 'FILTRADO RASO';
+          this.fire(p, 'through', 0.48, false, '', false, {
+            oneTwo: pt.oneTwo,
+            lofted: false,
+            dirx: pt.dirx,
+            dirz: pt.dirz,
+          });
+        }
+      }
+    }
     if (inp.pressed('through')) {
-      const lofted = isPad ? padDown('switch') : inp.down('shield');
+      const modLoft = isPad ? padDown('switch') : inp.down('shield');
       const oneTwo = inp.down('oneTwo');
-      this.lastKind = lofted ? 'HUECO ALTO' : oneTwo ? 'PARED HUECO' : 'AL HUECO';
-      this.fire(p, 'through', 0.5, false, '', false, {
-        oneTwo,
-        lofted,
-      });
+      const isDoubleTap = (m.clock - this.lastThroughTap) < 0.34;
+      this.lastThroughTap = m.clock;
+      if (modLoft || isDoubleTap || this.pendingThrough) {
+        // Dos toques rápidos de △ (o L1+△): pase filtrado un poco levantado
+        const pt = this.pendingThrough;
+        this.pendingThrough = null;
+        this.lastKind = 'FILTRADO ELEVADO';
+        this.fire(p, 'through', 0.52, false, '', false, {
+          oneTwo: oneTwo || !!(pt && pt.oneTwo),
+          lofted: true,
+          dirx: (mv.x || mv.z) ? mv.x : (pt ? pt.dirx : 0),
+          dirz: (mv.x || mv.z) ? mv.z : (pt ? pt.dirz : 0),
+        });
+      } else if (m.ball.owner === p && !m.ball.held && !taking) {
+        // Breve ventana (0.17s) para detectar doble toque de △ antes de soltar el filtrado raso
+        this.pendingThrough = { t: 0.17, oneTwo, dirx: mv.x, dirz: mv.z };
+      } else {
+        // Si está recibiendo o en saque, encola/ejecuta al instante el filtrado raso
+        this.lastKind = oneTwo ? 'PARED FILTRADO' : 'FILTRADO RASO';
+        this.fire(p, 'through', 0.48, false, '', false, {
+          oneTwo,
+          lofted: false,
+          dirx: mv.x,
+          dirz: mv.z,
+        });
+      }
     }
     if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
     const ball = m.ball;
@@ -614,8 +674,13 @@ export class UserControl {
     }
     if (p.state !== 'free' && p.state !== 'hold') return;
     const sp = m.setPiece;
-    const dirx = (mv.x || mv.z) ? mv.x : (extra.dirx || 0);
-    const dirz = (mv.x || mv.z) ? mv.z : (extra.dirz || 0);
+    const rawDx = (mv.x || mv.z) ? mv.x : (extra.dirx || 0);
+    const rawDz = (mv.x || mv.z) ? mv.z : (extra.dirz || 0);
+    const sa = (type === 'pass' || type === 'through') && !sp
+      ? applySmartAssistPass(m, p, rawDx, rawDz, m.gameplayMode)
+      : { dirx: rawDx, dirz: rawDz };
+    const dirx = sa.dirx;
+    const dirz = sa.dirz;
     const o = {
       dirx, dirz, power, finesse, style, perfect,
       driven: !!extra.driven,

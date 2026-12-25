@@ -1114,10 +1114,11 @@ export class Figures {
     L.push(T, sk[0], sk[1], sk[2]);
 
     // Tatuaje en cuello opcional
+    const tatCol = look.tattooInk || [0.14, 0.16, 0.20];
     if (!lowDetail && (look.tattoo === 'neck' || look.tattoo === 'full_tribal')) {
       M.translate(T, SP, 0, 0.618 * h, 0.025 * h);
       M.scale(T, T, 0.072 * h * bw, 0.03 * h, 0.036 * h);
-      this.boxes.push(T, 0.14, 0.16, 0.20);
+      this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
     }
 
     M.translate(H, SP, 0, (0.72 + (hsHead - 1) * 0.095) * h, 0.014 * h);
@@ -1172,6 +1173,17 @@ export class Figures {
         }
       }
 
+      // Accesorios faciales 3D: máscara protectora o gafas deportivas
+      if (look.faceAccessory === 'visor_mask') {
+        M.translate(T, H, 0, 0.004 * h * hsHead, 0.104 * h * hsHead);
+        M.scale(T, T, 0.142 * h * hsHead, 0.042 * h * hsHead, 0.024 * h * hsHead);
+        this.boxes.push(T, 0.08, 0.09, 0.12);
+      } else if (look.faceAccessory === 'sports_glasses') {
+        M.translate(T, H, 0, 0.014 * h * hsHead, 0.106 * h * hsHead);
+        M.scale(T, T, 0.126 * h * hsHead, 0.022 * h * hsHead, 0.014 * h * hsHead);
+        this.boxes.push(T, 0.12, 0.58, 0.88);
+      }
+
       // Brillo de sudor progresivo en la frente
       if (sweat > 0.35) {
         const swA = Math.min(0.45, (sweat - 0.35) * 0.7);
@@ -1180,11 +1192,11 @@ export class Figures {
         S.push(T, Math.min(1, sk[0] + swA), Math.min(1, sk[1] + swA), Math.min(1, sk[2] + swA));
       }
 
-      // Vello facial diferenciado (full, stubble, goatee, mustache)
+      // Vello facial diferenciado (full, profiled, stubble, goatee, mustache)
       const fh = look.facialHair || (look.beard ? 'full' : 'clean');
-      if (fh === 'full') {
+      if (fh === 'full' || fh === 'profiled') {
         M.translate(T, H, 0, -0.058 * h * hsHead, 0.028 * h * hsHead);
-        M.scale(T, T, 0.082 * h * hsHead * fm.jawWidth, 0.062 * h * hsHead, 0.082 * h * hsHead);
+        M.scale(T, T, 0.082 * h * hsHead * fm.jawWidth * (fh === 'profiled' ? 0.94 : 1), 0.062 * h * hsHead * (fh === 'profiled' ? 0.78 : 1), 0.082 * h * hsHead);
         S.push(T, look.beardCol[0], look.beardCol[1], look.beardCol[2]);
       } else if (fh === 'stubble') {
         const stb = mixC(sk, look.beardCol, 0.52);
@@ -1202,7 +1214,7 @@ export class Figures {
       }
     }
 
-    // Cabello + degradado/fade lateral + mechas opcionales + cinta/vincha
+    // Cabello + estilos extendidos (5 tupé, 6 trenzas, 7 moño samurái, 8 undercut) + fade + mechas + cinta
     if (look.hairStyle < 4) {
       const hs = clamp(look.hairStyle, 0, 3);
       M.scale(T, H, 0.098 * h * hsHead, 0.122 * h * hsHead, 0.108 * h * hsHead);
@@ -1212,9 +1224,28 @@ export class Figures {
         M.scale(T, T, 0.188 * h * hsHead, 0.032 * h * hsHead, 0.194 * h * hsHead);
         this.boxes.push(T, look.hairFade[0], look.hairFade[1], look.hairFade[2]);
       }
+      if (!lowDetail && look.rawHairStyle === 5) {
+        // Tupé texturizado con volumen frontal
+        M.translate(T, H, 0, 0.118 * h * hsHead, 0.048 * h * hsHead);
+        M.rotateX(T, T, -0.22);
+        M.scale(T, T, 0.128 * h * hsHead, 0.048 * h * hsHead, 0.115 * h * hsHead);
+        this.boxes.push(T, look.hair[0], look.hair[1], look.hair[2]);
+      } else if (!lowDetail && look.rawHairStyle === 6) {
+        // Trenzas / rastitas posteriores
+        for (let bi = -2; bi <= 2; bi++) {
+          M.translate(T, H, bi * 0.034 * h * hsHead, -0.01 * h * hsHead, -0.108 * h * hsHead);
+          M.scale(T, T, 0.022 * h * hsHead, 0.145 * h * hsHead, 0.024 * h * hsHead);
+          this.boxes.push(T, look.hair[0], look.hair[1], look.hair[2]);
+        }
+      } else if (!lowDetail && look.rawHairStyle === 7) {
+        // Moño samurái en la coronilla posterior
+        M.translate(T, H, 0, 0.068 * h * hsHead, -0.125 * h * hsHead);
+        M.scale(T, T, 0.046 * h * hsHead, 0.046 * h * hsHead, 0.046 * h * hsHead);
+        S.push(T, look.hair[0], look.hair[1], look.hair[2]);
+      }
       if (!lowDetail && look.hasHighlights && look.hairHighlight) {
-        M.translate(T, H, 0.018 * h * hsHead, 0.096 * h * hsHead, 0.028 * h * hsHead);
-        M.scale(T, T, 0.048 * h * hsHead, 0.024 * h * hsHead, 0.096 * h * hsHead);
+        M.translate(T, H, 0.018 * h * hsHead, 0.098 * h * hsHead, 0.028 * h * hsHead);
+        M.scale(T, T, 0.052 * h * hsHead, 0.024 * h * hsHead, 0.102 * h * hsHead);
         this.boxes.push(T, look.hairHighlight[0], look.hairHighlight[1], look.hairHighlight[2]);
       }
     }
@@ -1260,7 +1291,7 @@ export class Figures {
       if (look.longSleeve) this.forearms.push(T, sl[0], sl[1], sl[2]);
       else this.forearms.push(T, sk[0], sk[1], sk[2]);
 
-      // Tatuajes de antebrazo opcionales
+      // Tatuajes de antebrazo opcionales con color de tinta personalizado
       const hasArmTat = !lowDetail && !look.longSleeve && (
         look.tattoo === 'full_tribal'
         || look.tattoo === 'both_arms'
@@ -1270,7 +1301,7 @@ export class Figures {
       if (hasArmTat) {
         M.translate(T, K, 0, -0.115 * h, 0);
         M.scale(T, T, 0.064 * h * bw, 0.095 * h, 0.062 * h * bw);
-        this.boxes.push(T, 0.16, 0.18, 0.22);
+        this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
       }
 
       if (!lowDetail && !look.gloves && look.wristMask && (side > 0 ? (look.wristMask & 1) : (look.wristMask & 2))) {

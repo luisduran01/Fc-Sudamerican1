@@ -47,6 +47,8 @@ export class Ball {
     this.passTarget = null;     // destinatario previsto
     this.shot = null;           // datos del tiro en curso
     this.offside = null;        // jugadores en fuera de juego en el momento del pase
+    this.lastPassOffsideClose = false; // jugada realmente al límite del fuera de juego
+    this.lastKickSetPiece = null;      // tipo de saque del último golpeo (PENALTY, CORNER, etc.)
     this.predTick = -1;
   }
 

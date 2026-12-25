@@ -32,6 +32,15 @@ import {
   buildFIFA16Report,
 } from './FIFA16Gameplay.js';
 import {
+  GAMEPLAY_MODES,
+  cycleGameplayMode,
+  stepQuickStepBurst,
+  evaluateNextGenFirstTouch,
+  computeOrientedFirstTouch,
+  ensureNextGenStats,
+  buildNextGenReport,
+} from './NextGenGameplay.js';
+import {
   resolvePlayerCollisionsArr,
   computeReceptionArr,
   solveFirstTouchProArr,
@@ -98,6 +107,8 @@ export class Match {
     this.freekickMode = this.startMode === 'freekick_challenge';
     this.gkChallengeMode = this.startMode === 'gk_challenge';
     this.ballStyle = o.ballStyle || 'clasico';
+    this.gameplayMode = GAMEPLAY_MODES[o.gameplayMode] ? o.gameplayMode : 'hybrid26';
+    this.smartAssist = o.smartAssist !== undefined ? !!o.smartAssist : true;
     this.challenge = o.challenge || null;
     this.mutators = { ...(o.mutators || {}) };
     this.rouletteMod = null;
@@ -370,16 +381,8 @@ export class Match {
     this.bus.on('cramp', () => this.addStoppage(0.9));
   }
 
-  bumpFire(p, points = 1) {
-    if (!p || p.isGK) return;
-    p._fireStreak = (p._fireStreak || 0) + points;
-    if (p._fireStreak >= 2 && p.onFire <= 0) {
-      p.onFire = 16;
-      if (!this.userTeam || p.team === this.userTeam) this.onFireCount++;
-      this.emit('onFire', { player: p, team: p.team });
-    } else if (p.onFire > 0) {
-      p.onFire = Math.min(20, p.onFire + 4);
-    }
+  bumpFire() {
+    // Partido normal realista: sin estados arcade "en racha" con superpoderes.
   }
 
   addStoppage(sec) {
@@ -641,6 +644,8 @@ export class Match {
     b.kickType = null;
     b.shot = null;
     b.offside = null;
+    b.lastPassOffsideClose = false;
+    b.lastKickSetPiece = null;
     b.vy = 0;
     b.inNet = 0;
     const ai = p.ai;
@@ -704,6 +709,11 @@ export class Match {
       if (p.state === 'jump' && b.y > 1.08 && !(isHumanCand && !hasManualHead)) continue;
       if (p.isGK && this.gks[p.team.side].inBox(p.x, p.z)) continue;
       let d = Math.hypot(b.x - (p.x + p.dirX * 0.3), b.z - (p.z + p.dirZ * 0.3));
+      const isIntendedReceiver = b.passTarget === p && b.y < 1.08 && kteam === p.team;
+      if (isIntendedReceiver && d < 1.28) {
+        // Suaviza el enganche del pase dirigido para que la recepción se sienta fluida y precisa
+        d *= 0.72;
+      }
       if (kteam && p.team !== kteam && bsp > 7) {
         const perp = Math.abs((p.x - b.x) * b.vz - (p.z - b.z) * b.vx) / bsp;
         if (perp > (fresh ? 0.42 : 0.62)) continue;
@@ -755,8 +765,10 @@ export class Match {
       _ftOut,
     );
     const f16Recv = evaluateFIFA16DrivenReception(p, b, press);
-    const diff = _ftOut[0] + f16Recv.diffAdd + rng.next() * 0.35 * (1.3 - p.a.control / 100);
+    const ngRecv = evaluateNextGenFirstTouch(p, b, press, this.gameplayMode);
+    const diff = _ftOut[0] + f16Recv.diffAdd + ngRecv.diffAdd + rng.next() * 0.35 * (1.3 - p.a.control / 100);
     if (f16Recv.heavy) ensureFIFA16Stats(this).heavyDrivenTouches++;
+    if (ngRecv.playStyle) ensureNextGenStats(this).playStyleTriggers++;
     const hasMove = !!(p.intent.mx || p.intent.mz);
     const isHuman = (this.user && p === this.controlled) || (this.remoteUser && p === this.remoteControlled);
     const receiveAngle = p.intent.face !== null ? p.intent.face
@@ -782,11 +794,15 @@ export class Match {
     const recvErr = evaluateHumanError(this, p, 'receive', press);
     const forceChest = isHuman && b.y > 1.1 && !enemyShot && !firstTouchKnock;
     if (forceChest || (diff < 1 && _rcOut[5] < 0.5)) {
-      // Control orientado (FIFA/PES): amortiguación pecho/muslo/empeine bajo presión, compostura y pie hábil
+      // Control orientado: amortiguación pecho/muslo/empeine en carrera hacia el espacio elegido
+      const oriented = computeOrientedFirstTouch(p, b, receiveAngle, this.gameplayMode);
       const settle = _ftOut[1] * ftProf.settleMul * (1 - ftComp.nervesPenalty * 0.14);
-      const touchAngle = firstTouchKnock ? receiveAngle : (ftProf.orientedAngle + recvErr.angleJitter);
-      const touchDistance = (firstTouchKnock ? Math.max(0.58, _rcOut[7]) : clamp(Math.max(_rcOut[7], ftProf.touchDistance) * (1 + ftComp.nervesPenalty * 0.18), 0.28 + (1 - settle) * 0.16, 1.08)) * f16Recv.touchDistMul;
-      const snap = firstTouchKnock ? 0.72 : (f16Recv.heavy ? 0.44 : 0.58);
+      const touchAngle = firstTouchKnock ? receiveAngle : (oriented.crisp && hasMove ? receiveAngle : (ftProf.orientedAngle + recvErr.angleJitter));
+      const baseDist = firstTouchKnock
+        ? Math.max(0.58, _rcOut[7])
+        : (passTarget ? Math.min(oriented.touchDist, Math.max(_rcOut[7], ftProf.touchDistance * 0.92)) : clamp(Math.max(_rcOut[7], ftProf.touchDistance) * (1 + ftComp.nervesPenalty * 0.18), 0.28 + (1 - settle) * 0.16, 1.08));
+      const touchDistance = baseDist * f16Recv.touchDistMul * ngRecv.touchDistMul;
+      const snap = firstTouchKnock ? 0.72 : (f16Recv.heavy ? 0.44 : (passTarget && oriented.crisp ? 0.68 : 0.58));
       b.x = lerp(b.x, p.x + Math.cos(touchAngle) * touchDistance, snap);
       b.z = lerp(b.z, p.z + Math.sin(touchAngle) * touchDistance, snap);
       if (firstTouchKnock) {
@@ -798,9 +814,14 @@ export class Match {
         b.vx = _rcOut[0];
         b.vz = _rcOut[2];
       } else {
-        p.turnToward(touchAngle, 18, 0.04, true);
-        b.vx = lerp(_rcOut[0], p.vx * settle, 0.45);
-        b.vz = lerp(_rcOut[2], p.vz * settle, 0.45);
+        p.turnToward(touchAngle, 20, 0.04, true);
+        if (passTarget && !enemyShot) {
+          b.vx = lerp(_rcOut[0], oriented.carryVx, oriented.cushionRatio);
+          b.vz = lerp(_rcOut[2], oriented.carryVz, oriented.cushionRatio);
+        } else {
+          b.vx = lerp(_rcOut[0], p.vx * settle, 0.45);
+          b.vz = lerp(_rcOut[2], p.vz * settle, 0.45);
+        }
         if (rel > 6.5 && !enemyShot) p.softTouchT = Math.max(0.22, _rcOut[4]);
       }
       b.vy = f16Recv.heavy ? Math.max(0, f16Recv.bounceVy) : 0;
@@ -847,6 +868,7 @@ export class Match {
     }
     if (b.passTarget && b.passTarget.team !== p.team) {
       ensureFIFA16Stats(this).interceptions++;
+      if (p.shielding || p._matchUpActive) ensureNextGenStats(this).matchUpBlocks++;
       b.passTarget = null;
     }
     this.emit('touch', { player: p, block: enemyShot, speed: rel });
@@ -1127,19 +1149,46 @@ export class Match {
     else if (last) { scorer = last; own = true; }
     else scorer = team.players[team.players.length - 1];
     const doubleValue = !own && this.arcadeMode === 'longshot2' && isOutside;
-    const closeGoalCall = !own && (distM < 12 || (bShot && bShot.kind === 'volley') || (last && last.u > 32));
-    const goalVar = evaluateVARReview(this, 'goal', { own, closeCall: closeGoalCall, teamSide: team.side });
+    const isPenGoal = !!(bShot?.isPen || b.lastKickSetPiece === 'PENALTY');
+    const spOrigin = bShot?.fromSetPiece || b.lastKickSetPiece;
+    const isDirectSetPieceGoal = !!(
+      isPenGoal
+      || bShot?.isFK
+      || spOrigin === 'PENALTY'
+      || spOrigin === 'CORNER'
+      || spOrigin === 'FREE_KICK'
+      || spOrigin === 'THROW_IN'
+      || spOrigin === 'GOAL_KICK'
+      || spOrigin === 'KICKOFF'
+    );
+    const hasOffsideCandidate = !own && !isDirectSetPieceGoal && !!(b.lastPassOffsideClose || b.offside);
+    const goalVar = hasOffsideCandidate
+      ? evaluateVARReview(this, 'goal', {
+          own,
+          isPenalty: isPenGoal,
+          isSetPieceDirect: isDirectSetPieceGoal,
+          hasOffsideCandidate,
+          closeCall: hasOffsideCandidate,
+          teamSide: team.side,
+        })
+      : null;
     if (goalVar && goalVar.overturned) {
-      // Gol anulado por el VAR: se revierte marcador y se reanuda con saque de puerta/libre
+      // Gol anulado por el VAR solo cuando existió realmente una jugada al límite de fuera de juego
       const defendTeam = team.opponent;
       this.advantage = null;
       this.chanceFlag = null;
+      b.offside = null;
+      b.lastPassOffsideClose = false;
+      b.lastKickSetPiece = null;
       this.referee.signal(GESTURE.flag, 1.8);
-      this.deadBall(STATE.OFFSIDE, 2.2, { type: 'FREE_KICK', team: defendTeam, x: clamp(b.x * 0.85, -HL + 8, HL - 8), z: clamp(b.z, -HW + 4, HW - 4) });
+      this.deadBall(STATE.OFFSIDE, 2.2, { type: 'FREE_KICK', team: defendTeam, x: clamp(b.x * 0.85, -HL + 8, HL - 8), z: clamp(b.z, -HW + 4, HW - 4), indirect: true });
       this.emit('whistle', { kind: 'long' });
       this.emit('offside', { player: scorer, playerShort: scorer?.data?.short || '', team: team, x: b.x, z: b.z, varCall: true });
       return;
     }
+    b.offside = null;
+    b.lastPassOffsideClose = false;
+    b.lastKickSetPiece = null;
     team.score += doubleValue ? 2 : 1;
     if (this.training) this.training.goals++;
     const topBins = !own && Math.abs(b.z) >= PITCH.GOAL_HW - 0.88 && b.y >= PITCH.GOAL_H - 0.88;
@@ -1149,10 +1198,10 @@ export class Match {
     if (topBins && (!this.userTeam || team === this.userTeam)) this.topBinsCount++;
     const goldEventBonus = !!(this.liveEvent && this.liveEvent.kind === 'gold_goal' && (!this.userTeam || team === this.userTeam));
     const info = {
-      team, scorer, own, minute: this.minute() + 1,
+      team, scorer, own, isPen: isPenGoal, minute: this.minute() + 1,
       score: [this.teams[0].score, this.teams[1].score],
       outsideBox: isOutside, distM, doubleValue, topBins, superNova, spectacular,
-      speedKmh, kind: bShot?.kind || 'goal', goldEventBonus, varConfirmed: !!(goalVar && !goalVar.overturned),
+      speedKmh, kind: isPenGoal ? 'penalty' : (bShot?.kind || 'goal'), goldEventBonus, varConfirmed: !!(goalVar && !goalVar.overturned),
     };
     this.goalInfo = info;
     this.scorers.push(info);
@@ -1184,6 +1233,9 @@ export class Match {
     this.emit('whistle', { kind: 'goal' });
     if (this.ball.shot && this.ball.shot.chip) {
       ensureFIFA16Stats(this).chipGoals++;
+    }
+    if (this.ball.shot && this.ball.shot.stunning) {
+      ensureNextGenStats(this).stunningGoals++;
     }
     this.emit('goal', info);
     if (topBins) this.emit('topBins', { team, scorer, speedKmh });
@@ -1353,6 +1405,7 @@ export class Match {
   endHalf() {
     const b = this.ball;
     b.owner = null; b.held = false; b.passTarget = null; b.offside = null;
+    b.lastPassOffsideClose = false; b.lastKickSetPiece = null;
     this.setPiece = null;
     this.advantage = null;
     for (const p of this.active) { p.fixed = false; p.stop(); p.queued = null; if (p.state !== 'free') p.setState('free'); }
@@ -1924,29 +1977,12 @@ export class Match {
   // -------------------------------------------------------------------------
   // Habilidad Modo Leyenda, Ruleta Fiesta, Eventos Vivos y Aliento DT
   // -------------------------------------------------------------------------
-  addUltimateCharge(side, amount) {
-    if (side !== 0 && side !== 1) return;
-    if (this.ultimateActive[side] > 0) return;
-    const prev = this.ultimateMeter[side] || 0;
-    const next = clamp(prev + amount, 0, 100);
-    this.ultimateMeter[side] = next;
-    if (prev < 100 && next >= 100) {
-      this.emit('ultimateReady', { side, team: this.teams[side] });
-    }
+  addUltimateCharge() {
+    // Partido normal: sin medidor de superpoder Leyenda.
   }
 
-  activateUltimate(side) {
-    if (side !== 0 && side !== 1) return false;
-    if ((this.ultimateMeter[side] || 0) < 100 || (this.ultimateActive[side] || 0) > 0) return false;
-    this.ultimateMeter[side] = 0;
-    this.ultimateActive[side] = 9.0;
-    const team = this.teams[side];
-    for (const p of team.players) {
-      if (!p.sentOff) p.stamina = Math.min(1, p.stamina + 0.35);
-    }
-    this.shiftMomentum(side, 0.25);
-    this.emit('ultimate', { side, team });
-    return true;
+  activateUltimate() {
+    return false;
   }
 
   coachBoost(side, kind = 'cheer') {
@@ -1987,126 +2023,33 @@ export class Match {
   }
 
   triggerLiveEvent() {
-    const events = [
-      { kind: 'wind', label: '🌬️ RÁFAGA DE VIENTO EXTREMO', duration: 12 },
-      { kind: 'gold_goal', label: '🪙 MINUTO DE ORO: ¡EL PRÓXIMO GOL DA +200 CR!', duration: 15 },
-      { kind: 'orb_rain', label: '☄️ LLUVIA DE ORBES PODEROSOS EN CANCHA', duration: 14 },
-      { kind: 'hyper_turbo', label: '⚡ TURBO TOTAL PARA AMBOS EQUIPOS', duration: 11 },
-    ];
-    const ev = events[this.rng.int(0, events.length - 1)];
-    this.liveEvent = { ...ev, t: ev.duration };
-    this.liveEventCd = 28 + this.rng.next() * 10;
-    if (ev.kind === 'orb_rain') {
-      const kinds = ['turbo', 'cannon', 'magnet', 'shield'];
-      for (let i = 0; i < 3; i++) {
-        const orb = {
-          id: this._puSeq++,
-          kind: kinds[this.rng.int(0, kinds.length - 1)],
-          x: (this.rng.next() - 0.5) * 56,
-          z: (this.rng.next() - 0.5) * 34,
-          r: 1.35,
-          life: 16,
-        };
-        this.powerups.push(orb);
-        this.emit('powerupSpawn', orb);
-      }
-    }
-    this.emit('liveEvent', ev);
+    // Partido normal realista: sin lluvia de orbes ni eventos arcade aleatorios.
+    this.liveEvent = null;
   }
 
   updateModeEffects(dt) {
     for (let s = 0; s < 2; s++) {
-      if (this.ultimateActive[s] > 0) this.ultimateActive[s] = Math.max(0, this.ultimateActive[s] - dt);
+      this.ultimateActive[s] = 0;
+      this.ultimateMeter[s] = 0;
       if (this.coachCd[s] > 0) this.coachCd[s] = Math.max(0, this.coachCd[s] - dt);
     }
-    if (this.state === STATE.PLAYING && !this.training && !this.targetMode && !this.freekickMode && !this.gkChallengeMode) {
-      if (this.arcadeMode === 'roulette') {
-        this.rouletteT -= dt;
-        if (this.rouletteT <= 0) this.spinRoulette();
-      } else {
-        if (this.liveEvent) {
-          this.liveEvent.t -= dt;
-          if (this.liveEvent.t <= 0) this.liveEvent = null;
-        } else {
-          this.liveEventCd -= dt;
-          if (this.liveEventCd <= 0) this.triggerLiveEvent();
-        }
-      }
-    }
-    this.isBigHead = !!this.mutators.bigHead || this.rouletteMod === 'bigHead';
-    this.isLowGrav = this.arcadeMode === 'lowgrav' || !!this.mutators.lowGrav || this.rouletteMod === 'lowGrav';
-    this.isGiantBall = this.arcadeMode === 'giantball' || !!this.mutators.giantBall || this.rouletteMod === 'giantBall';
-    this.isWindChaos = !!this.mutators.windChaos || this.rouletteMod === 'windChaos' || (this.liveEvent?.kind === 'wind');
-    this.isGoldenHour = !!this.mutators.goldenHour || (this.liveEvent?.kind === 'gold_goal');
-    this.ball.gravityScale = this.isLowGrav ? 0.46 : 1;
-    this.ball.radiusScale = this.isGiantBall ? 2.2 : 1;
+    this.liveEvent = null;
+    this.rouletteMod = null;
+    this.isBigHead = false;
+    this.isLowGrav = false;
+    this.isGiantBall = false;
+    this.isWindChaos = false;
+    this.isGoldenHour = false;
+    this.ball.gravityScale = 1;
+    this.ball.radiusScale = 1;
   }
 
-  updatePowerups(dt) {
-    const canSpawnChaos = this.arcadeMode === 'chaos' && !this.training && !this.targetMode && !this.freekickMode && !this.gkChallengeMode;
-    if (!canSpawnChaos && !this.powerups.length) {
-      // Sigue manteniendo escudos/imanes si quedan activos en jugadores
-      for (const p of this.active) {
-        if (p.sentOff || p.isGK || !p.powerup) continue;
-        if (p.powerup.kind === 'shield') p.balance = Math.max(p.balance || 1, 1);
-        if (p.powerup.kind === 'magnet' && !this.ball.owner && this.clock - this.ball.kickTime > 0.35) {
-          const dx = p.x - this.ball.x, dz = p.z - this.ball.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.5 && dist < 7.5) {
-            const pull = (1 - dist / 7.5) * 18 * dt;
-            this.ball.vx += (dx / dist) * pull;
-            this.ball.vz += (dz / dist) * pull;
-          }
-        }
-      }
-      return;
-    }
-    const kinds = ['turbo', 'cannon', 'magnet', 'shield'];
-    for (let i = this.powerups.length - 1; i >= 0; i--) {
-      this.powerups[i].life -= dt;
-      if (this.powerups[i].life <= 0) this.powerups.splice(i, 1);
-    }
-    if (canSpawnChaos) {
-      this.powerupCd -= dt;
-      if (this.powerupCd <= 0 && this.powerups.length < 2) {
-        this.powerupCd = 7.5 + this.rng.next() * 4.5;
-        const orb = {
-          id: this._puSeq++,
-          kind: kinds[this.rng.int(0, kinds.length - 1)],
-          x: (this.rng.next() - 0.5) * 64,
-          z: (this.rng.next() - 0.5) * 40,
-          r: 1.3,
-          life: 18,
-        };
-        this.powerups.push(orb);
-        this.emit('powerupSpawn', orb);
-      }
-    }
-    // Recogida de orbes y efectos pasivos (Imán / Escudo)
+  updatePowerups() {
+    // Partido normal realista: sin orbes ni poderes sobre el césped.
+    if (this.powerups.length) this.powerups.length = 0;
     for (const p of this.active) {
-      if (p.sentOff || p.isGK) continue;
-      if (p.powerup && p.powerup.kind === 'shield') {
-        p.balance = Math.max(p.balance || 1, 1);
-      }
-      if (p.powerup && p.powerup.kind === 'magnet' && !this.ball.owner && this.clock - this.ball.kickTime > 0.35) {
-        const dx = p.x - this.ball.x, dz = p.z - this.ball.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.5 && dist < 7.5) {
-          const pull = (1 - dist / 7.5) * 18 * dt;
-          this.ball.vx += (dx / dist) * pull;
-          this.ball.vz += (dz / dist) * pull;
-        }
-      }
-      for (let i = this.powerups.length - 1; i >= 0; i--) {
-        const orb = this.powerups[i];
-        if (Math.hypot(p.x - orb.x, p.z - orb.z) <= orb.r + 0.45) {
-          p.powerup = { kind: orb.kind, t: 10 };
-          if (orb.kind === 'turbo') p.stamina = Math.min(1, p.stamina + 0.35);
-          this.powerups.splice(i, 1);
-          this.emit('powerupPickup', { player: p, kind: orb.kind, team: p.team });
-          break;
-        }
-      }
+      if (p.powerup) p.powerup = null;
+      if (p.onFire) p.onFire = 0;
     }
   }
 
@@ -2589,6 +2532,9 @@ export class Match {
       if (p._noTouchT > 0 || p._noTouchCd > 0 || p._noTouchBurstT > 0) {
         stepNoTouchDribble(this, p, dt);
       }
+      if (p._quickStepT > 0 || p._quickStepCd > 0) {
+        stepQuickStepBurst(p, dt);
+      }
       if (playing && !this.training) {
         const altDrain = (this.isHighAltitude && p.team.side === 1) ? 1.18 : 1;
         p.fatigue = Math.min(1, p.fatigue + fk * altDrain * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
@@ -2701,6 +2647,21 @@ export class Match {
     return buildFIFA16Report(this);
   }
 
+  setGameplayMode(mode) {
+    this.gameplayMode = GAMEPLAY_MODES[mode] ? mode : cycleGameplayMode(this.gameplayMode);
+    this.emit('tacticalCall', { kind: 'gameplayMode', mode: this.gameplayMode, label: GAMEPLAY_MODES[this.gameplayMode].label });
+    return this.gameplayMode;
+  }
+
+  toggleSmartAssist() {
+    this.smartAssist = !this.smartAssist;
+    return this.smartAssist;
+  }
+
+  getNextGenReport() {
+    return buildNextGenReport(this);
+  }
+
   updateSetPiece(dt) {
     const sp = this.setPiece, b = this.ball;
     sp.t += dt;
@@ -2729,8 +2690,8 @@ export class Match {
       }
     }
     const userTakes = (this.userTeam === sp.team && this.user) || (this.remoteTeam === sp.team && this.remoteUser);
-    const limit = userTakes ? (sp.type === 'PENALTY' ? 15 : 12) : sp.delay;
-    if (sp.t >= limit && sp.taker.state === 'free' && (!sp.tried || sp.t - sp.tried > 1.5)) {
+    const limit = userTakes ? (sp.type === 'PENALTY' ? 12 : 9) : sp.delay;
+    if (sp.t >= limit && sp.taker.state === 'free' && (!sp.tried || sp.t - sp.tried > 0.45)) {
       sp.tried = sp.t;
       this.rules.aiTake(sp);
     }

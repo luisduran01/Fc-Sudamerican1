@@ -382,14 +382,17 @@ export function evaluateVARReview(match, kind, context = {}) {
   if (rs.varChecks.length >= 4) return null;
 
   let triggerChance = 0;
-  if (kind === 'goal') triggerChance = context.own ? 0.22 : (context.closeCall ? 0.58 : 0.24);
-  else if (kind === 'penalty') triggerChance = 0.44;
-  else if (kind === 'red') triggerChance = 0.52;
+  if (kind === 'goal') {
+    // Nunca revisar por fuera de juego penaltis, goles en propia, tiros libres/córners directos ni jugadas limpias.
+    if (context.isPenalty || context.isSetPieceDirect || context.own || !context.hasOffsideCandidate) return null;
+    triggerChance = context.closeCall ? 0.42 : 0.0;
+  } else if (kind === 'penalty') triggerChance = 0.28;
+  else if (kind === 'red') triggerChance = 0.42;
   else return null;
 
-  if (!match.rng.chance(triggerChance)) return null;
+  if (triggerChance <= 0 || !match.rng.chance(triggerChance)) return null;
 
-  const overturnChance = kind === 'goal' ? (context.closeCall ? 0.26 : 0.08) : kind === 'penalty' ? 0.18 : 0.22;
+  const overturnChance = kind === 'goal' ? 0.18 : kind === 'penalty' ? 0.14 : 0.20;
   const overturned = match.rng.chance(overturnChance);
   const min = match.minute ? match.minute() : 0;
 
@@ -400,7 +403,7 @@ export function evaluateVARReview(match, kind, context = {}) {
     note = overturned ? 'Fuera de juego milimétrico detectado' : 'Posición habilitada en la línea';
   } else if (kind === 'penalty') {
     verdict = overturned ? 'SIN PENALTI' : 'PENALTI CONFIRMADO';
-    note = overturned ? 'Contacto insuficiente dentro del área' : 'Infracción confirmada sobre el atacante';
+    note = overturned ? 'Falta fuera del área · tiro libre' : 'Infracción confirmada sobre el atacante';
   } else {
     verdict = overturned ? 'SOLO AMARILLA' : 'ROJA CONFIRMADA';
     note = overturned ? 'No se aprecia fuerza excesiva' : 'Expulsión ratificada desde cabina';

@@ -29,15 +29,15 @@ export class HUD {
     this.root = root;
     root.innerHTML = `
       <div class="sb">
-        <div class="sb-brand">${SCOREBOARD_CREST_SVG}<span>FC</span></div>
-        <div class="sb-team h"><img class="sb-crest" alt=""><span class="sb-name"></span></div>
-        <div class="sb-score"><b class="sb-h">0</b><i>:</i><b class="sb-a">0</b></div>
-        <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""></div>
+        <div class="sb-brand">${SCOREBOARD_CREST_SVG}<span>EN VIVO</span></div>
+        <div class="sb-team h"><i class="sb-accent"></i><img class="sb-crest" alt=""><span class="sb-name"></span></div>
+        <div class="sb-score"><b class="sb-h">0</b><i>-</i><b class="sb-a">0</b></div>
+        <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""><i class="sb-accent"></i></div>
         <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-added" hidden></em><em class="sb-half">1ª</em></div>
       </div>
-      <div class="epic-badge" hidden>⚡ TIEMPO ÉPICO · TENSIÓN MÁXIMA</div>
+      <div class="epic-badge" hidden></div>
       <div class="event-pill" hidden></div>
-      <div class="slowmo-pill" hidden>🎬 GOL DE MUSEO · CÁMARA LENTA</div>
+      <div class="slowmo-pill" hidden></div>
       <div class="mom-bar" hidden><span class="mom-h"></span><i class="mom-fill"></i><span class="mom-a"></span></div>
       <div class="net-pill" hidden><i></i><span>ONLINE</span></div>
       <div class="tac-pill" hidden></div>
@@ -54,7 +54,11 @@ export class HUD {
         <button type="button" class="dt-cheer" data-coach="cheer">📣 M: ALENTAR</button>
         <button type="button" class="dt-press" data-coach="press">⚡ PRESIÓN</button>
       </div>
-      <button type="button" class="f16-trainer" data-f16-trainer hidden>ENTRENADOR 16: ON</button>
+      <div class="ng-bar" hidden>
+        <button type="button" class="ng-mode" data-ng-mode hidden></button>
+        <button type="button" class="ng-sa" data-ng-sa hidden></button>
+        <button type="button" class="f16-trainer" data-f16-trainer hidden></button>
+      </div>
       <div class="ticker" hidden><b>🎙️ EN VIVO</b><span></span></div>
       <div class="so-track" hidden>
         <div class="so-head"><b>${HUD_BROADCAST_SVGS.shootout}TANDA DE PENALTIS</b><span class="so-who"></span></div>
@@ -137,6 +141,7 @@ export class HUD {
       varPill: q('.var-pill'), altPill: q('.alt-pill'), lockPill: q('.lock-pill'), fpsPill: q('.fps-pill'),
       ultPill: q('.ult-pill'), ultBar: q('.ult-bar'), ultTxt: q('.ult-txt'),
       dtBar: q('.dt-bar'), dtCheer: q('.dt-cheer'), dtPress: q('.dt-press'),
+      ngBar: q('.ng-bar'), ngMode: q('.ng-mode'), ngSa: q('.ng-sa'),
       f16Trainer: q('.f16-trainer'),
       ticker: q('.ticker'), tickerTxt: q('.ticker span'),
       soTrack: q('.so-track'), soWho: q('.so-who'),
@@ -197,6 +202,19 @@ export class HUD {
       const coach = e.target.closest('[data-coach]');
       if (coach && this._handlers.onCoach) {
         this._handlers.onCoach(coach.dataset.coach);
+        return;
+      }
+      const ngm = e.target.closest('[data-ng-mode]');
+      if (ngm && this._lastMatch && this._lastMatch.setGameplayMode) {
+        this._lastMatch.setGameplayMode();
+        this.last.ngMode = '';
+        this.last.f16Txt = '';
+        return;
+      }
+      const ngsa = e.target.closest('[data-ng-sa]');
+      if (ngsa && this._lastMatch && this._lastMatch.toggleSmartAssist) {
+        this._lastMatch.toggleSmartAssist();
+        this.last.ngSa = '';
         return;
       }
       const f16 = e.target.closest('[data-f16-trainer]');
@@ -291,7 +309,7 @@ export class HUD {
     e.comboPill.hidden = true; e.puPill.hidden = true;
     e.targetPill.hidden = true; e.ticker.hidden = true;
     e.varPill.hidden = true; e.altPill.hidden = true; e.lockPill.hidden = true;
-    if (e.f16Trainer) e.f16Trainer.hidden = true;
+    if (e.ngBar) e.ngBar.hidden = true;
     if (m.isHighAltitude && m.altitudeM) {
       e.altPill.textContent = `⛰️ ${m.altitudeM.toLocaleString('es-ES')}m · ALTITUD`;
     }
@@ -419,21 +437,10 @@ export class HUD {
       e.tacPill.hidden = true;
     }
 
-    // Tiempo Épico
-    const isEpic = !!m.epicTime && !inReplay && m.state !== 'FULL_TIME';
-    if (L.epic !== isEpic) {
-      L.epic = isEpic;
-      e.sb.classList.toggle('epic', isEpic);
-      e.epicBadge.hidden = !isEpic;
-    }
-
-    // Combo Jogo Bonito
-    const comboOn = !inReplay && m.state === 'PLAYING' && m.combo && m.combo.count >= 3 && m.clock <= m.combo.expiresAt;
-    if (e.comboPill.hidden === comboOn) e.comboPill.hidden = !comboOn;
-    if (comboOn) {
-      const cTxt = `✨ JOGO BONITO ×${m.combo.count}`;
-      if (L.combo !== cTxt) { L.combo = cTxt; e.comboPill.textContent = cTxt; }
-    }
+    // Partido normal realista: sin insignia de Tiempo Épico ni combo arcade
+    if (!e.epicBadge.hidden) e.epicBadge.hidden = true;
+    e.sb.classList.remove('epic');
+    if (!e.comboPill.hidden) e.comboPill.hidden = true;
 
     // Barra de impulso (momentum)
     const showMom = !inReplay && !m.targetMode && (m.state === 'PLAYING' || m.state === 'GOAL');
@@ -535,25 +542,10 @@ export class HUD {
         if (mutTags.length) evTxt = mutTags.join(' · ');
       }
     }
-    if (e.eventPill.hidden === !!evTxt) e.eventPill.hidden = !evTxt;
-    if (evTxt && L.evTxt !== evTxt) { L.evTxt = evTxt; e.eventPill.textContent = evTxt; }
-
-    // Modo Leyenda + Banquillo DT
+    if (!e.eventPill.hidden) e.eventPill.hidden = true;
+    if (!e.ultPill.hidden) e.ultPill.hidden = true;
     const uSide = m.userTeam ? m.userTeam.side : 0;
     const isSpecialChallenge = !!(m.targetMode || m.freekickMode || m.gkChallengeMode);
-    const showUlt = !inReplay && !onlineRole && !isSpecialChallenge && !m.training
-      && (m.state === 'PLAYING' || m.state === 'FREE_KICK' || m.state === 'CORNER');
-    if (e.ultPill.hidden === showUlt) e.ultPill.hidden = !showUlt;
-    if (showUlt) {
-      const actT = m.ultimateActive ? (m.ultimateActive[uSide] || 0) : 0;
-      const meter = m.ultimateMeter ? (m.ultimateMeter[uSide] || 0) : 0;
-      const pct = actT > 0 ? Math.round((actT / 9) * 100) : Math.round(meter);
-      const uCls = actT > 0 ? 'ult-pill active' : meter >= 100 ? 'ult-pill ready' : 'ult-pill';
-      const uTxt = actT > 0 ? `⚡ LEYENDA ACTIVA · ${Math.ceil(actT)}s` : meter >= 100 ? '⚡ ¡ACTIVA LEYENDA! (6)' : `⚡ LEYENDA ${pct}%`;
-      if (L.uCls !== uCls) { L.uCls = uCls; e.ultPill.className = uCls; }
-      if (L.uPct !== pct) { L.uPct = pct; e.ultBar.style.width = `${pct}%`; }
-      if (L.uTxt !== uTxt) { L.uTxt = uTxt; e.ultTxt.textContent = uTxt; }
-    }
 
     const showDt = !inReplay && !onlineRole && !isSpecialChallenge && !m.training && m.state === 'PLAYING';
     if (e.dtBar.hidden === showDt) e.dtBar.hidden = !showDt;
@@ -575,29 +567,21 @@ export class HUD {
     if (showMe) {
       const prefix = isLocal2P ? 'J1 · ' : onlineRole === 'guest' ? 'VISITANTE · ' : onlineRole === 'host' ? 'LOCAL · ' : '';
       const crampTxt = mainPlayer.crampT > 0 ? ' · CALAMBRE' : '';
-      const fireTxt = mainPlayer.onFire > 0 ? ' · 🔥 EN RACHA' : '';
-      e.me.classList.toggle('on-fire', mainPlayer.onFire > 0);
-      if (L.p !== mainPlayer || L.prefix !== prefix || L.cramp !== crampTxt || L.fire !== fireTxt) {
+      e.me.classList.remove('on-fire');
+      if (L.p !== mainPlayer || L.prefix !== prefix || L.cramp !== crampTxt) {
         L.p = mainPlayer;
         L.prefix = prefix;
         L.cramp = crampTxt;
-        L.fire = fireTxt;
         e.meNum.textContent = mainPlayer.data.number;
         e.meName.textContent = mainPlayer.data.name;
-        e.mePos.textContent = `${prefix}${POS_LABEL[mainPlayer.role] || mainPlayer.role} · ${mainPlayer.data.ovr}${crampTxt}${fireTxt}`;
+        e.mePos.textContent = `${prefix}${POS_LABEL[mainPlayer.role] || mainPlayer.role} · ${mainPlayer.data.ovr}${crampTxt}`;
       }
       const st = Math.round(mainPlayer.stamina * 100);
       if (L.st !== st) { L.st = st; e.meSt.style.width = st + '%'; e.meSt.className = st < 25 ? 'low' : ''; }
     }
 
-    // Power-up activo del jugador principal
-    const pu = !inReplay && mainPlayer && mainPlayer.powerup && mainPlayer.powerup.t > 0 ? mainPlayer.powerup : null;
-    if (e.puPill.hidden === !!pu) e.puPill.hidden = !pu;
-    if (pu) {
-      const puMap = { turbo: '⚡ TURBO', cannon: '💥 CAÑÓN', magnet: '🧲 IMÁN', shield: '🛡️ ESCUDO' };
-      const puTxt = `${puMap[pu.kind] || pu.kind} · ${Math.ceil(pu.t)}s`;
-      if (L.pu !== puTxt) { L.pu = puTxt; e.puPill.textContent = puTxt; e.puPill.className = 'pu-pill ' + pu.kind; }
-    }
+    // Sin orbes ni poderes en partido normal
+    if (!e.puPill.hidden) e.puPill.hidden = true;
 
     // Altitud Andina y Modo Capitán (Fijar Jugador)
     const showAlt = !!m.isHighAltitude && !inReplay && m.state !== 'INTRO';
@@ -690,28 +674,9 @@ export class HUD {
     }
     if (L.help !== help) { L.help = help; e.help.textContent = help || ''; e.help.hidden = !help; }
 
-    // Entrenador FIFA 16 (opcional y clicable)
-    const showF16 = !inReplay && !isSpecialChallenge && m.state === 'PLAYING' && !!mainPlayer;
-    if (e.f16Trainer) {
-      if (e.f16Trainer.hidden === showF16) e.f16Trainer.hidden = !showF16;
-      if (showF16) {
-        let f16Txt = 'ENTRENADOR 16: OFF';
-        if (this.showTrainer) {
-          const hasBall = m.ball.owner === mainPlayer;
-          const isSlide = mainPlayer.state === 'slide' || (mainPlayer.state === 'down' && mainPlayer.aux === 1);
-          const oppGk = mainPlayer.team && mainPlayer.team.opponent ? mainPlayer.team.opponent.gk : null;
-          const gkDist = oppGk ? Math.hypot(oppGk.x - mainPlayer.team.dir * HL, oppGk.z) : 0;
-          if (isSlide) f16Txt = 'SHIFT / C · CANCELAR BARRIDA';
-          else if (hasBall && mainPlayer._noTouchT > 0) f16Txt = 'NO-TOUCH · SHIFT PARA SALIR';
-          else if (hasBall && gkDist >= 7 && Math.hypot(mainPlayer.team.dir * HL - mainPlayer.x, mainPlayer.z) < 28) f16Txt = 'F · VASELINA SOBRE EL PORTERO';
-          else if (hasBall && Math.hypot(mainPlayer.team.dir * HL - mainPlayer.x, mainPlayer.z) < 21) f16Txt = 'C+E · FINESSE · E×2 RASO TENSO';
-          else if (hasBall) f16Txt = 'Q · NO-TOUCH · C+ESP PASE TENSO';
-          else f16Txt = 'C · JOCKEY · INTERCEPTA LA LÍNEA';
-        }
-        e.f16Trainer.classList.toggle('off', !this.showTrainer);
-        if (L.f16Txt !== f16Txt) { L.f16Txt = f16Txt; e.f16Trainer.textContent = f16Txt; }
-      }
-    }
+    this._lastMatch = m;
+    // La jugabilidad moderna corre integrada de forma transparente sin letreros de otros juegos
+    if (e.ngBar && !e.ngBar.hidden) e.ngBar.hidden = true;
 
     // Controles táctiles
     const showTouch = !!extraState.touchOn && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';

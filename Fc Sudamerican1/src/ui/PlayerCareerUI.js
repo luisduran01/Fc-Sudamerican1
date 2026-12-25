@@ -6,9 +6,13 @@ import { TEAMS, getTeam, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
 import { crestURL } from '../render/Crests.js';
 import {
   PLAYER_CAREER_ASSETS, CAREER_POSITIONS, FOOT_OPTIONS, FACE_PRESETS,
-  SKIN_TONES, HAIR_STYLES, HAIR_COLORS, EYE_COLORS, TATTOO_OPTIONS,
-  BOOT_COLORS, SOCK_STYLES, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP,
-  defaultCreatorDraft, computePlayerOvr, injectPlayerIntoTeam,
+  SKIN_TONES, HAIR_STYLES, HAIR_COLORS, HIGHLIGHT_COLORS, EYE_COLORS,
+  FACIAL_HAIR_OPTIONS, BROW_STYLES, FACE_DETAIL_OPTIONS, FACE_ACC_OPTIONS,
+  BUILD_OPTIONS, HEADBAND_OPTIONS, SLEEVE_STYLES, WRIST_ACC_OPTIONS, WRIST_COLORS,
+  TATTOO_OPTIONS, TATTOO_INK_COLORS, TATTOO_ZONES, BOOT_COLORS, BOOT_SOLE_OPTIONS,
+  BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
+  SOCK_STYLES, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
+  defaultCreatorDraft, computePlayerOvr, injectPlayerIntoTeam, randomizeCreatorDraft,
 } from '../career/PlayerCreator.js';
 import {
   TRAINING_DRILLS, spendSkillPoint,
@@ -50,107 +54,461 @@ import { openKeyMomentsMatch, openInteractiveSimMatch } from './InteractiveMatch
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/** Renderiza un avatar/silueta SVG en vivo que refleja toda la personalización del jugador. */
-export function renderPlayerAvatarSVG(draftOrPlayer, club) {
+/** Ajusta claridad de un color hex (amount entre -1 y 1) para sombras/brillos realistas. */
+function shadeHex(hex, amount) {
+  const clean = String(hex || '#888888').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '8');
+  const num = parseInt(full, 16);
+  let r = (num >> 16) & 255;
+  let g = (num >> 8) & 255;
+  let b = num & 255;
+  if (amount >= 0) {
+    r = Math.round(r + (255 - r) * amount);
+    g = Math.round(g + (255 - g) * amount);
+    b = Math.round(b + (255 - b) * amount);
+  } else {
+    const f = 1 + amount;
+    r = Math.round(r * f);
+    g = Math.round(g * f);
+    b = Math.round(b * f);
+  }
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+/** Genera motivos vectoriales nítidos de tatuaje para brazo, cuello, pecho o gemelo. */
+function renderTattooMotif(tat, ink, x, y, w, h, idPrefix) {
+  if (tat === 'japanese') {
+    return `<g stroke="${ink}" fill="none" stroke-linecap="round" opacity="0.82">
+      <path d="M${x} ${y + h * 0.2} q${w * 0.5} ${-h * 0.14} ${w} 0 q${-w * 0.45} ${h * 0.16} ${-w} ${h * 0.24} q${w * 0.6} ${h * 0.06} ${w} ${h * 0.22}" stroke-width="2.1"/>
+      <path d="M${x + w * 0.12} ${y + h * 0.34} q${w * 0.4} ${-h * 0.08} ${w * 0.76} ${h * 0.1}" stroke-width="1.3" opacity="0.72"/>
+      <circle cx="${x + w * 0.5}" cy="${y + h * 0.16}" r="${w * 0.18}" fill="${ink}" opacity="0.24"/>
+      <path d="M${x + w * 0.22} ${y + h * 0.72} c${w * 0.2} ${-h * 0.14} ${w * 0.46} ${-h * 0.06} ${w * 0.56} ${h * 0.14}" stroke-width="1.9"/>
+      <path d="M${x + w * 0.16} ${y + h * 0.84} l${w * 0.68} ${-h * 0.14}" stroke-width="1.2" opacity="0.65"/>
+      <circle cx="${x + w * 0.72}" cy="${y + h * 0.52}" r="2.2" fill="${ink}" opacity="0.55"/>
+    </g>`;
+  }
+  if (tat === 'tribal') {
+    return `<g fill="${ink}" opacity="0.80">
+      <path d="M${x} ${y + h * 0.08} l${w} ${h * 0.14} l${-w * 0.55} ${h * 0.09} l${w * 0.55} ${h * 0.12} l${-w} ${h * 0.12} l${w * 0.62} ${h * 0.12} l${-w * 0.62} ${h * 0.14} l${w} ${h * 0.1} l${-w} ${h * 0.12} z"/>
+      <path d="M${x + w * 0.1} ${y + h * 0.04} h${w * 0.8} v3 h${-w * 0.8} z" opacity="0.65"/>
+      <path d="M${x + w * 0.1} ${y + h * 0.94} h${w * 0.8} v3 h${-w * 0.8} z" opacity="0.65"/>
+    </g>`;
+  }
+  if (tat === 'lion_crown') {
+    const cx = x + w * 0.5;
+    return `<g stroke="${ink}" fill="none" opacity="0.84" stroke-linejoin="round">
+      <path d="M${x + w * 0.22} ${y + h * 0.22} l${w * 0.12} ${-h * 0.12} l${w * 0.16} ${h * 0.1} l${w * 0.16} ${-h * 0.1} l${w * 0.12} ${h * 0.12} z" fill="${ink}" fill-opacity="0.38" stroke-width="1.3"/>
+      <ellipse cx="${cx}" cy="${y + h * 0.5}" rx="${w * 0.36}" ry="${h * 0.24}" stroke-width="1.8"/>
+      <path d="M${cx - w * 0.18} ${y + h * 0.44} h${w * 0.1} M${cx + w * 0.08} ${y + h * 0.44} h${w * 0.1}" stroke-width="1.6"/>
+      <path d="M${cx} ${y + h * 0.48} l-2 5 h4 z" fill="${ink}"/>
+      <path d="M${cx - w * 0.2} ${y + h * 0.62} q${w * 0.2} ${h * 0.12} ${w * 0.4} 0" stroke-width="1.4"/>
+      <path d="M${x + w * 0.15} ${y + h * 0.84} h${w * 0.7}" stroke-width="2" stroke-dasharray="3 2"/>
+    </g>`;
+  }
+  if (tat === 'wolf_geo') {
+    const cx = x + w * 0.5;
+    return `<g stroke="${ink}" fill="${ink}" fill-opacity="0.16" stroke-width="1.3" opacity="0.86">
+      <polygon points="${cx},${y + h * 0.12} ${x + w * 0.15},${y + h * 0.32} ${x + w * 0.25},${y + h * 0.72} ${cx},${y + h * 0.88} ${x + w * 0.75},${y + h * 0.72} ${x + w * 0.85},${y + h * 0.32}"/>
+      <line x1="${cx}" y1="${y + h * 0.12}" x2="${cx}" y2="${y + h * 0.88}"/>
+      <line x1="${x + w * 0.15}" y1="${y + h * 0.32}" x2="${cx}" y2="${y + h * 0.56}"/>
+      <line x1="${x + w * 0.85}" y1="${y + h * 0.32}" x2="${cx}" y2="${y + h * 0.56}"/>
+      <line x1="${x + w * 0.25}" y1="${y + h * 0.72}" x2="${x + w * 0.75}" y2="${y + h * 0.72}" opacity="0.65"/>
+    </g>`;
+  }
+  if (tat === 'wings') {
+    const cx = x + w * 0.5;
+    return `<g stroke="${ink}" fill="none" stroke-width="1.6" stroke-linecap="round" opacity="0.82">
+      <path d="M${cx} ${y + h * 0.28} c${-w * 0.45} ${-h * 0.12} ${-w * 0.52} ${h * 0.22} ${-w * 0.12} ${h * 0.56}"/>
+      <path d="M${cx} ${y + h * 0.28} c${w * 0.45} ${-h * 0.12} ${w * 0.52} ${h * 0.22} ${w * 0.12} ${h * 0.56}"/>
+      <path d="M${cx - w * 0.08} ${y + h * 0.38} l${-w * 0.28} ${h * 0.06} M${cx + w * 0.08} ${y + h * 0.38} l${w * 0.28} ${h * 0.06}" stroke-width="1.2"/>
+      <path d="M${cx - w * 0.06} ${y + h * 0.52} l${-w * 0.24} ${h * 0.08} M${cx + w * 0.06} ${y + h * 0.52} l${w * 0.24} ${h * 0.08}" stroke-width="1.2"/>
+    </g>`;
+  }
+  // Sleeve geométrico/clásico por defecto
+  return `<g id="${idPrefix}_sl" stroke="${ink}" fill="none" stroke-linecap="round" opacity="0.78">
+    <path d="M${x + w * 0.1} ${y + h * 0.12} q${w * 0.4} ${h * 0.12} ${w * 0.8} 0" stroke-width="2"/>
+    <path d="M${x + w * 0.12} ${y + h * 0.3} l${w * 0.76} ${h * 0.12} l${-w * 0.76} ${h * 0.12} l${w * 0.76} ${h * 0.12}" stroke-width="1.9"/>
+    <circle cx="${x + w * 0.5}" cy="${y + h * 0.42}" r="${w * 0.2}" fill="${ink}" fill-opacity="0.18" stroke-width="1.2"/>
+    <path d="M${x + w * 0.16} ${y + h * 0.78} q${w * 0.34} ${-h * 0.08} ${w * 0.68} 0 M${x + w * 0.16} ${y + h * 0.88} h${w * 0.68}" stroke-width="1.8"/>
+  </g>`;
+}
+
+/** Renderiza un avatar/retrato SVG realista en vivo con pelo multicapa, rostro esculpido y tatuajes (incluye dibujados por el usuario). */
+export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const ap = draftOrPlayer.appearance || {};
   const kit = club?.home || { shirt: '#0ea5e9', accent: '#f8fafc', shorts: '#0f172a', socks: '#0ea5e9' };
   const skin = ap.skin || '#cc9268';
+  const skinLit = shadeHex(skin, 0.18);
+  const skinShade = shadeHex(skin, -0.22);
+  const skinDeep = shadeHex(skin, -0.34);
   const hairBase = ap.hairColor || '#161311';
-  const hairGrad = ap.hairGradient || hairBase;
+  const hairGrad = ap.hairGradient || shadeHex(hairBase, 0.18);
+  const hairSheen = shadeHex(hairBase, 0.38);
+  const hairHi = ap.hairHighlight || '#e2c275';
+  const hasHi = !!ap.hasHighlights;
+  const fadeAmt = Math.max(0, Math.min(1, Number(ap.hairFade ?? 0.45)));
   const hairStyle = ap.hairStyle ?? 1;
   const eyes = ap.eyeColor || '#3b2416';
+  const eyeDark = shadeHex(eyes, -0.45);
+  const facialHair = ap.facialHair || (FACE_PRESETS[ap.facePreset ?? 1]?.beard === 'full' ? 'full' : FACE_PRESETS[ap.facePreset ?? 1]?.beard === 'stubble' ? 'stubble' : FACE_PRESETS[ap.facePreset ?? 1]?.beard === 'goatee' ? 'goatee' : 'clean');
+  const browStyle = ap.browStyle || 'natural';
+  const faceDetail = ap.faceDetail || 'none';
+  const faceAcc = ap.faceAccessory || 'none';
+  const build = ap.build || 'athletic';
+  const headband = ap.headband || 'none';
+  const sleeveStyle = ap.sleeveStyle || 'short';
+  const wristAcc = ap.wristAcc || 'none';
+  const wristCol = ap.wristColor || '#f8fafc';
   const tat = ap.tattoo || 'none';
+  const tatInk = ap.tattooInk || '#111827';
+  const tatZone = ap.tattooZone || 'arm_l';
+  const customTat = ap.customTattoo || '';
+  const customHair = ap.customHair || '';
   const bootP = ap.bootPrimary || '#06b6d4';
   const bootA = ap.bootAccent || '#f8fafc';
+  const bootSole = ap.bootSole || 'chrome';
+  const bootDesign = ap.bootDesign || 'speed_stripes';
+  const bootLaces = ap.bootLaces || '#f8fafc';
+  const customBoot = ap.customBoot || '';
   const sockStyle = ap.sockStyle || 'high';
   const fitted = ap.shirtFit === 'fitted';
   const face = FACE_PRESETS[ap.facePreset ?? 1] || FACE_PRESETS[0];
   const number = draftOrPlayer.number || 10;
-  const hScale = 0.94 + (((draftOrPlayer.heightCm || 178) - 162) / 40) * 0.12;
+  const hScale = 0.95 + (((draftOrPlayer.heightCm || 178) - 162) / 40) * 0.10;
   const gid = `hg_${Math.random().toString(36).slice(2, 7)}`;
 
-  const torsoW = fitted ? 54 : 62;
+  const zoom = opts.zoom || 'body';
+  const viewBox = zoom === 'face' ? '66 20 88 94' : zoom === 'tattoo' ? '44 92 92 100' : zoom === 'boots' ? '64 234 92 54' : '0 0 220 302';
+
+  const buildW = build === 'lean' ? -4 : build === 'muscular' ? 7 : build === 'stocky' ? 10 : 0;
+  const armW = build === 'lean' ? 16 : build === 'muscular' ? 21 : build === 'stocky' ? 22 : 18;
+  const torsoW = (fitted ? 56 : 64) + buildW;
   const torsoX = 110 - torsoW / 2;
-  const armTatL = tat === 'arm_l' || tat === 'both_arms' || tat === 'full_tribal';
-  const armTatR = tat === 'arm_r' || tat === 'both_arms' || tat === 'full_tribal';
-  const neckTat = tat === 'neck' || tat === 'full_tribal';
-  const calfTat = tat === 'calf' || tat === 'full_tribal';
+  const jawW = 48 + face.jaw * 0.8;
+  const faceX = 110 - jawW / 2;
 
-  const sockTopY = sockStyle === 'high' ? 214 : sockStyle === 'low' ? 244 : 228;
-  const hairPath = hairStyle === 0
-    ? `<path d="M84 62 Q86 35 110 35 Q134 35 136 62 Q126 51 110 51 Q94 51 84 62 Z" fill="url(#${gid})"/>`
-    : hairStyle === 1
-      ? `<path d="M85 62 Q84 30 110 29 Q136 30 135 62 Q132 48 110 47 Q88 48 85 62 Z" fill="url(#${gid})"/><rect x="85" y="54" width="6" height="14" rx="2" fill="${hairGrad}" opacity="0.48"/><rect x="129" y="54" width="6" height="14" rx="2" fill="${hairGrad}" opacity="0.48"/>`
-      : hairStyle === 2
-        ? `<path d="M80 65 Q78 28 110 26 Q142 28 140 65 Q130 49 110 49 Q90 49 80 65 Z" fill="url(#${gid})"/><circle cx="92" cy="40" r="8" fill="${hairBase}"/><circle cx="110" cy="34" r="9" fill="${hairBase}"/><circle cx="128" cy="40" r="8" fill="${hairBase}"/>`
-        : hairStyle === 3
-          ? `<path d="M81 66 Q79 30 110 30 Q141 30 139 66 L142 86 L133 82 L132 54 Q110 48 88 54 L87 82 L78 86 Z" fill="url(#${gid})"/><rect x="84" y="47" width="52" height="5" rx="2" fill="${kit.accent || '#fbbf24'}"/>`
-          : `<path d="M86 58 Q90 38 110 38 Q130 38 134 58 Z" fill="${hairBase}" opacity="0.32"/>`;
+  const armTatL = (tat === 'arm_l' || tat === 'both_arms' || tat === 'full_tribal'
+    || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && (tatZone === 'arm_l' || tatZone === 'both_arms')));
+  const armTatR = (tat === 'arm_r' || tat === 'both_arms' || tat === 'full_tribal'
+    || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && (tatZone === 'arm_r' || tatZone === 'both_arms')));
+  const neckTat = tat === 'neck' || tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'neck');
+  const chestTat = tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'chest');
+  const calfTat = tat === 'calf' || tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'calf');
 
-  const beardEl = face.beard === 'full'
-    ? `<path d="M88 78 Q110 99 132 78 Q130 92 110 96 Q90 92 88 78 Z" fill="${hairBase}" opacity="0.55"/>`
-    : face.beard === 'stubble'
-      ? `<path d="M91 81 Q110 95 129 81 Q124 92 110 94 Q96 92 91 81 Z" fill="${hairBase}" opacity="0.24"/>`
-      : face.beard === 'goatee'
-        ? `<path d="M103 83 Q110 94 117 83 L115 92 Q110 95 105 92 Z" fill="${hairBase}" opacity="0.55"/>`
+  const sockTopY = sockStyle === 'high' ? 212 : sockStyle === 'low' ? 245 : 228;
+  const soleCol = bootSole === 'iridescent' ? `url(#irid_${gid})` : bootSole === 'rose_gold' ? '#e8a598' : bootSole === 'gold' ? '#facc15' : bootSole === 'neon' ? '#22c55e' : bootSole === 'chrome' ? '#cbd5e1' : '#334155';
+  const hbColors = { white: '#f8fafc', black: '#111827', gold: '#eab308', red: '#dc2626', club: kit.accent || '#38bdf8' };
+  const hbColor = headband !== 'none' ? (hbColors[headband] || kit.accent || '#f8fafc') : null;
+
+  // Cabello multicapa realista con hebras, volumen, degradado lateral y brillo especular
+  const hairStrands = (color, opacity = 0.45) => `
+    <path d="M90 46 Q99 36 108 42 M100 44 Q112 31 124 41 M112 45 Q123 36 131 46 M95 39 Q106 28 119 37" stroke="${color}" stroke-width="1.35" fill="none" stroke-linecap="round" opacity="${opacity}"/>`;
+  const hiStreaks = hasHi ? `
+    <path d="M96 42 Q105 31 114 38 M112 40 Q120 31 127 41 M102 35 Q110 29 118 35" stroke="${hairHi}" stroke-width="2.1" fill="none" stroke-linecap="round" opacity="0.82"/>` : '';
+  const fadeSides = fadeAmt > 0.08 ? `
+    <rect x="${faceX - 1}" y="53" width="6.5" height="17" rx="3" fill="url(#fade_${gid})" opacity="${(0.32 + fadeAmt * 0.56).toFixed(2)}"/>
+    <rect x="${faceX + jawW - 5.5}" y="53" width="6.5" height="17" rx="3" fill="url(#fade_${gid})" opacity="${(0.32 + fadeAmt * 0.56).toFixed(2)}"/>` : '';
+
+  let hairSVG = '';
+  if (hairStyle === 0) {
+    // Corto Deportivo
+    hairSVG = `<path d="M84 62 Q82 34 110 32 Q138 34 136 62 Q132 50 110 47 Q88 50 84 62 Z" fill="url(#${gid})"/>
+      <path d="M86 52 Q110 44 134 52 Q125 36 110 35 Q95 36 86 52 Z" fill="${hairSheen}" opacity="0.24"/>
+      ${hairStrands(hairSheen, 0.55)}${hiStreaks}${fadeSides}`;
+  } else if (hairStyle === 1) {
+    // Degradado Urbano (Low/Mid Fade texturizado)
+    hairSVG = `<path d="M85 60 Q82 30 110 28 Q138 30 135 60 Q131 48 110 46 Q89 48 85 60 Z" fill="url(#${gid})"/>
+      <path d="M88 46 Q94 27 104 32 Q110 24 117 31 Q126 26 132 45 Q120 42 110 42 Q100 42 88 46 Z" fill="${hairBase}"/>
+      <path d="M93 36 Q110 28 127 36" stroke="${hairSheen}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.35"/>
+      ${hairStrands(hairSheen, 0.62)}${hiStreaks}${fadeSides}`;
+  } else if (hairStyle === 2) {
+    // Rizado Volumen
+    hairSVG = `<path d="M78 65 Q75 27 110 24 Q145 27 142 65 Q132 49 110 49 Q88 49 78 65 Z" fill="url(#${gid})"/>
+      <g fill="${hairBase}">
+        <circle cx="88" cy="44" r="8"/><circle cx="96" cy="33" r="8.5"/><circle cx="109" cy="29" r="9.5"/>
+        <circle cx="123" cy="33" r="8.5"/><circle cx="132" cy="44" r="8"/><circle cx="85" cy="54" r="5.5"/><circle cx="135" cy="54" r="5.5"/>
+      </g>
+      <g fill="${hairSheen}" opacity="0.22">
+        <circle cx="97" cy="31" r="4"/><circle cx="110" cy="27" r="4.5"/><circle cx="122" cy="32" r="3.8"/>
+      </g>${hiStreaks}`;
+  } else if (hairStyle === 3) {
+    // Melena / Flujo largo
+    hairSVG = `<path d="M80 65 Q76 28 110 27 Q144 28 140 65 L145 92 Q137 94 134 86 L133 56 Q110 47 87 56 L86 86 Q83 94 75 92 Z" fill="url(#${gid})"/>
+      <path d="M84 52 Q80 80 79 90 M136 52 Q140 80 141 90 M90 42 Q110 29 130 42" stroke="${hairSheen}" stroke-width="1.6" fill="none" opacity="0.45"/>
+      ${hairStrands(hairSheen, 0.52)}${hiStreaks}`;
+  } else if (hairStyle === 4) {
+    // Rapado Clásico
+    hairSVG = `<path d="M86 58 Q88 38 110 38 Q132 38 134 58 Q123 48 110 48 Q97 48 86 58 Z" fill="url(#fade_${gid})" opacity="0.44"/>
+      <path d="M90 50 Q110 41 130 50" stroke="${hairSheen}" stroke-width="1" fill="none" opacity="0.22" stroke-dasharray="1.5 2"/>`;
+  } else if (hairStyle === 5) {
+    // Tupé Texturizado
+    hairSVG = `${fadeSides}
+      <path d="M84 58 Q84 36 110 34 Q136 36 136 58 Q130 48 110 46 Q90 48 84 58 Z" fill="url(#fade_${gid})"/>
+      <path d="M88 46 Q92 18 114 19 Q136 22 132 45 Q116 40 88 46 Z" fill="url(#${gid})"/>
+      <path d="M93 34 Q108 18 126 28 M99 40 Q112 24 128 34 M96 29 Q110 20 121 25" stroke="${hairSheen}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity="0.58"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 6) {
+    // Trenzas / Rastitas
+    hairSVG = `<path d="M83 62 Q82 32 110 30 Q138 32 137 62 Q128 49 110 49 Q92 49 83 62 Z" fill="${hairBase}"/>
+      <g stroke="${hairBase}" stroke-width="4.4" stroke-linecap="round">
+        <path d="M85 48 Q79 68 80 88"/><path d="M91 41 Q84 62 85 84"/><path d="M135 48 Q141 68 140 88"/><path d="M129 41 Q136 62 135 84"/>
+      </g>
+      <g stroke="${hasHi ? hairHi : hairSheen}" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.62">
+        <path d="M85 48 Q79 68 80 88"/><path d="M135 48 Q141 68 140 88"/><path d="M94 35 Q110 30 126 35"/>
+      </g>
+      <rect x="78" y="80" width="5" height="3" rx="1" fill="#eab308"/>
+      <rect x="137" y="80" width="5" height="3" rx="1" fill="#eab308"/>`;
+  } else if (hairStyle === 7) {
+    // Moño Samurái
+    hairSVG = `<circle cx="110" cy="27" r="10.5" fill="${hairBase}"/>
+      <circle cx="107" cy="24" r="3.6" fill="${hairSheen}" opacity="0.34"/>
+      <rect x="103" y="32" width="14" height="3.2" rx="1.5" fill="${kit.accent || '#e2e8f0'}"/>
+      ${fadeSides}
+      <path d="M84 60 Q84 34 110 32 Q136 34 136 60 Q128 48 110 47 Q92 48 84 60 Z" fill="url(#${gid})"/>
+      <path d="M93 48 Q103 34 110 32 M127 48 Q117 34 110 32 M100 47 Q107 36 110 32 M120 47 Q113 36 110 32" stroke="${hairSheen}" stroke-width="1.25" fill="none" opacity="0.52"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 8) {
+    // Undercut con raya lateral marcada
+    hairSVG = `${fadeSides}
+      <path d="M84 60 Q84 31 110 30 Q136 31 136 60 Q131 48 110 46 Q89 48 84 60 Z" fill="url(#${gid})"/>
+      <path d="M95 45 L103 32" stroke="${skinLit}" stroke-width="2" stroke-linecap="round" opacity="0.88"/>
+      <path d="M104 32 Q122 25 135 45 Q122 41 102 45 Z" fill="${hairBase}"/>
+      ${hairStrands(hairSheen, 0.56)}${hiStreaks}`;
+  } else {
+    // Peinado dibujado a mano por el usuario
+    hairSVG = customHair
+      ? `<image href="${customHair}" x="66" y="18" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>`
+      : `<path d="M84 60 Q84 34 110 32 Q136 34 136 60 Q128 48 110 47 Q92 48 84 60 Z" fill="url(#${gid})" opacity="0.45"/>`;
+  }
+
+  const headbandSVG = hbColor ? `
+    <path d="M83 49 Q110 44 137 49 L137 54.5 Q110 49.5 83 54.5 Z" fill="${hbColor}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>
+    <path d="M86 50.6 Q110 46 134 50.6" stroke="rgba(255,255,255,0.38)" stroke-width="0.9" fill="none"/>` : '';
+
+  // Barba / vello facial detallado
+  const beardCol = shadeHex(hairBase, -0.05);
+  let beardSVG = '';
+  if (facialHair === 'full') {
+    beardSVG = `<path d="M${faceX + 1.5} 75 Q110 99 ${faceX + jawW - 1.5} 75 Q${faceX + jawW - 3} 94 110 97 Q${faceX + 3} 94 ${faceX + 1.5} 75 Z" fill="${beardCol}" opacity="0.78"/>
+      <path d="M100 77 Q110 74 120 77 Q117 82 110 83 Q103 82 100 77 Z" fill="${skinShade}" opacity="0.32"/>
+      <path d="M98 76 Q110 73.5 122 76" stroke="${beardCol}" stroke-width="2.6" fill="none" stroke-linecap="round" opacity="0.82"/>`;
+  } else if (facialHair === 'profiled') {
+    beardSVG = `<path d="M${faceX + 2} 76 Q110 95 ${faceX + jawW - 2} 76 Q${faceX + jawW - 5} 91 110 94 Q${faceX + 5} 91 ${faceX + 2} 76 Z" fill="${beardCol}" opacity="0.56"/>
+      <path d="M100 77 Q110 74.5 120 77" stroke="${beardCol}" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+      <path d="M106 84 h8 v6 q-4 3 -8 0 z" fill="${beardCol}" opacity="0.62"/>`;
+  } else if (facialHair === 'stubble') {
+    beardSVG = `<path d="M${faceX + 3} 79 Q110 95 ${faceX + jawW - 3} 79 Q${faceX + jawW - 6} 92 110 94 Q${faceX + 6} 92 ${faceX + 3} 79 Z" fill="${beardCol}" opacity="0.26"/>
+      <path d="M99 78 Q110 75.5 121 78" stroke="${beardCol}" stroke-width="1.2" fill="none" stroke-dasharray="1 1.4" opacity="0.48"/>`;
+  } else if (facialHair === 'goatee') {
+    beardSVG = `<path d="M102 82 Q110 95 118 82 L116 92 Q110 96 104 92 Z" fill="${beardCol}" opacity="0.74"/>
+      <path d="M100 76.5 Q110 74 120 76.5" stroke="${beardCol}" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.78"/>`;
+  } else if (facialHair === 'mustache') {
+    beardSVG = `<path d="M97 77 Q103 73.5 110 75.8 Q117 73.5 123 77 Q117 78 110 77.2 Q103 78 97 77 Z" fill="${beardCol}" opacity="0.82"/>`;
+  }
+
+  // Cejas realistas
+  const bw = browStyle === 'thick' ? 3.2 : browStyle === 'sharp' ? 1.9 : 2.3;
+  const browTilt = browStyle === 'sharp' ? 2.1 : browStyle === 'arched' ? -1.4 : 0.4;
+  const browSVG = `
+    <path d="M92 ${61.5 - (browStyle === 'arched' ? 0.5 : 0)} Q98.5 ${58.5 - (browStyle === 'arched' ? 2 : 0)} 105 ${61 + browTilt}" stroke="${hairBase}" stroke-width="${bw}" fill="none" stroke-linecap="round"/>
+    <path d="M115 ${61 + browTilt} Q121.5 ${58.5 - (browStyle === 'arched' ? 2 : 0)} 128 ${61.5 - (browStyle === 'arched' ? 0.5 : 0)}" stroke="${hairBase}" stroke-width="${bw}" fill="none" stroke-linecap="round"/>
+    ${browStyle === 'slit' ? `<line x1="124.5" y1="57.5" x2="123" y2="63.5" stroke="${skin}" stroke-width="2.1"/>` : ''}`;
+
+  // Detalles faciales
+  const detailSVG = faceDetail === 'scar_brow'
+    ? `<path d="M122 56 l-3.2 10" stroke="${skinDeep}" stroke-width="1.35" stroke-linecap="round" opacity="0.8"/>`
+    : faceDetail === 'scar_cheek'
+      ? `<path d="M91 71 l7.5 3.5" stroke="${skinDeep}" stroke-width="1.3" stroke-linecap="round" opacity="0.78"/>`
+      : faceDetail === 'freckles'
+        ? `<g fill="${skinDeep}" opacity="0.62"><circle cx="94" cy="72" r="0.9"/><circle cx="97" cy="73.5" r="0.8"/><circle cx="100" cy="71.8" r="0.9"/><circle cx="120" cy="71.8" r="0.9"/><circle cx="123" cy="73.5" r="0.8"/><circle cx="126" cy="72" r="0.9"/></g>`
+        : faceDetail === 'band_nose'
+          ? `<rect x="102.5" y="69.5" width="15" height="3.8" rx="1.6" fill="#f8fafc" stroke="rgba(0,0,0,0.2)" stroke-width="0.6"/>`
+          : '';
+
+  // Accesorios faciales
+  const faceAccSVG = faceAcc === 'visor_mask'
+    ? `<path d="M86 60 Q110 56 134 60 L132 71 Q121 75 110 70 Q99 75 88 71 Z" fill="rgba(15,23,42,0.88)" stroke="rgba(148,163,184,0.45)" stroke-width="0.9"/>
+       <ellipse cx="99" cy="65.5" rx="6.5" ry="4" fill="${skinLit}" opacity="0.22"/>
+       <ellipse cx="121" cy="65.5" rx="6.5" ry="4" fill="${skinLit}" opacity="0.22"/>`
+    : faceAcc === 'sports_glasses'
+      ? `<g><path d="M89 63.5 Q110 60 131 63.5 L129 69.5 Q120 71 113 67.5 L107 67.5 Q100 71 91 69.5 Z" fill="rgba(14,165,233,0.44)" stroke="#0f172a" stroke-width="1.6"/>
+         <line x1="94" y1="64.5" x2="103" y2="68" stroke="rgba(255,255,255,0.55)" stroke-width="1"/></g>`
+      : faceAcc === 'stud_earring'
+        ? `<circle cx="${faceX - 3.5}" cy="71" r="1.8" fill="#fef08a" stroke="#ca8a04" stroke-width="0.6"/><circle cx="${faceX + jawW + 3.5}" cy="71" r="1.8" fill="#fef08a" stroke="#ca8a04" stroke-width="0.6"/>`
         : '';
 
+  // Mangas
+  const isLong = sleeveStyle === 'long';
+  const isThermal = sleeveStyle === 'thermal';
+  const armBaseL = isLong ? kit.shirt : (isThermal ? '#0f172a' : skin);
+  const armFillL = isLong ? kit.shirt : (isThermal ? '#1e293b' : `url(#skin_${gid})`);
+  const armX_L = torsoX - armW + 1;
+  const armX_R = torsoX + torsoW - 1;
+  const showArmTatL = armTatL && !isLong && !isThermal;
+  const showArmTatR = armTatR && !isLong && !isThermal;
+
+  const customImg = (x, y, w, h) => customTat
+    ? `<image href="${customTat}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" opacity="0.88"/>`
+    : '';
+
+  // Muñequeras / vendajes
+  const wLeft = wristAcc === 'left' || wristAcc === 'both' || wristAcc === 'pro_tape' || wristAcc === 'band';
+  const wRight = wristAcc === 'right' || wristAcc === 'both' || wristAcc === 'pro_tape';
+  const wH = wristAcc === 'pro_tape' ? 14 : wristAcc === 'band' ? 7 : 10;
+
   return `
-    <svg class="pc-avatar-svg" viewBox="0 0 220 300" aria-label="Vista previa del jugador">
+    <svg class="pc-avatar-svg${zoom === 'face' ? ' is-face' : zoom === 'tattoo' ? ' is-tattoo' : zoom === 'boots' ? ' is-boots' : ''}" viewBox="${viewBox}" aria-label="Vista previa del jugador">
       <defs>
         <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${hairBase}"/>
+          <stop offset="68%" stop-color="${hairBase}"/>
           <stop offset="100%" stop-color="${hairGrad}"/>
         </linearGradient>
-        <radialGradient id="spot_${gid}" cx="50%" cy="85%" r="48%">
-          <stop offset="0%" stop-color="rgba(56,189,248,0.34)"/>
+        <linearGradient id="fade_${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${hairBase}"/>
+          <stop offset="100%" stop-color="${skin}" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="skin_${gid}" x1="0" y1="0" x2="1" y2="0.8">
+          <stop offset="0%" stop-color="${skinShade}"/>
+          <stop offset="35%" stop-color="${skin}"/>
+          <stop offset="62%" stop-color="${skinLit}"/>
+          <stop offset="100%" stop-color="${skinShade}"/>
+        </linearGradient>
+        <radialGradient id="face_${gid}" cx="45%" cy="38%" r="64%">
+          <stop offset="0%" stop-color="${skinLit}"/>
+          <stop offset="56%" stop-color="${skin}"/>
+          <stop offset="100%" stop-color="${skinShade}"/>
+        </radialGradient>
+        <linearGradient id="kit_${gid}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="${shadeHex(kit.shirt, -0.2)}"/>
+          <stop offset="48%" stop-color="${kit.shirt}"/>
+          <stop offset="100%" stop-color="${shadeHex(kit.shirt, -0.26)}"/>
+        </linearGradient>
+        <radialGradient id="spot_${gid}" cx="50%" cy="84%" r="50%">
+          <stop offset="0%" stop-color="rgba(56,189,248,0.36)"/>
           <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
         </radialGradient>
+        <radialGradient id="rim_${gid}" cx="50%" cy="32%" r="52%">
+          <stop offset="0%" stop-color="rgba(125,211,252,0.18)"/>
+          <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+        </radialGradient>
+        <clipPath id="bl_${gid}"><path d="M81 262 h27 v10 q0 5 -6 5 h-22 q-6 0 -4 -6 z"/></clipPath>
+        <clipPath id="br_${gid}"><path d="M112 262 h27 q6 0 4 6 q-2 9 -8 9 h-23 z"/></clipPath>
+        <linearGradient id="irid_${gid}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#f472b6"/>
+          <stop offset="35%" stop-color="#bae6fd"/>
+          <stop offset="68%" stop-color="#a855f7"/>
+          <stop offset="100%" stop-color="#2dd4bf"/>
+        </linearGradient>
       </defs>
-      <ellipse cx="110" cy="276" rx="76" ry="15" fill="url(#spot_${gid})"/>
-      <g transform="translate(110 274) scale(${hScale.toFixed(3)}) translate(-110 -274)">
+      ${zoom === 'body' ? `<ellipse cx="110" cy="276" rx="78" ry="15" fill="url(#spot_${gid})"/>` : ''}
+      <ellipse cx="110" cy="82" rx="68" ry="62" fill="url(#rim_${gid})"/>
+      <g transform="${zoom === 'body' ? `translate(110 274) scale(${hScale.toFixed(3)}) translate(-110 -274)` : ''}">
         <!-- Brazos y tatuajes -->
-        <rect x="${torsoX - 18}" y="106" width="18" height="66" rx="8" fill="${skin}"/>
-        <rect x="${torsoX + torsoW}" y="106" width="18" height="66" rx="8" fill="${skin}"/>
-        ${armTatL ? `<path d="M${torsoX - 15} 126 l12 5 -12 8 12 6 -12 8" stroke="#1e293b" stroke-width="2.6" fill="none" opacity="0.65"/>` : ''}
-        ${armTatR ? `<path d="M${torsoX + torsoW + 3} 126 l12 5 -12 8 12 6 -12 8" stroke="#1e293b" stroke-width="2.6" fill="none" opacity="0.65"/>` : ''}
+        <rect x="${armX_L}" y="106" width="${armW}" height="68" rx="${armW * 0.45}" fill="${armFillL}"/>
+        <rect x="${armX_R}" y="106" width="${armW}" height="68" rx="${armW * 0.45}" fill="${armFillL}"/>
+        ${showArmTatL ? (tat === 'custom' && customTat ? customImg(armX_L + 1, 122, armW - 2, 42) : renderTattooMotif(tat, tatInk, armX_L + 1, 122, armW - 2, 40, `${gid}l`) + (tat !== 'custom' && customTat && (tatZone === 'arm_l' || tatZone === 'both_arms') ? customImg(armX_L + 1, 122, armW - 2, 40) : '')) : ''}
+        ${showArmTatR ? (tat === 'custom' && customTat ? customImg(armX_R + 1, 122, armW - 2, 42) : renderTattooMotif(tat, tatInk, armX_R + 1, 122, armW - 2, 40, `${gid}r`) + (tat !== 'custom' && customTat && (tatZone === 'arm_r' || tatZone === 'both_arms') ? customImg(armX_R + 1, 122, armW - 2, 40) : '')) : ''}
+        ${wLeft ? `<rect x="${armX_L - 0.5}" y="${168 - wH}" width="${armW + 1}" height="${wH}" rx="2.5" fill="${wristCol}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>` : ''}
+        ${wRight ? `<rect x="${armX_R - 0.5}" y="${168 - wH}" width="${armW + 1}" height="${wH}" rx="2.5" fill="${wristCol}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>` : ''}
+        <!-- Manos -->
+        <ellipse cx="${armX_L + armW / 2}" cy="176" rx="${armW * 0.36}" ry="6.5" fill="${skin}"/>
+        <ellipse cx="${armX_R + armW / 2}" cy="176" rx="${armW * 0.36}" ry="6.5" fill="${skin}"/>
         <!-- Mangas -->
-        <rect x="${torsoX - 19}" y="98" width="20" height="28" rx="6" fill="${kit.shirt}"/>
-        <rect x="${torsoX + torsoW - 1}" y="98" width="20" height="28" rx="6" fill="${kit.shirt}"/>
+        <rect x="${armX_L - 1.5}" y="98" width="${armW + 3}" height="${isLong ? 62 : sleeveStyle === 'fitted_short' ? 24 : 29}" rx="6" fill="${kit.shirt}"/>
+        <rect x="${armX_R - 1.5}" y="98" width="${armW + 3}" height="${isLong ? 62 : sleeveStyle === 'fitted_short' ? 24 : 29}" rx="6" fill="${kit.shirt}"/>
+        ${!isLong ? `<rect x="${armX_L - 1.5}" y="${sleeveStyle === 'fitted_short' ? 119 : 124}" width="${armW + 3}" height="3" fill="${kit.accent}" opacity="0.88"/>
+        <rect x="${armX_R - 1.5}" y="${sleeveStyle === 'fitted_short' ? 119 : 124}" width="${armW + 3}" height="3" fill="${kit.accent}" opacity="0.88"/>` : ''}
         <!-- Piernas -->
-        <rect x="85" y="198" width="21" height="66" rx="7" fill="${skin}"/>
-        <rect x="114" y="198" width="21" height="66" rx="7" fill="${skin}"/>
-        ${calfTat ? `<path d="M89 214 l12 8 -10 10 M119 214 l12 8 -10 10" stroke="#1e293b" stroke-width="2.2" fill="none" opacity="0.6"/>` : ''}
+        <rect x="85" y="198" width="21" height="66" rx="7" fill="url(#skin_${gid})"/>
+        <rect x="114" y="198" width="21" height="66" rx="7" fill="url(#skin_${gid})"/>
+        ${calfTat ? (tat === 'custom' && customTat ? `${customImg(86, 212, 19, 30)}${customImg(115, 212, 19, 30)}` : `${renderTattooMotif(tat, tatInk, 87, 212, 17, 28, `${gid}cl`)}${renderTattooMotif(tat, tatInk, 116, 212, 17, 28, `${gid}cr`)}`) : ''}
         <!-- Medias -->
         <rect x="84" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${kit.socks || kit.shirt}"/>
         <rect x="113" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${kit.socks || kit.shirt}"/>
+        <rect x="84" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
+        <rect x="113" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
         ${sockStyle === 'taped' ? `<rect x="83" y="246" width="25" height="6" fill="#f8fafc"/><rect x="112" y="246" width="25" height="6" fill="#f8fafc"/>` : ''}
-        <!-- Botas -->
-        <path d="M82 262 h26 v10 q0 5 -6 5 h-22 q-6 0 -4 -6 z" fill="${bootP}"/>
-        <rect x="80" y="266" width="22" height="3.2" rx="1.5" fill="${bootA}"/>
-        <path d="M112 262 h26 q6 0 4 6 q-2 9 -8 9 h-22 z" fill="${bootP}"/>
-        <rect x="118" y="266" width="22" height="3.2" rx="1.5" fill="${bootA}"/>
+        <!-- Botas personalizables con diseños, cordones, dibujo y suela metálica -->
+        <path d="M81 262 h27 v10 q0 5 -6 5 h-22 q-6 0 -4 -6 z" fill="${bootP}"/>
+        <path d="M112 262 h27 q6 0 4 6 q-2 9 -8 9 h-23 z" fill="${bootP}"/>
+        <g clip-path="url(#bl_${gid})">
+          ${bootDesign === 'diamond' ? `<polygon points="75,274 84,262 94,269 83,277" fill="${bootA}" opacity="0.72"/><polygon points="84,262 98,262 94,269" fill="#ffffff" opacity="0.62"/><polygon points="94,269 108,263 108,274 96,277" fill="${bootA}" opacity="0.54"/><line x1="84" y1="262" x2="96" y2="277" stroke="#ffffff" stroke-width="0.9" opacity="0.78"/><line x1="94" y1="269" x2="77" y2="272" stroke="#ffffff" stroke-width="0.7" opacity="0.65"/>`
+    : bootDesign === 'venom_hex' ? `<g stroke="${bootA}" stroke-width="1.05" fill="none" opacity="0.88"><polygon points="79,266 83,263 87,266 85,271 80,271"/><polygon points="87,266 91,263 95,266 93,271 88,271"/><polygon points="95,266 99,263 103,266 101,271 96,271"/><path d="M76 270 h32" stroke-width="1.3" opacity="0.65"/></g>`
+      : bootDesign === 'skull_street' ? `<path d="M76 264 l8 6 l-5 6 M88 262 l4 12 M96 263 l9 9 M101 262 l-6 13" stroke="${bootA}" stroke-width="2.1" stroke-linecap="round" opacity="0.9"/><circle cx="84" cy="266" r="1.8" fill="${bootA}"/>`
+        : bootDesign === 'galaxy' ? `<path d="M74 274 q14 -12 34 -10" stroke="${bootA}" stroke-width="4.2" fill="none" opacity="0.72"/><circle cx="82" cy="266" r="1.1" fill="#f8fafc"/><circle cx="94" cy="269" r="0.9" fill="#bae6fd"/><circle cx="101" cy="265" r="1.2" fill="#f8fafc"/>`
+          : bootDesign === 'speed_stripes' ? `<path d="M76 266 l14 -4 h6 l-14 14 z M88 266 l12 -4 h5 l-12 14 z" fill="${bootA}" opacity="0.92"/>`
+            : bootDesign === 'flame' ? `<path d="M75 274 q10 -12 18 -4 q5 -8 14 -6 v14 h-32 z" fill="${bootA}" opacity="0.88"/>`
+              : bootDesign === 'lightning' ? `<path d="M82 263 l10 2 l-5 4 l11 3 l-14 4 l5 -5 z" fill="${bootA}"/>`
+                : bootDesign === 'gold_collar' ? `<rect x="78" y="261.5" width="31" height="4.5" fill="${bootA}"/><path d="M80 270 h24" stroke="${bootA}" stroke-width="1.6"/>`
+                  : bootDesign === 'custom' && customBoot ? `<image href="${customBoot}" x="74" y="260" width="35" height="19" preserveAspectRatio="none"/>`
+                    : `<rect x="80" y="266" width="22" height="3.2" rx="1.5" fill="${bootA}"/>`}
+          ${bootDesign !== 'custom' && customBoot ? `<image href="${customBoot}" x="74" y="260" width="35" height="19" preserveAspectRatio="none" opacity="0.9"/>` : ''}
+        </g>
+        <g clip-path="url(#br_${gid})">
+          ${bootDesign === 'diamond' ? `<polygon points="145,274 136,262 126,269 137,277" fill="${bootA}" opacity="0.72"/><polygon points="136,262 122,262 126,269" fill="#ffffff" opacity="0.62"/><polygon points="126,269 112,263 112,274 124,277" fill="${bootA}" opacity="0.54"/><line x1="136" y1="262" x2="124" y2="277" stroke="#ffffff" stroke-width="0.9" opacity="0.78"/><line x1="126" y1="269" x2="143" y2="272" stroke="#ffffff" stroke-width="0.7" opacity="0.65"/>`
+    : bootDesign === 'venom_hex' ? `<g stroke="${bootA}" stroke-width="1.05" fill="none" opacity="0.88"><polygon points="117,266 121,263 125,266 123,271 118,271"/><polygon points="125,266 129,263 133,266 131,271 126,271"/><polygon points="133,266 137,263 141,266 139,271 134,271"/><path d="M112 270 h32" stroke-width="1.3" opacity="0.65"/></g>`
+      : bootDesign === 'skull_street' ? `<path d="M144 264 l-8 6 l5 6 M132 262 l-4 12 M124 263 l-9 9 M119 262 l6 13" stroke="${bootA}" stroke-width="2.1" stroke-linecap="round" opacity="0.9"/><circle cx="136" cy="266" r="1.8" fill="${bootA}"/>`
+        : bootDesign === 'galaxy' ? `<path d="M146 274 q-14 -12 -34 -10" stroke="${bootA}" stroke-width="4.2" fill="none" opacity="0.72"/><circle cx="138" cy="266" r="1.1" fill="#f8fafc"/><circle cx="126" cy="269" r="0.9" fill="#bae6fd"/><circle cx="119" cy="265" r="1.2" fill="#f8fafc"/>`
+          : bootDesign === 'speed_stripes' ? `<path d="M113 262 l14 4 l14 10 h-6 l-14 -14 z M123 262 l12 4 l10 10 h-5 l-12 -14 z" fill="${bootA}" opacity="0.92"/>`
+            : bootDesign === 'flame' ? `<path d="M112 264 q9 -2 14 6 q8 -8 18 4 v4 h-32 z" fill="${bootA}" opacity="0.88"/>`
+              : bootDesign === 'lightning' ? `<path d="M138 263 l-10 2 l5 4 l-11 3 l14 4 l-5 -5 z" fill="${bootA}"/>`
+                : bootDesign === 'gold_collar' ? `<rect x="111" y="261.5" width="31" height="4.5" fill="${bootA}"/><path d="M116 270 h24" stroke="${bootA}" stroke-width="1.6"/>`
+                  : bootDesign === 'custom' && customBoot ? `<image href="${customBoot}" x="111" y="260" width="35" height="19" preserveAspectRatio="none"/>`
+                    : `<rect x="118" y="266" width="22" height="3.2" rx="1.5" fill="${bootA}"/>`}
+          ${bootDesign !== 'custom' && customBoot ? `<image href="${customBoot}" x="111" y="260" width="35" height="19" preserveAspectRatio="none" opacity="0.9"/>` : ''}
+        </g>
+        <!-- Cordones -->
+        <path d="M88 263.5 l5 2 M92 262.8 l5 2 M127 262.8 l-5 2 M131 263.5 l-5 2" stroke="${bootLaces}" stroke-width="1.4" stroke-linecap="round"/>
+        <!-- Suela -->
+        <path d="M77 272 h31 v3.5 q0 2.5 -4 2.5 h-25 q-3 0 -2 -6 z" fill="${soleCol}"/>
+        <path d="M112 272 h31 q-1 6 -4 6 h-25 q-2 0 -2 -6 z" fill="${soleCol}"/>
         <!-- Pantalón -->
-        <rect x="80" y="168" width="60" height="38" rx="6" fill="${kit.shorts}"/>
-        <line x1="110" y1="184" x2="110" y2="206" stroke="rgba(0,0,0,0.28)" stroke-width="3"/>
-        <!-- Camiseta (normal o ajustada) -->
-        <path d="M${torsoX} 96 h${torsoW} l-3 76 h-${torsoW - 6} z" fill="${kit.shirt}"/>
-        <rect x="${torsoX + 4}" y="96" width="${torsoW - 8}" height="8" rx="3" fill="${kit.accent}" opacity="0.85"/>
-        <text x="110" y="148" text-anchor="middle" fill="${kit.accent || '#ffffff'}" font-size="28" font-weight="900" font-family="system-ui,sans-serif" opacity="0.92">${number}</text>
-        <!-- Cuello y tatuaje -->
-        <rect x="99" y="83" width="22" height="16" rx="5" fill="${skin}"/>
-        ${neckTat ? `<path d="M101 89 l18 0 M103 93 l14 0" stroke="#1e293b" stroke-width="2" opacity="0.65"/>` : ''}
-        <!-- Cabeza / rostro -->
-        <rect x="${86 - face.jaw * 0.4}" y="42" width="${48 + face.jaw * 0.8}" height="52" rx="22" fill="${skin}"/>
-        ${beardEl}
-        <!-- Ojos -->
-        <circle cx="99" cy="67" r="3.6" fill="#ffffff"/>
-        <circle cx="121" cy="67" r="3.6" fill="#ffffff"/>
-        <circle cx="99" cy="67" r="2.2" fill="${eyes}"/>
-        <circle cx="121" cy="67" r="2.2" fill="${eyes}"/>
-        <path d="M93 61 l12 ${face.brows === 'sharp' ? 1.5 : 0} M115 ${face.brows === 'sharp' ? 62.5 : 61} l12 -${face.brows === 'sharp' ? 1.5 : 0}" stroke="${hairBase}" stroke-width="${face.brows === 'heavy' ? 3 : 2}" stroke-linecap="round"/>
-        <path d="M103 80 q7 4 14 0" stroke="#7c4a35" stroke-width="2" fill="none" stroke-linecap="round"/>
-        ${hairPath}
+        <rect x="79" y="168" width="62" height="38" rx="6" fill="${kit.shorts}"/>
+        <line x1="110" y1="184" x2="110" y2="206" stroke="rgba(0,0,0,0.34)" stroke-width="3"/>
+        <rect x="79" y="168" width="62" height="4" fill="${kit.accent}" opacity="0.45"/>
+        <!-- Camiseta con sombreado realista -->
+        <path d="M${torsoX} 96 h${torsoW} l-3.5 76 h-${torsoW - 7} z" fill="url(#kit_${gid})"/>
+        <path d="M${torsoX + 8} 102 Q110 116 ${torsoX + torsoW - 8} 102" stroke="rgba(255,255,255,0.12)" stroke-width="2.5" fill="none"/>
+        <rect x="${torsoX + 4}" y="96" width="${torsoW - 8}" height="8" rx="3" fill="${kit.accent}" opacity="0.88"/>
+        <path d="M98 96 q12 12 24 0" fill="${armBaseL === skin ? skin : kit.shirt}" opacity="0.92"/>
+        ${chestTat ? (tat === 'custom' && customTat ? customImg(96, 100, 28, 20) : renderTattooMotif(tat, tatInk, 98, 99, 24, 15, `${gid}ch`)) : ''}
+        <text x="110" y="149" text-anchor="middle" fill="${kit.accent || '#ffffff'}" font-size="29" font-weight="900" font-family="system-ui,sans-serif" opacity="0.94" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45))">${number}</text>
+        <!-- Cuello esculpido y tatuaje -->
+        <rect x="99" y="82" width="22" height="17" rx="5" fill="url(#skin_${gid})"/>
+        <path d="M99 88 q11 8 22 0 v-6 h-22 z" fill="${skinDeep}" opacity="0.34"/>
+        ${neckTat ? (tat === 'custom' && customTat ? customImg(99, 85, 22, 11) : renderTattooMotif(tat, tatInk, 99, 86, 22, 10, `${gid}nk`)) : ''}
+        <!-- Orejas -->
+        <ellipse cx="${faceX - 2.2}" cy="66.5" rx="3.8" ry="6.2" fill="${skinShade}"/>
+        <ellipse cx="${faceX - 2.2}" cy="66.5" rx="1.9" ry="3.6" fill="${skinDeep}" opacity="0.45"/>
+        <ellipse cx="${faceX + jawW + 2.2}" cy="66.5" rx="3.8" ry="6.2" fill="${skinShade}"/>
+        <ellipse cx="${faceX + jawW + 2.2}" cy="66.5" rx="1.9" ry="3.6" fill="${skinDeep}" opacity="0.45"/>
+        <!-- Cabeza esculpida -->
+        <rect x="${faceX}" y="40" width="${jawW}" height="55" rx="22" fill="url(#face_${gid})"/>
+        <path d="M${faceX + 4} 66 q0 22 ${jawW * 0.42} 28" stroke="${skinDeep}" stroke-width="1.4" fill="none" opacity="0.22"/>
+        <path d="M${faceX + jawW - 4} 66 q0 22 ${-jawW * 0.42} 28" stroke="${skinDeep}" stroke-width="1.4" fill="none" opacity="0.22"/>
+        ${beardSVG}
+        <!-- Ojos realistas (esclerótica, iris, pupila, brillo) -->
+        <ellipse cx="99" cy="66.5" rx="4.4" ry="3.1" fill="#f8fafc"/>
+        <ellipse cx="121" cy="66.5" rx="4.4" ry="3.1" fill="#f8fafc"/>
+        <circle cx="99" cy="66.6" r="2.4" fill="${eyes}" stroke="${eyeDark}" stroke-width="0.6"/>
+        <circle cx="121" cy="66.6" r="2.4" fill="${eyes}" stroke="${eyeDark}" stroke-width="0.6"/>
+        <circle cx="99" cy="66.6" r="1.1" fill="#09090b"/>
+        <circle cx="121" cy="66.6" r="1.1" fill="#09090b"/>
+        <circle cx="100.1" cy="65.6" r="0.8" fill="#ffffff"/>
+        <circle cx="122.1" cy="65.6" r="0.8" fill="#ffffff"/>
+        <path d="M94.2 64.8 q4.8 -2.8 9.6 0 M116.2 64.8 q4.8 -2.8 9.6 0" stroke="${skinDeep}" stroke-width="0.95" fill="none" stroke-linecap="round"/>
+        <!-- Nariz esculpida -->
+        <path d="M109.5 64.5 l-1.5 9.2 q2 1.6 4.2 0" stroke="${skinDeep}" stroke-width="1.15" fill="none" stroke-linecap="round" opacity="0.65"/>
+        <line x1="110.2" y1="64" x2="110" y2="71.5" stroke="${skinLit}" stroke-width="1.4" opacity="0.55"/>
+        <!-- Labios -->
+        <path d="M103 80.5 q7 -1.8 14 0 q-7 4.4 -14 0 z" fill="${shadeHex(skin, -0.28)}" opacity="0.76"/>
+        <path d="M104 80.6 q6 1.2 12 0" stroke="${shadeHex(skin, -0.45)}" stroke-width="0.9" fill="none"/>
+        ${browSVG}
+        ${detailSVG}
+        ${faceAccSVG}
+        ${hairSVG}
+        ${headbandSVG}
       </g>
     </svg>
   `;
@@ -168,7 +526,90 @@ function optionChips(list, activeVal, actName) {
   `).join('')}</div>`;
 }
 
-/** Pantalla de Creador de Jugador (inicio o edición en carrera). */
+/** Lienzo HTML5 reutilizable para dibujar tatuajes, peinados o botas personalizadas con vista previa instantánea. */
+function bindDrawCanvas({ canvasId, stateObj, getUrl, onSave, ui, draft, club }) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+
+  const existing = getUrl();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (existing) {
+    const img = new Image();
+    img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.src = existing;
+  }
+
+  const pushHistory = () => {
+    try {
+      stateObj.history.push(canvas.toDataURL('image/png'));
+      if (stateObj.history.length > 16) stateObj.history.shift();
+    } catch { /* sin soporte */ }
+  };
+
+  const syncPreview = () => {
+    try {
+      onSave(canvas.toDataURL('image/png'));
+    } catch { return; }
+    const stage = document.getElementById('pc-preview-stage');
+    if (stage) {
+      stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: ui.state.pcZoom || 'body' });
+    }
+  };
+
+  const getPos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / (r.width || 1)) * canvas.width,
+      y: ((e.clientY - r.top) / (r.height || 1)) * canvas.height,
+    };
+  };
+
+  let drawing = false;
+  let last = null;
+  canvas.onpointerdown = (e) => {
+    e.preventDefault();
+    pushHistory();
+    drawing = true;
+    last = getPos(e);
+    canvas.setPointerCapture?.(e.pointerId);
+    ctx.save();
+    ctx.globalCompositeOperation = stateObj.eraser ? 'destination-out' : 'source-over';
+    ctx.fillStyle = stateObj.color;
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, stateObj.size * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  canvas.onpointermove = (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const cur = getPos(e);
+    ctx.save();
+    ctx.globalCompositeOperation = stateObj.eraser ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = stateObj.color;
+    ctx.lineWidth = stateObj.size;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(cur.x, cur.y);
+    ctx.stroke();
+    ctx.restore();
+    last = cur;
+  };
+  const endStroke = () => {
+    if (!drawing) return;
+    drawing = false;
+    last = null;
+    syncPreview();
+  };
+  canvas.onpointerup = endStroke;
+  canvas.onpointercancel = endStroke;
+  canvas.onpointerleave = endStroke;
+}
+
+/** Pantalla Estudio de Creador de Jugador (inicio o edición en carrera). */
 export function renderPlayerCreator(ui, editingCareer = null) {
   const g = ui.game;
   const draft = ui.state.pcDraft || (ui.state.pcDraft = editingCareer
@@ -182,9 +623,15 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       roleStyle: editingCareer.player.roleStyle,
       foot: editingCareer.player.foot,
       heightCm: editingCareer.player.heightCm,
-      appearance: { ...editingCareer.player.appearance },
+      appearance: { ...defaultCreatorDraft(editingCareer.clubId).appearance, ...editingCareer.player.appearance },
     }
     : defaultCreatorDraft(g.save.data.last.home));
+
+  const tab = ui.state.pcCreatorTab || 'identidad';
+  const zoom = ui.state.pcZoom || 'body';
+  const tatSt = ui.state.pcTatStudio || (ui.state.pcTatStudio = { color: draft.appearance.tattooInk || '#111827', size: 4, eraser: false, history: [] });
+  const hairSt = ui.state.pcHairStudio || (ui.state.pcHairStudio = { color: draft.appearance.hairColor || '#161311', size: 9, eraser: false, history: [] });
+  const bootSt = ui.state.pcBootStudio || (ui.state.pcBootStudio = { color: draft.appearance.bootAccent || '#f8fafc', size: 7, eraser: false, history: [] });
 
   const club = getTeam(draft.clubId) || TEAMS[0];
   const posDef = CAREER_POSITIONS.find((p) => p.id === draft.pos) || CAREER_POSITIONS[0];
@@ -192,13 +639,219 @@ export function renderPlayerCreator(ui, editingCareer = null) {
   const previewOvr = editingCareer ? editingCareer.player.ovr : computePlayerOvr(posDef.base, posDef.id);
   const clubIdx = Math.max(0, TEAMS.findIndex((t) => t.id === draft.clubId));
 
+  const tabHtml = tab === 'identidad' ? `
+    <div class="pc-grid2">
+      <label class="cr-field">NOMBRE DEL JUGADOR
+        <input type="text" maxlength="24" value="${esc(draft.name)}" data-input="setName">
+      </label>
+      <label class="cr-field">DORSAL (1–99)
+        <input type="number" min="1" max="99" value="${draft.number}" data-input="setNumber">
+      </label>
+    </div>
+    ${!editingCareer ? `
+    <div class="pc-sec">
+      <h4>EQUIPO INICIAL LIBRE</h4>
+      <div class="row">
+        <span class="row-l">CLUB (${clubIdx + 1}/${TEAMS.length})</span>
+        <span class="row-v">
+          <button type="button" class="arrow sm" data-act="cycleClub" data-arg="-1">◀</button>
+          <b>${esc(club.name)} (${esc(club.country)})</b>
+          <button type="button" class="arrow sm" data-act="cycleClub" data-arg="1">▶</button>
+        </span>
+      </div>
+    </div>` : ''}
+    <div class="pc-sec">
+      <h4>POSICIÓN Y ROL EN EL CAMPO</h4>
+      ${optionChips(CAREER_POSITIONS.map((p) => ({ id: p.id, label: p.id })), draft.pos, 'setPos')}
+      ${optionChips(roles.map((r) => ({ id: r, label: r })), draft.roleStyle, 'setRole')}
+    </div>
+    <div class="pc-sec">
+      <h4>PIE HÁBIL Y ESTATURA (${draft.heightCm} cm)</h4>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">PIE HÁBIL</span>${optionChips(FOOT_OPTIONS, draft.foot, 'setFoot')}</div>
+        <label class="cr-field">ESTATURA: ${draft.heightCm} CM
+          <input type="range" min="162" max="202" value="${draft.heightCm}" data-input="setHeight">
+        </label>
+      </div>
+    </div>
+  ` : tab === 'rostro' ? `
+    <div class="pc-sec">
+      <h4>ESTRUCTURA FACIAL, PIEL Y OJOS</h4>
+      ${optionChips(FACE_PRESETS.map((f) => ({ id: f.id, label: f.label })), draft.appearance.facePreset, 'setFace')}
+      <div class="pc-grid2">
+        <div><span class="pc-sub">TONO DE PIEL</span>${colorSwatches(SKIN_TONES, draft.appearance.skin, 'setSkin')}</div>
+        <div><span class="pc-sub">COLOR DE OJOS</span>${colorSwatches(EYE_COLORS, draft.appearance.eyeColor, 'setEye')}</div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>PEINADO REALISTA (9 ESTILOS)</h4>
+      ${optionChips(HAIR_STYLES, draft.appearance.hairStyle, 'setHairStyle')}
+      <div class="pc-grid2">
+        <div><span class="pc-sub">COLOR BASE</span>${colorSwatches(HAIR_COLORS, draft.appearance.hairColor, 'setHairColor')}</div>
+        <div><span class="pc-sub">DEGRADADO</span>${colorSwatches(HAIR_COLORS, draft.appearance.hairGradient, 'setHairGrad')}</div>
+      </div>
+      <div class="pc-grid2">
+        <label class="cr-field">INTENSIDAD FADE: ${Math.round((draft.appearance.hairFade ?? 0.45) * 100)}%
+          <input type="range" min="0" max="100" value="${Math.round((draft.appearance.hairFade ?? 0.45) * 100)}" data-input="setFade">
+        </label>
+        <div>
+          <span class="pc-sub">MECHAS / REFLEJOS</span>
+          <div class="pc-chips">
+            <button type="button" class="pc-chip${draft.appearance.hasHighlights ? ' on' : ''}" data-act="toggleHi">${draft.appearance.hasHighlights ? 'Activadas ✓' : 'Activar'}</button>
+          </div>
+          ${draft.appearance.hasHighlights ? colorSwatches(HIGHLIGHT_COLORS, draft.appearance.hairHighlight, 'setHiColor') : ''}
+        </div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>ESTUDIO DE PEINADO — DIBUJA TU PROPIO PELO</h4>
+      <p class="pc-studio-hint">Dibuja el corte, volumen, flequillo, degradado o líneas que quieras alrededor de la silueta del rostro.</p>
+      <div class="pc-tat-studio">
+        <div class="pc-tat-pad-wrap pc-hair-pad-wrap">
+          <svg class="pc-pad-guide" viewBox="0 0 88 88" aria-hidden="true">
+            <rect x="20" y="22" width="48" height="55" rx="22" fill="${draft.appearance.skin || '#cc9268'}" opacity="0.52"/>
+            <ellipse cx="33" cy="48.5" rx="4" ry="2.6" fill="#f8fafc" opacity="0.55"/>
+            <ellipse cx="55" cy="48.5" rx="4" ry="2.6" fill="#f8fafc" opacity="0.55"/>
+            <path d="M37 62 q7 3.5 14 0" stroke="#451a03" stroke-width="1.3" fill="none" opacity="0.45"/>
+          </svg>
+          <canvas id="pc-hair-canvas" width="180" height="180"></canvas>
+        </div>
+        <div class="pc-tat-tools">
+          <div><span class="pc-sub">COLOR DEL PINCEL</span>${colorSwatches([...HAIR_COLORS, ...HIGHLIGHT_COLORS], hairSt.color, 'hairPadColor')}</div>
+          <label class="cr-field">GROSOR: ${hairSt.size} px
+            <input type="range" min="2" max="24" value="${hairSt.size}" data-input="hairPadSize">
+          </label>
+          <div class="pc-chips">
+            <button type="button" class="pc-chip${hairSt.eraser ? ' on' : ''}" data-act="hairPadEraser">${hairSt.eraser ? 'Borrador ON' : 'Borrador'}</button>
+            <button type="button" class="pc-chip" data-act="hairPadUndo">Deshacer</button>
+            <button type="button" class="pc-chip" data-act="hairPadClear">Limpiar</button>
+            <button type="button" class="pc-chip on" data-act="setZoom" data-arg="face">Ver rostro</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>BARBA, CEJAS Y DETALLES</h4>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">VELLO FACIAL</span>${optionChips(FACIAL_HAIR_OPTIONS, draft.appearance.facialHair, 'setFacialHair')}</div>
+        <div><span class="pc-sub">ESTILO DE CEJAS</span>${optionChips(BROW_STYLES, draft.appearance.browStyle, 'setBrow')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">DETALLE / CICATRIZ</span>${optionChips(FACE_DETAIL_OPTIONS, draft.appearance.faceDetail, 'setDetail')}</div>
+        <div><span class="pc-sub">ACCESORIO FACIAL</span>${optionChips(FACE_ACC_OPTIONS, draft.appearance.faceAccessory, 'setFaceAcc')}</div>
+      </div>
+    </div>
+  ` : tab === 'tatuajes' ? `
+    <div class="pc-sec">
+      <h4>DISEÑOS DE TATUAJE</h4>
+      ${optionChips(TATTOO_OPTIONS, draft.appearance.tattoo, 'setTattoo')}
+      <div class="pc-grid2">
+        <div><span class="pc-sub">ZONA DEL CUERPO</span>${optionChips(TATTOO_ZONES, draft.appearance.tattooZone, 'setTatZone')}</div>
+        <div><span class="pc-sub">COLOR DE TINTA</span>${colorSwatches(TATTOO_INK_COLORS, draft.appearance.tattooInk, 'setTatInk')}</div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>ESTUDIO DE DIBUJO — DIBUJA TU PROPIO TATUAJE</h4>
+      <p class="pc-studio-hint">Traza con el ratón o el dedo sobre la piel. Se aplica automáticamente al jugador y se guarda en tu carrera.</p>
+      <div class="pc-tat-studio">
+        <div class="pc-tat-pad-wrap" style="background:linear-gradient(135deg, ${shadeHex(draft.appearance.skin || '#cc9268', -0.15)}, ${draft.appearance.skin || '#cc9268'} 48%, ${shadeHex(draft.appearance.skin || '#cc9268', 0.14)})">
+          <canvas id="pc-tat-canvas" width="180" height="180"></canvas>
+        </div>
+        <div class="pc-tat-tools">
+          <div><span class="pc-sub">TINTA DEL PINCEL</span>${colorSwatches(TATTOO_INK_COLORS, tatSt.color, 'tatColor')}</div>
+          <label class="cr-field">GROSOR: ${tatSt.size} px
+            <input type="range" min="1" max="14" value="${tatSt.size}" data-input="tatSize">
+          </label>
+          <div class="pc-chips">
+            <button type="button" class="pc-chip${tatSt.eraser ? ' on' : ''}" data-act="tatEraser">${tatSt.eraser ? 'Borrador ON' : 'Borrador'}</button>
+            <button type="button" class="pc-chip" data-act="tatUndo">Deshacer</button>
+            <button type="button" class="pc-chip" data-act="tatClear">Limpiar</button>
+            <button type="button" class="pc-chip on" data-act="tatZoomArm">Ver brazo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ` : tab === 'cuerpo' ? `
+    <div class="pc-sec">
+      <h4>COMPLEXIÓN FÍSICA Y MANGAS</h4>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">TIPO FÍSICO</span>${optionChips(BUILD_OPTIONS, draft.appearance.build, 'setBuild')}</div>
+        <div><span class="pc-sub">ESTILO DE MANGA</span>${optionChips(SLEEVE_STYLES, draft.appearance.sleeveStyle, 'setSleeve')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">AJUSTE CAMISETA</span>${optionChips(SHIRT_FITS, draft.appearance.shirtFit, 'setFit')}</div>
+        <div><span class="pc-sub">ESTILO DE MEDIAS</span>${optionChips(SOCK_STYLES, draft.appearance.sockStyle, 'setSock')}</div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>COLECCIÓN AGILIDAD &amp; DIAMANTE (12 EDICIONES)</h4>
+      <div class="pc-boot-editions">
+        ${BOOT_EDITIONS.map((ed) => {
+          const isOn = draft.appearance.bootPrimary === ed.bootPrimary && draft.appearance.bootAccent === ed.bootAccent && draft.appearance.bootDesign === ed.bootDesign;
+          return `<button type="button" class="pc-boot-ed${isOn ? ' on' : ''}" data-act="applyBootEdition" data-arg="${esc(ed.id)}">
+            <span class="pc-boot-ed-swatch" style="background:linear-gradient(125deg, ${ed.bootPrimary} 52%, ${ed.bootAccent} 54%)"></span>
+            <span class="pc-boot-ed-info"><b>${esc(ed.label)}</b><em>${esc(ed.tag)}</em></span>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>ESTUDIO DE BOTAS — DISEÑA Y DIBUJA TUS BOTAS</h4>
+      ${optionChips(BOOT_DESIGNS, draft.appearance.bootDesign, 'setBootDesign')}
+      <div class="pc-grid2">
+        <div><span class="pc-sub">COLOR BASE (${BOOT_COLORS.length} TONOS)</span>${colorSwatches(BOOT_COLORS, draft.appearance.bootPrimary, 'setBootP')}</div>
+        <div><span class="pc-sub">COLOR DETALLE</span>${colorSwatches(BOOT_COLORS, draft.appearance.bootAccent, 'setBootA')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">CORDONES</span>${colorSwatches(BOOT_LACE_COLORS, draft.appearance.bootLaces, 'setBootLaces')}</div>
+        <div><span class="pc-sub">ACABADO DE SUELA</span>${optionChips(BOOT_SOLE_OPTIONS, draft.appearance.bootSole, 'setBootSole')}</div>
+      </div>
+      <p class="pc-studio-hint">Pinta franjas, llamas, iniciales o el diseño que quieras directamente sobre la silueta de tu bota.</p>
+      <div class="pc-boot-studio">
+        <div class="pc-boot-pad-wrap">
+          <svg class="pc-pad-guide" viewBox="0 0 220 120" aria-hidden="true">
+            <path d="M24 38 h58 q8 32 54 36 l58 8 q14 2 14 14 q0 10 -12 10 h-168 q-12 0 -10 -14 l6 -54 z" fill="${draft.appearance.bootPrimary || '#06b6d4'}" stroke="rgba(255,255,255,0.45)" stroke-width="2"/>
+            <path d="M18 96 h188 v9 q0 5 -8 5 h-174 q-8 0 -6 -14 z" fill="${draft.appearance.bootSole === 'gold' ? '#facc15' : draft.appearance.bootSole === 'neon' ? '#22c55e' : draft.appearance.bootSole === 'chrome' ? '#cbd5e1' : '#334155'}"/>
+            <path d="M74 44 l18 14 M82 40 l18 14 M90 36 l18 14" stroke="${draft.appearance.bootLaces || '#f8fafc'}" stroke-width="3" stroke-linecap="round" opacity="0.72"/>
+          </svg>
+          <canvas id="pc-boot-canvas" width="220" height="120"></canvas>
+        </div>
+        <div class="pc-tat-tools">
+          <div><span class="pc-sub">COLOR DEL PINCEL</span>${colorSwatches(BOOT_COLORS, bootSt.color, 'bootPadColor')}</div>
+          <label class="cr-field">GROSOR: ${bootSt.size} px
+            <input type="range" min="1" max="20" value="${bootSt.size}" data-input="bootPadSize">
+          </label>
+          <div class="pc-chips">
+            <button type="button" class="pc-chip${bootSt.eraser ? ' on' : ''}" data-act="bootPadEraser">${bootSt.eraser ? 'Borrador ON' : 'Borrador'}</button>
+            <button type="button" class="pc-chip" data-act="bootPadUndo">Deshacer</button>
+            <button type="button" class="pc-chip" data-act="bootPadClear">Limpiar</button>
+            <button type="button" class="pc-chip on" data-act="setZoom" data-arg="boots">Ver botas</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ` : `
+    <div class="pc-sec">
+      <h4>CINTA / VINCHA Y MUÑECAS</h4>
+      <div><span class="pc-sub">CINTA DE PELO</span>${optionChips(HEADBAND_OPTIONS, draft.appearance.headband, 'setHeadband')}</div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">MUÑEQUERAS / VENDAJE</span>${optionChips(WRIST_ACC_OPTIONS, draft.appearance.wristAcc, 'setWristAcc')}</div>
+        <div><span class="pc-sub">COLOR VENDAJE</span>${colorSwatches(WRIST_COLORS, draft.appearance.wristColor, 'setWristCol')}</div>
+      </div>
+    </div>
+    <div class="pc-sec">
+      <h4>FIRMA DE CELEBRACIÓN DE GOL</h4>
+      ${optionChips(CELEBRATION_OPTIONS, draft.appearance.celebration, 'setCeleb')}
+    </div>
+  `;
+
   ui.render('player-creator', `
     <div class="pc-bg" style="background-image:url('${PLAYER_CAREER_ASSETS.creatorBackdrop}')"></div>
     <header class="head pc-head">
-      <span class="head-step">${editingCareer ? 'PERSONALIZACIÓN' : 'MODO CARRERA DE JUGADOR'}</span>
+      <span class="head-step">${editingCareer ? 'ESTUDIO DE PERSONALIZACIÓN' : 'MODO CARRERA DE JUGADOR'}</span>
       <h1>${editingCareer ? 'EDITAR FUTBOLISTA' : 'CREADOR DE JUGADOR'}</h1>
     </header>
-    <div class="pc-layout">
+    <div class="pc-layout pc-studio-layout">
       <section class="pc-preview-card">
         <div class="pc-club-strip">
           <img src="${crestURL(club, 64)}" alt="" class="pc-mini-crest">
@@ -208,90 +861,63 @@ export function renderPlayerCreator(ui, editingCareer = null) {
           </div>
           <em class="pc-ovr">${previewOvr}</em>
         </div>
-        ${renderPlayerAvatarSVG(draft, club)}
+        <div class="pc-zoom-bar">
+          <button type="button" class="pc-zoom-btn${zoom === 'body' ? ' on' : ''}" data-act="setZoom" data-arg="body">Cuerpo</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'face' ? ' on' : ''}" data-act="setZoom" data-arg="face">Rostro</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Tatuaje</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'boots' ? ' on' : ''}" data-act="setZoom" data-arg="boots">Botas</button>
+        </div>
+        <div id="pc-preview-stage" class="pc-preview-stage">
+          ${renderPlayerAvatarSVG(draft, club, { zoom })}
+        </div>
         <div class="pc-meta-row">
           <span><b>${draft.heightCm}</b> cm</span>
           <span><b>#${draft.number}</b></span>
           <span>${draft.foot === 'left' ? 'Zurdo' : draft.foot === 'both' ? 'Ambidiestro' : 'Diestro'}</span>
-          <span><b>${esc(CELEBRATION_OPTIONS[draft.appearance.celebration ?? 0]?.label || '')}</b></span>
+          <span><b>${esc(BUILD_OPTIONS.find((b) => b.id === draft.appearance.build)?.label || 'Atlético')}</b></span>
         </div>
+        <button type="button" class="btn pc-rand-btn" data-act="randomize">Aleatorio Pro</button>
         <button class="btn go big pc-cta" data-nav data-act="confirm">${editingCareer ? 'GUARDAR CAMBIOS ✓' : 'INICIAR CARRERA ▶'}</button>
         <button class="btn" data-nav data-act="back">VOLVER</button>
       </section>
 
       <section class="pc-form-card">
-        <div class="pc-grid2">
-          <label class="cr-field">NOMBRE DEL JUGADOR
-            <input type="text" maxlength="24" value="${esc(draft.name)}" data-input="setName">
-          </label>
-          <label class="cr-field">DORSAL (1–99)
-            <input type="number" min="1" max="99" value="${draft.number}" data-input="setNumber">
-          </label>
+        <div class="pc-preset-strip">
+          ${CREATOR_PRESETS.map((pr) => `
+            <button type="button" class="pc-preset-card" data-act="applyPreset" data-arg="${esc(pr.id)}">
+              <b>${esc(pr.label)}</b>
+              <span>${esc(pr.desc)}</span>
+            </button>
+          `).join('')}
         </div>
-
-        ${!editingCareer ? `
-        <div class="pc-sec">
-          <h4>EQUIPO INICIAL LIBRE</h4>
-          <div class="row">
-            <span class="row-l">CLUB (${clubIdx + 1}/${TEAMS.length})</span>
-            <span class="row-v">
-              <button type="button" class="arrow sm" data-act="cycleClub" data-arg="-1">◀</button>
-              <b>${esc(club.name)} (${esc(club.country)})</b>
-              <button type="button" class="arrow sm" data-act="cycleClub" data-arg="1">▶</button>
-            </span>
-          </div>
-        </div>` : ''}
-
-        <div class="pc-sec">
-          <h4>POSICIÓN, ROL, PIE Y ESTATURA (${draft.heightCm} cm)</h4>
-          ${optionChips(CAREER_POSITIONS.map((p) => ({ id: p.id, label: p.id })), draft.pos, 'setPos')}
-          ${optionChips(roles.map((r) => ({ id: r, label: r })), draft.roleStyle, 'setRole')}
-          <div class="pc-grid2">
-            <div><span class="pc-sub">PIE HÁBIL</span>${optionChips(FOOT_OPTIONS, draft.foot, 'setFoot')}</div>
-            <label class="cr-field">ESTATURA: ${draft.heightCm} CM
-              <input type="range" min="162" max="202" value="${draft.heightCm}" data-input="setHeight">
-            </label>
-          </div>
+        <div class="pc-studio-tabs">
+          <button type="button" class="pc-tab${tab === 'identidad' ? ' on' : ''}" data-act="setTab" data-arg="identidad">Identidad</button>
+          <button type="button" class="pc-tab${tab === 'rostro' ? ' on' : ''}" data-act="setTab" data-arg="rostro">Rostro y Pelo</button>
+          <button type="button" class="pc-tab${tab === 'tatuajes' ? ' on' : ''}" data-act="setTab" data-arg="tatuajes">Estudio Tatuajes</button>
+          <button type="button" class="pc-tab${tab === 'cuerpo' ? ' on' : ''}" data-act="setTab" data-arg="cuerpo">Cuerpo y Ropa</button>
+          <button type="button" class="pc-tab${tab === 'estilo' ? ' on' : ''}" data-act="setTab" data-arg="estilo">Estilo Pro</button>
         </div>
-
-        <div class="pc-sec">
-          <h4>ROSTRO, PIEL Y OJOS</h4>
-          ${optionChips(FACE_PRESETS.map((f) => ({ id: f.id, label: f.label })), draft.appearance.facePreset, 'setFace')}
-          <div class="pc-grid2">
-            <div><span class="pc-sub">PIEL</span>${colorSwatches(SKIN_TONES, draft.appearance.skin, 'setSkin')}</div>
-            <div><span class="pc-sub">OJOS</span>${colorSwatches(EYE_COLORS, draft.appearance.eyeColor, 'setEye')}</div>
-          </div>
-        </div>
-
-        <div class="pc-sec">
-          <h4>PEINADO, COLOR Y DEGRADADO</h4>
-          ${optionChips(HAIR_STYLES, draft.appearance.hairStyle, 'setHairStyle')}
-          <div class="pc-grid2">
-            <div><span class="pc-sub">COLOR BASE</span>${colorSwatches(HAIR_COLORS, draft.appearance.hairColor, 'setHairColor')}</div>
-            <div><span class="pc-sub">DEGRADADO</span>${colorSwatches(HAIR_COLORS, draft.appearance.hairGradient, 'setHairGrad')}</div>
-          </div>
-        </div>
-
-        <div class="pc-sec">
-          <h4>TATUAJES, BOTAS, MEDIAS Y CAMISETA</h4>
-          ${optionChips(TATTOO_OPTIONS, draft.appearance.tattoo, 'setTattoo')}
-          <div class="pc-grid2">
-            <div><span class="pc-sub">BOTAS (BASE)</span>${colorSwatches(BOOT_COLORS, draft.appearance.bootPrimary, 'setBootP')}</div>
-            <div><span class="pc-sub">BOTAS (DETALLE)</span>${colorSwatches(BOOT_COLORS, draft.appearance.bootAccent, 'setBootA')}</div>
-          </div>
-          <div class="pc-grid2">
-            <div><span class="pc-sub">MEDIAS</span>${optionChips(SOCK_STYLES, draft.appearance.sockStyle, 'setSock')}</div>
-            <div><span class="pc-sub">AJUSTE CAMISETA</span>${optionChips(SHIRT_FITS, draft.appearance.shirtFit, 'setFit')}</div>
-          </div>
-        </div>
-
-        <div class="pc-sec">
-          <h4>CELEBRACIÓN DE GOL</h4>
-          ${optionChips(CELEBRATION_OPTIONS, draft.appearance.celebration, 'setCeleb')}
+        <div class="pc-studio-body">
+          ${tabHtml}
         </div>
       </section>
     </div>
   `, {
+    setTab: (v) => { ui.state.pcCreatorTab = v; if (v === 'tatuajes') ui.state.pcZoom = 'tattoo'; else if (v === 'rostro') ui.state.pcZoom = 'face'; else if (v === 'cuerpo') ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
+    setZoom: (v) => { ui.state.pcZoom = v; renderPlayerCreator(ui, editingCareer); },
+    applyPreset: (id) => {
+      const pr = CREATOR_PRESETS.find((p) => p.id === id);
+      if (!pr) return;
+      draft.pos = pr.pos;
+      draft.roleStyle = (ROLE_STYLE_MAP[pr.pos] || ['Equilibrado'])[0];
+      draft.heightCm = pr.heightCm;
+      draft.appearance = { ...draft.appearance, ...pr.appearance };
+      renderPlayerCreator(ui, editingCareer);
+    },
+    randomize: () => {
+      randomizeCreatorDraft(draft);
+      renderPlayerCreator(ui, editingCareer);
+    },
     setName: (v) => { draft.name = v; },
     setNumber: (v) => { draft.number = Math.max(1, Math.min(99, Number(v) || 10)); renderPlayerCreator(ui, editingCareer); },
     cycleClub: (dir) => {
@@ -314,9 +940,85 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     setHairStyle: (v) => { draft.appearance.hairStyle = Number(v); renderPlayerCreator(ui, editingCareer); },
     setHairColor: (v) => { draft.appearance.hairColor = v; renderPlayerCreator(ui, editingCareer); },
     setHairGrad: (v) => { draft.appearance.hairGradient = v; renderPlayerCreator(ui, editingCareer); },
+    setFade: (v) => { draft.appearance.hairFade = Math.max(0, Math.min(1, Number(v) / 100)); renderPlayerCreator(ui, editingCareer); },
+    toggleHi: () => { draft.appearance.hasHighlights = !draft.appearance.hasHighlights; renderPlayerCreator(ui, editingCareer); },
+    setHiColor: (v) => { draft.appearance.hairHighlight = v; renderPlayerCreator(ui, editingCareer); },
+    setFacialHair: (v) => { draft.appearance.facialHair = v; renderPlayerCreator(ui, editingCareer); },
+    setBrow: (v) => { draft.appearance.browStyle = v; renderPlayerCreator(ui, editingCareer); },
+    setDetail: (v) => { draft.appearance.faceDetail = v; renderPlayerCreator(ui, editingCareer); },
+    setFaceAcc: (v) => { draft.appearance.faceAccessory = v; renderPlayerCreator(ui, editingCareer); },
+    setBuild: (v) => { draft.appearance.build = v; renderPlayerCreator(ui, editingCareer); },
+    setSleeve: (v) => { draft.appearance.sleeveStyle = v; renderPlayerCreator(ui, editingCareer); },
+    setHeadband: (v) => { draft.appearance.headband = v; renderPlayerCreator(ui, editingCareer); },
+    setWristAcc: (v) => { draft.appearance.wristAcc = v; renderPlayerCreator(ui, editingCareer); },
+    setWristCol: (v) => { draft.appearance.wristColor = v; renderPlayerCreator(ui, editingCareer); },
     setTattoo: (v) => { draft.appearance.tattoo = v; renderPlayerCreator(ui, editingCareer); },
+    setTatZone: (v) => { draft.appearance.tattooZone = v; renderPlayerCreator(ui, editingCareer); },
+    setTatInk: (v) => { draft.appearance.tattooInk = v; tatSt.color = v; renderPlayerCreator(ui, editingCareer); },
+    tatColor: (v) => { tatSt.color = v; tatSt.eraser = false; renderPlayerCreator(ui, editingCareer); },
+    tatSize: (v) => { tatSt.size = Math.max(1, Math.min(14, Number(v) || 4)); },
+    tatEraser: () => { tatSt.eraser = !tatSt.eraser; renderPlayerCreator(ui, editingCareer); },
+    tatUndo: () => {
+      const prev = tatSt.history.pop();
+      draft.appearance.customTattoo = prev || '';
+      if (!prev && draft.appearance.tattoo === 'custom') draft.appearance.tattoo = 'none';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    tatClear: () => {
+      tatSt.history.push(draft.appearance.customTattoo || '');
+      draft.appearance.customTattoo = '';
+      if (draft.appearance.tattoo === 'custom') draft.appearance.tattoo = 'none';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    tatZoomArm: () => { ui.state.pcZoom = ui.state.pcZoom === 'tattoo' ? 'body' : 'tattoo'; renderPlayerCreator(ui, editingCareer); },
     setBootP: (v) => { draft.appearance.bootPrimary = v; renderPlayerCreator(ui, editingCareer); },
     setBootA: (v) => { draft.appearance.bootAccent = v; renderPlayerCreator(ui, editingCareer); },
+    setBootSole: (v) => { draft.appearance.bootSole = v; renderPlayerCreator(ui, editingCareer); },
+    setBootDesign: (v) => { draft.appearance.bootDesign = v; renderPlayerCreator(ui, editingCareer); },
+    applyBootEdition: (id) => {
+      const ed = BOOT_EDITIONS.find((e) => e.id === id);
+      if (!ed) return;
+      draft.appearance.bootPrimary = ed.bootPrimary;
+      draft.appearance.bootAccent = ed.bootAccent;
+      draft.appearance.bootLaces = ed.bootLaces;
+      draft.appearance.bootSole = ed.bootSole;
+      draft.appearance.bootDesign = ed.bootDesign;
+      draft.appearance.customBoot = '';
+      bootSt.color = ed.bootAccent;
+      ui.state.pcZoom = 'boots';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    setBootLaces: (v) => { draft.appearance.bootLaces = v; renderPlayerCreator(ui, editingCareer); },
+    hairPadColor: (v) => { hairSt.color = v; hairSt.eraser = false; renderPlayerCreator(ui, editingCareer); },
+    hairPadSize: (v) => { hairSt.size = Math.max(2, Math.min(24, Number(v) || 9)); },
+    hairPadEraser: () => { hairSt.eraser = !hairSt.eraser; renderPlayerCreator(ui, editingCareer); },
+    hairPadUndo: () => {
+      const prev = hairSt.history.pop();
+      draft.appearance.customHair = prev || '';
+      if (!prev && draft.appearance.hairStyle === 9) draft.appearance.hairStyle = 1;
+      renderPlayerCreator(ui, editingCareer);
+    },
+    hairPadClear: () => {
+      hairSt.history.push(draft.appearance.customHair || '');
+      draft.appearance.customHair = '';
+      if (draft.appearance.hairStyle === 9) draft.appearance.hairStyle = 1;
+      renderPlayerCreator(ui, editingCareer);
+    },
+    bootPadColor: (v) => { bootSt.color = v; bootSt.eraser = false; renderPlayerCreator(ui, editingCareer); },
+    bootPadSize: (v) => { bootSt.size = Math.max(1, Math.min(20, Number(v) || 7)); },
+    bootPadEraser: () => { bootSt.eraser = !bootSt.eraser; renderPlayerCreator(ui, editingCareer); },
+    bootPadUndo: () => {
+      const prev = bootSt.history.pop();
+      draft.appearance.customBoot = prev || '';
+      if (!prev && draft.appearance.bootDesign === 'custom') draft.appearance.bootDesign = 'classic';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    bootPadClear: () => {
+      bootSt.history.push(draft.appearance.customBoot || '');
+      draft.appearance.customBoot = '';
+      if (draft.appearance.bootDesign === 'custom') draft.appearance.bootDesign = 'classic';
+      renderPlayerCreator(ui, editingCareer);
+    },
     setSock: (v) => { draft.appearance.sockStyle = v; renderPlayerCreator(ui, editingCareer); },
     setFit: (v) => { draft.appearance.shirtFit = v; renderPlayerCreator(ui, editingCareer); },
     setCeleb: (v) => { draft.appearance.celebration = Number(v); renderPlayerCreator(ui, editingCareer); },
@@ -351,6 +1053,32 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     if (editingCareer) renderPlayerCareerHub(ui, 'resumen');
     else ui.main();
   });
+
+  if (tab === 'tatuajes') {
+    bindDrawCanvas({
+      canvasId: 'pc-tat-canvas',
+      stateObj: tatSt,
+      getUrl: () => draft.appearance.customTattoo,
+      onSave: (url) => { draft.appearance.customTattoo = url; draft.appearance.tattoo = 'custom'; },
+      ui, draft, club,
+    });
+  } else if (tab === 'rostro') {
+    bindDrawCanvas({
+      canvasId: 'pc-hair-canvas',
+      stateObj: hairSt,
+      getUrl: () => draft.appearance.customHair,
+      onSave: (url) => { draft.appearance.customHair = url; draft.appearance.hairStyle = 9; },
+      ui, draft, club,
+    });
+  } else if (tab === 'cuerpo') {
+    bindDrawCanvas({
+      canvasId: 'pc-boot-canvas',
+      stateObj: bootSt,
+      getUrl: () => draft.appearance.customBoot,
+      onSave: (url) => { draft.appearance.customBoot = url; draft.appearance.bootDesign = 'custom'; },
+      ui, draft, club,
+    });
+  }
 }
 
 export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMilestone = false) {
