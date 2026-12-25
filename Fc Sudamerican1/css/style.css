@@ -2486,6 +2486,16 @@ kbd {
 }
 .pc-next-match strong { display: block; font-size: 0.85em; color: #7dd3fc; }
 .pc-next-match p { margin: 0.2em 0 0.55em; font-size: 0.86em; color: #e2e8f0; }
+.pc-match-objective {
+  margin: -0.25em 0 0.7em;
+  padding: 0.62em 0.78em;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 0.5em;
+  background: rgba(113, 63, 18, 0.22);
+  color: #fde68a;
+  font: 700 0.78em var(--ui);
+}
+.pc-match-objective b { color: #fff7cc; }
 .pc-next-btns { display: flex; flex-wrap: wrap; gap: 0.45em; }
 .pc-mini-stats {
   display: grid;

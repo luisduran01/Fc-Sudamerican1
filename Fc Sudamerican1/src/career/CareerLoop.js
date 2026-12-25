@@ -3,7 +3,7 @@
 // resultados de partidos interactivos (momentos clave / simulación en vivo) en el guardado.
 
 import { getNextFixture, advanceCareerWeek, savePlayerCareer } from './CareerSave.js';
-import { evaluateMatchPerformance } from './ProgressionSystem.js';
+import { evaluateMatchPerformance, resolveMatchObjective } from './ProgressionSystem.js';
 import { ensureNarrativeState, evaluateNarrativeTrigger, recordMatchNarrative } from './NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from './LeagueEcosystem.js';
 import { ensureContinentalState } from './ContinentalCups.js';
@@ -85,6 +85,7 @@ export function commitInteractiveMatchResult(career, fx, payload) {
     result,
     simulated: !!payload.simulated,
   });
+  const objective = resolveMatchObjective(career, fx, perf);
 
   fx.played = true;
   fx.scoreFor = scoreFor;
@@ -107,5 +108,5 @@ export function commitInteractiveMatchResult(career, fx, payload) {
     golesPartido: perf.goals,
     falloPenal: !!payload.missedPenalty,
   });
-  return { fx, perf, result, postEvent };
+  return { fx, perf, result, postEvent, objective };
 }

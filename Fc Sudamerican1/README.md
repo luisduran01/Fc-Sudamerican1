@@ -74,6 +74,7 @@ permite reutilizarla tal cual para las repeticiones.
 ```
 node tools/build.mjs          # genera dist/index.html (necesita esbuild)
 node tools/simtest.mjs --n=6  # partidos completos IA contra IA, con estadísticas
+node tools/gameplay-regression.mjs # trayectorias de pase/tiro y objetivos de carrera
 node tools/fuzz.mjs 8         # partidos con un usuario que pulsa teclas al azar
 node tools/scenarios.mjs      # penaltis, faltas directas y córners forzados
 node tools/botuser.mjs --n=4  # usuario automático para comprobar los controles
@@ -106,10 +107,13 @@ abrir el HTML con `file://`.
 
 ## Pendiente
 
-- Torneo, modo carrera y personalización (aparecen en el menú como próximamente).
 - Sustituciones (los 7 suplentes existen en los datos, pero aún no se pueden cambiar).
 - Prórroga y tanda de penaltis, ley de la ventaja y lesiones.
 - Animaciones por captura de movimiento y modelos más detallados.
+
+El **Modo Carrera de Jugador** incluye creación y personalización del futbolista,
+entrenamientos interactivos, progresión, objetivos individuales por partido,
+contratos, mercado, copas, selección, eventos narrativos y legado.
 
 ### Identidad y clubes
 

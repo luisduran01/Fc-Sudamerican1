@@ -535,13 +535,19 @@ export function lob(match, p, o = {}) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
     const ft = d0 / 20;
     const tx = clamp(t.x + t.vx * ft * 0.72, -HL + 2, HL - 2), tz = clamp(t.z + t.vz * ft * 0.72, -HW + 2, HW - 2);
-    v = aimVelocity(b.x, b.z, tx, tz, d0 < 22 ? 0.54 : 0.44, 0, 0.1, b.y);
+    const flightAngle = clamp(0.18 + d0 * 0.0015, 0.2, 0.29);
+    v = aimVelocity(b.x, b.z, tx, tz, flightAngle, 0, 0.1, b.y);
     ang = v.yaw;
   } else {
     if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
     ang = Math.atan2(dirz, dirx);
     const sp = 17.5 + power * 15.5;
-    v = { vx: Math.cos(ang) * sp * 0.88, vy: sp * 0.48, vz: Math.sin(ang) * sp * 0.88 };
+    const flightAngle = clamp(0.18 + power * 0.11, 0.18, 0.29);
+    v = {
+      vx: Math.cos(ang) * sp * Math.cos(flightAngle),
+      vy: sp * Math.sin(flightAngle),
+      vz: Math.sin(ang) * sp * Math.cos(flightAngle),
+    };
   }
   const lobTech = evaluateKickTechniqueProfile(p, 'centro_globo', { ang, power, first });
   const lobSpinProf = applyStrikeSpinProfile(p, 'centro_globo', 0, power);
@@ -725,10 +731,10 @@ export function shoot(match, p, o = {}) {
   let speed = (19.2 + 16.8 * power) * (0.84 + (0.30 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.94, 1.12);
   let yT;
   if (o.aimY !== undefined) yT = o.aimY;
-  else if (finesse || style === 'outside') yT = 0.45 + power * 1.65;
+  else if (finesse || style === 'outside') yT = 0.35 + power * 0.3;
   else if (power < 0.3) yT = 0.16;
-  else if (power < 0.65) yT = 0.32 + ((power - 0.3) / 0.35) * 1.18;
-  else yT = 1.45 + ((power - 0.65) / 0.35) * 1.2;
+  else if (power < 0.65) yT = 0.22 + ((power - 0.3) / 0.35) * 0.35;
+  else yT = 0.57 + ((power - 0.65) / 0.35) * 0.18;
   if (style === 'driven' || o.underWall) yT = 0.14 + power * 0.16;
 
   const tech = 0.78 + (p.a.tiro / 100) * 0.36;

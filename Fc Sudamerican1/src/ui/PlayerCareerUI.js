@@ -15,7 +15,7 @@ import {
   defaultCreatorDraft, computePlayerOvr, injectPlayerIntoTeam, randomizeCreatorDraft,
 } from '../career/PlayerCreator.js';
 import {
-  TRAINING_DRILLS, spendSkillPoint,
+  TRAINING_DRILLS, spendSkillPoint, ensureMatchObjective,
 } from '../career/ProgressionSystem.js';
 import {
   requestTransfer, requestLoan, requestEuropeanTransfer, cancelMarketRequest, acceptMarketOffer,
@@ -1107,6 +1107,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
   const p = career.player;
   const club = getTeam(career.clubId) || TEAMS[0];
   const nextFx = getNextFixture(career);
+  const nextObjective = nextFx ? ensureMatchObjective(nextFx, nextFx.week - 1) : null;
   const xpPct = Math.round((p.xp / Math.max(1, p.xpNeed)) * 100);
   const seasonDone = !nextFx;
   const nextIsClassic = nextFx ? isClassicMatch(career.clubId, nextFx.opponentId) : false;
@@ -1167,6 +1168,9 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                   <button class="btn warn" data-act="simMatch">AVANZAR SEMANA (LESIÓN)</button>
                 `}
               </div>
+            </div>
+            <div class="pc-match-objective">
+              🎯 OBJETIVO DEL DT: <b>${esc(nextObjective.label)}</b> · Recompensa: +${nextObjective.rewardSp} punto de mejora y +${nextObjective.rewardXp} XP
             </div>
           ` : `
             <div class="pc-next-match">
@@ -1689,7 +1693,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       if (!res) return;
       g.audio.ui('ok');
       const rTxt = res.perf.rating
-        ? `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} · ★${res.perf.rating} · +${res.perf.xpGain} XP${res.perf.injury ? ` · 🚑 ${res.perf.injury.name}` : ''}`
+        ? `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} · ★${res.perf.rating} · +${res.perf.xpGain} XP · ${res.objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'}${res.perf.injury ? ` · 🚑 ${res.perf.injury.name}` : ''}`
         : `Resultado ${res.fx.scoreFor}-${res.fx.scoreAgainst} (baja por lesión)`;
       const postEvent = res.perf.rating
         ? evaluateNarrativeTrigger(career, 'post', { opponentId: res.fx.opponentId, calificacion: res.perf.rating })
@@ -1745,7 +1749,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         }
         openKeyMomentsMatch(ui, career, nextFx, (committed) => {
           if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
-          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP · ${committed.objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'}${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
           if (committed.postEvent) {
             playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
               renderPlayerCareerHub(ui, 'resumen', rTxt);
@@ -1762,7 +1766,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       const launchMoments = () => {
         openKeyMomentsMatch(ui, career, nextFx, (committed) => {
           if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
-          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+          const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP · ${committed.objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'}${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
           if (committed.postEvent) {
             playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
               renderPlayerCareerHub(ui, 'resumen', rTxt);
@@ -1787,7 +1791,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       stopDrillTimer(ui);
       openInteractiveSimMatch(ui, career, nextFx, (committed) => {
         if (!committed) { renderPlayerCareerHub(ui, 'resumen'); return; }
-        const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
+        const rTxt = `Final ${committed.fx.scoreFor}-${committed.fx.scoreAgainst} · ★${committed.perf.rating} · +${committed.perf.xpGain} XP · ${committed.objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'}${committed.perf.injury ? ` · 🚑 ${committed.perf.injury.name}` : ''}`;
         if (committed.postEvent) {
           playCinematic(ui, career, committed.postEvent, { opponentId: committed.fx.opponentId, calificacion: committed.perf.rating }, () => {
             renderPlayerCareerHub(ui, 'resumen', rTxt);

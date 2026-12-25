@@ -4,7 +4,9 @@
 import { TEAMS, SA_TEAMS, EU_TEAMS, getTeam, getTeamRegion } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { createPlayerProfile } from './PlayerCreator.js';
-import { generateSeasonObjectives, evaluateMatchPerformance } from './ProgressionSystem.js';
+import {
+  generateSeasonObjectives, evaluateMatchPerformance, createMatchObjective, ensureMatchObjective, resolveMatchObjective,
+} from './ProgressionSystem.js';
 import { createInitialContract, tickMarketOffers } from './TransferMarket.js';
 import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone } from './NarrativeSystem.js';
 import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
@@ -66,6 +68,7 @@ export function buildSeasonCalendar(clubId, season = 1, startWeek = 1, maxFixtur
       rating: null,
       goals: 0,
       assists: 0,
+      matchObjective: createMatchObjective(idx),
       label: `Fecha ${week} · ${month} · ${leagueTitle}${season > 1 ? ` · T${season}` : ''}`,
     };
   });
@@ -158,6 +161,7 @@ export function loadPlayerCareer() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || !data.player || !data.clubId || !Array.isArray(data.fixtures)) return null;
+    data.fixtures.forEach((fixture, index) => ensureMatchObjective(fixture, index));
     ensureNarrativeState(data);
     ensureOffPitchState(data);
     ensureSkillTreeState(data);
@@ -231,6 +235,7 @@ export function simulateNextFixture(career) {
     career.news.unshift({ week: career.week, text: `Te perdiste el partido ante ${opp.short} por lesión (${p.injuryName}).` });
   }
 
+  const objective = resolveMatchObjective(career, fx, perf);
   fx.played = true;
   fx.scoreFor = scoreFor;
   fx.scoreAgainst = scoreAgainst;
@@ -242,7 +247,7 @@ export function simulateNextFixture(career) {
   updateEcosystemAfterMatch(career, fx, perf, result);
   advanceCareerWeek(career, perf);
   savePlayerCareer(career);
-  return { fx, perf, result };
+  return { fx, perf, result, objective };
 }
 
 /** Avanza una semana: recupera algo de fatiga, cobra finanzas/patrocinios, revisa selección y mueve el mercado. */

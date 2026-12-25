@@ -57,6 +57,53 @@ export const TRAINING_DRILLS = [
   },
 ];
 
+const MATCH_OBJECTIVE_TEMPLATES = [
+  { type: 'rating', label: 'Alcanza una nota de 7.5', target: 7.5 },
+  { type: 'goals', label: 'Marca al menos 1 gol', target: 1 },
+  { type: 'passes', label: 'Completa 20 pases', target: 20 },
+  { type: 'assists', label: 'Da al menos 1 asistencia', target: 1 },
+  { type: 'dribbles', label: 'Completa 2 regates', target: 2 },
+];
+
+export function createMatchObjective(index = 0) {
+  const template = MATCH_OBJECTIVE_TEMPLATES[Math.abs(Math.trunc(index)) % MATCH_OBJECTIVE_TEMPLATES.length];
+  return { ...template, rewardXp: 45, rewardSp: 1, resolved: false, completed: false };
+}
+
+export function ensureMatchObjective(fixture, index = 0) {
+  if (!fixture.matchObjective) fixture.matchObjective = createMatchObjective(index);
+  return fixture.matchObjective;
+}
+
+export function resolveMatchObjective(career, fixture, perf) {
+  if (!career || !fixture || !perf) return null;
+  const objective = ensureMatchObjective(fixture, Math.max(0, (fixture.week || 1) - 1));
+  if (objective.resolved) return objective;
+
+  const actual = objective.type === 'rating' ? perf.rating
+    : objective.type === 'goals' ? perf.goals
+      : objective.type === 'assists' ? perf.assists
+        : objective.type === 'passes' ? perf.passes
+          : perf.dribbles;
+  objective.completed = actual >= objective.target;
+  objective.resolved = true;
+
+  if (objective.completed) {
+    const player = career.player;
+    player.skillPoints += objective.rewardSp;
+    player.morale = clamp(player.morale + 4, 0, 100);
+    const leveled = addPlayerXp(player, objective.rewardXp);
+    perf.xpGain += objective.rewardXp;
+    perf.leveled = perf.leveled || leveled;
+    career.news.unshift({
+      week: career.week,
+      text: `Objetivo del partido cumplido: ${objective.label} (+${objective.rewardSp} punto de mejora, +${objective.rewardXp} XP).`,
+    });
+  }
+
+  return objective;
+}
+
 export function xpNeededForLevel(level) {
   return Math.round(200 + (Math.max(1, level) - 1) * 95 + Math.pow(Math.max(0, level - 1), 1.35) * 28);
 }

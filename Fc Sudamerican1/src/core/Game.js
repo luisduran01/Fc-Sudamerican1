@@ -22,7 +22,7 @@ import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
 import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
 import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
-import { evaluateMatchPerformance } from '../career/ProgressionSystem.js';
+import { evaluateMatchPerformance, resolveMatchObjective } from '../career/ProgressionSystem.js';
 import { recordMatchNarrative } from '../career/NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
 import {
@@ -1619,6 +1619,7 @@ export class Game {
               simulated: false,
             });
             const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
+            const objective = resolveMatchObjective(pc, fx, perf);
             if (fx) {
               fx.played = true;
               fx.scoreFor = u.score;
@@ -1629,7 +1630,7 @@ export class Game {
             }
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
-            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
             const realismRep = m.getRealismReport ? m.getRealismReport() : null;
             if (realismRep) {
               pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
