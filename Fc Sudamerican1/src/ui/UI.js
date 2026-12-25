@@ -87,14 +87,14 @@ export class UI {
       const el = e.target.closest('[data-act]');
       if (!el || !this.root.contains(el)) return;
       const nav = el.closest('[data-nav]');
-      if (nav) this.focus(this.navs().indexOf(nav));
+      if (nav) this.focus(this.navs().indexOf(nav), false, true);
       this.run(el.dataset.act, el.dataset.player || el.dataset.arg, el, e);
     });
     root.addEventListener('mousemove', (e) => {
       const nav = e.target.closest('[data-nav]');
       if (nav) {
         const i = this.navs().indexOf(nav);
-        if (i >= 0 && i !== this.focusIdx) this.focus(i, true);
+        if (i >= 0 && i !== this.focusIdx) this.focus(i, true, true);
       }
     });
     root.addEventListener('input', (e) => {
@@ -133,13 +133,13 @@ export class UI {
     return Array.from(this.root.querySelectorAll('[data-nav]')).filter((n) => !n.closest('[hidden]'));
   }
 
-  focus(i, silent) {
+  focus(i, silent, noScroll) {
     const list = this.navs();
     if (!list.length) return;
     this.focusIdx = clamp(i, 0, list.length - 1);
     list.forEach((n, k) => n.classList.toggle('focus', k === this.focusIdx));
     const el = list[this.focusIdx];
-    if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    if (!noScroll && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     if (!silent) this.game.audio.ui('move');
   }
 
@@ -298,9 +298,44 @@ export class UI {
     }
   }
 
+  /** Genera una clave estable para restaurar el scroll de cualquier contenedor al redibujar la misma pantalla. */
+  _scrollKeyMap() {
+    const map = new Map();
+    const counters = new Map();
+    const all = [this.root, ...Array.from(this.root.querySelectorAll('*'))];
+    for (const el of all) {
+      let key;
+      if (el === this.root) key = '__root__';
+      else if (el.dataset && el.dataset.scrollId) key = `#data:${el.dataset.scrollId}`;
+      else if (el.id) key = `#id:${el.id}`;
+      else {
+        const cls = (typeof el.className === 'string' && el.className.trim())
+          ? el.className.trim().split(/\s+/).filter((c) => c !== 'focus' && c !== 'on' && c !== 'sel' && c !== 'selected').sort().join('.')
+          : '';
+        const base = `${el.tagName}:${cls}`;
+        const n = counters.get(base) || 0;
+        counters.set(base, n + 1);
+        key = `${base}#${n}`;
+      }
+      map.set(key, el);
+    }
+    return map;
+  }
+
   /** Muestra una pantalla. keepFocus conserva el elemento seleccionado al redibujar. */
   render(name, html, actions, back, keepFocus) {
     const same = this.screen === name;
+    let savedScrolls = null;
+    let savedWin = null;
+    if (same) {
+      savedWin = { x: window.scrollX || 0, y: window.scrollY || 0 };
+      savedScrolls = [];
+      for (const [key, el] of this._scrollKeyMap().entries()) {
+        if (el.scrollTop > 0 || el.scrollLeft > 0) {
+          savedScrolls.push({ key, top: el.scrollTop, left: el.scrollLeft });
+        }
+      }
+    }
     this.clearNetSub();
     this.screen = name;
     this.actions = actions || {};
@@ -312,6 +347,24 @@ export class UI {
     if (i < 0) i = 0;
     this.focusIdx = Math.min(i, Math.max(0, list.length - 1));
     list.forEach((n, k) => n.classList.toggle('focus', k === this.focusIdx));
+    if (same && ((savedScrolls && savedScrolls.length) || (savedWin && (savedWin.x > 0 || savedWin.y > 0)))) {
+      const applyScrolls = () => {
+        if (this.screen !== name) return;
+        const nextMap = this._scrollKeyMap();
+        for (const s of (savedScrolls || [])) {
+          const el = nextMap.get(s.key);
+          if (el) {
+            if (s.top > 0) el.scrollTop = s.top;
+            if (s.left > 0) el.scrollLeft = s.left;
+          }
+        }
+        if (savedWin && (savedWin.x > 0 || savedWin.y > 0)) {
+          window.scrollTo({ top: savedWin.y, left: savedWin.x, behavior: 'auto' });
+        }
+      };
+      applyScrolls();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(applyScrolls);
+    }
   }
 
   hide() {
