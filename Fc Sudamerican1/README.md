@@ -23,17 +23,17 @@ estadio 3D → partido completo con descanso y resumen final.
 | `SHIFT` | Sprint | `ESPACIO` | Entrada |
 | `ESPACIO` | Pase (mantener = más fuerte) | `E` | Entrada deslizante |
 | `ALT` o `V` | Pase al hueco | `R` | Despeje |
-| `R` | Pase elevado / centro | `C` | Contención |
-| `E` | Disparo (mantener = más potencia y altura) | `ALT` o `V` | Presión de un compañero |
+| `R` | Pase largo raso / centro raso | `C` | Contención |
+| `E` | Disparo bajo (mantener = más potencia) | `ALT` o `V` | Presión de un compañero |
 | `G` | Disparo potente | `B` | Disparo de exterior |
 | `C` + `E` | Disparo colocado | `ESC` | Pausa |
-| `F` | Vaselina | | |
+| `F` | Disparo colocado bajo | | |
 | `C` | Proteger el balón | | |
 | `X` | Regate (recorte) | | |
 | `Z` | Habilidad contextual: bicicleta, elástico o salida explosiva | | |
 
 En los saques se apunta con `W A S D`: `ESPACIO` saca en corto, `R` en largo o
-centra, `E` tira a puerta en faltas y penaltis. Si pulsas pase, tiro o elevado
+centra raso, `E` tira a puerta en faltas y penaltis. Si pulsas pase o tiro
 antes de que te llegue el balón, la acción se ejecuta de primeras (o de cabeza).
 
 La locomoción usa aceleración progresiva, frenado según la dirección, transición
@@ -84,9 +84,9 @@ node tools/botuser.mjs --n=4  # usuario automático para comprobar los controles
 
 Estadio 3D de día y de noche con público, banquillos, túnel, vallas y
 videomarcador; 22 jugadores articulados con dorsal, árbitro y asistentes; balón
-con física propia (bote, rodadura, efecto, postes, red); pases raso, al hueco y
-elevado, centros, disparos (raso, media altura, alto, colocado, potente,
-vaselina), control, protección, regate, cabezazos, entradas, despejes; IA de
+con física propia (bote, rodadura, efecto, postes, red); pases rasos y filtrados,
+centros rasos, disparos bajos (colocados y potentes), control, protección,
+regate, cabezazos, entradas, despejes; IA de
 equipo con formaciones, tácticas y cinco dificultades; porteros; saques de
 centro, banda, puerta, córners, faltas con barrera, penaltis, tarjetas y fuera
 de juego; celebraciones, repeticiones desde varias cámaras, comentarista y

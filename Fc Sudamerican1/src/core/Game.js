@@ -998,6 +998,7 @@ export class Game {
     const next = ids[(ids.indexOf(cur) + 1) % ids.length];
     this.save.setSetting('camera', next);
     this.view.director.setStyle(next);
+    if (this.match) this.match.playerCareerCamera = this.match.playerCareerMode && next === 'pro';
     if (this.match && this.match.state === STATE.PLAYING) {
       this.view.director.setMode(next === 'pro' ? 'pro' : 'tv', {}, false);
     }
@@ -2051,12 +2052,13 @@ export class Game {
         else overlay.controlled = m.roster.indexOf(p);
         const sp = m.setPiece;
         const taking = sp && sp.taker === p;
-        const mv = inp.move;
+        const rawMove = inp.move;
+        const inPenShootout = m.state === STATE.SHOOTOUT && m.shootout && m.shootout.phase === 'ready' && m.shootout.taker === p;
+        const inMatchPen = taking && sp.type === 'PENALTY' && !sp.penRunup;
+        const mv = inPenShootout || inMatchPen || !user ? rawMove : user.cameraMovement(p, rawMove);
         const aimX = (mv.x || mv.z) ? mv.x : (user && user.charge ? (user.charge.aimX || 0) : 0);
         const aimZ = (mv.x || mv.z) ? mv.z : (user && user.charge ? (user.charge.aimZ || 0) : 0);
         const hasAim = !!(aimX || aimZ);
-        const inPenShootout = m.state === STATE.SHOOTOUT && m.shootout && m.shootout.phase === 'ready' && m.shootout.taker === p;
-        const inMatchPen = taking && sp.type === 'PENALTY' && !sp.penRunup;
         if (!isP2 && (inPenShootout || inMatchPen) && user) {
           const dir = p.team.dir || 1;
           const pow = user.charge ? user.power : 0;

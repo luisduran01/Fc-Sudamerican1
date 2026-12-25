@@ -191,6 +191,7 @@ export class Match {
     this.ball.stylePhysics = { ...getBallDef(this.ballStyle).physics };
     this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
     this.playerCareerMode = !!o.playerCareerMode;
+    this.playerCareerCamera = this.playerCareerMode;
     this.playerLock = [!!o.lockPlayer, false];
     this.lockedPlayer = [null, null];
     if (this.playerCareerMode && this.userTeam) {
@@ -2132,23 +2133,20 @@ export class Match {
 
   firePenaltyKick(p, o = {}) {
     const pow = clamp(o.power ?? 0.55, 0, 1);
-    const chip = !!o.chip;
     const finesse = !!o.finesse;
     const style = o.style || '';
     const aimZ = clamp(o.aimZ ?? 0, -3.28, 3.28);
-    const aimY = chip
-      ? clamp(1.35 + pow * 0.72, 1.35, 2.1)
-      : clamp(o.aimY ?? (0.25 + pow * 1.7), 0.22, 2.16);
-    const sigmaMul = o.sigmaMul ?? (chip ? 0.52 : finesse ? 0.36 : pow > 0.9 ? 0.95 : 0.48);
-    const shotPower = chip ? 0.30 : style === 'power' ? clamp(0.76 + pow * 0.22, 0.76, 0.98) : clamp(0.42 + pow * 0.46, 0.40, 0.90);
+    const aimY = clamp(o.aimY ?? (0.25 + pow * 1.7), 0.14, 0.35);
+    const sigmaMul = o.sigmaMul ?? (finesse ? 0.36 : pow > 0.9 ? 0.95 : 0.48);
+    const shotPower = style === 'power' ? clamp(0.76 + pow * 0.22, 0.76, 0.98) : clamp(0.42 + pow * 0.46, 0.40, 0.90);
     const dir = p.team.dir || 1;
     p.vx = dir * 1.4; p.vz = 0;
     Act.shoot(this, p, {
       power: shotPower,
       aimZ,
       aimY,
-      finesse: finesse && !chip,
-      chipPen: chip,
+      finesse,
+      chipPen: false,
       style,
       isPen: true,
       sigmaMul,

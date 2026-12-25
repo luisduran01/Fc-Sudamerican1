@@ -158,10 +158,17 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   const sp = b.stylePhysics;
   const pMul = sp ? (sp.powerMul || 1) : 1;
   const sMul = sp ? (sp.spinMul || 1) : 1;
+  const isLowPass = meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || (meta.type === 'header' && !meta.shot);
+  const isShot = meta.type === 'shot' || !!meta.shot;
   b.vx = vx * pMul; b.vy = vy * pMul; b.vz = vz * pMul;
+  if (isLowPass) {
+    b.vy = 0;
+  } else if (isShot) {
+    b.vy = Math.min(b.vy, 0.65);
+  }
   const footCurve = applyPreferredFootCurve(p, spinY || 0, meta);
   b.spinY = footCurve * sMul;
-  b.lift = lift || 0;
+  b.lift = isLowPass ? 0 : isShot ? Math.min(lift || 0, 0) : (lift || 0);
   if (meta && meta.wx !== undefined) {
     b.wx = meta.wx * sMul;
     b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
@@ -441,7 +448,7 @@ export function pass(match, p, o = {}) {
   return true;
 }
 
-/** Pase al hueco: el balón va al espacio que ataca el compañero (raso o bombeado). */
+/** Pase al hueco raso: el balón va al espacio que ataca el compañero. */
 export function throughPass(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
@@ -453,46 +460,34 @@ export function throughPass(match, p, o = {}) {
   let ang = Math.atan2(plan.z - b.z, plan.x - b.x);
   const e = passSigma(match, p, ang, 0.024, first);
   const risk = laneRisk(p.team, b.x, b.z, lerp(b.x, plan.x, 0.6), lerp(b.z, plan.z, 0.6), 18);
-  // 1 toque de △ = SIEMPRE pase filtrado raso por el piso; 2 toques (o.lofted) = un poco levantado
-  const blocked = !!o.lofted;
-  const thruIncisive = !blocked ? computeIncisivePassCurve(p, { x: plan.x, z: plan.z }, p.team.opponent.players, 18) : { spinDelta: 0, angOffset: 0, laneClear: true };
+  // Todos los pases filtrados se mantienen rasos, incluso con doble toque.
+  const thruIncisive = computeIncisivePassCurve(p, { x: plan.x, z: plan.z }, p.team.opponent.players, 18);
   const relRaw = angDiff(p.facing, ang);
-  let throughSpin = !blocked && p.a.pase >= 72 && risk > 0.18
+  let throughSpin = p.a.pase >= 72 && risk > 0.18
     ? Math.sign(relRaw || 1) * (0.24 + (p.a.pase / 100) * 0.14) : 0;
   if (!thruIncisive.laneClear) {
     throughSpin = clamp(throughSpin * 0.35 + thruIncisive.spinDelta, -0.58, 0.58);
   }
-  let v;
-  if (blocked) {
-    // Pase filtrado un poco levantado (doble △): parábola baja y tensa sobre las piernas rivales (~1.3m–2.4m), nunca a las nubes.
-    const apex = clamp(1.15 + D * 0.048, 1.2, 2.45);
-    const flightT = Math.sqrt((8 * apex) / 9.81);
-    const vh = clamp(D / Math.max(0.55, flightT * 0.94), 9.5, 23.0) * Math.max(0.95, e.pow);
-    const vy = clamp(0.5 * 9.81 * flightT, 4.4, 6.85);
-    ang += rng.gauss() * e.sigma * 0.75;
-    v = { vx: Math.cos(ang) * vh, vy, vz: Math.sin(ang) * vh };
-  } else {
-    const vEnd = clamp(4.1 + (1 - clamp(D / 30, 0, 1)) * 1.9 + power * 2.2, 4.0, 8.2);
-    const weighted = rollSpeedFor(D, vEnd);
-    const timed = rollSpeedForTime(D, plan.time * 0.94);
-    const speed = clamp(lerp(weighted, timed, 0.38) * 1.16, 10.6, 30.5) * Math.max(0.96, e.pow);
-    ang += thruIncisive.laneClear ? (-throughSpin * 0.02 * Math.min(1.2, D / 18)) : thruIncisive.angOffset;
-    ang += rng.gauss() * e.sigma;
-    v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
-  }
-  const thruTech = evaluateKickTechniqueProfile(p, blocked ? 'centro_globo' : 'filtrado', { ang, power, first });
-  const thruSpinProf = applyStrikeSpinProfile(p, blocked ? 'centro_globo' : 'filtrado', throughSpin, power);
+  const vEnd = clamp(4.1 + (1 - clamp(D / 30, 0, 1)) * 1.9 + power * 2.2, 4.0, 8.2);
+  const weighted = rollSpeedFor(D, vEnd);
+  const timed = rollSpeedForTime(D, plan.time * 0.94);
+  const speed = clamp(lerp(weighted, timed, 0.38) * 1.16, 10.6, 30.5) * Math.max(0.96, e.pow);
+  ang += thruIncisive.laneClear ? (-throughSpin * 0.02 * Math.min(1.2, D / 18)) : thruIncisive.angOffset;
+  ang += rng.gauss() * e.sigma;
+  const v = { vx: Math.cos(ang) * speed, vy: 0, vz: Math.sin(ang) * speed };
+  const thruTech = evaluateKickTechniqueProfile(p, 'filtrado', { ang, power, first });
+  const thruSpinProf = applyStrikeSpinProfile(p, 'filtrado', throughSpin, power);
   p._kickTech = thruTech;
-  const kickAnim = blocked ? 2 : Math.abs(throughSpin) > 0.2 ? 3 : 0;
+  const kickAnim = Math.abs(throughSpin) > 0.2 ? 3 : 0;
   p.quickPassFollow = !!o.oneTwo;
   const thSp = Math.hypot(v.vx, v.vy, v.vz);
-  const contact = computeFootBallContact(p, b, ang, thSp, blocked ? 0.24 : 0, {
-    surface: blocked ? 'chip' : Math.abs(throughSpin) > 0.15 ? 'inside' : 'instep',
+  const contact = computeFootBallContact(p, b, ang, thSp, 0, {
+    surface: Math.abs(throughSpin) > 0.15 ? 'inside' : 'instep',
     power,
     spinSign: Math.sign(thruSpinProf.spinY || 0),
   });
   startKick(p, kickAnim, thruTech.windupSec, thruTech.totalSec, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, thruSpinProf.spinY, blocked ? 0.09 : 0, {
+    if (release(match, p, v.vx, v.vy, v.vz, thruSpinProf.spinY, 0, {
       type: 'through', target: plan.t, wx: contact.wx, wy: thruSpinProf.spinY ? thruSpinProf.spinY * 14 : contact.wy, wz: contact.wz,
     })) {
       p.team.stats.passes++;
@@ -522,7 +517,7 @@ export function throughPass(match, p, o = {}) {
   return true;
 }
 
-/** Pase elevado (cambio de juego, balón largo). */
+/** Pase largo raso. */
 export function lob(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
@@ -683,10 +678,7 @@ export function shotKind(power, finesse, style = '') {
   if (style === 'power') return power >= 0.88 ? 'knuckle' : 'power';
   if (style === 'driven') return 'driven';
   if (finesse) return 'finesse';
-  if (power < 0.3) return 'low';
-  if (power < 0.62) return 'mid';
-  if (power < 0.85) return 'high';
-  return 'power';
+  return 'low';
 }
 
 /** Disparo. o: { dirz, power, finesse, aimZ, aimY, style, perfect, overWall, underWall } */
@@ -736,6 +728,7 @@ export function shoot(match, p, o = {}) {
   else if (power < 0.65) yT = 0.22 + ((power - 0.3) / 0.35) * 0.35;
   else yT = 0.57 + ((power - 0.65) / 0.35) * 0.18;
   if (style === 'driven' || o.underWall) yT = 0.14 + power * 0.16;
+  yT = clamp(yT, 0.14, 0.35);
 
   const tech = 0.78 + (p.a.tiro / 100) * 0.36;
   let spin = rng.gauss() * 0.06;
@@ -921,28 +914,9 @@ export function roarShot(match, p, o = {}) {
   });
 }
 
-/** Vaselina: balón bombeado por encima del portero. */
+/** Disparo colocado raso. */
 export function chip(match, p, o = {}) {
-  if (!canPlayBall(match, p)) return false;
-  const b = match.ball, rng = match.rng;
-  const dir = p.team.dir, gx = HL * dir;
-  const first = b.owner !== p;
-  const zT = Math.abs(o.dirz || 0) > 0.35 ? Math.sign(o.dirz) * 1.9 : clamp(-b.z * 0.08, -1.5, 1.5);
-  const D = Math.hypot(gx - b.x, zT - b.z);
-  const angle = clamp(0.98 - D * 0.013, 0.58, 0.9);
-  const v = aimVelocity(b.x, b.z, gx - dir * 0.2, zT, angle, 0, 0.25, b.y, 1.2);
-  const pen = kickPenalty(p, v.yaw);
-  const sigma = 0.04 * (1.75 - (1.25 * p.a.tiro) / 100) * (1 + pressure(match, p) * 0.5) * pen.err * p.team.profile.shotError * (first ? 1.4 : 1);
-  rotate(v, rng.gauss() * sigma);
-  const k = 1 + rng.gauss() * 0.035 * (1.6 - p.a.tiro / 100);
-  v.vx *= k; v.vy *= k; v.vz *= k;
-  const q = shotQuality(match, p);
-  startKick(p, 3, first ? 0.07 : 0.16, 0.4, v.yaw, () => {
-    release(match, p, v.vx, v.vy, v.vz, 0, 0.25, {
-      type: 'shot', shot: { team: p.team, shooter: p, xg: q.xg * 0.8, dist: q.d, kind: 'chip', time: match.clock },
-    });
-  });
-  return true;
+  return shoot(match, p, { ...o, aimY: 0.16, chip: false, chipPen: false, style: '' });
 }
 
 /** Despeje: lejos y arriba, hacia la banda o hacia delante (C++20 #45). */
@@ -1055,6 +1029,8 @@ export function header(match, p, mode, opts = {}) {
     p.facing = ang;
     meta = { type: 'clear', header: true };
   }
+  if (meta.type === 'shot') vy = Math.min(vy, 0.65);
+  else if (meta.type === 'header') vy = 0;
   const hSp = Math.hypot(vx, vy, vz);
   const hContact = computeFootBallContact(p, b, p.facing, hSp, Math.atan2(vy, Math.hypot(vx, vz)), {
     surface: 'header', power: pow, spinSign: 0,
@@ -1062,7 +1038,7 @@ export function header(match, p, mode, opts = {}) {
   b.owner = null;
   b.held = false;
   b.vx = vx; b.vy = vy; b.vz = vz;
-  b.spinY = 0; b.lift = headSpin;
+  b.spinY = 0; b.lift = meta.type === 'shot' ? Math.min(headSpin, 0) : meta.type === 'header' ? 0 : headSpin;
   b.wx = hContact.wx; b.wy = 0; b.wz = hContact.wz;
   b.lastKicker = p; b.lastTouch = p;
   b.kickTime = match.clock;

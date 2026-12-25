@@ -2,16 +2,18 @@ import assert from 'node:assert/strict';
 import { TEAMS } from '../src/data/TeamsData.js';
 import { Match } from '../src/match/Match.js';
 import * as Actions from '../src/match/Actions.js';
+import { UserControl } from '../src/match/UserControl.js';
 import { solveShot } from '../src/match/Physics.js';
 import { createMatchObjective, resolveMatchObjective } from '../src/career/ProgressionSystem.js';
 
-function prepareKick() {
+function prepareKick(options = {}) {
   const match = new Match({
     home: TEAMS[0],
     away: TEAMS[1],
     userSide: 0,
     halfMinutes: 1,
     seed: 71,
+    playerCareerMode: !!options.playerCareerMode,
   });
   const player = match.teams[0].players.find((candidate) => !candidate.isGK);
   player.x = 0;
@@ -37,8 +39,8 @@ function shotElevation(options) {
   mate.z = player.z;
   assert.equal(Actions.lob(match, player, { target: mate, power: 0.5 }), true);
   player.pending.fn();
-  const elevation = Math.atan2(match.ball.vy, Math.hypot(match.ball.vx, match.ball.vz));
-  assert.ok(elevation > 0 && elevation < 0.35, `Expected a controlled lob, got ${elevation} rad`);
+  assert.equal(match.ball.vy, 0, 'Lob inputs must produce a ground pass');
+  assert.equal(match.ball.lift, 0, 'Ground passes must not gain upward lift');
 }
 
 {
@@ -49,6 +51,66 @@ function shotElevation(options) {
   assert.ok(normalShot < 0.25, `Expected a controlled default shot, got ${normalShot} rad`);
   assert.ok(placedShot < 0.25, `Expected a controlled placed shot, got ${placedShot} rad`);
   assert.ok(controlledTarget < crossbarTarget, 'Low shot targeting should use a flatter trajectory');
+}
+
+{
+  const { match, player } = prepareKick();
+  assert.equal(Actions.shoot(match, player, { power: 1, aimY: 2.4, style: 'power' }), true);
+  player.pending.fn();
+  assert.ok(match.ball.vy <= 0.65, 'Shots aimed high must stay low');
+  assert.ok(match.ball.lift <= 0, 'Shots must not gain upward lift');
+}
+
+{
+  const { match, player } = prepareKick();
+  assert.equal(Actions.chip(match, player, { power: 0.8 }), true);
+  player.pending.fn();
+  assert.ok(match.ball.vy <= 0.65, 'Chip inputs must become low shots');
+  assert.ok(match.ball.lift <= 0, 'Chip inputs must not gain upward lift');
+}
+
+{
+  const { match, player } = prepareKick();
+  match.firePenaltyKick(player, { power: 0.8, aimY: 2, chip: true });
+  player.pending.fn();
+  assert.ok(match.ball.vy <= 0.65, 'Penalty shots must stay low');
+}
+
+{
+  const { match, player } = prepareKick();
+  const mate = player.team.players.find((candidate) => candidate !== player && !candidate.isGK);
+  const plan = { t: mate, x: mate.x + 8, z: mate.z, time: 0.5 };
+  assert.equal(Actions.throughPass(match, player, { plan, lofted: true }), true);
+  player.pending.fn();
+  assert.equal(match.ball.vy, 0, 'Double-tap through passes must stay on the ground');
+}
+
+{
+  const { match, player } = prepareKick();
+  assert.equal(Actions.cross(match, player, { power: 0.8 }), true);
+  player.pending.fn();
+  assert.equal(match.ball.vy, 0, 'Crosses must stay on the ground');
+  assert.equal(match.ball.lift, 0, 'Crosses must not gain upward lift');
+}
+
+{
+  const { match, player } = prepareKick();
+  assert.equal(Actions.header(match, player, 'pass', { dirx: 1 }), undefined);
+  assert.equal(match.ball.vy, 0, 'Header passes must not be lifted');
+}
+
+{
+  const { match, player } = prepareKick({ playerCareerMode: true });
+  const controls = new UserControl(match, { move: { x: 0, z: 0 } }, player.team.side);
+  for (const dir of [-1, 1]) {
+    player.team.dir = dir;
+    const right = controls.cameraMovement(player, { x: 1, z: 0 });
+    const forward = controls.cameraMovement(player, { x: 0, z: -1 });
+    assert.ok(Math.abs(right.x) < 1e-9);
+    assert.equal(right.z, dir, 'Screen-right input must move right relative to the pro camera');
+    assert.equal(forward.x, dir, 'Screen-up input must move toward the attacking goal');
+    assert.ok(Math.abs(forward.z) < 1e-9);
+  }
 }
 
 {

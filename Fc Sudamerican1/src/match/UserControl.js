@@ -35,7 +35,7 @@ export class UserControl {
     this.feintHoldT = 0;
     this.feintComboUsed = false;
     this.penAimZ = 0;
-    this.penAimY = 0.9;
+    this.penAimY = 0.22;
     this.penAimKey = '';
   }
 
@@ -49,6 +49,12 @@ export class UserControl {
     if (t !== 'shoot' && t !== 'powerShot' && t !== 'outsideShot' && t !== 'cometShot' && t !== 'roarShot') return false;
     const pow = this.power;
     return pow >= 0.72 && pow <= 0.87;
+  }
+
+  cameraMovement(p, move = this.input.move) {
+    if (!this.m.playerCareerMode || !this.m.playerCareerCamera || this.side !== this.m.userTeam?.side) return move;
+    const dir = p.team.dir || 1;
+    return { x: -move.z * dir, z: move.x * dir };
   }
 
   /** Lado al que se tira el portero del usuario en un penalti (o null = decide la IA). */
@@ -72,7 +78,7 @@ export class UserControl {
     if (this.penAimKey !== key && (m.state === STATE.SHOOTOUT || (m.setPiece && m.setPiece.t < 0.12))) {
       this.penAimKey = key;
       this.penAimZ = 0;
-      this.penAimY = 0.88;
+      this.penAimY = 0.22;
     }
     const mv = this.input.move;
     const dir = p.team.dir || 1;
@@ -82,7 +88,7 @@ export class UserControl {
     }
     // W/↑ (mv.z < 0) eleva el tiro hacia la escuadra; S/↓ (mv.z > 0) lo ajusta raso
     if (Math.abs(mv.z) > 0.08) {
-      this.penAimY = clamp(this.penAimY - mv.z * 3.1 * dt, 0.22, 2.16);
+      this.penAimY = clamp(this.penAimY - mv.z * 3.1 * dt, 0.14, 0.35);
     }
   }
 
@@ -96,8 +102,8 @@ export class UserControl {
   update(dt) {
     const m = this.m, inp = this.input;
     const p = m.userTeam && this.side === m.userTeam.side ? m.controlled : m.remoteControlled;
-    const mv = inp.move;
-    this.idle = !(mv.x || mv.z);
+    const rawMove = inp.move;
+    this.idle = !(rawMove.x || rawMove.z);
 
     // Atajos tácticos y habilidades en directo
     if (m.state === STATE.PLAYING || m.isSetPiece) {
@@ -115,13 +121,13 @@ export class UserControl {
     if (m.gkChallengeMode && m.gkChallenge && m.state === STATE.PLAYING) {
       const gk = m.controlled;
       if (gk && gk.isGK) {
-        gk.intent.mx = mv.x * 0.4;
-        gk.intent.mz = mv.z;
-        gk.intent.speed = Math.hypot(mv.x * 0.4, mv.z) > 0.1 ? 1 : 0;
+        gk.intent.mx = rawMove.x * 0.4;
+        gk.intent.mz = rawMove.z;
+        gk.intent.speed = Math.hypot(rawMove.x * 0.4, rawMove.z) > 0.1 ? 1 : 0;
         gk.intent.sprint = inp.down('sprint');
         gk.intent.face = 0;
         if (gk.state === 'free' && (inp.pressed('shoot') || inp.pressed('jump') || inp.pressed('pass'))) {
-          const diveDir = Math.abs(mv.z) > 0.2 ? Math.sign(mv.z) : (m.ball.z > gk.z ? 1 : -1);
+          const diveDir = Math.abs(rawMove.z) > 0.2 ? Math.sign(rawMove.z) : (m.ball.z > gk.z ? 1 : -1);
           m.gkChallengeDive(diveDir);
         }
       }
@@ -136,7 +142,7 @@ export class UserControl {
         if (so.team.side === this.side && so.taker) {
           this.shootoutAttackInput(so.taker, dt);
         } else if (so.team.opponent.side === this.side) {
-          m.shootoutKeeperInput(this.side, mv.x, mv.z);
+          m.shootoutKeeperInput(this.side, rawMove.x, rawMove.z);
         }
       } else {
         this.charge = null;
@@ -147,6 +153,8 @@ export class UserControl {
 
     if (!p) { inp.endStep(); return; }
     const st = m.state, sp = m.setPiece, ball = m.ball;
+    const mv = this.cameraMovement(p, rawMove);
+    this.idle = !(mv.x || mv.z);
     if (st === STATE.GOAL || p.state === 'celeb') { this.charge = null; inp.endStep(); return; }
     const taking = !!sp && sp.taker === p;
     const it = p.intent;
@@ -298,7 +306,7 @@ export class UserControl {
     m.ais[p.team.side].teammatePress = !attacking && (isPad ? padDown('feint') : inp.down('through'));
 
     if (attacking) {
-      this.attackInput(p, taking, dt, superCanceled, isPad, padDown);
+      this.attackInput(p, taking, dt, superCanceled, isPad, padDown, mv);
     } else {
       if (m.possession && m.possession !== p.team && p.queued && ball.owner) p.queued = null;
       this.defenseInput(p);
@@ -350,8 +358,8 @@ export class UserControl {
     }
   }
 
-  attackInput(p, taking, dt, superCanceled = false, isPad = false, padDown = () => false) {
-    const m = this.m, inp = this.input, mv = inp.move;
+  attackInput(p, taking, dt, superCanceled = false, isPad = false, padDown = () => false, mv = this.input.move) {
+    const m = this.m, inp = this.input;
     if (isPad) {
       if (padDown('feint')) {
         if (inp.pressed('feint')) { this.feintHoldT = 0; this.feintComboUsed = false; }
@@ -525,13 +533,13 @@ export class UserControl {
       const isDoubleTap = (m.clock - this.lastThroughTap) < 0.34;
       this.lastThroughTap = m.clock;
       if (modLoft || isDoubleTap || this.pendingThrough) {
-        // Dos toques rápidos de △ (o L1+△): pase filtrado un poco levantado
+        // El doble toque conserva el pase filtrado raso y solo ejecuta antes.
         const pt = this.pendingThrough;
         this.pendingThrough = null;
-        this.lastKind = 'FILTRADO ELEVADO';
+        this.lastKind = 'FILTRADO RASO';
         this.fire(p, 'through', 0.52, false, '', false, {
           oneTwo: oneTwo || !!(pt && pt.oneTwo),
-          lofted: true,
+          lofted: false,
           dirx: (mv.x || mv.z) ? mv.x : (pt ? pt.dirx : 0),
           dirz: (mv.x || mv.z) ? mv.z : (pt ? pt.dirz : 0),
         });
@@ -652,7 +660,7 @@ export class UserControl {
   }
 
   fire(p, type, power, finesse, style = '', perfect = false, extra = {}) {
-    const m = this.m, ball = m.ball, mv = this.input.move;
+    const m = this.m, ball = m.ball, mv = this.cameraMovement(p);
     if (!this.canPlay(p)) {
       const dBall = Math.hypot(ball.x - p.x, ball.z - p.z);
       const looseOrOwnTeam = !ball.owner || ball.owner.team === p.team;
@@ -727,7 +735,7 @@ export class UserControl {
     const q = p.queued;
     p.queued = null;
     if (!q || (p.state !== 'free' && p.state !== 'jump')) return false;
-    const mv = this.input.move;
+    const mv = this.cameraMovement(p);
     const has = mv.x || mv.z;
     const effType = q.type === 'header' ? (q.mode === 'shot' ? 'shoot' : q.mode === 'clear' ? 'lob' : 'pass') : q.type;
     return !!this.openPlay(p, effType, {
@@ -748,7 +756,7 @@ export class UserControl {
       case 'PENALTY': {
         if (type !== 'shoot' && type !== 'chip' && type !== 'powerShot' && type !== 'outsideShot') return;
         const aimZ = clamp(this.penAimZ, -3.28, 3.28);
-        const aimY = clamp(this.penAimY, 0.22, 2.16);
+        const aimY = clamp(this.penAimY, 0.14, 0.35);
         m.startPenaltyRunup(p, {
           power: o.power,
           aimZ,

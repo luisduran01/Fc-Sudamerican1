@@ -1899,13 +1899,13 @@ export class UI {
           <table class="keys">
             <tr><td><kbd>STICK IZQ.</kbd></td><td>Moverse 360°</td></tr>
             <tr><td><kbd>STICK DER.</kbd></td><td>Regates (Croqueta, Ruleta, Elástico, Sombrero)</td></tr>
-            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + TIRO</kbd></td><td>Vaselina (por encima del portero)</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + TIRO</kbd></td><td>Disparo colocado bajo</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} + TIRO</kbd></td><td>Tiro colocado con rosca</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'L2' : 'LT'} + TIRO</kbd></td><td>Trivela / Disparo exterior</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'L1+R1' : 'LB+RB'} + TIRO</kbd></td><td>Disparo potente / Folha seca</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + PASE</kbd></td><td>Pared 1-2 con desmarque</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} + PASE</kbd></td><td>Pase raso tenso</td></tr>
-            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + HUECO</kbd></td><td>Pase al hueco bombeado</td></tr>
+            <tr><td><kbd>${padStyle === 'ps' ? 'L1' : 'LB'} + HUECO</kbd></td><td>Pase filtrado raso</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'R1' : 'RB'} (SIN BALÓN)</kbd></td><td>Presión del 2.º jugador</td></tr>
             <tr><td><kbd>${padStyle === 'ps' ? 'L2+R2' : 'LT+RT'}</kbd></td><td>Super Cancel</td></tr>
           </table>
@@ -1930,7 +1930,7 @@ export class UI {
         <div class="col"><h3>SAQUES</h3><table class="keys">
           <tr><td><kbd>W A S D</kbd></td><td>Apuntar</td></tr>
           <tr><td><kbd>ESPACIO</kbd></td><td>Saque en corto</td></tr>
-          <tr><td><kbd>R</kbd></td><td>Saque largo / centro (mantener = más lejos)</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Saque largo / centro raso (mantener = más lejos)</td></tr>
           <tr><td><kbd>E</kbd></td><td>Tiro directo en faltas y penaltis</td></tr>
           <tr><td><kbd>W / S</kbd></td><td>Penalti: elegir lado. Portero: lado estirada</td></tr>
         </table>

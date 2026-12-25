@@ -13,13 +13,13 @@ const SET_PIECE_HELP = {
   KICKOFF: 'ESPACIO: sacar de centro',
   THROW_IN: 'ESPACIO: saque corto · R: saque largo · WASD: apuntar',
   GOAL_KICK: 'ESPACIO: en corto · R: en largo · WASD: apuntar',
-  CORNER: 'R: centro (1.er palo → penalti → 2.º palo) · Q+R: cerrado · R×2: tenso · ESPACIO: corto',
-  FREE_KICK: 'E: tiro (corto = por debajo) · Q+E: efecto · G: folha seca · B: trivela · R: centro · ESPACIO: corto · WASD: apuntar',
-  PENALTY: 'A / D (←/→): lado · W / S (↑/↓): altura · E: disparar · C+E: colocado · F: Panenka',
-  SHOOTOUT: 'A / D (←/→): lado · W / S (↑/↓): altura · E: disparar / estirarse (portero) · F: Panenka',
+  CORNER: 'R: centro raso (1.er palo → penalti → 2.º palo) · Q+R: cerrado · R×2: tenso · ESPACIO: corto',
+  FREE_KICK: 'E: tiro bajo · Q+E: efecto · G: potente · B: exterior · R: centro raso · ESPACIO: corto · WASD: apuntar',
+  PENALTY: 'A / D (←/→): lado · W / S (↑/↓): altura baja · E: disparar · C+E: colocado · F: disparo bajo',
+  SHOOTOUT: 'A / D (←/→): lado · W / S (↑/↓): altura baja · E: disparar / estirarse (portero) · F: disparo bajo',
 };
 
-const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase (×2 picado) · R centro · E tiro · J saltar · G potente · B trivela · X/Z regates · 5 táctica · TAB cámara';
+const QUICK_HELP = 'WASD mover · SHIFT×2 autopase · ESPACIO pase raso · R pase largo raso · E tiro bajo · J saltar · G potente · B trivela · X/Z regates · 5 táctica · TAB cámara';
 const QUICK_HELP_2P = 'J1: WASD + ESPACIO pase · E tiro · R centro · J saltar · Q cambiar | J2: FLECHAS + K pase · L tiro · I centro · N saltar · U cambiar';
 
 export const ONLINE_EMOTES = ['¡Buen gol!', '¡Casi!', '¡Parada!', '¡Buen partido!'];
@@ -640,7 +640,7 @@ export class HUD {
       e.powerB.style.width = Math.round(ch.power * 100) + '%';
       const isShoot = ch.type === 'shoot' || ch.type === 'powerShot' || ch.type === 'outsideShot';
       e.powerSweet.hidden = !isShoot;
-      const label = isShoot ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}` : ch.type === 'lob' ? 'ELEVADO / CENTRO' : 'PASE';
+      const label = isShoot ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}` : ch.type === 'lob' ? 'PASE RASO / CENTRO RASO' : 'PASE';
       if (L.pl !== label) { L.pl = label; e.powerL.textContent = label; }
       e.powerB.className = ch.perfect && isShoot ? 'perfect' : ch.power > 0.88 && isShoot ? 'hot' : '';
     }
@@ -652,7 +652,7 @@ export class HUD {
       e.power2B.style.width = Math.round(ch2.power * 100) + '%';
       const isShoot2 = ch2.type === 'shoot' || ch2.type === 'powerShot' || ch2.type === 'outsideShot';
       e.power2Sweet.hidden = !isShoot2;
-      const label2 = isShoot2 ? `J2 DISPARO ${ch2.kind || ''}` : ch2.type === 'lob' ? 'J2 ELEVADO' : 'J2 PASE';
+      const label2 = isShoot2 ? `J2 DISPARO ${ch2.kind || ''}` : ch2.type === 'lob' ? 'J2 PASE RASO' : 'J2 PASE';
       if (L.pl2 !== label2) { L.pl2 = label2; e.power2L.textContent = label2; }
       e.power2B.className = ch2.perfect && isShoot2 ? 'perfect' : ch2.power > 0.88 && isShoot2 ? 'hot' : '';
     }
