@@ -39,6 +39,8 @@ export const DEFAULT_KEYMAP = {
   KeyL: 'lockPlayer',
   KeyN: 'resetDrill',
   KeyY: 'slowmo',
+  KeyI: 'replay',
+  F9: 'replay',
   Escape: 'pause', KeyP: 'pause',
   Enter: 'confirm',
   MouseLeft: 'pass',

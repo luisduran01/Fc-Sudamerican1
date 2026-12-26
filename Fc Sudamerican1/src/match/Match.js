@@ -55,8 +55,8 @@ import {
 const { HL, HW } = PITCH;
 const PASS_TYPES = new Set(['pass', 'through', 'lob', 'cross', 'throw', 'header']);
 const _ftOut = new Float64Array(4);
-const _rcIn = new Float64Array(14);
-const _rcOut = new Float64Array(8);
+const _rcIn = new Float64Array(16);
+const _rcOut = new Float64Array(10);
 const _aerOut = new Float64Array(4);
 const _momOut = new Float64Array(3);
 const _wxOut = new Float64Array(5);
@@ -300,6 +300,9 @@ export class Match {
     this.bus.on('passComplete', (d) => {
       if (!d.from || !d.to || d.from.team !== d.to.team) return;
       d.from.matchStats.passesOk++;
+      d.from.matchStats.passes = Math.max(d.from.matchStats.passes || 0, d.from.matchStats.passesOk);
+      d.to._lastPassFrom = d.from;
+      d.to._lastPassAt = this.clock;
       recordMatchKeyAction(this, d.from, 'pass');
       const side = d.to.team.side;
       this.addUltimateCharge(side, 6);
@@ -792,7 +795,12 @@ export class Match {
     _rcIn[11] = diff;
     _rcIn[12] = firstTouchKnock ? 1 : 0;
     _rcIn[13] = enemyShot ? 1 : 0;
+    _rcIn[14] = this.weatherCode || 0;
+    _rcIn[15] = -1; // auto body part: 0=empeine, 1=interior, 2=pecho, 3=cabeza
     computeReceptionArr(_rcIn, _rcOut);
+    const BODY_PARTS = ['empeine', 'interior', 'pecho', 'cabeza'];
+    const rcBodyPart = BODY_PARTS[_rcOut[8] | 0] || 'interior';
+    const rcRest = _rcOut[9] || 0.4;
 
     // Control de pecho garantizado para el jugador humano si recibe un balón aéreo sin pedir cabezazo manual.
     const ftProf = evaluateFirstTouchProfile(p, b, press, receiveAngle);
@@ -830,12 +838,13 @@ export class Match {
         }
         if (rel > 6.5 && !enemyShot) p.softTouchT = Math.max(0.22, _rcOut[4]);
       }
-      b.vy = f16Recv.heavy ? Math.max(0, f16Recv.bounceVy) : 0;
+      b.vy = f16Recv.heavy ? Math.max(0, f16Recv.bounceVy) : (rcBodyPart === 'cabeza' ? Math.max(0, _rcOut[1] * 0.65) : (rcBodyPart === 'empeine' && b.y > 0.25 ? Math.max(0, _rcOut[1] * 0.42) : 0));
       b.spinY = _rcOut[3];
-      if ((forceChest || b.y >= 0.48) && !enemyShot && !firstTouchKnock) {
-        const chest = forceChest || ftProf.bodyPart === 'pecho';
+      if ((forceChest || b.y >= 0.42 || rcBodyPart === 'cabeza') && !enemyShot && !firstTouchKnock) {
+        const chest = forceChest || rcBodyPart === 'pecho' || ftProf.bodyPart === 'pecho';
+        const usedPart = chest ? 'pecho' : rcBodyPart;
         if (chest && b.y > 1.05) b.y = 1.05;
-        p.trapDur = chest ? 0.42 : (ftProf.bodyPart === 'muslo' ? 0.34 : 0.26);
+        p.trapDur = chest ? 0.42 : (usedPart === 'cabeza' ? 0.28 : ftProf.bodyPart === 'muslo' ? 0.34 : 0.24);
         p.trapT = p.trapDur;
         p.animVar = chest ? 2 : 1;
         if (chest) {
@@ -843,7 +852,7 @@ export class Match {
           b.vx = lerp(b.vx, p.vx * 0.82, 0.5);
           b.vz = lerp(b.vz, p.vz * 0.82, 0.5);
         }
-        this.emit('trap', { player: p, height: b.y, chest, bodyPart: chest ? 'pecho' : ftProf.bodyPart });
+        this.emit('trap', { player: p, height: b.y, chest, bodyPart: usedPart, restitution: rcRest });
       }
       this.giveBall(p, false);
       return;
@@ -877,7 +886,7 @@ export class Match {
       if (p.shielding || p._matchUpActive) ensureNextGenStats(this).matchUpBlocks++;
       b.passTarget = null;
     }
-    this.emit('touch', { player: p, block: enemyShot, speed: rel });
+    this.emit('touch', { player: p, block: enemyShot, speed: rel, bodyPart: rcBodyPart, restitution: rcRest });
   }
 
   /** Juego aéreo: saltos disputados (IA), saltos manuales (usuario) y cabezazos dirigidos. */
@@ -1038,28 +1047,34 @@ export class Match {
       p.vz = _pBuf[o + 4];
       const imb = _pBuf[o + 13];
       if (imb > 0) {
-        p.impulseX += _pBuf[o + 14] * 0.65;
-        p.impulseZ += _pBuf[o + 15] * 0.65;
-        p.balance = Math.max(0.1, (p.balance ?? 1) - imb);
-        if (p.balance < 0.18 && p.state === 'free' && !p.isGK && owner !== p) {
-          p.setState('stun', 0.36, imb > 0.25 ? 2 : 1);
-          p.balance = 0.45;
+        p.impulseX += _pBuf[o + 14] * 0.78;
+        p.impulseZ += _pBuf[o + 15] * 0.78;
+        p.balance = Math.max(0.08, (p.balance ?? 1) - imb);
+        if (p.balance < 0.22 && p.state === 'free' && !p.isGK && owner !== p) {
+          p.setState('stun', 0.38, imb > 0.24 ? 2 : 1);
+          p.balance = 0.46;
         }
       }
     }
     for (let k = 0; k < pairCount; k++) {
       const po = k * 4;
+      const idxA = _pPairs[po] | 0;
+      const idxB = _pPairs[po + 1] | 0;
+      const impact = _pPairs[po + 2];
       const spill = _pPairs[po + 3] | 0;
       if (spill === 1 || spill === 2) {
-        const victim = all[_pPairs[po + (spill === 1 ? 0 : 1)] | 0];
+        const victim = all[spill === 1 ? idxA : idxB];
         if (victim && victim === this.ball.owner && victim.state === 'free') {
           this.ball.owner = null;
           this.ball.held = false;
-          this.ball.vx = victim.vx * 0.9 + (this.rng.next() - 0.5) * 1.4;
-          this.ball.vz = victim.vz * 0.9 + (this.rng.next() - 0.5) * 1.4;
-          victim.cooldownControl = Math.max(victim.cooldownControl, 0.28);
-          victim.setState('stun', 0.34, 1);
+          this.ball.vx = victim.vx * 0.88 + (this.rng.next() - 0.5) * 1.6;
+          this.ball.vz = victim.vz * 0.88 + (this.rng.next() - 0.5) * 1.6;
+          victim.cooldownControl = Math.max(victim.cooldownControl, 0.30);
+          victim.setState('stun', 0.36, 1);
         }
+      }
+      if (impact > 3.2 && all[idxA] && all[idxB]) {
+        this.emit('bodyDuel', { a: all[idxA], b: all[idxB], impact, spill });
       }
     }
   }
@@ -1203,8 +1218,21 @@ export class Match {
     const spectacular = !own && (topBins || superNova || distM >= 23 || (bShot && (bShot.kind === 'bicycle' || bShot.kind === 'scorpion' || bShot.kind === 'scissor' || bShot.kind === 'volley')));
     if (topBins && (!this.userTeam || team === this.userTeam)) this.topBinsCount++;
     const goldEventBonus = !!(this.liveEvent && this.liveEvent.kind === 'gold_goal' && (!this.userTeam || team === this.userTeam));
+    let assister = null;
+    if (!own && !isPenGoal && scorer) {
+      if (scorer.matchStats) scorer.matchStats.goals = (scorer.matchStats.goals || 0) + 1;
+      if (scorer._lastPassFrom && scorer._lastPassFrom !== scorer && scorer._lastPassFrom.team === team && (this.clock - (scorer._lastPassAt || -99)) <= 8) {
+        assister = scorer._lastPassFrom;
+      } else if (scorer.ai?.from && scorer.ai.from !== scorer && scorer.ai.from.team === team) {
+        assister = scorer.ai.from;
+      }
+      if (assister && assister.matchStats) {
+        assister.matchStats.assists = (assister.matchStats.assists || 0) + 1;
+      }
+      scorer._lastPassFrom = null;
+    }
     const info = {
-      team, scorer, own, isPen: isPenGoal, minute: this.minute() + 1,
+      team, scorer, assister, own, isPen: isPenGoal, minute: this.minute() + 1,
       score: [this.teams[0].score, this.teams[1].score],
       outsideBox: isOutside, distM, doubleValue, topBins, superNova, spectacular,
       speedKmh, kind: isPenGoal ? 'penalty' : (bShot?.kind || 'goal'), goldEventBonus, varConfirmed: !!(goalVar && !goalVar.overturned),
@@ -2552,6 +2580,8 @@ export class Match {
       if (playing && !this.training) {
         const altDrain = (this.isHighAltitude && p.team.side === 1) ? 1.18 : 1;
         p.fatigue = Math.min(1, p.fatigue + fk * altDrain * (0.4 + (0.9 * p.speed) / 8) * (1.5 - p.a.resistencia / 100));
+        p.minutesPlayed = Math.min(125, (p.minutesPlayed || 0) + (dt / Math.max(1, this.halfLen)) * 45);
+        if (p.matchStats) p.matchStats.minutes = Math.round(p.minutesPlayed);
       }
     }
     if (this.active.length !== this.teams[0].players.length + this.teams[1].players.length) {

@@ -98,7 +98,8 @@ export class Player {
     this.legendActive = false;
     this.rushPace = 1;
     this.eventTurbo = false;
-    this.matchStats = { shots: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
+    this.minutesPlayed = 0;
+    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
     this.ai = { decT: 0, holdT: 0, runMode: 'rest', runT: Math.random() * 3, icept: { x: 0, z: 0, t: 0 }, eta: 9, au: 0, av: 0, supT: 0 };
     this.dist = 0;              // distancia recorrida (estadística)
   }
@@ -143,7 +144,8 @@ export class Player {
     this.bodyLean = 0;
     this.shieldBlockMul = 1;
     this.dist = 0;
-    this.matchStats = { shots: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
+    this.minutesPlayed = 0;
+    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
     this.benchLookIdx = benchLookIdx;
   }
 
@@ -151,26 +153,38 @@ export class Player {
     return resolveTurf(this.turf, this.surface);
   }
 
-  /** Velocidad punta actual (el cansancio y el estado del césped la modulan). */
+  /** Velocidad punta actual (fatiga no lineal por minutos/sprints y estado del césped). */
   topSpeed() {
     const base = 5.15 + (4.35 * this.a.ritmo) / 100;
     const turf = this.turfProfile();
-    const surface = this.surface === 'nieve' ? 0.88 : this.surface === 'lluvia' ? 0.97 : (0.93 + 0.07 * turf.grip);
+    const surface = this.surface === 'nieve' ? 0.86 : this.surface === 'lluvia' ? 0.95 : (0.93 + 0.07 * turf.grip);
     const cramp = this.crampT > 0 ? 0.72 : 1;
     const limp = this._minorInjuryT > 0 ? 0.78 : 1;
-    const muscleSpd = 1 - Math.min(0.14, (this._muscleFatigue || 0) * 0.12);
+    // Degradación no lineal según fatiga acumulada, minutos jugados (>55') y sprints sostenidos
+    const f = clamp(this.fatigue || 0, 0, 1);
+    const mins = Math.max(0, (this.minutesPlayed || 0) - 55) / 45;
+    const sprintLoad = clamp((this._sprintBursts || 0) / 120, 0, 1.5);
+    const muscle = clamp(this._muscleFatigue || 0, 0, 1);
+    const resist = clamp((this.a.resistencia || 72) / 100, 0.45, 0.99);
+    const nlFatiguePen = Math.min(0.24, (f * f * 0.14 + mins * mins * 0.065 + sprintLoad * sprintLoad * 0.045 + muscle * 0.09) * (1.28 - resist * 0.45));
     const fireMul = this.onFire > 0 ? 1.07 : 1;
     const turboMul = this.powerup && this.powerup.kind === 'turbo' ? 1.18 : 1;
     const legendMul = this.legendActive ? 1.15 : 1;
     const evMul = this.eventTurbo ? 1.15 : 1;
-    return base * surface * cramp * limp * muscleSpd * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.6)) * (1 - 0.08 * this.fatigue);
+    return base * surface * cramp * limp * (1 - nlFatiguePen) * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.62));
   }
 
   accel() {
     const boost = (this.onFire > 0 ? 1.12 : 1) * (this.powerup && this.powerup.kind === 'turbo' ? 1.24 : 1) * (this.legendActive ? 1.22 : 1) * (this.eventTurbo ? 1.2 : 1);
-    const muscleAcc = 1 - Math.min(0.22, (this._muscleFatigue || 0) * 0.18);
+    const f = clamp(this.fatigue || 0, 0, 1);
+    const mins = Math.max(0, (this.minutesPlayed || 0) - 50) / 50;
+    const sprintLoad = clamp((this._sprintBursts || 0) / 105, 0, 1.5);
+    const muscle = clamp(this._muscleFatigue || 0, 0, 1);
+    const resist = clamp((this.a.resistencia || 72) / 100, 0.45, 0.99);
+    const nlAccPen = Math.min(0.32, (f * f * 0.17 + mins * mins * 0.08 + sprintLoad * sprintLoad * 0.06 + muscle * 0.13) * (1.3 - resist * 0.45));
+    const wetAcc = this.surface === 'nieve' ? 0.86 : this.surface === 'lluvia' ? 0.92 : 1;
     const limpAcc = this._minorInjuryT > 0 ? 0.74 : 1;
-    return (8.5 + (9 * this.a.aceleracion) / 100) * boost * muscleAcc * limpAcc;
+    return (8.5 + (9 * this.a.aceleracion) / 100) * boost * (1 - nlAccPen) * wetAcc * limpAcc;
   }
 
   setState(state, dur = 0, aux = 0, animVar = 0) {
@@ -231,11 +245,20 @@ export class Player {
     if (len > 1e-3 && !this.fixed) {
       mx /= len; mz /= len;
     }
+    const effGrip = this.surface === 'nieve' ? turf.grip * 0.78 : this.surface === 'lluvia' ? turf.grip * 0.84 : turf.grip;
     solveLocomotionTractionArr(
-      this.x, this.z, turf.grip, this.vx, this.vz, mx, mz,
+      this.x, this.z, effGrip, this.vx, this.vz, mx, mz,
       this.a.regate, this.a.control, hasBall, this.feintT > 0, dt, _tracOut
     );
     const grip = _tracOut[0];
+    // Resbalones sutiles en lluvia/nieve al hacer cambios de dirección bruscos a alta velocidad
+    if ((this.surface === 'lluvia' || this.surface === 'nieve') && len > 1e-3 && this.speed > 4.6) {
+      const sp0 = this.speed || 1;
+      const cutDot = (this.vx * mx + this.vz * mz) / sp0;
+      if (cutDot < 0.35) {
+        this.balance = Math.max(0.14, (this.balance ?? 1) - dt * (this.surface === 'nieve' ? 0.42 : 0.32));
+      }
+    }
     if (len > 1e-3 && !this.fixed) {
       const top = this.topSpeed();
       sprinting = it.sprint && this.stamina > 0.04;
@@ -519,8 +542,9 @@ export class Player {
         break;
       }
       case 'slide': {
-        const wet = this.surface === 'lluvia' ? 1.12 : this.surface === 'nieve' ? 0.94 : 1;
+        const wet = this.surface === 'lluvia' ? 1.18 : this.surface === 'nieve' ? 0.90 : 1;
         const baseSp = this.aux === 2 ? 6.4 : this.aux === 1 ? 9.1 : 8.4;
+        if (this.surface === 'nieve') this.balance = Math.max(0.12, (this.balance ?? 1) - dt * 0.35);
         const sp = (baseSp * wet) * Math.pow(Math.max(0, 1 - p), this.aux === 2 ? 1.25 : 1.08);
         this.vx = Math.cos(this.tackleDir) * sp;
         this.vz = Math.sin(this.tackleDir) * sp;

@@ -661,9 +661,10 @@ export function resolveDecision(career, msgId, choiceIdx) {
 }
 
 export function isTransferWindowOpen(career) {
-  if (!career || career.seasonDone) return false;
+  if (!career) return false;
+  if (career.seasonDone) return true; // Mercado abierto entre temporadas
   const d = career.dates[career.dateIdx];
-  if (!d) return false;
+  if (!d) return true;
   if (d.type === 'SUPERCOPA') return true;
   if (d.type === 'LIGA') return d.round <= 2 || d.round === 4 || d.round === 5;
   return d.round === 0 && career.dateIdx <= 4;
@@ -1749,22 +1750,45 @@ function processClubAfterDate(career, rng, { isUserHome, userGF, userGA, userSho
     if (c) {
       if (c.red) {
         p.stats.red++;
-        p.suspended = Math.max(p.suspended, 1);
-        addInbox(career, `Sanción: ${p.short}`, `Tras su expulsión, ${p.name} cumplirá 1 partido de suspensión.`, 'alert');
+        const isSecondYellow = (c.yellow || 0) >= 2;
+        const banMatches = isSecondYellow ? 1 : 2;
+        p.suspended = Math.max(p.suspended, banMatches);
+        if (isSecondYellow) p.yellowAcc = 0;
+        addInbox(
+          career,
+          `Sanción: ${p.short} (${banMatches} ${banMatches === 1 ? 'fecha' : 'fechas'})`,
+          isSecondYellow
+            ? `Por doble amarilla, ${p.name} cumplirá 1 partido de suspensión.`
+            : `Tras su tarjeta roja directa, ${p.name} cumplirá 2 partidos de suspensión.`,
+          'alert',
+        );
       } else if (c.yellow > 0) {
         p.stats.yellow += c.yellow;
         p.yellowAcc += c.yellow;
         if (p.yellowAcc >= 3) {
           p.yellowAcc = 0;
-          p.suspended = 1;
+          p.suspended = Math.max(p.suspended, 1);
           addInbox(career, `Acumulación de amarillas: ${p.short}`, `${p.name} alcanzó 3 tarjetas amarillas y descansará por sanción la próxima fecha.`, 'alert');
         }
       }
     }
-    const injRisk = 0.08 / (career.facilities.medical + ((career.staff?.fitness || 1) - 1) * 0.45);
-    if (playedIds.has(p.id) && p.injured === 0 && p.fitness < 0.68 && rng.chance(injRisk)) {
-      p.injured = rng.int(1, 2);
-      addInbox(career, `Parte médico: ${p.short}`, `${p.name} sufrió una sobrecarga muscular y será baja ${p.injured} ${p.injured === 1 ? 'partido' : 'partidos'}.`, 'alert');
+    const mInfo = playedIds.has(p.id) ? matchPlayersStats.find((x) => x.id === p.id) : null;
+    const minsPlayed = mInfo && typeof mInfo.minutes === 'number' ? mInfo.minutes : (playedIds.has(p.id) ? 75 : 0);
+    const minsFactor = clamp(minsPlayed / 90, 0.25, 1.35);
+    const fatFactor = p.fitness < 0.88 ? 1 + clamp((0.88 - p.fitness) * 2.6, 0, 2.3) : 0.45;
+    const medDiv = career.facilities.medical + ((career.staff?.fitness || 1) - 1) * 0.45;
+    const injRisk = clamp((0.032 * minsFactor * fatFactor) / medDiv, 0.005, 0.28);
+    if (playedIds.has(p.id) && p.injured === 0 && (p.fitness < 0.82 || minsPlayed >= 65) && rng.chance(injRisk)) {
+      const severe = p.fitness < 0.56 && minsPlayed >= 75 && rng.chance(0.32);
+      const med = !severe && p.fitness < 0.68 && rng.chance(0.45);
+      p.injured = severe ? rng.int(3, 5) : med ? rng.int(2, 3) : 1;
+      const injName = severe ? 'lesión muscular grave' : med ? 'esguince / distensión' : 'sobrecarga muscular';
+      addInbox(
+        career,
+        `Parte médico: ${p.short}`,
+        `${p.name} (${Math.round(minsPlayed)} min, ${Math.round(p.fitness * 100)}% forma) sufrió ${injName} y será baja ${p.injured} ${p.injured === 1 ? 'partido' : 'partidos'}.`,
+        'alert',
+      );
     }
   }
 
@@ -2251,8 +2275,13 @@ export function recordPlayedMatch(career, match, winnerSide) {
     for (const s of scorers) {
       const cp = clubObj.squad.find((x) => x.id === s.scorer.data.id);
       if (cp) cp.stats.goals++;
-      const mates = clubObj.squad.filter((x) => x.id !== cp?.id && x.pos !== 'GK');
-      if (mates.length && rng.chance(0.7)) rng.pick(mates).stats.assists++;
+      if (s.assister) {
+        const ap = clubObj.squad.find((x) => x.id === s.assister.data.id);
+        if (ap) ap.stats.assists++;
+      } else {
+        const mates = clubObj.squad.filter((x) => x.id !== cp?.id && x.pos !== 'GK');
+        if (mates.length && rng.chance(0.5)) rng.pick(mates).stats.assists++;
+      }
     }
     if (teamObj.opponent.score === 0 && clubObj.squad.length) {
       const gk = clubObj.squad.find((x) => x.id === teamObj.gk?.data?.id) || clubObj.squad.find((x) => x.pos === 'GK');
@@ -2266,14 +2295,21 @@ export function recordPlayedMatch(career, match, winnerSide) {
   const userCards = [];
   for (const p of [...userTeam.players, ...userTeam.dismissed]) {
     const cp = myClub.squad.find((x) => x.id === p.data.id);
-    if (cp) cp.stats.apps++;
-    playedStats.push({ id: p.data.id, fatigue: p.fatigue });
+    if (cp) {
+      cp.stats.apps++;
+      if (p.matchStats) cp.stats.passesOk = (cp.stats.passesOk || 0) + (p.matchStats.passesOk || 0);
+    }
+    playedStats.push({ id: p.data.id, fatigue: p.fatigue, minutes: Math.round(p.minutesPlayed || 45) });
     if (p.sentOff || p.yellow > 0) userCards.push({ id: p.data.id, yellow: p.yellow, red: !!p.sentOff });
   }
   for (const d of (userTeam.subbedOut || [])) {
     const cp = myClub.squad.find((x) => x.id === d.id);
-    if (cp) cp.stats.apps++;
-    playedStats.push({ id: d.id, fatigue: 0.28 });
+    if (cp) {
+      cp.stats.apps++;
+      if (d.matchStats) cp.stats.passesOk = (cp.stats.passesOk || 0) + (d.matchStats.passesOk || 0);
+    }
+    playedStats.push({ id: d.id, fatigue: d.fatigue ?? 0.28, minutes: Math.round(d.minutesPlayed || 35) });
+    if (d.sentOff || d.yellow > 0) userCards.push({ id: d.id, yellow: d.yellow || 0, red: !!d.sentOff });
   }
 
   let pen = null;
@@ -2474,7 +2510,7 @@ export function startNextSeason(career, newClubId = null) {
       p.yellowAcc = 0;
       p.fitness = 1.0;
       p.form = 0;
-      p.stats = { apps: 0, goals: 0, assists: 0, cleanSheets: 0, yellow: 0, red: 0, mvp: 0 };
+      p.stats = { apps: 0, goals: 0, assists: 0, passesOk: 0, cleanSheets: 0, yellow: 0, red: 0, mvp: 0 };
 
       if (p.age <= 24 && p.ovr < p.pot) {
         const gain = rng.int(1, cid === career.clubId ? 2 + (career.facilities.training - 1) : 2);

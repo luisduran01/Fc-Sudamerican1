@@ -650,7 +650,7 @@ export function renderCareerHub(ui) {
                   const fit = Math.round(p.fitness * 100);
                   const isCap = capId === p.id;
                   const formIcon = p.form >= 2 ? '▲▲' : p.form === 1 ? '▲' : p.form <= -1 ? '▼' : '—';
-                  const stLbl = p.injured > 0 ? `LES (${p.injured})` : p.suspended > 0 ? 'SANC' : p.onLoanFrom ? 'CEDIDO' : p.listed ? 'VENTA' : p.lineupPref === 'starter' ? 'TIT' : p.lineupPref === 'bench' ? 'BANC' : (p.yellowAcc >= 2 ? '2🟨' : 'OK');
+                  const stLbl = p.injured > 0 ? `LES (${p.injured})` : p.suspended > 0 ? `SANC (${p.suspended})` : p.onLoanFrom ? 'CEDIDO' : p.listed ? 'VENTA' : p.yellowAcc >= 2 ? '2/3🟨' : p.yellowAcc === 1 ? '1/3🟨' : p.lineupPref === 'starter' ? 'TIT' : p.lineupPref === 'bench' ? 'BANC' : 'OK';
                   return `<tr class="cr-row-pick${p.id === selP?.id ? ' on' : ''}" data-nav data-act="pickPlayer" data-arg="${esc(p.id)}">
                     <td>${p.number}</td>
                     <td><b>${esc(p.name)}</b>${isCap ? ' ©' : ''}</td>
@@ -682,7 +682,7 @@ export function renderCareerHub(ui) {
               <div><span>MEDIA</span><b>${selP.ovr}</b></div>
               <div><span>POTENCIAL</span><b>${selP.pot}</b></div>
               <div><span>VALOR / CLÁUS.</span><b>$${selP.value.toFixed(1)}M / $${(selP.clause || selP.value * 1.2).toFixed(1)}M</b></div>
-              <div><span>TEMP.</span><b>${selP.stats.goals}G · ${selP.stats.assists}A</b></div>
+              <div><span>TEMP.</span><b>${selP.stats.goals}G · ${selP.stats.assists}A · ${selP.stats.passesOk || 0}P</b></div>
             </div>
             <div class="cr-attrs-grid">
               ${ATTR_KEYS.map((k) => `<div><span>${ATTR_LABELS[k]}</span><b>${selP.attrs[k]}</b></div>`).join('')}

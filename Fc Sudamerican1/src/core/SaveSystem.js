@@ -156,4 +156,42 @@ export class SaveSystem {
     p.history.length = Math.min(p.history.length, 24);
     this.save();
   }
+
+  exportJSON() {
+    return JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: this.data,
+    }, null, 2);
+  }
+
+  importJSON(rawText) {
+    try {
+      const parsed = JSON.parse(String(rawText || ''));
+      const src = parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+      if (!src || typeof src !== 'object') return { ok: false, msg: 'Archivo JSON inválido.' };
+      const d = defaults();
+      Object.assign(d.settings, src.settings || {});
+      Object.assign(d.last, src.last || {});
+      Object.assign(d.progress, src.progress || {});
+      d.progress.trophies = Array.isArray(d.progress.trophies) ? d.progress.trophies : [];
+      d.progress.achievements = d.progress.achievements && typeof d.progress.achievements === 'object' ? d.progress.achievements : {};
+      d.progress.history = Array.isArray(d.progress.history) ? d.progress.history : [];
+      d.tactics = src.tactics && typeof src.tactics === 'object' ? src.tactics : {};
+      d.tournament = src.tournament || null;
+      d.career = src.career || null;
+      d.meta = src.meta && typeof src.meta === 'object' ? src.meta : null;
+      d.customClub = src.customClub && typeof src.customClub === 'object' ? src.customClub : null;
+      this.data = d;
+      this.save();
+      return { ok: true, msg: 'Partida cargada correctamente desde JSON.' };
+    } catch {
+      return { ok: false, msg: 'No se pudo leer el archivo JSON.' };
+    }
+  }
+
+  resetAll() {
+    this.data = defaults();
+    this.save();
+  }
 }

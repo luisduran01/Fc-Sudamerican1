@@ -162,13 +162,14 @@ napi_value js_compute_reception(napi_env env, napi_callback_info info) {
   size_t argc = 2;
   napi_value args[2];
   napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
-  double* in = get_f64_ptr(env, args[0], 14);
-  double* out = get_f64_ptr(env, args[1], 8);
+  size_t inLen = 0, outLen = 0;
+  double* in = get_f64_ptr(env, args[0], 14, &inLen);
+  double* out = get_f64_ptr(env, args[1], 8, &outLen);
   if (!in || !out) {
     napi_throw_type_error(env, nullptr, "Expected Float64Arrays for computeReception");
     return nullptr;
   }
-  fc_physics::compute_reception(in, out);
+  fc_physics::compute_reception(in, out, static_cast<int>(inLen), static_cast<int>(outLen));
   return make_undef(env);
 }
 
@@ -427,14 +428,19 @@ napi_value js_solve_gk_save_pro(napi_env env, napi_callback_info info) {
 }
 
 napi_value js_solve_tackle_duel_pro(napi_env env, napi_callback_info info) {
-  size_t argc = 20;
-  napi_value args[20];
+  size_t argc = 21;
+  napi_value args[21];
   napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  if (argc < 20) {
+    napi_throw_type_error(env, nullptr, "Expected >=20 arguments for solveTackleDuelPro");
+    return nullptr;
+  }
   double* out = get_f64_ptr(env, args[19], 4);
   if (!out) {
     napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4) for solveTackleDuelPro");
     return nullptr;
   }
+  const int surfaceCode = (argc >= 21) ? get_int(env, args[20]) : 0;
   fc_physics::solve_tackle_duel_pro(
     get_double(env, args[0]), get_double(env, args[1]),
     get_double(env, args[2]), get_double(env, args[3]),
@@ -445,7 +451,7 @@ napi_value js_solve_tackle_duel_pro(napi_env env, napi_callback_info info) {
     get_double(env, args[12]), get_bool(env, args[13]),
     get_bool(env, args[14]), get_bool(env, args[15]),
     get_double(env, args[16]), get_double(env, args[17]),
-    get_double(env, args[18]), out
+    get_double(env, args[18]), out, surfaceCode
   );
   return make_undef(env);
 }

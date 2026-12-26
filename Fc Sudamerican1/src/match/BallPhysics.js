@@ -265,7 +265,7 @@ export function applyStrikeSpinProfile(player, strikeKind, rawSpin = 0, power = 
     return { spinY: clamp(spin * 0.55, -1.0, 1.0), lift: -0.28 };
   }
   if (strikeKind === 'centro_globo') {
-    return { spinY: clamp(spin * 0.85, -1.2, 1.2), lift: 0.14 };
+    return { spinY: clamp(spin * 1.05, -1.75, 1.75), lift: 0.14 };
   }
   if (strikeKind === 'filtrado') {
     return { spinY: clamp(applyPreferredFootCurve(player, spin, { type: 'through' }), -1.4, 1.4), lift: 0 };

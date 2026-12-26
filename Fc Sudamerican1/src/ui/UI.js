@@ -2000,10 +2000,63 @@ export class UI {
     const camIds = Object.keys(CAMERA_STYLES);
     const touchIds = TOUCH_OPTS.map((x) => x[0]);
     const repIds = REPLAY_SPEEDS.map((x) => x[0]);
+    const curDiffIdx = Math.max(0, DIFFICULTY_ORDER.indexOf(s.difficulty || 'normal'));
+    const curDiffId = DIFFICULTY_ORDER[curDiffIdx] || 'normal';
+    const curDiffObj = DIFFICULTIES[curDiffId] || DIFFICULTIES.normal;
     const acts = {
       back,
       controls: () => this.controls(() => this.settings()),
       fs: () => g.toggleFullscreen(),
+      diff: (d) => {
+        const next = DIFFICULTY_ORDER[(curDiffIdx + Number(d) + DIFFICULTY_ORDER.length) % DIFFICULTY_ORDER.length];
+        g.save.setSetting('difficulty', next);
+        g.audio.ui('move');
+        redraw();
+      },
+      saveNow: () => {
+        g.save.save();
+        g.audio.ui('ok');
+        this.state.saveMsg = g.save.ok ? 'Partida guardada en localStorage.' : 'No se pudo guardar en este navegador.';
+        redraw();
+      },
+      exportJson: () => {
+        try {
+          const blob = new Blob([g.save.exportJSON()], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `fc-sudamerican1-save-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          g.audio.ui('ok');
+          this.state.saveMsg = 'Archivo JSON exportado correctamente.';
+        } catch {
+          this.state.saveMsg = 'Error al exportar archivo JSON.';
+        }
+        redraw();
+      },
+      importJson: () => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.json,application/json';
+        inp.onchange = async () => {
+          const f = inp.files && inp.files[0];
+          if (!f) return;
+          try {
+            const text = await f.text();
+            const res = g.save.importJSON(text);
+            g.applySettings();
+            g.audio.ui(res.ok ? 'ok' : 'back');
+            this.state.saveMsg = res.msg;
+          } catch {
+            this.state.saveMsg = 'No se pudo leer el archivo seleccionado.';
+          }
+          redraw();
+        };
+        inp.click();
+      },
       q: (d) => { g.save.setSetting('quality', QUALITIES[(qi + Number(d) + QUALITIES.length) % QUALITIES.length][0]); g.applySettings(); redraw(); },
       fps: (d) => { g.save.setSetting('fps', FPS_OPTS[(fpi + Number(d) + FPS_OPTS.length) % FPS_OPTS.length]); g.applySettings(); redraw(); },
       cam: (d) => { g.save.setSetting('camera', camIds[(camIds.indexOf(s.camera) + Number(d) + camIds.length) % camIds.length]); g.applySettings(); redraw(); },
@@ -2019,14 +2072,22 @@ export class UI {
     const qLbl = s.quality === 'auto' ? `AUTO (${(g.autoTier || 'media').toUpperCase()})` : QUALITIES[qi][1];
     const touchLbl = (TOUCH_OPTS.find((x) => x[0] === (s.touchControls || 'auto')) || TOUCH_OPTS[0])[1];
     const repLbl = (REPLAY_SPEEDS.find((x) => x[0] === (Number(s.replaySpeed) || 0.75)) || REPLAY_SPEEDS[1])[1];
+    const saveMsg = this.state.saveMsg ? `<p class="sm" style="color:#4ade80;margin:6px 0">${esc(this.state.saveMsg)}</p>` : '';
     this.render('settings', `
       <header class="head"><h1>AJUSTES</h1></header>
       <div class="cols">
         <div class="col">
-          <h3>SONIDO Y RELATO</h3>
+          <h3>SONIDO, RELATO Y GUARDADO</h3>
           ${vol('master', 'VOLUMEN GENERAL')}${vol('music', 'MÚSICA')}${vol('sfx', 'EFECTOS')}${vol('crowd', 'PÚBLICO')}
           ${toggle('voiceCommentary', 'RELATOR POR VOZ')}
-          <p class="mute sm">Ambiente del estadio, efectos de golpeo y narración en vivo opcional por voz.</p>
+          <div class="row" data-nav data-adj="diff"><span class="row-l">DIFICULTAD IA</span><span class="row-v"><button class="arrow sm" data-act="diff" data-arg="-1">◀</button><b>${esc(curDiffObj.name)}</b><button class="arrow sm" data-act="diff" data-arg="1">▶</button></span></div>
+          <p class="mute sm">${esc(curDiffObj.desc)} (Reacción ${(curDiffObj.reaction * 1000).toFixed(0)}ms · Error pase ${curDiffObj.passError.toFixed(1)})</p>
+          <div class="cr-actions-row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn sm" data-nav data-act="saveNow">GUARDAR</button>
+            <button class="btn sm" data-nav data-act="exportJson">EXPORTAR JSON</button>
+            <button class="btn sm" data-nav data-act="importJson">IMPORTAR JSON</button>
+          </div>
+          ${saveMsg}
         </div>
         <div class="col">
           <h3>IMAGEN Y CONTROLES</h3>
@@ -2037,7 +2098,7 @@ export class UI {
           <div class="row" data-nav data-adj="touch"><span class="row-l">BOTONES TÁCTILES</span><span class="row-v"><button class="arrow sm" data-act="touch" data-arg="-1">◀</button><b>${touchLbl}</b><button class="arrow sm" data-act="touch" data-arg="1">▶</button></span></div>
           ${toggle('radar', 'RADAR')}
           ${toggle('showFps', 'MOSTRAR FPS')}
-          <p class="mute sm">Compatible también con mando USB/Bluetooth (Gamepad API).</p>
+          <p class="mute sm">Compatible también con mando USB/Bluetooth (Gamepad API). Tecla I / F9 para repetir la última jugada.</p>
           <button class="btn" data-nav data-act="fs">PANTALLA COMPLETA</button>
           <button class="btn" data-nav data-act="controls">VER CONTROLES</button>
           <button class="btn go" data-nav data-act="back" data-default>VOLVER</button>
@@ -2334,7 +2395,7 @@ export class UI {
           <button class="mi" data-nav data-act="resume" data-default><span class="mi-t">REANUDAR</span></button>
           ${user ? '<button class="mi" data-nav data-act="tactics"><span class="mi-t">FORMACIÓN Y TÁCTICA</span></button>' : ''}
           ${(myTeam && !m.training) ? `<button class="mi" data-nav data-act="subs"><span class="mi-t">SUSTITUCIONES (${subsLeft} RESTANTES)</span></button>` : ''}
-          <button class="mi" data-nav data-act="replay"><span class="mi-t">VER ÚLTIMA REPETICIÓN</span></button>
+          <button class="mi" data-nav data-act="replay"><span class="mi-t">VER ÚLTIMA JUGADA (I / F9)</span></button>
           ${m.training ? '<button class="mi" data-nav data-act="trFk"><span class="mi-t">PRÁCTICA: TIRO LIBRE</span></button><button class="mi" data-nav data-act="trPen"><span class="mi-t">PRÁCTICA: PENALTI</span></button><button class="mi" data-nav data-act="trOpen"><span class="mi-t">PRÁCTICA: ATAQUE ABIERTO</span></button>' : ''}
           <button class="mi" data-nav data-act="controls"><span class="mi-t">CONTROLES</span></button>
           <button class="mi" data-nav data-act="settings"><span class="mi-t">AJUSTES</span></button>
@@ -2465,8 +2526,85 @@ export class UI {
     }).join('')}</div>${this.shotMapSVG(m)}`;
   }
 
+  playerStatsTable(m) {
+    const buildRows = (team) => {
+      const list = [
+        ...(team.players || []).map((p) => ({
+          num: p.data?.number ?? '-',
+          name: p.data?.short || p.data?.name || '',
+          role: p.role || p.data?.pos || '-',
+          min: Math.round(p.minutesPlayed || 0),
+          goals: p.matchStats?.goals || 0,
+          assists: p.matchStats?.assists || 0,
+          passesOk: p.matchStats?.passesOk || 0,
+          passes: Math.max(p.matchStats?.passes || 0, p.matchStats?.passesOk || 0),
+          shots: p.matchStats?.shots || 0,
+          yellow: p.yellow || 0,
+          red: !!p.sentOff,
+          subbed: false,
+        })),
+        ...(team.dismissed || []).map((p) => ({
+          num: p.data?.number ?? '-',
+          name: p.data?.short || p.data?.name || '',
+          role: p.role || p.data?.pos || '-',
+          min: Math.round(p.minutesPlayed || 0),
+          goals: p.matchStats?.goals || 0,
+          assists: p.matchStats?.assists || 0,
+          passesOk: p.matchStats?.passesOk || 0,
+          passes: Math.max(p.matchStats?.passes || 0, p.matchStats?.passesOk || 0),
+          shots: p.matchStats?.shots || 0,
+          yellow: p.yellow || 0,
+          red: true,
+          subbed: false,
+        })),
+        ...(team.subbedOut || []).map((d) => ({
+          num: d.number ?? '-',
+          name: d.short || d.name || '',
+          role: d.role || d.pos || '-',
+          min: Math.round(d.minutesPlayed || 0),
+          goals: d.matchStats?.goals || 0,
+          assists: d.matchStats?.assists || 0,
+          passesOk: d.matchStats?.passesOk || 0,
+          passes: Math.max(d.matchStats?.passes || 0, d.matchStats?.passesOk || 0),
+          shots: d.matchStats?.shots || 0,
+          yellow: d.yellow || 0,
+          red: !!d.sentOff,
+          subbed: true,
+        })),
+      ];
+      list.sort((a, b) => (b.goals - a.goals) || (b.assists - a.assists) || (b.passesOk - a.passesOk) || (b.min - a.min));
+      return `
+        <div class="cr-subblock" style="margin-top:10px">
+          <div class="hm-head"><span>${esc(team.name)}</span><b>G / A / Pases</b></div>
+          <table class="cr-table" style="width:100%;font-size:12px">
+            <thead><tr><th>#</th><th>JUGADOR</th><th>POS</th><th>MIN</th><th>G</th><th>A</th><th>PASES</th><th>TIROS</th><th>TARJ</th></tr></thead>
+            <tbody>
+              ${list.map((r) => `<tr>
+                <td>${r.num}</td>
+                <td style="text-align:left">${esc(r.name)}${r.subbed ? ' ▾' : ''}</td>
+                <td>${esc(POS_LABEL[r.role] || r.role)}</td>
+                <td>${r.min}'</td>
+                <td><b>${r.goals}</b></td>
+                <td>${r.assists}</td>
+                <td>${r.passesOk}/${r.passes}</td>
+                <td>${r.shots}</td>
+                <td>${r.red ? '🟥' : r.yellow > 0 ? '🟨'.repeat(Math.min(2, r.yellow)) : '—'}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    };
+    return `<div class="realism-box" style="margin-top:12px">
+      <div class="hm-head"><span>📊 ESTADÍSTICAS POR JUGADOR</span><b>Goles · Asistencias · Pases Completados</b></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px">
+        ${buildRows(m.teams[0])}
+        ${buildRows(m.teams[1])}
+      </div>
+    </div>`;
+  }
+
   scorers(m) {
-    const side = (t) => m.scorers.filter((s) => s.team === t).map((s) => `<span>${esc(s.scorer.data.short)} ${s.minute}'${s.own ? ' (p.p.)' : ''}</span>`).join('');
+    const side = (t) => m.scorers.filter((s) => s.team === t).map((s) => `<span>${esc(s.scorer.data.short)} ${s.minute}'${s.own ? ' (p.p.)' : s.assister ? ` (${esc(s.assister.data.short)})` : ''}</span>`).join('');
     return `<div class="scorers"><div>${side(m.teams[0])}</div><i class="dot"></i><div>${side(m.teams[1])}</div></div>`;
   }
 
@@ -2481,6 +2619,7 @@ export class UI {
         <div class="pause-score big">${this.scoreLine(m)}</div>
         ${this.scorers(m)}
         ${this.statsTable(m)}
+        ${this.playerStatsTable(m)}
         <div class="report-btns">
           ${(m.userTeam || g.networkMode) ? '<button class="btn" data-nav data-act="tactics">FORMACIÓN Y TÁCTICA</button><button class="btn" data-nav data-act="subs">SUSTITUCIONES</button>' : ''}
           <button class="btn go" data-nav data-act="go" data-default>${nextLbl}</button>
@@ -2668,6 +2807,7 @@ export class UI {
         ${mvpHtml}
         ${awardsHtml}
         ${!isSpecial ? this.statsTable(m) : ''}
+        ${!isSpecial ? this.playerStatsTable(m) : ''}
         ${hmHtml}
         ${rlHtml}
         ${f16Html}

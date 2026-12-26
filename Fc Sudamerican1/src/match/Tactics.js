@@ -63,7 +63,7 @@ export const DIFFICULTIES = {
     gkReaction: 0.2, gkPosError: 1.3, gkReach: 0.84,
   },
   normal: {
-    id: 'normal', name: 'NORMAL', desc: 'Rival con nivel equilibrado.',
+    id: 'normal', name: 'MEDIO', desc: 'Rival con nivel equilibrado.',
     decisionNoise: 0.2, decisionInterval: 0.34, reaction: 0.32,
     passError: 1.4, shotError: 1.35, vision: 0.78,
     positioning: 0.72, anchorNoise: 2.2, marking: 0.6, trackRunners: 0.6,

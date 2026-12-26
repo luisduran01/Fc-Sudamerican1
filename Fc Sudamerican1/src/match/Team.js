@@ -110,7 +110,15 @@ export class Team {
     const [inData] = this.bench.splice(bi, 1);
     const outData = out.data;
     const benchLookIdx = this.initialBench.findIndex((b) => b.id === benchPlayerId);
-    this.subbedOut.push(outData);
+    this.subbedOut.push({
+      ...outData,
+      role: out.role,
+      fatigue: out.fatigue,
+      minutesPlayed: out.minutesPlayed || 0,
+      yellow: out.yellow || 0,
+      sentOff: !!out.sentOff,
+      matchStats: { ...(out.matchStats || {}) },
+    });
     this.subsUsed++;
     out.replaceWith(inData, benchLookIdx);
     return { player: out, outData, inData, subsUsed: this.subsUsed, benchLookIdx };

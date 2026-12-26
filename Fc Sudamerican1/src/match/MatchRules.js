@@ -57,24 +57,34 @@ export class MatchRules {
     if (!noOffside) {
       const team = p.team, dir = team.dir;
       let a = -99, c = -99;
+      let defA = null, defC = null;
       const opp = team.opponent.players;
       for (let i = 0; i < opp.length; i++) {
         const u = opp[i].x * dir;
-        if (u > a) { c = a; a = u; } else if (u > c) c = u;
+        if (u > a) { c = a; defC = defA; a = u; defA = opp[i]; }
+        else if (u > c) { c = u; defC = opp[i]; }
       }
       const line = Math.max(c, ball.x * dir, 0);
+      const lineX = line * dir;
       let set = null;
       let closeCall = false;
       for (const t of team.players) {
         if (t === p) continue;
         const margin = t.x * dir - line;
-        if (margin > -0.25 && margin <= 1.25 && (meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'header')) {
+        if (margin > -0.35 && margin <= 1.4 && (meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'header')) {
           closeCall = true;
         }
-        if (margin > 0.3) (set || (set = [])).push({ p: t, x: t.x, z: t.z, margin });
+        if (margin > 0.28) (set || (set = [])).push({ p: t, x: t.x, z: t.z, lineX, margin, defender: defC ? defC.data.short : '' });
       }
-      if (set) ball.offside = { team, set };
+      if (set) ball.offside = { team, set, lineX, passer: p };
       ball.lastPassOffsideClose = closeCall;
+    }
+    if (p && p.matchStats) {
+      if (meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross') {
+        p.matchStats.passes = (p.matchStats.passes || 0) + 1;
+      } else if (meta.type === 'shot') {
+        p.matchStats.shots = (p.matchStats.shots || 0) + 1;
+      }
     }
     if (meta.type === 'shot' && meta.shot) {
       const team = p.team;
@@ -131,20 +141,20 @@ export class MatchRules {
     }
     for (const e of off.set) {
       if (e.p === p) {
-        this.offside(p, e.x, e.z, e.margin ?? 0.6);
+        this.offside(p, e.x, e.z, e.margin ?? 0.6, e.lineX ?? off.lineX ?? e.x, e.defender || '');
         return true;
       }
     }
     return false;
   }
 
-  offside(p, x, z, margin = 0.6) {
+  offside(p, x, z, margin = 0.6, lineX = x, defender = '') {
     const m = this.m;
     const isTight = margin <= 1.1;
     if (m.external && !m.varCheck && isTight && m.rng.chance(0.24)) {
       m.ball.offside = null;
       m.ball.lastPassOffsideClose = false;
-      m.triggerVarCheck('FUERA DE JUEGO', p.team, `Revisando posición de ${p.data.short}`, () => {
+      m.triggerVarCheck('FUERA DE JUEGO', p.team, `Revisando posición de ${p.data.short} (${margin.toFixed(2)}m)`, () => {
         if (m.rng.chance(0.28)) {
           p.cooldownControl = 0;
           if (!m.ball.owner && Math.hypot(m.ball.x - p.x, m.ball.z - p.z) < 6) {
@@ -155,14 +165,14 @@ export class MatchRules {
         p.team.stats.offsides++;
         m.ball.owner = null;
         m.ball.passTarget = null;
-        m.referee.flag(x);
+        m.referee.flag(lineX);
         m.referee.signal(GESTURE.whistle, 1.4);
         m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
         m.addStoppage(0.35);
         if (p.state === 'free') p.setState('gesture', 1.25, -2);
-        m.emit('offside', { player: p, team: p.team });
+        m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender });
         m.emit('whistle', { kind: 'short' });
-        return { decision: 'CONFIRMADO', detail: `Fuera de juego confirmado · ${p.data.short}` };
+        return { decision: 'CONFIRMADO', detail: `Fuera de juego confirmado · ${p.data.short} (+${margin.toFixed(2)}m)` };
       });
       return;
     }
@@ -171,12 +181,12 @@ export class MatchRules {
     m.ball.lastPassOffsideClose = false;
     m.ball.owner = null;
     m.ball.passTarget = null;
-    m.referee.flag(x);
+    m.referee.flag(lineX);
     m.referee.signal(GESTURE.whistle, 1.4);
     m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
     m.addStoppage(0.35);
     if (p.state === 'free') p.setState('gesture', 1.25, -2);
-    m.emit('offside', { player: p, team: p.team });
+    m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender });
     m.emit('whistle', { kind: 'short' });
   }
 

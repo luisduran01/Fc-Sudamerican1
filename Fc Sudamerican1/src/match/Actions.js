@@ -311,6 +311,16 @@ export function findThroughTarget(match, p, dirx, dirz, power) {
 // Pases
 // ---------------------------------------------------------------------------
 
+function nonlinearFatigueErrorMul(p) {
+  const f = clamp(p.fatigue || 0, 0, 1);
+  const mins = Math.max(0, (p.minutesPlayed || 0) - 55) / 45;
+  const sprints = clamp((p._sprintBursts || 0) / 120, 0, 1.5);
+  const muscle = clamp(p._muscleFatigue || 0, 0, 1);
+  const resist = clamp((p.a.resistencia || 72) / 100, 0.45, 0.99);
+  const load = (f * f * 0.55 + mins * mins * 0.32 + sprints * sprints * 0.22 + muscle * 0.35) * (1.28 - resist * 0.45);
+  return 1 + Math.min(0.88, load);
+}
+
 function passSigma(match, p, ang, base, first) {
   const pen = kickPenalty(p, ang);
   const pressVal = pressure(match, p);
@@ -319,9 +329,10 @@ function passSigma(match, p, ang, base, first) {
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const chem = (match.chemistry && match.chemistry[p.team.side]) || 70;
   const chemMul = chem >= 80 ? 1 - (chem - 75) * 0.004 : 1 + (70 - chem) * 0.003;
+  const fatErr = nonlinearFatigueErrorMul(p);
   const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressVal * 0.5) * pen.err *
     comp.errorMul * musc.errorMul *
-    p.team.profile.passError * (first ? 1.2 : 1) * (1 + p.fatigue * 0.25) * cap * chemMul;
+    p.team.profile.passError * (first ? 1.2 : 1) * fatErr * cap * chemMul;
   return { sigma: s, pow: pen.pow };
 }
 
@@ -531,13 +542,22 @@ export function lob(match, p, o = {}) {
   const first = b.owner !== p;
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
   const t = o.target || findPassTarget(match, p, dirx, dirz, power, { pref: 20 + power * 32, min: 9, max: 68 });
+  // Efecto lateral "banana" visible en pases largos según distancia, pie hábil y técnica de pase
+  const foot = (p.data && p.data.preferredFoot) || 'right';
+  const dir = p.team ? p.team.dir : 1;
+  const natSign = foot === 'left' ? -dir : dir;
+  const passDist = t ? Math.hypot(t.x - b.x, t.z - b.z) : (18 + power * 26);
+  const curveSkill = 0.65 + (p.a.pase / 100) * 0.45;
+  const rawBanana = o.curl !== undefined
+    ? o.curl
+    : clamp(natSign * clamp((passDist - 12) / 28, 0.25, 1.0) * 0.46 * curveSkill, -0.78, 0.78);
   let v, ang;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
     const ft = d0 / 20;
     const tx = clamp(t.x + t.vx * ft * 0.72, -HL + 2, HL - 2), tz = clamp(t.z + t.vz * ft * 0.72, -HW + 2, HW - 2);
     const flightAngle = clamp(0.18 + d0 * 0.0015, 0.2, 0.29);
-    v = aimVelocity(b.x, b.z, tx, tz, flightAngle, 0, 0.1, b.y);
+    v = aimVelocity(b.x, b.z, tx, tz, flightAngle, rawBanana, 0.1, b.y);
     ang = v.yaw;
   } else {
     if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
@@ -551,14 +571,20 @@ export function lob(match, p, o = {}) {
     };
   }
   const lobTech = evaluateKickTechniqueProfile(p, 'centro_globo', { ang, power, first });
-  const lobSpinProf = applyStrikeSpinProfile(p, 'centro_globo', 0, power);
+  const lobSpinProf = applyStrikeSpinProfile(p, 'centro_globo', rawBanana, power);
   p._kickTech = lobTech;
   const e = passSigma(match, p, ang, 0.032, first);
   rotate(v, rng.gauss() * e.sigma * lobTech.sigmaMul);
   const k = e.pow * lobTech.powerMul * 1.04 * (1 + rng.gauss() * 0.03);
   v.vx *= k; v.vy *= k; v.vz *= k;
+  const lobSp = Math.hypot(v.vx, v.vy, v.vz);
+  const lobContact = computeFootBallContact(p, b, ang, lobSp, 0.24, {
+    surface: 'inside', power, spinSign: Math.sign(lobSpinProf.spinY || 1),
+  });
   startKick(p, 2, lobTech.windupSec, lobTech.totalSec, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, lobSpinProf.spinY, lobSpinProf.lift || 0.14, { type: 'lob', target: t })) p.team.stats.passes++;
+    if (release(match, p, v.vx, v.vy, v.vz, lobSpinProf.spinY, lobSpinProf.lift || 0.14, {
+      type: 'lob', target: t, wx: lobContact.wx, wy: lobSpinProf.spinY * 14, wz: lobContact.wz,
+    })) p.team.stats.passes++;
   });
   return true;
 }
@@ -635,8 +661,15 @@ export function cross(match, p, o = {}) {
     tx = lerp(tx, _crossProOut[0], 0.42);
     tz = lerp(tz, _crossProOut[2], 0.42);
   }
-  const tech = 0.75 + (p.a.pase / 100) * 0.35;
-  const curl = o.curl !== undefined ? o.curl * tech : (_crossProOut[4] ? lerp(-side * (0.58 + (p.a.pase / 100) * 0.3), _crossProOut[4], 0.5) : -side * (0.58 + (p.a.pase / 100) * 0.3));
+  const tech = 0.78 + (p.a.pase / 100) * 0.36;
+  const baseBanana = -side * (0.58 + (p.a.pase / 100) * 0.32) * (o.olympic ? 1.22 : o.driven ? 0.78 : 1.0);
+  const curl = clamp(
+    o.curl !== undefined
+      ? o.curl * tech
+      : (_crossProOut[4] ? lerp(baseBanana, _crossProOut[4], 0.45) : baseBanana),
+    -1.25,
+    1.25
+  );
   const drivenCross = !!o.driven;
   if (drivenCross) angle = Math.min(angle, 0.28);
   const lift = drivenCross ? -0.08 : o.olympic ? -0.14 : 0.04;
@@ -822,6 +855,7 @@ export function shoot(match, p, o = {}) {
   if (ngFinish.yCap !== null) yT = Math.min(yT, ngFinish.yCap);
   let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
     shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul * f16Finish.sigmaMul * ngFinish.sigmaMul * ngStun.sigmaMul *
+    nonlinearFatigueErrorMul(p) *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
   if (superNova) sigma *= 0.62;
@@ -1439,11 +1473,12 @@ export function resolveTackle(match, p) {
   const relativeSpeed = Math.max(0, (c.vx - p.vx) * Math.cos(p.tackleDir) + (c.vz - p.vz) * Math.sin(p.tackleDir));
   const late = !ballFirst || ballGap > 0.42;
 
+  const weatherCode = match.weatherCode || 0;
   solveTackleDuelProArr(
     p.a.defensa, p.a.fuerza, c.a.regate, c.a.fuerza, c.a.control,
     approach, slide, shotBlock, hook, behind, ballFirst, ballGap, relativeSpeed,
     !!c.shielding, c.feintT > 0, !!(c.intent && c.intent.sprint), c.speed,
-    p.tackleQuality || 1, prof.tackleSkill, _tackleOut
+    p.tackleQuality || 1, prof.tackleSkill, _tackleOut, weatherCode
   );
   let prob = _tackleOut[1] / (c.shielding ? (c.shieldBlockMul || 1.12) : 1);
   if (c.state === 'kick') prob = Math.min(0.94, prob + 0.08);
@@ -1491,9 +1526,10 @@ export function resolveTackle(match, p) {
     c.balance = Math.max(0.1, (c.balance ?? 1) - 0.65);
     match.rules.foul(p, c, { slide, behind, late, relativeSpeed, ballFirst, cardSeverity });
   } else {
-    p.balance = Math.max(0.2, (p.balance ?? 1) - 0.35);
-    if (!slide) p.setState('stun', 0.34, 0);
-    else p.setState('down', 0.52, 1, p.aux);
-    match.emit('tackle', { player: p, victim: c, clean: false, slide });
+    const slipped = weatherCode > 0 && (slide || relativeSpeed > 3.2);
+    p.balance = Math.max(0.16, (p.balance ?? 1) - (slipped ? 0.48 : 0.35));
+    if (!slide) p.setState('stun', slipped ? 0.44 : 0.34, 0);
+    else p.setState('down', slipped ? 0.62 : 0.52, 1, p.aux);
+    match.emit('tackle', { player: p, victim: c, clean: false, slide, slip: slipped });
   }
 }

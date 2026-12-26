@@ -274,6 +274,36 @@ function jsCollideGoalArr(b, px, py, pz) {
   if (Math.abs(b[2]) > GOAL_HW + 3.2 && Math.abs(pz) > GOAL_HW + 3.2) return 0;
   const minD = R + POST_R;
 
+  const POST_REST = 0.78;
+  const POST_FRIC = 0.09;
+  const invE = 1 + POST_REST;
+
+  // 1) Top-corner 3D spherical joins (post meets crossbar)
+  for (let k = -1; k <= 1; k += 2) {
+    const cz = k * GOAL_HW;
+    const dx = b[0] - gx, dy = b[1] - GOAL_H, dz = b[2] - cz;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < minD && d > 1e-6 && (b[1] >= GOAL_H - POST_R * 0.5 || Math.abs(b[2]) >= GOAL_HW - POST_R * 0.5)) {
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      const vn = b[3] * nx + b[4] * ny + b[5] * nz;
+      if (vn < 0) {
+        const vtx = b[3] - vn * nx, vty = b[4] - vn * ny, vtz = b[5] - vn * nz;
+        b[3] = vtx * (1 - POST_FRIC) + (vn - invE * vn) * nx;
+        b[4] = vty * (1 - POST_FRIC) + (vn - invE * vn) * ny;
+        b[5] = vtz * (1 - POST_FRIC) + (vn - invE * vn) * nz;
+        b[6] = clamp(b[6] * 0.35 + (vtz * nx - vtx * nz) * 0.05, -1.8, 1.8);
+        if (b.length >= 15) b[13] = b[6] * SPIN_RAD;
+        b[7] = clamp(b[7] * 0.25 - vty * 0.02, -0.35, 0.35);
+        b[9] = -vn;
+        ev = 2;
+      }
+      b[0] = gx + nx * minD;
+      b[1] = GOAL_H + ny * minD;
+      b[2] = cz + nz * minD;
+    }
+  }
+
+  // 2) Swept vertical posts (cylindrical normal in X-Z plane)
   if (b[1] < GOAL_H + POST_R || py < GOAL_H + POST_R) {
     const segX = b[0] - px, segZ = b[2] - pz;
     const segLen2 = segX * segX + segZ * segZ;
@@ -281,7 +311,7 @@ function jsCollideGoalArr(b, px, py, pz) {
       const cz = k * GOAL_HW;
       const t = segLen2 > 1e-9 ? clamp(((gx - px) * segX + (cz - pz) * segZ) / segLen2, 0, 1) : 1;
       const cx = px + segX * t, czAt = pz + segZ * t, cyAt = lerp(py, b[1], t);
-      if (cyAt < GOAL_H + POST_R) {
+      if (cyAt < GOAL_H) {
         const dx = cx - gx, dz = czAt - cz;
         const d = Math.hypot(dx, dz);
         if (d < minD && d > 1e-6) {
@@ -289,11 +319,12 @@ function jsCollideGoalArr(b, px, py, pz) {
           const vn = b[3] * nx + b[5] * nz;
           if (vn < 0) {
             const vt = b[3] * (-nz) + b[5] * nx;
-            b[3] -= 1.72 * vn * nx + 0.16 * vt * (-nz);
-            b[5] -= 1.72 * vn * nz + 0.16 * vt * nx;
-            b[6] = clamp(b[6] * 0.34 + vt * 0.055, -1.6, 1.6);
+            b[3] -= invE * vn * nx + POST_FRIC * vt * (-nz);
+            b[5] -= invE * vn * nz + POST_FRIC * vt * nx;
+            b[4] *= 0.96;
+            b[6] = clamp(b[6] * 0.36 + vt * 0.062, -1.8, 1.8);
             if (b.length >= 15) b[13] = b[6] * SPIN_RAD;
-            b[7] *= 0.25;
+            b[7] *= 0.30;
             b[9] = -vn;
             ev = 1;
           }
@@ -304,12 +335,13 @@ function jsCollideGoalArr(b, px, py, pz) {
     }
   }
 
+  // 3) Swept horizontal crossbar (cylindrical normal in X-Y plane)
   if (Math.abs(b[2]) < GOAL_HW + POST_R || Math.abs(pz) < GOAL_HW + POST_R) {
     const segX = b[0] - px, segY = b[1] - py;
     const segLen2 = segX * segX + segY * segY;
     const t = segLen2 > 1e-9 ? clamp(((gx - px) * segX + (GOAL_H - py) * segY) / segLen2, 0, 1) : 1;
     const cx = px + segX * t, cy = py + segY * t, cz = lerp(pz, b[2], t);
-    if (Math.abs(cz) < GOAL_HW + POST_R) {
+    if (Math.abs(cz) < GOAL_HW) {
       const dx = cx - gx, dy = cy - GOAL_H;
       const d = Math.hypot(dx, dy);
       if (d < minD && d > 1e-6) {
@@ -317,10 +349,12 @@ function jsCollideGoalArr(b, px, py, pz) {
         const vn = b[3] * nx + b[4] * ny;
         if (vn < 0) {
           const vt = b[3] * (-ny) + b[4] * nx;
-          b[3] -= 1.72 * vn * nx;
-          b[4] -= 1.72 * vn * ny;
-          b[6] *= 0.38;
-          b[7] = b[7] * 0.22 + clamp(-vt * 0.028, -0.32, 0.32);
+          b[3] -= invE * vn * nx + POST_FRIC * vt * (-ny);
+          b[4] -= invE * vn * ny + POST_FRIC * vt * nx;
+          b[5] *= 0.96;
+          b[6] *= 0.40;
+          if (b.length >= 15) b[13] = b[6] * SPIN_RAD;
+          b[7] = clamp(b[7] * 0.24 - vt * 0.032, -0.38, 0.38);
           b[9] = -vn;
           ev = 2;
         }
@@ -437,53 +471,78 @@ function jsComputeReception(inBuf, out) {
   const diff = inBuf[11];
   const firstTouchKnock = inBuf[12] > 0.5;
   const enemyShot = inBuf[13] > 0.5;
+  const surf = inBuf.length >= 15 ? (inBuf[14] | 0) : 0;
+  const partHint = inBuf.length >= 16 ? (inBuf[15] | 0) : -1;
 
   const rvx = bvx - pvx, rvy = bvy, rvz = bvz - pvz;
   const relSpeed = Math.hypot(rvx, rvy, rvz);
   const cNorm = controlStat / 100;
   const dirX = Math.cos(receiveAngle), dirZ = Math.sin(receiveAngle);
-  const cushion = clamp(0.42 + cNorm * 0.44 - Math.max(0, diff) * 0.14 - (enemyShot ? 0.22 : 0), 0.15, 0.90);
-  const reboundCoeff = 1 - cushion;
+
+  // 0=empeine, 1=interior, 2=pecho, 3=cabeza
+  let bodyPart = partHint;
+  if (bodyPart < 0 || bodyPart > 3) {
+    const hSp = Math.hypot(rvx, rvz);
+    const align = hSp > 0.5 ? Math.abs((rvx * dirX + rvz * dirZ) / hSp) : 1;
+    if (by >= 1.50) bodyPart = 3;
+    else if (by >= 0.96) bodyPart = 2;
+    else if (by >= 0.34 || align < 0.72 || (!firstTouchKnock && relSpeed < 13)) bodyPart = 1;
+    else bodyPart = 0;
+  }
+  const partRest = bodyPart === 0 ? 0.66 : bodyPart === 1 ? 0.40 : bodyPart === 2 ? 0.28 : 0.62;
+  const partSteer = bodyPart === 1 ? 0.94 : bodyPart === 2 ? 0.80 : bodyPart === 0 ? 0.72 : 0.76;
+  const wetPenalty = surf === 1 ? 0.095 : surf === 2 ? 0.115 : 0;
+
+  const baseCushion = (1 - partRest * 0.68) * 0.55 + cNorm * 0.46;
+  const cushion = clamp(baseCushion - Math.max(0, diff) * 0.14 - (enemyShot ? 0.22 : 0) - wetPenalty, 0.12, 0.92);
+  const reboundCoeff = clamp((1 - cushion) * (0.72 + partRest * 0.56), 0.14, 0.96);
 
   let nvx, nvy, nvz, nspin, bounceDur, looseFlag, touchDist;
   if (firstTouchKnock) {
-    const knockSp = Math.min(9.6, Math.hypot(pvx, pvz) * 1.15 + 1.8 + cNorm * 0.9);
-    nvx = dirX * knockSp + rvx * reboundCoeff * 0.22;
-    nvz = dirZ * knockSp + rvz * reboundCoeff * 0.22;
-    nvy = by > 0.42 ? clamp(Math.abs(bvy) * 0.2 + 0.45, 0, 1.4) : 0;
+    const knockBonus = bodyPart === 0 ? 1.18 : bodyPart === 1 ? 0.98 : 0.92;
+    const knockSp = Math.min(10.2, (Math.hypot(pvx, pvz) * 1.15 + 1.8 + cNorm * 0.9) * knockBonus);
+    nvx = dirX * knockSp + rvx * reboundCoeff * 0.20;
+    nvz = dirZ * knockSp + rvz * reboundCoeff * 0.20;
+    nvy = by > 0.42 ? clamp(Math.abs(bvy) * (partRest * 0.34) + 0.38, 0, 1.55) : 0;
     nspin = spinY * 0.25;
-    bounceDur = clamp(0.14 + (1 - cNorm) * 0.10, 0.11, 0.26);
-    looseFlag = 0;
-    touchDist = 0.58;
+    bounceDur = clamp(0.14 + (1 - cNorm) * 0.10 + wetPenalty * 0.4, 0.11, 0.30);
+    looseFlag = (surf > 0 && relSpeed > 18 && cNorm < 0.62) ? 1 : 0;
+    touchDist = 0.58 + (bodyPart === 0 ? 0.10 : 0) + wetPenalty * 0.8;
   } else if (diff < 1) {
     const horizRel = Math.hypot(rvx, rvz);
-    const bounceMag = horizRel * reboundCoeff * (0.48 + (by > 0.45 ? 0.16 : 0));
-    const orientSpeed = Math.hypot(pvx, pvz) * (0.85 + cNorm * 0.18) + Math.min(2.6, horizRel * 0.24 * cNorm);
+    const wetSlip = surf === 1 ? 1.24 : surf === 2 ? 1.18 : 1;
+    const bounceMag = horizRel * reboundCoeff * wetSlip * (0.44 + (by > 0.45 ? 0.12 : 0));
+    const orientSpeed = Math.hypot(pvx, pvz) * (0.85 + cNorm * 0.18) + Math.min(2.8, horizRel * (0.20 + partRest * 0.14) * cNorm);
     const relNx = horizRel > 1e-4 ? rvx / horizRel : dirX;
     const relNz = horizRel > 1e-4 ? rvz / horizRel : dirZ;
-    const blend = clamp(0.35 + cNorm * 0.55, 0.25, 0.92);
+    const blend = clamp((0.35 + cNorm * 0.52) * partSteer, 0.22, 0.94);
     nvx = dirX * orientSpeed + ((relNx * (1 - blend) + dirX * blend) * bounceMag);
     nvz = dirZ * orientSpeed + ((relNz * (1 - blend) + dirZ * blend) * bounceMag);
     const impactY = Math.abs(bvy);
-    if (by > 0.36 || impactY > 2.2 || (relSpeed > 9 && cNorm < 0.86)) {
-      nvy = clamp(impactY * reboundCoeff * 0.48 + relSpeed * reboundCoeff * 0.14, 0.35, 2.35);
+    if (bodyPart === 2) {
+      nvy = clamp(impactY * 0.18 + 0.25, 0, 1.05);
+    } else if (bodyPart === 3) {
+      nvy = clamp(impactY * 0.42 + relSpeed * 0.12, 0.25, 2.25);
+    } else if (by > 0.36 || impactY > 2.2 || (relSpeed > 9 && cNorm < 0.86) || surf > 0) {
+      nvy = clamp(impactY * reboundCoeff * 0.48 + relSpeed * reboundCoeff * 0.14, 0.22, 2.35);
     } else {
       nvy = 0;
     }
-    nspin = spinY * 0.28;
-    bounceDur = clamp(0.06 + (relSpeed * (1.15 - cNorm)) * 0.016 + (nvy > 0.2 ? 0.07 : 0), 0.06, 0.34);
-    looseFlag = (relSpeed > 19 && cNorm < 0.72) ? 1 : 0;
-    touchDist = clamp(0.28 + bounceMag * 0.14, 0.26, 0.95);
+    nspin = spinY * (bodyPart === 2 ? 0.16 : bodyPart === 1 ? 0.22 : 0.32);
+    bounceDur = clamp(0.06 + (relSpeed * (1.15 - cNorm)) * 0.016 + (nvy > 0.2 ? 0.07 : 0) + wetPenalty * 0.35, 0.06, 0.38);
+    looseFlag = ((relSpeed > (surf > 0 ? 15.8 : 19) && cNorm < 0.72) || (bodyPart === 0 && relSpeed > 21 && cNorm < 0.78)) ? 1 : 0;
+    touchDist = clamp(0.26 + bounceMag * 0.15 + (bodyPart === 0 ? 0.07 : bodyPart === 2 ? -0.04 : 0), 0.24, 1.12);
   } else {
-    const k = clamp((diff - 1) * 0.48 + 0.18 + (1 - cNorm) * 0.14, 0.18, 0.62);
+    const k = clamp(((diff - 1) * 0.46 + 0.18 + (1 - cNorm) * 0.14 + wetPenalty * 0.5) * (0.72 + partRest * 0.58), 0.18, 0.76);
     const horizRel = Math.hypot(rvx, rvz);
     const rnx = horizRel > 1e-4 ? -rvx / horizRel : -dirX;
     const rnz = horizRel > 1e-4 ? -rvz / horizRel : -dirZ;
     const deflectSp = relSpeed * k;
-    nvx = pvx * 0.45 + rnx * deflectSp;
-    nvz = pvz * 0.45 + rnz * deflectSp;
-    nvy = clamp(Math.abs(bvy) * (0.28 + (1 - cNorm) * 0.18) + (by > 0.45 ? 0.75 : 0.15), 0, 3.2);
-    nspin = spinY * 0.2;
+    nvx = pvx * 0.42 + rnx * deflectSp;
+    nvz = pvz * 0.42 + rnz * deflectSp;
+    const vyPart = bodyPart === 2 ? 0.18 : bodyPart === 3 ? 0.55 : bodyPart === 0 ? 0.44 : 0.28;
+    nvy = clamp(Math.abs(bvy) * (vyPart + (1 - cNorm) * 0.16) + (by > 0.45 ? 0.65 : 0.15), 0, 3.4);
+    nspin = spinY * 0.22;
     bounceDur = 0;
     looseFlag = 1;
     touchDist = 0.55;
@@ -491,6 +550,8 @@ function jsComputeReception(inBuf, out) {
 
   out[0] = nvx; out[1] = nvy; out[2] = nvz; out[3] = nspin;
   out[4] = bounceDur; out[5] = looseFlag; out[6] = relSpeed; out[7] = touchDist;
+  if (out.length >= 9) out[8] = bodyPart;
+  if (out.length >= 10) out[9] = partRest;
 }
 
 function jsResolvePlayerCollisions(pBuf, count, outPairs, maxPairs) {
@@ -532,9 +593,24 @@ function jsResolvePlayerCollisions(pBuf, count, outPairs, maxPairs) {
       const rvx = pBuf[ob + 3] - pBuf[oa + 3];
       const rvz = pBuf[ob + 4] - pBuf[oa + 4];
       const vn = rvx * nx + rvz * nz;
+      const rivals = (pBuf[oa + 10] | 0) !== (pBuf[ob + 10] | 0);
+
+      if (rivals && !fixA && !fixB && pen > 0.08 && vn > -0.85) {
+        const strA0 = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78);
+        const strB0 = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78);
+        const pushA = clamp(strB0 / (strA0 + strB0), 0.18, 0.82);
+        const pushB = 1 - pushA;
+        const shove = Math.min(1.4, pen * 3.8);
+        pBuf[oa + 14] -= nx * shove * pushA;
+        pBuf[oa + 15] -= nz * shove * pushA;
+        pBuf[ob + 14] += nx * shove * pushB;
+        pBuf[ob + 15] += nz * shove * pushB;
+        pBuf[oa + 13] = Math.max(pBuf[oa + 13], clamp(pen * 0.24 * pushA, 0, 0.16));
+        pBuf[ob + 13] = Math.max(pBuf[ob + 13], clamp(pen * 0.24 * pushB, 0, 0.16));
+      }
+
       if (vn < 0) {
-        const rivals = (pBuf[oa + 10] | 0) !== (pBuf[ob + 10] | 0);
-        const rest = rivals ? 0.34 : 0.18;
+        const rest = rivals ? 0.40 : 0.20;
         const jNorm = -(1 + rest) * vn / invSum;
 
         pBuf[oa + 3] -= jNorm * invA * nx;
@@ -544,7 +620,7 @@ function jsResolvePlayerCollisions(pBuf, count, outPairs, maxPairs) {
 
         const tx = -nz, tz = nx;
         const vt = rvx * tx + rvz * tz;
-        const mu = rivals ? 0.18 : 0.12;
+        const mu = rivals ? 0.22 : 0.13;
         const maxTan = jNorm * mu;
         const jTan = clamp(-vt / invSum, -maxTan, maxTan);
         pBuf[oa + 3] -= jTan * invA * tx;
@@ -552,39 +628,40 @@ function jsResolvePlayerCollisions(pBuf, count, outPairs, maxPairs) {
         pBuf[ob + 3] += jTan * invB * tx;
         pBuf[ob + 4] += jTan * invB * tz;
 
-        if (rivals && -vn > 1.6 && Math.abs(vt) < 1.2) {
+        if (rivals && -vn > 1.35 && Math.abs(vt) < 1.5) {
           const glanceSign = vt >= 0 ? 1 : -1;
-          const glance = Math.min(1.1, (-vn - 1.2) * 0.24) * glanceSign;
+          const glance = Math.min(1.45, (-vn - 1.0) * 0.30) * glanceSign;
           pBuf[oa + 3] -= tx * glance * sepBiasA;
           pBuf[oa + 4] -= tz * glance * sepBiasA;
           pBuf[ob + 3] += tx * glance * sepBiasB;
           pBuf[ob + 4] += tz * glance * sepBiasB;
         }
 
-        if (rivals && !fixA && !fixB && -vn > 1.05) {
+        if (rivals && !fixA && !fixB && -vn > 0.85) {
           const momA = Math.max(0, pBuf[oa + 3] * nx + pBuf[oa + 4] * nz) * mA;
           const momB = Math.max(0, -(pBuf[ob + 3] * nx + pBuf[ob + 4] * nz)) * mB;
-          const strA = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.24 : 1) * (mA / 78) + momA * 0.065;
-          const strB = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.24 : 1) * (mB / 78) + momB * 0.065;
+          const strA = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78) + momA * 0.075;
+          const strB = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78) + momB * 0.075;
           const impact = -vn;
-          const ratioA = clamp(strB / (strA + strB), 0.16, 0.84);
+          const ratioA = clamp(strB / (strA + strB), 0.14, 0.86);
           const ratioB = 1 - ratioA;
-          const imbA = clamp((impact - 1.0) * 0.105 * ratioA, 0, 0.48);
-          const imbB = clamp((impact - 1.0) * 0.105 * ratioB, 0, 0.48);
-          if (imbA > 0.05) {
+          const imbScale = 0.11 + Math.min(0.08, impact * 0.012);
+          const imbA = clamp((impact - 0.8) * imbScale * ratioA, 0, 0.58);
+          const imbB = clamp((impact - 0.8) * imbScale * ratioB, 0, 0.58);
+          if (imbA > 0.04) {
             pBuf[oa + 13] = Math.max(pBuf[oa + 13], imbA);
-            pBuf[oa + 14] -= nx * impact * ratioA * 0.52;
-            pBuf[oa + 15] -= nz * impact * ratioA * 0.52;
+            pBuf[oa + 14] -= nx * impact * ratioA * 0.68;
+            pBuf[oa + 15] -= nz * impact * ratioA * 0.68;
           }
-          if (imbB > 0.05) {
+          if (imbB > 0.04) {
             pBuf[ob + 13] = Math.max(pBuf[ob + 13], imbB);
-            pBuf[ob + 14] += nx * impact * ratioB * 0.52;
-            pBuf[ob + 15] += nz * impact * ratioB * 0.52;
+            pBuf[ob + 14] += nx * impact * ratioB * 0.68;
+            pBuf[ob + 15] += nz * impact * ratioB * 0.68;
           }
           let spill = 0;
-          if (pBuf[oa + 11] > 0.5 && imbA > 0.27 && ratioA > 0.53 && impact > 3.9) spill = 1;
-          else if (pBuf[ob + 11] > 0.5 && imbB > 0.27 && ratioB > 0.53 && impact > 3.9) spill = 2;
-          if (pairCount < maxPairs && impact > 2.2) {
+          if (pBuf[oa + 11] > 0.5 && imbA > 0.24 && ratioA > 0.51 && impact > 3.2) spill = 1;
+          else if (pBuf[ob + 11] > 0.5 && imbB > 0.24 && ratioB > 0.51 && impact > 3.2) spill = 2;
+          if (pairCount < maxPairs && impact > 1.75) {
             const po = pairCount * 4;
             outPairs[po] = i; outPairs[po + 1] = j; outPairs[po + 2] = impact; outPairs[po + 3] = spill;
             pairCount++;
@@ -922,26 +999,39 @@ function jsSolveGkSavePro(gkPosZ, gkRating, gkReachMul, baseReact, ballX, ballY,
   out[5] = diveType;
 }
 
-function jsSolveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, out) {
-  const reach = (slide ? 1.48 : 1.14) * (shotBlock ? 1.06 : hook ? 1.08 : 1) * (approachCos < 0.25 ? 0.74 : approachCos > 0.78 ? 1.06 : 0.92);
-  let prob = 0.56 + (defRating - attDrib) * 0.006 + (defStr - attStr) * 0.002;
-  prob += (ballFirst ? 0.16 : -0.12) + approachCos * 0.08 + (hook ? 0.08 : 0) + (shotBlock ? 0.06 : 0);
-  prob *= tackleQuality;
-  if (behind) prob -= 0.22;
-  if (attShield) prob -= 0.16 + (attStr - defStr) * 0.004;
-  if (attFeint) prob -= 0.28;
-  if (slide) prob += ballFirst ? 0.08 : -0.05;
-  if (attSprint && attSpeed > 5.2) prob += 0.12 + Math.min(0.08, (attSpeed - 5.2) * 0.02);
-  if (attSpeed > 7.2 && attCtrl < 70) prob += 0.05;
-  prob = clamp(prob * tackleSkill, 0.08, 0.92);
+function jsSolveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, out, surf = 0) {
+  const wet = surf === 1;
+  const snow = surf === 2;
+  const surfReach = slide ? (wet ? 1.14 : snow ? 1.05 : 1) : (wet ? 1.03 : 1);
+  const reach = (slide ? 1.56 : 1.12) * surfReach * (shotBlock ? 1.22 : hook ? 1.08 : 1) * (approachCos < 0.25 ? 0.74 : approachCos > 0.78 ? 1.06 : 0.92);
 
-  const late = !ballFirst || ballGap > 0.42;
-  let foulP = (0.08 + (behind ? 0.30 : 0) + (late ? 0.16 : -0.025) + (slide ? 0.12 : 0) +
-    Math.max(0, relSpeed - 3) * 0.025 - (defRating - 70) * 0.003 - (hook ? 0.05 : 0)) * (shotBlock ? 0.35 : 1);
-  foulP = clamp(foulP, 0.02, 0.78);
+  let prob = (slide ? 0.50 : 0.59) + (defRating - attDrib) * 0.0062 + (defStr - attStr) * 0.0022;
+  prob += (ballFirst ? (slide ? 0.20 : 0.16) : (slide ? -0.18 : -0.12)) + approachCos * 0.08 + (hook ? 0.08 : 0) + (shotBlock ? 0.14 : 0);
+  prob *= tackleQuality;
+  if (behind) prob -= slide ? 0.28 : 0.20;
+  if (attShield) prob -= 0.16 + (attStr - defStr) * 0.004;
+  if (attFeint) prob -= slide ? 0.32 : 0.25;
+  if (attSprint && attSpeed > 5.2) prob += 0.11 + Math.min(0.08, (attSpeed - 5.2) * 0.02);
+  if (attSpeed > 7.2 && attCtrl < 70) prob += 0.05;
+  if (wet) prob -= slide ? 0.065 : 0.03;
+  else if (snow) prob -= slide ? 0.085 : 0.05;
+  prob = clamp(prob * tackleSkill, 0.07, 0.92);
+
+  const late = !ballFirst || ballGap > 0.40;
+  const baseFoul = slide ? 0.18 : 0.065;
+  const latePen = late ? (slide ? 0.26 : 0.14) : -0.035;
+  const behindPen = behind ? (slide ? 0.34 : 0.24) : 0;
+  const slipFoul = wet ? (slide ? 0.11 : 0.045) : snow ? (slide ? 0.08 : 0.04) : 0;
+  let foulP = (baseFoul + behindPen + latePen + slipFoul +
+    Math.max(0, relSpeed - 2.8) * (slide ? 0.032 : 0.022) -
+    (defRating - 70) * 0.0032 - (hook ? 0.04 : 0)) * (shotBlock ? 0.32 : 1);
+  foulP = clamp(foulP, 0.02, 0.86);
+
   let severity = 1;
-  if ((slide && behind && relSpeed > 4.6) || (behind && relSpeed > 6.4 && late)) severity = 3;
-  else if (slide || behind || (late && relSpeed > 4.0)) severity = 2;
+  const recklessSlide = slide && ((behind && relSpeed > 4.2) || (late && behind && relSpeed > 3.2) || (wet && late && relSpeed > 5.6));
+  const dogsoBehind = behind && relSpeed > 6.2 && late;
+  if (recklessSlide || dogsoBehind) severity = 3;
+  else if ((slide && (late || behind || wet || relSpeed > 3.4)) || (behind && late) || (late && relSpeed > 4.4)) severity = 2;
   out[0] = reach; out[1] = prob; out[2] = foulP; out[3] = severity;
 }
 
@@ -1203,9 +1293,9 @@ export function solveGkSaveProArr(gkPosZ, gkRating, gkReachMul, baseReact, ballX
   else jsSolveGkSavePro(gkPosZ, gkRating, gkReachMul, baseReact, ballX, ballY, ballZ, ballVx, ballVy, ballVz, dir, hitZ, hitY, outBuf);
 }
 
-export function solveTackleDuelProArr(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf) {
-  if (native) native.solveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf);
-  else jsSolveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf);
+export function solveTackleDuelProArr(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf, surfCode = 0) {
+  if (native) native.solveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf, surfCode);
+  else jsSolveTackleDuelPro(defRating, defStr, attDrib, attStr, attCtrl, approachCos, slide, shotBlock, hook, behind, ballFirst, ballGap, relSpeed, attShield, attFeint, attSprint, attSpeed, tackleQuality, tackleSkill, outBuf, surfCode);
 }
 
 export function solveShoulderDuelArr(nx, nz, avx, avz, bvx, bvz, massA, massB, strA, strB, shieldA, shieldB, aHasBall, outBuf) {

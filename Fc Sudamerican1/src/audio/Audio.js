@@ -445,24 +445,30 @@ export class AudioEngine {
     this.crowdGain = ctx.createGain();
     this.crowdGain.gain.value = 0.0001;
     this.crowdGain.connect(this.crowdBus);
-    // Murmullo grave
+    // Capa 1: Murmullo grave de estadio
     const a = this.noiseSrc(this.brown, true);
-    const lf = ctx.createBiquadFilter();
-    lf.type = 'lowpass'; lf.frequency.value = 520;
+    this.crowdLF = ctx.createBiquadFilter();
+    this.crowdLF.type = 'lowpass'; this.crowdLF.frequency.value = 480;
     const ga = ctx.createGain(); ga.gain.value = 0.9;
-    a.connect(lf).connect(ga).connect(this.crowdGain);
-    // Voces: ruido filtrado en la zona media con vaivén lento
+    a.connect(this.crowdLF).connect(ga).connect(this.crowdGain);
+    // Capa 2: Voces medias con vaivén dinámico según intensidad
     const b = this.noiseSrc(this.noise, true);
     this.crowdBP = ctx.createBiquadFilter();
     this.crowdBP.type = 'bandpass'; this.crowdBP.frequency.value = 900; this.crowdBP.Q.value = 0.6;
-    const gb = ctx.createGain(); gb.gain.value = 0.16;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.17;
-    const lg = ctx.createGain(); lg.gain.value = 0.05;
-    lfo.connect(lg).connect(gb.gain);
-    b.connect(this.crowdBP).connect(gb).connect(this.crowdGain);
-    a.start(); b.start(); lfo.start();
-    this.crowdNodes = [a, b, lfo];
-    this.crowdSet(0.35);
+    this.crowdMidGain = ctx.createGain(); this.crowdMidGain.gain.value = 0.16;
+    this.crowdLFO = ctx.createOscillator(); this.crowdLFO.frequency.value = 0.17;
+    const lg = ctx.createGain(); lg.gain.value = 0.055;
+    this.crowdLFO.connect(lg).connect(this.crowdMidGain.gain);
+    b.connect(this.crowdBP).connect(this.crowdMidGain).connect(this.crowdGain);
+    // Capa 3: Brillo/ovación de alta frecuencia (se activa en ataques claros y finales intensos)
+    const c = this.noiseSrc(this.noise, true);
+    this.crowdHiBP = ctx.createBiquadFilter();
+    this.crowdHiBP.type = 'bandpass'; this.crowdHiBP.frequency.value = 2150; this.crowdHiBP.Q.value = 0.85;
+    this.crowdHiGain = ctx.createGain(); this.crowdHiGain.gain.value = 0.015;
+    c.connect(this.crowdHiBP).connect(this.crowdHiGain).connect(this.crowdGain);
+    a.start(); b.start(); c.start(); this.crowdLFO.start();
+    this.crowdNodes = [a, b, c, this.crowdLFO];
+    this.crowdSet(0.35, 0);
   }
 
   crowdStop() {
@@ -483,9 +489,29 @@ export class AudioEngine {
     this.crowdTension = tn;
     const t = this.ctx.currentTime;
     if (!Number.isFinite(t)) return;
-    this.crowdGain.gain.setTargetAtTime(0.12 + lv * 0.46 + tn * 0.16, t, 0.5);
-    this.crowdBP.frequency.setTargetAtTime(750 + lv * 650 + tn * 320, t, 0.5);
-    this.crowdBP.Q.setTargetAtTime(0.6 + tn * 0.35, t, 0.5);
+    const intensity = Math.min(1.4, lv * 0.72 + tn * 0.58);
+    this.crowdGain.gain.setTargetAtTime(0.11 + lv * 0.48 + tn * 0.2, t, 0.42);
+    if (this.crowdLF) this.crowdLF.frequency.setTargetAtTime(420 + intensity * 310, t, 0.45);
+    this.crowdBP.frequency.setTargetAtTime(720 + lv * 680 + tn * 360, t, 0.42);
+    this.crowdBP.Q.setTargetAtTime(0.55 + tn * 0.4, t, 0.45);
+    if (this.crowdMidGain) this.crowdMidGain.gain.setTargetAtTime(0.14 + intensity * 0.16, t, 0.42);
+    if (this.crowdHiGain) this.crowdHiGain.gain.setTargetAtTime(0.01 + Math.max(0, intensity - 0.35) * 0.13, t, 0.35);
+    if (this.crowdLFO) this.crowdLFO.frequency.setTargetAtTime(0.16 + intensity * 0.26, t, 0.6);
+  }
+
+  /** Sube súbitamente la multitud en una contra, tiro claro o entrada al área. */
+  crowdSwell(intensity = 0.7, dur = 1.6) {
+    if (!this.ctx) return;
+    const p = Math.min(1, Math.max(0.15, intensity));
+    this.burst(this.crowdBus, { freq: 620, f2: 1450, q: 0.65, a: 0.16, d: dur, peak: 0.18 + p * 0.26 });
+    this.burst(this.crowdBus, { freq: 2100, f2: 2600, q: 0.9, a: 0.22, d: dur * 0.7, peak: 0.08 + p * 0.12 });
+  }
+
+  /** Reacción breve de asombro (fuera de juego al límite, falta dura, lesión). */
+  crowdGasp(intensity = 0.6) {
+    if (!this.ctx) return;
+    const p = Math.min(1, Math.max(0.2, intensity));
+    this.burst(this.crowdBus, { freq: 980, f2: 460, q: 1.4, a: 0.04, d: 0.75, peak: 0.16 + p * 0.2 });
   }
 
   /** Rugido: gol (intensity 1), ocasión (0.4)... */
