@@ -1153,6 +1153,234 @@ export const TEAMS = TEAM_DEFS.map((def) => {
 export const SA_TEAMS = TEAMS.filter((t) => (t.region || 'sa') === 'sa');
 export const EU_TEAMS = TEAMS.filter((t) => t.region === 'eu');
 
+// Selecciones nacionales de Sudamérica (CONMEBOL) exclusivas para Fútbol Sala / Baby Fútbol.
+// Sus plantillas potencian regate, control de suela, agilidad y aceleración en cancha corta.
+const SA_FUTSAL_DEFS = [
+  {
+    id: 'sel-arg', isNational: true, isFutsal: true,
+    name: 'Argentina', short: 'ARG', country: 'Argentina', flag: '🇦🇷',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Estadio Parque Roca · Buenos Aires', altitudeM: 25, flavor: 'es',
+    att: 91, mid: 90, def: 88,
+    home: kit('#75aadb', '#ffffff', 'stripes', '#0f172a', '#ffffff', '#0f172a'),
+    away: kit('#1e3a8a', '#75aadb', 'sash', '#1e3a8a', '#1e3a8a', '#f8fafc'),
+    crest: { shape: 'shield', emblem: 'stars', mono: 'AR' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.72, pressing: 0.78, tempo: 0.85, line: 0.65 },
+    tagline: 'La Albiceleste · Magia y gambeta',
+    realPlayers: [
+      ['Nicolás Sarmiento', 1, 2], ['Maximiliano Rescia', 2, 2], ['Lucas Taborda', 4, 2], ['Santiago Basile', 5, 2],
+      ['Alan Brandi', 3, 3], ['Matías Rosa', 6, 2], ['Ángel Claudino', 8, 2], ['Luciano Gauna', 10, 4],
+      ['Kevin Arrieta', 7, 3], ['Cristian Borruto', 9, 4], ['Constantino Vaporaki', 11, 3],
+      ['Matías Starna', 12, 1], ['Sebastián Corso', 14, 1], ['Lucas Tripodi', 15, 1], ['Agustín Plaza', 16, 1],
+      ['Tomás Pescio', 17, 1], ['Lucas Flores', 18, 1], ['Nicolás Lachaga', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-bra', isNational: true, isFutsal: true,
+    name: 'Brasil', short: 'BRA', country: 'Brasil', flag: '🇧🇷',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Ginásio do Ibirapuera · São Paulo', altitudeM: 760, flavor: 'pt',
+    att: 94, mid: 92, def: 88,
+    home: kit('#facc15', '#16a34a', 'solid', '#1d4ed8', '#f8fafc', '#16a34a'),
+    away: kit('#1d4ed8', '#facc15', 'solid', '#f8fafc', '#1d4ed8', '#facc15'),
+    crest: { shape: 'shield', emblem: 'stars', mono: 'BR' },
+    style: { formation: '4-3-3', mentality: 2, width: 0.78, depth: 0.74, pressing: 0.80, tempo: 0.90, line: 0.68 },
+    tagline: 'A Seleção · Joga Bonito y fantasía',
+    realPlayers: [
+      ['Guitta Mendes', 1, 3], ['Marlon Araújo', 2, 2], ['Neguinho Oliveira', 4, 2], ['Rafa Santos', 5, 2],
+      ['Dyego Zuffo', 3, 4], ['Arthur Guilherme', 6, 3], ['Felipe Valério', 8, 3], ['Marcel Marques', 10, 5],
+      ['Leandro Lino', 7, 4], ['Ferrão Silva', 9, 4], ['Pito Rocha', 11, 5],
+      ['Willian Dorn', 12, 2], ['Marcênio Ribeiro', 14, 2], ['Lucas Gomes', 15, 2], ['Bruno Taffy', 16, 2],
+      ['Gadeia Alves', 17, 2], ['Rodrigo Hardy', 18, 2], ['Matheus Rodrigues', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-uru', isNational: true, isFutsal: true,
+    name: 'Uruguay', short: 'URU', country: 'Uruguay', flag: '🇺🇾',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Antel Arena · Montevideo', altitudeM: 43, flavor: 'es',
+    att: 84, mid: 84, def: 85,
+    home: kit('#38bdf8', '#0f172a', 'solid', '#0f172a', '#0f172a', '#0f172a'),
+    away: kit('#f8fafc', '#38bdf8', 'band', '#38bdf8', '#f8fafc', '#0f172a'),
+    crest: { shape: 'shield', emblem: 'star', mono: 'UY' },
+    style: { formation: '4-2-3-1', mentality: 0, width: 0.68, depth: 0.68, pressing: 0.82, tempo: 0.78, line: 0.62 },
+    tagline: 'La Celeste · Garra charrúa en el parqué',
+    realPlayers: [
+      ['Mathías Fernández', 1, 2], ['Maximiliano Navarro', 2, 1], ['Ignacio Salgués', 4, 2], ['Nicolás Lamas', 5, 1],
+      ['Agustín Sosa', 3, 2], ['Brandon Díaz', 6, 2], ['Richard Catardo', 8, 2], ['Nicolás Martínez', 10, 3],
+      ['Leandro Ataídes', 7, 2], ['Diego Defiore', 9, 2], ['Camilo García', 11, 2],
+      ['Christian Gaitán', 12, 1], ['Franco Duque', 14, 1], ['Mateo Silva', 15, 1], ['Lucas Rodríguez', 16, 1],
+      ['Facundo Labarthe', 17, 1], ['Joaquín Varietti', 18, 1], ['Sebastián Castro', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-col', isNational: true, isFutsal: true,
+    name: 'Colombia', short: 'COL', country: 'Colombia', flag: '🇨🇴',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Coliseo El Pueblo · Cali', altitudeM: 1018, flavor: 'es',
+    att: 87, mid: 86, def: 84,
+    home: kit('#facc15', '#1d4ed8', 'band', '#1d4ed8', '#dc2626', '#1d4ed8'),
+    away: kit('#0f172a', '#f97316', 'sash', '#0f172a', '#f97316', '#f8fafc'),
+    crest: { shape: 'round', emblem: 'crown', mono: 'CO' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.76, tempo: 0.86, line: 0.64 },
+    tagline: 'La Tricolor · Ritmo, taco y caño',
+    realPlayers: [
+      ['José Sánchez', 1, 2], ['Felipe Echavarría', 2, 2], ['Julián Pardo', 4, 2], ['Jorge Abril', 5, 2],
+      ['Camilo Reyes', 3, 2], ['Harrison Santos', 6, 2], ['Yulián Díaz', 8, 2], ['Angellot Caro', 10, 4],
+      ['Jorge Cuervo', 7, 3], ['Jhonatan Toro', 9, 2], ['Eduardo Riaño', 11, 3],
+      ['Andrés Matos', 12, 1], ['Luis Posada', 14, 1], ['Sebastián Sánchez', 15, 1], ['Kevin Mejía', 16, 1],
+      ['Brayan Zapata', 17, 1], ['Cristian Neme', 18, 1], ['Wilmar Ramírez', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-chi', isNational: true, isFutsal: true,
+    name: 'Chile', short: 'CHI', country: 'Chile', flag: '🇨🇱',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Polideportivo Estadio Nacional · Santiago', altitudeM: 570, flavor: 'es',
+    att: 83, mid: 82, def: 81,
+    home: kit('#dc2626', '#1e3a8a', 'solid', '#1e3a8a', '#f8fafc', '#f8fafc'),
+    away: kit('#f8fafc', '#dc2626', 'sash', '#dc2626', '#1e3a8a', '#1e3a8a'),
+    crest: { shape: 'shield', emblem: 'star', mono: 'CL' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.68, pressing: 0.80, tempo: 0.82, line: 0.62 },
+    tagline: 'La Roja · Baby fútbol de barrio y garra',
+    realPlayers: [
+      ['Bastián Farías', 1, 2], ['Bernardo Araya', 2, 2], ['Javier Fuentealba', 4, 2], ['Diego Chacón', 5, 1],
+      ['Nicolás Lagos', 3, 2], ['Eduardo Martínez-Conde', 6, 2], ['Sebastián Figueroa', 8, 2], ['Joshua Barrios', 10, 3],
+      ['Alan Morán', 7, 2], ['Renato Martínez', 9, 2], ['Christian Palacios', 11, 2],
+      ['Martín Toledo', 12, 1], ['Cristian Arredondo', 14, 1], ['Matías Toledo', 15, 1], ['Braulio Jara', 16, 1],
+      ['Fabián Vásquez', 17, 1], ['Ignacio Herrera', 18, 1], ['Tomás Reyes', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-ecu', isNational: true, isFutsal: true,
+    name: 'Ecuador', short: 'ECU', country: 'Ecuador', flag: '🇪🇨',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Coliseo Voltaire Paladines · Guayaquil', altitudeM: 2850, flavor: 'es',
+    att: 83, mid: 82, def: 80,
+    home: kit('#eab308', '#1e3a8a', 'sash', '#1e3a8a', '#dc2626', '#1e3a8a'),
+    away: kit('#1e3a8a', '#eab308', 'stripes', '#0f172a', '#1e3a8a', '#eab308'),
+    crest: { shape: 'shield', emblem: 'crown', mono: 'EC' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.78, tempo: 0.84, line: 0.60 },
+    tagline: 'La Tri · Velocidad pura en transición',
+    realPlayers: [
+      ['Andrés Chica', 1, 2], ['Bryan Salazar', 2, 1], ['Steven Soria', 4, 2], ['Jhonny Meza', 5, 1],
+      ['Jordan Mercado', 3, 2], ['Dalember Segura', 6, 2], ['Jimmy Espinales', 8, 2], ['Jorge Portocarrero', 10, 3],
+      ['Alejandro Nazareno', 7, 2], ['Edisson Serrano', 9, 2], ['Felipe Arteaga', 11, 2],
+      ['Carlos Mendoza', 12, 1], ['Diego Quiñónez', 14, 1], ['Kevin Paredes', 15, 1], ['Luis Alcívar', 16, 1],
+      ['Marcos Montaño', 17, 1], ['Anthony Vélez', 18, 1], ['Erick Zambrano', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-per', isNational: true, isFutsal: true,
+    name: 'Perú', short: 'PER', country: 'Perú', flag: '🇵🇪',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Polideportivo Villa El Salvador · Lima', altitudeM: 154, flavor: 'es',
+    att: 82, mid: 82, def: 80,
+    home: kit('#f8fafc', '#dc2626', 'sash', '#f8fafc', '#dc2626', '#dc2626'),
+    away: kit('#dc2626', '#f8fafc', 'sash', '#dc2626', '#f8fafc', '#f8fafc'),
+    crest: { shape: 'shield', emblem: 'chevrons', mono: 'PE' },
+    style: { formation: '4-2-3-1', mentality: 0, width: 0.70, depth: 0.66, pressing: 0.74, tempo: 0.80, line: 0.58 },
+    tagline: 'La Blanquirroja · Chocolate y pisada',
+    realPlayers: [
+      ['Eder Pérez', 1, 2], ['Jorge Aguilar', 2, 1], ['Toni Alvarado', 4, 2], ['Xavier Tavera', 5, 2],
+      ['Hugo Barrantes', 3, 2], ['Sebastián Obando', 6, 2], ['Luis Ramos', 8, 2], ['Renzo Ramírez', 10, 3],
+      ['Jordi Rivera', 7, 2], ['Johnny Rodríguez', 9, 2], ['Paolo Ulloa', 11, 2],
+      ['Alonso Tizón', 12, 1], ['Juan Saravia', 14, 1], ['Junior Ulloa', 15, 1], ['Alexánder Aguirre', 16, 1],
+      ['Denilson Zegarra', 17, 1], ['Marcos Canto', 18, 1], ['Ángel Angulo', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-par', isNational: true, isFutsal: true,
+    name: 'Paraguay', short: 'PAR', country: 'Paraguay', flag: '🇵🇾',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'SND Arena · Asunción', altitudeM: 43, flavor: 'es',
+    att: 88, mid: 87, def: 87,
+    home: kit('#dc2626', '#ffffff', 'stripes', '#1e3a8a', '#1e3a8a', '#1e3a8a'),
+    away: kit('#1e3a8a', '#dc2626', 'band', '#1e3a8a', '#f8fafc', '#f8fafc'),
+    crest: { shape: 'round', emblem: 'star', mono: 'PY' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.70, pressing: 0.84, tempo: 0.86, line: 0.65 },
+    tagline: 'La Albirroja · Potencia histórica de sala',
+    realPlayers: [
+      ['Giovanni González', 1, 3], ['Damián Mareco', 2, 2], ['Julio Mareco', 4, 2], ['Emerson Méndez', 5, 2],
+      ['Francisco Martínez', 3, 2], ['Pedro Pascottini', 6, 2], ['Alan Rojas', 8, 2], ['Javier Salas', 10, 4],
+      ['Arnaldo Báez', 7, 3], ['Richard Rejala', 9, 3], ['Jorge Espinoza', 11, 3],
+      ['Igor Insfrán', 12, 1], ['Aldo Amarilla', 14, 1], ['Hugo Martínez', 15, 1], ['Iván González', 16, 1],
+      ['Daniel Ozuna', 17, 1], ['Vander Salas', 18, 1], ['Rodrigo Ayala', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-ven', isNational: true, isFutsal: true,
+    name: 'Venezuela', short: 'VEN', country: 'Venezuela', flag: '🇻🇪',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Poliedro de Caracas · Caracas', altitudeM: 900, flavor: 'es',
+    att: 86, mid: 85, def: 84,
+    home: kit('#6b122b', '#fbbf24', 'solid', '#450a1b', '#6b122b', '#fbbf24'),
+    away: kit('#f8fafc', '#6b122b', 'band', '#6b122b', '#f8fafc', '#6b122b'),
+    crest: { shape: 'shield', emblem: 'crown', mono: 'VE' },
+    style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.80, tempo: 0.85, line: 0.64 },
+    tagline: 'La Vinotinto · Picante y desborde',
+    realPlayers: [
+      ['José Villalobos', 1, 2], ['Carlos Sanz', 2, 2], ['Greydelvid Terán', 4, 2], ['Jean Trujillo', 5, 2],
+      ['Víctor Carreño', 3, 2], ['Kevin Briceño', 6, 2], ['Rafael Morillo', 8, 3], ['Jesús Viamonte', 10, 3],
+      ['Wilmer Cabarcas', 7, 3], ['Milton Francia', 9, 2], ['Maikel Torres', 11, 3],
+      ['Freddy Chacín', 12, 1], ['Carlos Vento', 14, 1], ['Andrés Terán', 15, 1], ['Oscar Fernández', 16, 1],
+      ['Saimond Francia', 17, 1], ['Enzo Valbuena', 18, 1], ['Henry Gutiérrez', 19, 1],
+    ],
+  },
+  {
+    id: 'sel-bol', isNational: true, isFutsal: true,
+    name: 'Bolivia', short: 'BOL', country: 'Bolivia', flag: '🇧🇴',
+    league: 'Fútbol Sala CONMEBOL', leagueId: 'conmebol-futsal', region: 'sa',
+    stadium: 'Coliseo Julio Borelli · La Paz', altitudeM: 3640, flavor: 'es',
+    att: 80, mid: 80, def: 79,
+    home: kit('#16a34a', '#facc15', 'solid', '#15803d', '#16a34a', '#facc15'),
+    away: kit('#f8fafc', '#16a34a', 'sash', '#16a34a', '#f8fafc', '#16a34a'),
+    crest: { shape: 'shield', emblem: 'bolt', mono: 'BO' },
+    style: { formation: '4-2-3-1', mentality: 0, width: 0.68, depth: 0.66, pressing: 0.78, tempo: 0.80, line: 0.58 },
+    tagline: 'La Verde · Ritmo incansable de altura',
+    realPlayers: [
+      ['Ramiro Mendivil', 1, 2], ['Carlos Ramos', 2, 1], ['Saúl Gareca', 4, 2], ['Juan Carlos Wende', 5, 1],
+      ['Bruno Tecos', 3, 2], ['Miguel Padilla', 6, 2], ['Joel Guzmán', 8, 2], ['Yderf Yucra', 10, 3],
+      ['Alejandro Choqueticlla', 7, 2], ['Horacio Miranda', 9, 2], ['Alan Valda', 11, 2],
+      ['Fabián Mendoza', 12, 1], ['Luis Herrera', 14, 1], ['Kevin Magne', 15, 1], ['Roberto Guerrero', 16, 1],
+      ['Iván Quispe', 17, 1], ['Mauricio Portales', 18, 1], ['Marcos Salazar', 19, 1],
+    ],
+  },
+];
+
+function buildFutsalSquad(def) {
+  const squad = buildSquad(def);
+  // Potencia regate, control de suela, aceleración y tiro corto de puntera (baby fútbol).
+  for (const p of squad) {
+    const isGK = p.pos === 'GK';
+    p.attrs = {
+      ...p.attrs,
+      regate: clamp(Math.round(p.attrs.regate + (isGK ? 6 : 11)), 60, 99),
+      control: clamp(Math.round(p.attrs.control + (isGK ? 6 : 10)), 62, 99),
+      aceleracion: clamp(Math.round(p.attrs.aceleracion + 7), 62, 99),
+      ritmo: clamp(Math.round(p.attrs.ritmo + 5), 60, 99),
+      pase: clamp(Math.round(p.attrs.pase + 6), 60, 99),
+      resistencia: clamp(Math.round(p.attrs.resistencia + 8), 66, 99),
+    };
+    p.futsal = true;
+    p.ovr = overall(p.pos, p.attrs, p.attrs.porteria || 75);
+  }
+  return squad;
+}
+
+export const SA_FUTSAL_TEAMS = SA_FUTSAL_DEFS.map((def) => {
+  const squad = buildFutsalSquad(def);
+  return {
+    ...def,
+    squad,
+    ovr: Math.round((def.att + def.mid + def.def) / 3),
+  };
+});
+
+export function getFutsalTeam(id) {
+  return SA_FUTSAL_TEAMS.find((t) => t.id === id) || SA_FUTSAL_TEAMS[0];
+}
+
 export function getTeamRegion(teamOrId) {
   const t = typeof teamOrId === 'string' ? getTeam(teamOrId) : teamOrId;
   return t?.region || 'sa';

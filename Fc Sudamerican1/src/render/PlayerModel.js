@@ -17,7 +17,7 @@ import {
 import {
   unitLimb, unitSphere, unitTorso, unitBox,
   unitPelvis, unitShorts, unitThigh, unitCalf,
-  unitUpperArm, unitForearm, unitHand, unitBoot,
+  unitUpperArm, unitForearm, unitHand, unitBoot, unitFutsalBoot,
   unitHead, unitHair,
 } from './Geo.js';
 
@@ -29,6 +29,7 @@ const _out32 = new Float64Array(32);
 const _extra4 = new Float64Array(4);
 
 const BOOTS = [[0.09, 0.09, 0.11], [0.94, 0.94, 0.96], [0.95, 0.34, 0.1], [0.1, 0.74, 0.92], [0.92, 0.86, 0.14], [0.78, 0.14, 0.24]];
+const FUTSAL_BOOTS = [[0.96, 0.96, 0.98], [0.12, 0.46, 0.95], [0.96, 0.74, 0.08], [0.92, 0.20, 0.26], [0.06, 0.78, 0.62], [0.12, 0.14, 0.20]];
 
 /** Aspecto determinista y único por jugador (morfología, rostro, piel, cabello, accesorios y personalidad). */
 export function makeLook(data, kit, rect, isGK, seed = 0) {
@@ -62,6 +63,7 @@ export class Figures {
     this.handGeo = r.geometry(unitHand(false));
     this.gloveGeo = r.geometry(unitHand(true));
     this.bootGeo = r.geometry(unitBoot());
+    this.futsalBootGeo = r.geometry(unitFutsalBoot());
     this.headGeo = r.geometry(unitHead());
     this.hairGeos = [0, 1, 2, 3].map((s) => r.geometry(unitHair(s)));
     this.boxGeo = r.geometry(unitBox());
@@ -78,6 +80,7 @@ export class Figures {
     this.hands = r.batch(this.handGeo, capacity * 2);
     this.gloves = r.batch(this.gloveGeo, 10);
     this.boots = r.batch(this.bootGeo, capacity * 2);
+    this.futsalBoots = r.batch(this.futsalBootGeo, capacity * 2);
     this.heads = r.batch(this.headGeo, capacity);
     this.hairs = this.hairGeos.map((g) => r.batch(g, capacity));
     this.boxes = r.batch(this.boxGeo, capacity * 36);
@@ -93,6 +96,7 @@ export class Figures {
     scene.add({ geo: this.handGeo, batch: this.hands, mat: { spec: 0.12 }, castShadow: true });
     scene.add({ geo: this.gloveGeo, batch: this.gloves, mat: { spec: 0.22 }, castShadow: true });
     scene.add({ geo: this.bootGeo, batch: this.boots, mat: { spec: 0.36 }, castShadow: true });
+    scene.add({ geo: this.futsalBootGeo, batch: this.futsalBoots, mat: { spec: 0.28 }, castShadow: true });
     scene.add({ geo: this.headGeo, batch: this.heads, mat: { spec: 0.13 }, castShadow: true });
     for (let i = 0; i < 4; i++) scene.add({ geo: this.hairGeos[i], batch: this.hairs[i], mat: { spec: 0.08 }, castShadow: true });
     scene.add({ geo: this.limbGeo, batch: this.limbs, mat: { spec: 0.12 }, castShadow: true });
@@ -113,6 +117,7 @@ export class Figures {
     this.hands.reset();
     this.gloves.reset();
     this.boots.reset();
+    this.futsalBoots.reset();
     this.heads.reset();
     for (const h of this.hairs) h.reset();
     this.boxes.reset();
@@ -1336,9 +1341,11 @@ export class Figures {
       }
     }
 
-    // Piernas 6-DOF: longitud de pierna única, medias (altas/medias/bajas/vendadas), tatuajes y botas bicolor
-    const sockStyle = look.sockStyle || 'high';
-    const sockFrac = sockStyle === 'low' ? 0.36 : sockStyle === 'mid' ? 0.64 : 1.0;
+    // Piernas 6-DOF: longitud de pierna única, medias (altas/medias/bajas/vendadas), tatuajes y botas / baby fútbol
+    const isFutsal = !!look.futsal;
+    const sockStyle = isFutsal ? (look.sockStyle === 'high' ? 'mid' : 'low') : (look.sockStyle || 'high');
+    const sockFrac = sockStyle === 'low' ? 0.34 : sockStyle === 'mid' ? 0.62 : 1.0;
+    const futCol = isFutsal ? (look.futsalBoot || FUTSAL_BOOTS[(look.number || 0) % FUTSAL_BOOTS.length]) : bt;
     for (let side = 1; side >= -1; side -= 2) {
       const th = side > 0 ? thL : thR;
       const kn = side > 0 ? knL : knR;
@@ -1394,14 +1401,25 @@ export class Figures {
       M.translate(T, K, 0, -calfL, 0);
       if (fr) M.rotateZ(T, T, side * fr);
       if (fp) M.rotateX(T, T, fp);
-      M.translate(T, T, 0, 0.002 * h, 0.045 * h);
-      M.scale(T, T, 0.052 * h, 0.062 * h, 0.125 * h);
-      this.boots.push(T, bt[0], bt[1], bt[2]);
-      // Detalle bicolor de bota (franja / talón)
-      if (!lowDetail) {
-        M.translate(T, T, 0, 0.02 * h, -0.02 * h);
-        M.scale(T, T, 0.060 * h, 0.022 * h, 0.105 * h);
-        this.boxes.push(T, btAcc[0], btAcc[1], btAcc[2]);
+      M.translate(T, T, 0, isFutsal ? 0.008 * h : 0.002 * h, 0.045 * h);
+      if (isFutsal) {
+        M.scale(T, T, 0.056 * h, 0.060 * h, 0.128 * h);
+        this.futsalBoots.push(T, futCol[0], futCol[1], futCol[2]);
+        if (!lowDetail) {
+          // Detalle de suela de goma caramelo visible desde la cámara de juego
+          M.translate(T, T, 0, -0.025 * h, 0.01 * h);
+          M.scale(T, T, 0.064 * h, 0.016 * h, 0.128 * h);
+          this.boxes.push(T, 0.80, 0.52, 0.19);
+        }
+      } else {
+        M.scale(T, T, 0.052 * h, 0.062 * h, 0.125 * h);
+        this.boots.push(T, bt[0], bt[1], bt[2]);
+        // Detalle bicolor de bota (franja / talón)
+        if (!lowDetail) {
+          M.translate(T, T, 0, 0.02 * h, -0.02 * h);
+          M.scale(T, T, 0.060 * h, 0.022 * h, 0.105 * h);
+          this.boxes.push(T, btAcc[0], btAcc[1], btAcc[2]);
+        }
       }
     }
   }

@@ -1,7 +1,7 @@
 // Texturas procedurales dibujadas en canvas: césped con líneas, redes,
 // vallas, asientos, balón, equipaciones con dorsal y marcador del estadio.
 
-import { PITCH } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { RNG, shade, hexToRgb } from '../core/MathUtils.js';
 import { drawCrest } from './Crests.js';
 
@@ -209,6 +209,154 @@ function drawPitch(size, mode = 'dry') {
   return c;
 }
 
+/** Cancha oficial de Fútbol Sala / Baby Fútbol: duela de madera miel perimetral, interior azul cobalto brillante y líneas blancas nítidas. */
+export function futsalCourtTexture(size = 2048) {
+  return cached('futsal-court-' + size, () => drawFutsalCourt(size));
+}
+
+function drawFutsalCourt(size) {
+  const F = FUTSAL_PITCH;
+  const TW = F.HL * 2 + F.MARGIN_X * 2, TH = F.HW * 2 + F.MARGIN_Z * 2;
+  const W = size, H = Math.round((size * TH) / TW);
+  const c = canvas(W, H), x = c.getContext('2d');
+  const s = W / TW;
+  const X = (m) => (m + F.HL + F.MARGIN_X) * s, Z = (m) => (m + F.HW + F.MARGIN_Z) * s;
+
+  // Borde exterior en madera miel / parquet cálido
+  const borderGrad = x.createLinearGradient(0, 0, W, H);
+  borderGrad.addColorStop(0, '#8c5822');
+  borderGrad.addColorStop(0.5, '#9b6329');
+  borderGrad.addColorStop(1, '#7b4c1c');
+  x.fillStyle = borderGrad;
+  x.fillRect(0, 0, W, H);
+
+  // Duelas sutiles en el contorno de madera
+  x.fillStyle = 'rgba(72,38,10,0.09)';
+  const plankH = Math.max(4, Math.round(0.32 * s));
+  for (let py = 0; py < H; py += plankH) {
+    x.fillRect(0, py, W, 1);
+    const offset = ((Math.floor(py / plankH) * 53) % 180);
+    for (let px = offset; px < W; px += 180) {
+      x.fillRect(px, py, 1, plankH);
+    }
+  }
+  // Banda de seguridad azul marino junto a las vallas
+  x.strokeStyle = 'rgba(10,30,72,0.55)';
+  x.lineWidth = Math.max(6, 0.35 * s);
+  x.strokeRect(X(-F.HL - 1.1), Z(-F.HW - 1.1), (F.HL * 2 + 2.2) * s, (F.HW * 2 + 2.2) * s);
+
+  // Superficie de juego interior azul real profesional CONMEBOL con brillo sutil central
+  const cx0 = X(-F.HL), cz0 = Z(-F.HW), cw = F.HL * 2 * s, ch = F.HW * 2 * s;
+  const courtGrad = x.createRadialGradient(X(0), Z(0), cw * 0.08, X(0), Z(0), cw * 0.65);
+  courtGrad.addColorStop(0, '#0e3d94');
+  courtGrad.addColorStop(0.58, '#092b6e');
+  courtGrad.addColorStop(1, '#072054');
+  x.fillStyle = courtGrad;
+  x.fillRect(cx0, cz0, cw, ch);
+
+  // Franjas pulidas de parquet pintado en el interior
+  const strips = 16;
+  const sw = cw / strips;
+  for (let i = 0; i < strips; i++) {
+    x.fillStyle = (i & 1) ? 'rgba(255,255,255,0.032)' : 'rgba(0,12,42,0.045)';
+    x.fillRect(cx0 + i * sw, cz0, sw, ch);
+  }
+  // Vetas longitudinales sutiles sobre el recubrimiento azul
+  x.fillStyle = 'rgba(255,255,255,0.022)';
+  for (let py = cz0; py < cz0 + ch; py += Math.max(5, Math.round(0.34 * s))) {
+    x.fillRect(cx0, py, cw, 1);
+  }
+
+  // Áreas de meta en ámbar/naranja quemado cálido (contraste clásico de fútbol sala internacional)
+  for (const k of [-1, 1]) {
+    const gx = X(k * F.HL);
+    x.save();
+    x.beginPath();
+    x.rect(cx0, cz0, cw, ch);
+    x.clip();
+    x.fillStyle = '#b67728';
+    x.beginPath();
+    x.arc(gx, Z(0), F.BOX_R * s, k > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, k > 0 ? Math.PI * 1.5 : Math.PI * 0.5);
+    x.closePath();
+    x.fill();
+    // Anillo sutil interior del área de meta
+    x.strokeStyle = 'rgba(255,236,190,0.28)';
+    x.lineWidth = Math.max(2, 0.14 * s);
+    x.beginPath();
+    x.arc(gx, Z(0), (F.BOX_R - 0.5) * s, k > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, k > 0 ? Math.PI * 1.5 : Math.PI * 0.5);
+    x.stroke();
+    x.restore();
+  }
+
+  // Emblema geométrico central CONMEBOL / Fútbol Sala
+  x.save();
+  x.translate(X(0), Z(0));
+  x.fillStyle = 'rgba(255,255,255,0.06)';
+  x.beginPath();
+  x.arc(0, 0, F.CIRCLE_R * s, 0, Math.PI * 2);
+  x.fill();
+  x.strokeStyle = 'rgba(250,204,21,0.38)';
+  x.lineWidth = Math.max(2, 0.10 * s);
+  x.beginPath();
+  x.arc(0, 0, (F.CIRCLE_R - 0.45) * s, 0, Math.PI * 2);
+  x.stroke();
+  // Texto sutil dorado de banda en ambos laterales
+  x.fillStyle = 'rgba(10,32,78,0.62)';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = `800 ${Math.max(18, Math.round(1.05 * s))}px ${FONT}`;
+  x.fillText('FÚTBOL SALA  ·  SUDAMÉRICA', 0, -F.HW * s - F.MARGIN_Z * 0.48 * s);
+  x.save();
+  x.rotate(Math.PI);
+  x.fillText('BABY FÚTBOL  ·  PURO REGATE', 0, -F.HW * s - F.MARGIN_Z * 0.48 * s);
+  x.restore();
+  x.restore();
+
+  // Líneas reglamentarias blancas nítidas
+  x.save();
+  x.strokeStyle = '#f8fafc';
+  x.fillStyle = '#f8fafc';
+  x.lineWidth = Math.max(3, 0.11 * s);
+  x.strokeRect(cx0, cz0, cw, ch);
+  // Línea de medio campo
+  x.beginPath(); x.moveTo(X(0), Z(-F.HW)); x.lineTo(X(0), Z(F.HW)); x.stroke();
+  // Círculo y punto central
+  x.beginPath(); x.arc(X(0), Z(0), F.CIRCLE_R * s, 0, Math.PI * 2); x.stroke();
+  x.beginPath(); x.arc(X(0), Z(0), Math.max(3, 0.18 * s), 0, Math.PI * 2); x.fill();
+
+  for (const k of [-1, 1]) {
+    const gx = X(k * F.HL);
+    // Arco de 6m (D-arc)
+    x.beginPath();
+    x.arc(gx, Z(0), F.BOX_R * s, k > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, k > 0 ? Math.PI * 1.5 : Math.PI * 0.5);
+    x.stroke();
+    // Punto de penalti (6m)
+    x.beginPath(); x.arc(X(k * (F.HL - F.PEN_SPOT)), Z(0), Math.max(3, 0.15 * s), 0, Math.PI * 2); x.fill();
+    // Segundo punto de penalti (10m)
+    x.beginPath(); x.arc(X(k * (F.HL - F.PEN2_SPOT)), Z(0), Math.max(2.5, 0.12 * s), 0, Math.PI * 2); x.fill();
+    // Marcas de córner
+    for (const kz of [-1, 1]) {
+      const a0 = k > 0 ? (kz > 0 ? Math.PI : Math.PI / 2) : (kz > 0 ? -Math.PI / 2 : 0);
+      x.beginPath();
+      x.arc(gx, Z(kz * F.HW), 0.7 * s, a0, a0 + Math.PI / 2);
+      x.stroke();
+    }
+    // Línea de gol remarcada
+    x.lineWidth = Math.max(4, 0.14 * s);
+    x.beginPath(); x.moveTo(gx, Z(-F.GOAL_HW)); x.lineTo(gx, Z(F.GOAL_HW)); x.stroke();
+    x.lineWidth = Math.max(3, 0.11 * s);
+  }
+  // Marcas de zona de sustituciones (banda superior)
+  for (const sx of [-1, 1]) {
+    for (const off of [2.5, 6.5]) {
+      const tx = X(sx * off);
+      x.beginPath(); x.moveTo(tx, Z(-F.HW - 0.5)); x.lineTo(tx, Z(-F.HW + 0.5)); x.stroke();
+    }
+  }
+  x.restore();
+  return c;
+}
+
 export function netTexture() {
   return cached('net-hex-128', () => {
     const S = 128;
@@ -318,6 +466,47 @@ function drawAds() {
     x.fillRect(ox + pw - 2, 0, 2, h);
   });
   return { canvas: c, panels: n };
+}
+
+const FUTSAL_SPONSORS = [
+  ['FÚTBOL SALA', '#0b2f80', '#facc15'],
+  ['SUDAMÉRICA', '#facc15', '#0b2566'],
+  ['BABY FÚTBOL', '#0e3c9c', '#ffffff'],
+  ['PURO REGATE', '#e11d48', '#ffffff'],
+  ['CONMEBOL 5v5', '#0b2566', '#38bdf8'],
+  ['SUELA Y CAÑO', '#f8fafc', '#0b2f80'],
+  ['COPA SALA', '#0891b2', '#fef08a'],
+  ['MAGIA LATINA', '#10b981', '#052e16'],
+];
+
+/** Vallas LED planas exclusivas de la cancha de Fútbol Sala. */
+export function futsalAdsTexture() {
+  return cached('ads-futsal', () => {
+    const n = FUTSAL_SPONSORS.length, pw = 256, h = 64;
+    const c = canvas(pw * n, h), x = c.getContext('2d');
+    FUTSAL_SPONSORS.forEach(([name, bg, fg], i) => {
+      const ox = i * pw;
+      x.fillStyle = bg;
+      x.fillRect(ox, 0, pw, h);
+      x.fillStyle = 'rgba(255,255,255,0.22)';
+      x.fillRect(ox, 0, pw, 4);
+      x.fillStyle = 'rgba(0,0,0,0.28)';
+      x.fillRect(ox, h - 4, pw, 4);
+      // Diagonales de velocidad
+      x.fillStyle = 'rgba(255,255,255,0.08)';
+      x.beginPath();
+      x.moveTo(ox + 10, h); x.lineTo(ox + 26, 0); x.lineTo(ox + 42, 0); x.lineTo(ox + 26, h);
+      x.closePath(); x.fill();
+      x.fillStyle = fg;
+      x.font = `800 32px ${FONT}`;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(name, ox + pw / 2, h / 2 + 1, pw - 36);
+      x.fillStyle = 'rgba(0,0,0,0.35)';
+      x.fillRect(ox + pw - 2, 0, 2, h);
+    });
+    return { canvas: c, panels: n };
+  });
 }
 
 /** Balón de diseño propio con costuras, sombreado y estilos desbloqueables. */
@@ -685,7 +874,7 @@ export function drawScoreboard(c, info) {
   x.textAlign = 'center';
   x.textBaseline = 'middle';
   x.font = `800 ${H * 0.056}px ${FONT}`;
-  x.fillText('FC SUDAMERICAN1  ·  TRANSMISIÓN OFICIAL', W / 2, H * 0.045);
+  x.fillText(info.isFutsal ? 'FÚTBOL SALA SUDAMÉRICA  ·  5v5  ·  BABY FÚTBOL' : 'FC SUDAMERICAN1  ·  TRANSMISIÓN OFICIAL', W / 2, H * 0.045);
 
   drawCrest(x, info.home, W * 0.17, H * 0.44, H * 0.44);
   drawCrest(x, info.away, W * 0.83, H * 0.44, H * 0.44);

@@ -1,6 +1,6 @@
 // Equipo en el campo: once titular, táctica, equipación y estadísticas.
 
-import { pickLineup, FORMATIONS } from '../data/Formations.js';
+import { pickLineup, FORMATIONS, FUTSAL_FORMATIONS } from '../data/Formations.js';
 import { Player } from './Player.js';
 
 export function emptyStats() {
@@ -18,13 +18,15 @@ export class Team {
    * @param kit equipación de campo, gkKit equipación del portero
    * @param profile perfil de IA (dificultad)
    */
-  constructor(data, side, tactics, kit, gkKit, profile) {
+  constructor(data, side, tactics, kit, gkKit, profile, isFutsal = false) {
     this.data = data;
     this.side = side;
     this.dir = side === 0 ? 1 : -1; // sentido de ataque en el eje X
+    this.isFutsal = !!isFutsal;
     const st = (data && data.style) || {};
+    const defaultForm = this.isFutsal ? '1-2-1' : (st.formation || '4-3-3');
     this.tactics = {
-      formation: st.formation || '4-3-3',
+      formation: defaultForm,
       mentality: st.mentality ?? 0,
       width: st.width ?? 0.5,
       depth: st.depth ?? 0.5,
@@ -33,6 +35,9 @@ export class Team {
       line: st.line ?? 0.5,
       ...(tactics || {}),
     };
+    if (this.isFutsal && !FUTSAL_FORMATIONS[this.tactics.formation] && this.tactics.formation !== 'PERSONALIZADA') {
+      this.tactics.formation = '1-2-1';
+    }
     this.kit = kit;
     this.gkKit = gkKit;
     this.profile = profile;
@@ -42,9 +47,10 @@ export class Team {
     this.stats = emptyStats();
     this.dismissed = [];
     this.subsUsed = 0;
-    this.maxSubs = 5;
+    this.maxSubs = this.isFutsal ? 12 : 5;
     this.subbedOut = [];
-    const baseFormation = this.tactics.formation === 'PERSONALIZADA' ? (this.tactics.baseFormation || '4-3-3') : this.tactics.formation;
+    const fallbackForm = this.isFutsal ? '1-2-1' : '4-3-3';
+    const baseFormation = this.tactics.formation === 'PERSONALIZADA' ? (this.tactics.baseFormation || fallbackForm) : this.tactics.formation;
     const lineup = pickLineup(data.squad, baseFormation, this.tactics.lineupIds).map((entry) => {
       const custom = this.tactics.customSlots && this.tactics.customSlots[entry.player.id];
       return custom ? { ...entry, slot: { ...entry.slot, d: custom.d, w: custom.w } } : entry;
@@ -69,7 +75,8 @@ export class Team {
 
   /** Cambia la formación en pleno partido recolocando a los mismos jugadores. */
   setFormation(name) {
-    if (!FORMATIONS[name]) return;
+    const valid = this.isFutsal ? FUTSAL_FORMATIONS[name] : FORMATIONS[name];
+    if (!valid && !FORMATIONS[name] && !FUTSAL_FORMATIONS[name]) return;
     this.tactics.formation = name;
     const current = this.players.map((p) => p.data);
     const lineup = pickLineup(current, name);
@@ -99,7 +106,7 @@ export class Team {
     const out = this.players.find((p) => p.data.id === outPlayerId && !p.sentOff);
     const bi = this.bench.findIndex((b) => b.id === benchPlayerId);
     if (!out || bi < 0) return null;
-    if (out.isGK && this.bench[bi].role !== 'GK' && this.bench.some((b) => b.role === 'GK')) return null;
+    if (!this.isFutsal && out.isGK && this.bench[bi].role !== 'GK' && this.bench.some((b) => b.role === 'GK')) return null;
     const [inData] = this.bench.splice(bi, 1);
     const outData = out.data;
     const benchLookIdx = this.initialBench.findIndex((b) => b.id === benchPlayerId);

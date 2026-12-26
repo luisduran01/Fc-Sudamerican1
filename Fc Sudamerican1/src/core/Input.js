@@ -554,8 +554,10 @@ export class Input {
       mz = (rawZ / rawMag) * scaled;
       this.padUsing = true;
     } else if (this.gamepadDpadMove || (!this.padMap[12] && !this.padMap[13] && !this.padMap[14] && !this.padMap[15])) {
-      const dx = (gp.buttons[15]?.pressed ? 1 : 0) - (gp.buttons[14]?.pressed ? 1 : 0);
-      const dz = (gp.buttons[13]?.pressed ? 1 : 0) - (gp.buttons[12]?.pressed ? 1 : 0);
+      const hatX = gp.axes?.[6] || 0;
+      const hatZ = gp.axes?.[7] || 0;
+      const dx = (gp.buttons[15]?.pressed || hatX > 0.5 ? 1 : 0) - (gp.buttons[14]?.pressed || hatX < -0.5 ? 1 : 0);
+      const dz = (gp.buttons[13]?.pressed || hatZ > 0.5 ? 1 : 0) - (gp.buttons[12]?.pressed || hatZ < -0.5 ? 1 : 0);
       if (dx || dz) {
         const dm = Math.hypot(dx, dz) || 1;
         mx = dx / dm;
@@ -659,13 +661,15 @@ export class Input {
     if (edges.includes(5)) return 'nextTab';
     if (edges.includes(9)) return 'start';
 
-    const ax = gp.axes[0] || 0;
-    const az = gp.axes[1] || 0;
+    const ax = gp.axes?.[0] || 0;
+    const az = gp.axes?.[1] || 0;
+    const hatX = gp.axes?.[6] || 0;
+    const hatZ = gp.axes?.[7] || 0;
     let dir = null;
-    if (pressed(12) || az < -0.48) dir = 'up';
-    else if (pressed(13) || az > 0.48) dir = 'down';
-    else if (pressed(14) || ax < -0.48) dir = 'left';
-    else if (pressed(15) || ax > 0.48) dir = 'right';
+    if (pressed(12) || az < -0.48 || hatZ < -0.5) dir = 'up';
+    else if (pressed(13) || az > 0.48 || hatZ > 0.5) dir = 'down';
+    else if (pressed(14) || ax < -0.48 || hatX < -0.5) dir = 'left';
+    else if (pressed(15) || ax > 0.48 || hatX > 0.5) dir = 'right';
 
     if (!dir) {
       this._menuNavDir = null;

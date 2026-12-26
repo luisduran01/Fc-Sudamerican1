@@ -3,7 +3,7 @@
 // desmarca) y movimiento sin balón de cada jugador.
 
 import { clamp, lerp, smoothstep } from '../core/MathUtils.js';
-import { PITCH } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { carrierAI, pressAI } from './PlayerAI.js';
 import { nearestOpponentDist } from './Actions.js';
@@ -295,8 +295,13 @@ export class TeamAI {
       }
     }
     ai.microTag = micro.tag;
-    ai.au = clamp(u, -HL + 4, HL - 3);
-    ai.av = clamp(v, -HW + 1.5, HW - 1.5);
+    if (this.m.isFutsal) {
+      ai.au = clamp(u * (FUTSAL_PITCH.HL / HL), -FUTSAL_PITCH.HL + 2.4, FUTSAL_PITCH.HL - 2.4);
+      ai.av = clamp(v * (FUTSAL_PITCH.HW / HW), -FUTSAL_PITCH.HW + 1.4, FUTSAL_PITCH.HW - 1.4);
+    } else {
+      ai.au = clamp(u, -HL + 4, HL - 3);
+      ai.av = clamp(v, -HW + 1.5, HW - 1.5);
+    }
   }
 
   assignRoles(dt) {
@@ -650,8 +655,13 @@ export class TeamAI {
         tu = Math.min(tu, this.offsideU + (ai.runMode === 'run' ? (ai.runOff ?? -0.3) : -0.6));
       }
     }
-    tu = clamp(tu, -HL + 2, HL - 2);
-    tv = clamp(tv, -HW + 1, HW - 1);
+    if (m.isFutsal) {
+      tu = clamp(tu, -FUTSAL_PITCH.HL + 1.4, FUTSAL_PITCH.HL - 1.4);
+      tv = clamp(tv, -FUTSAL_PITCH.HW + 1.0, FUTSAL_PITCH.HW - 1.0);
+    } else {
+      tu = clamp(tu, -HL + 2, HL - 2);
+      tv = clamp(tv, -HW + 1, HW - 1);
+    }
     // Durante un saque los rivales respetan la distancia
     let x = tu * dir, z = tv * dir;
     const sp = m.setPiece;

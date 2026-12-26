@@ -2,7 +2,7 @@
 // despejar) y cómo defiende al poseedor (acosar, temporizar, entrar).
 
 import { clamp, pointSeg } from '../core/MathUtils.js';
-import { PITCH } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
 import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr } from './PhysicsBridge.js';
@@ -75,7 +75,8 @@ export function decide(m, p, tai, press) {
   const team = p.team, prof = team.profile, tac = team.tactics, rng = m.rng;
   const dir = team.dir;
   const u = p.u, v = p.v;
-  const dGoal = Math.hypot(HL * dir - p.x, p.z);
+  const gHL = m.isFutsal ? FUTSAL_PITCH.HL : HL;
+  const dGoal = Math.hypot(gHL * dir - p.x, p.z);
   const myVal = fieldValue(u, v);
 
   // Detección de transición rápida / contragolpe (C++20 #33)
@@ -241,7 +242,11 @@ export function carrierAI(m, p, tai, dt) {
       case 'clear': Act.clearBall(m, p, {}); return;
       default:
         ai.dribX = act.dx; ai.dribZ = act.dz; ai.dribSprint = act.sprint;
-        if (act.sprint && p.a.ritmo >= 80 && p.stamina > 0.45 && p.knockOnT <= 0 && Math.abs(p.u) < HL - 16 && rng.chance(0.06)) {
+        if (m.isFutsal && p.cooldownFeint <= 0 && rng.chance(0.55 + p.a.regate / 240)) {
+          const side = rng.chance(0.5) ? 1 : -1;
+          const sx = act.dx - act.dz * 0.75 * side, sz = act.dz + act.dx * 0.75 * side;
+          Act.skillMove(m, p, sx, sz);
+        } else if (act.sprint && p.a.ritmo >= 80 && p.stamina > 0.45 && p.knockOnT <= 0 && Math.abs(p.u) < HL - 16 && rng.chance(0.06)) {
           Act.knockOn(m, p, act.dx, act.dz);
         } else if (act.feint && p.cooldownFeint <= 0 && rng.chance(0.35 + p.a.regate / 300)) {
           const side = rng.chance(0.5) ? 1 : -1;

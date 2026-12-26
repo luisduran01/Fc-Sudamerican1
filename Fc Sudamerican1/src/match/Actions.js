@@ -2,7 +2,7 @@
 // de modo que todas las mecánicas pasan por la misma física y las mismas reglas.
 
 import { clamp, angDiff, lerp } from '../core/MathUtils.js';
-import { PITCH, BALL } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH, BALL } from '../core/Config.js';
 import { rollSpeedFor, rollSpeedForTime, aimVelocity, solveShot, computeFootBallContact, syncSpin3D } from './Physics.js';
 import {
   evalShotXgProArr,
@@ -691,7 +691,8 @@ export function shotKind(power, finesse, style = '') {
 export function shoot(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
-  const dir = p.team.dir, gx = HL * dir;
+  const F = match.isFutsal ? FUTSAL_PITCH : PITCH;
+  const dir = p.team.dir, gx = F.HL * dir;
   const power = clamp(o.power ?? 0.5, 0, 1);
   const first = b.owner !== p;
   const gk = p.team.opponent.gk;
@@ -699,15 +700,17 @@ export function shoot(match, p, o = {}) {
   const style = o.style || '';
   const isFK = !!(match.setPiece && match.setPiece.type === 'FREE_KICK' && match.setPiece.taker === p);
   const isPen = !!o.isPen;
+  const maxGoalZ = F.GOAL_HW - (match.isFutsal ? 0.16 : 0.31);
   let zT;
   if (o.aimZ !== undefined) zT = o.aimZ;
-  else if (Math.abs(o.dirz || 0) > 0.35) zT = Math.sign(o.dirz) * 2.95;
+  else if (Math.abs(o.dirz || 0) > 0.35) zT = Math.sign(o.dirz) * (maxGoalZ * 0.88);
   else {
-    const spread = p.team.isUser ? 2.55 : 1.3 + rng.next() * 1.8;
+    const spread = (p.team.isUser ? 2.55 : 1.3 + rng.next() * 1.8) * (match.isFutsal ? 0.68 : 1);
     if (gk && Math.abs(gk.z) > 0.35) zT = (gk.z > 0 ? -1 : 1) * spread;
     else zT = (Math.abs(b.z) > 1 ? -Math.sign(b.z) : rng.chance(0.5) ? 1 : -1) * spread;
   }
-  if (finesse || style === 'outside') zT = clamp(zT * 1.16, -3.35, 3.35);
+  if (finesse || style === 'outside') zT = clamp(zT * 1.16, -maxGoalZ, maxGoalZ);
+  else zT = clamp(zT, -maxGoalZ, maxGoalZ);
   solveShotConversionProArr(
     b.x, b.z, gx, zT,
     gk ? gk.x : gx, gk ? gk.z : 0, gk ? gk.vz : 0,
@@ -1271,12 +1274,13 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     clamp(1 - Math.max(0, nd - 0.8) / 2.6, 0.2, 1),
     _skillOut,
   );
-  const starPenalty = Math.max(0, (skill.stars - 3) * 0.035);
-  const difficulty = nearest ? clamp((_skillOut[3] + starPenalty) * 0.9, 0.04, 0.62) : 0;
-  if (difficulty > 0 && match.rng.next() < difficulty * (1.02 - quality * 0.42)) {
-    p.stamina = Math.max(0, p.stamina - 0.028);
-    p.cooldownControl = 0.38;
-    p.setState('stun', 0.26, 0);
+  const futsal = !!match.isFutsal;
+  const starPenalty = Math.max(0, (skill.stars - 3) * (futsal ? 0.012 : 0.035));
+  const difficulty = nearest ? clamp((_skillOut[3] + starPenalty) * (futsal ? 0.38 : 0.9), 0.02, futsal ? 0.24 : 0.62) : 0;
+  if (difficulty > 0 && match.rng.next() < difficulty * (1.02 - quality * (futsal ? 0.58 : 0.42))) {
+    p.stamina = Math.max(0, p.stamina - (futsal ? 0.012 : 0.028));
+    p.cooldownControl = futsal ? 0.22 : 0.38;
+    p.setState('stun', futsal ? 0.16 : 0.26, 0);
     match.emit('feint', { player: p, kind: 'failed', label: 'Fallo de regate', fromUser: !!opts.fromUser });
     return false;
   }
@@ -1292,32 +1296,34 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
 
   // Intento real de caño (panna) si el regate es de túnel o fantasía con rival enfrente
   let pannaHit = false;
-  if (skill.panna && nearest && !nearest.isGK && nearest.state === 'free' && nd < 2.25) {
+  if ((skill.panna || (futsal && nd < 1.95 && match.rng.chance(0.28))) && nearest && !nearest.isGK && nearest.state === 'free' && nd < 2.35) {
     const fx = Math.cos(angle), fz = Math.sin(angle);
     const along = (nearest.x - p.x) * fx + (nearest.z - p.z) * fz;
     const perp = Math.abs((nearest.x - p.x) * fz - (nearest.z - p.z) * fx);
-    const pannaChance = clamp(Math.max(0.42 + (p.a.regate - nearest.a.defensa) * 0.012, _skillOut[1]), 0.25, 0.85);
-    if (along > 0.35 && along < 2.15 && perp < 0.85 && match.rng.next() < pannaChance) {
-      nearest.cooldownControl = 0.48;
-      nearest.setState('stun', Math.max(0.44, _skillOut[0]), 0);
+    const pannaChance = clamp(Math.max((futsal ? 0.58 : 0.42) + (p.a.regate - nearest.a.defensa) * 0.014, _skillOut[1]), 0.32, 0.92);
+    if (along > 0.3 && along < 2.25 && perp < (futsal ? 0.95 : 0.85) && match.rng.next() < pannaChance) {
+      nearest.cooldownControl = futsal ? 0.56 : 0.48;
+      nearest.setState('stun', Math.max(futsal ? 0.54 : 0.44, _skillOut[0]), 0);
       match.emit('nutmeg', { victim: nearest, passer: p, skill: skill.id });
       pannaHit = true;
     }
   }
 
-  const burst = (skill.burst || 4.6) * (0.9 + quality * 0.18) * (pannaHit ? 1.08 : 1) * clamp(_skillOut[2], 0.94, 1.15);
-  p.vx = Math.cos(angle) * Math.min(p.topSpeed() * 1.1, p.speed * 0.35 + burst);
-  p.vz = Math.sin(angle) * Math.min(p.topSpeed() * 1.1, p.speed * 0.35 + burst);
+  const burst = (skill.burst || 4.6) * (0.9 + quality * 0.18) * (pannaHit ? 1.12 : 1) * (futsal ? 1.1 : 1) * clamp(_skillOut[2], 0.94, 1.15);
+  p.vx = Math.cos(angle) * Math.min(p.topSpeed() * (futsal ? 1.18 : 1.1), p.speed * 0.35 + burst);
+  p.vz = Math.sin(angle) * Math.min(p.topSpeed() * (futsal ? 1.18 : 1.1), p.speed * 0.35 + burst);
   p.facing = skill.cat === 'giro' && hasDir ? mv : angle;
-  p.feintDur = skill.dur;
-  p.feintT = skill.dur;
+  p.feintDur = futsal ? Math.max(0.24, skill.dur * 0.78) : skill.dur;
+  p.feintT = p.feintDur;
   p.feintSide = side;
   p.feintKind = skill.id;
   p.skillVar = skill.sub || 0;
-  p.cooldownFeint = Math.max(0.72, 1.32 - p.a.regate * 0.0042);
-  p.stamina = Math.max(0, p.stamina - 0.03);
+  p.cooldownFeint = futsal
+    ? Math.max(0.24, 0.44 - p.a.regate * 0.002)
+    : Math.max(0.72, 1.32 - p.a.regate * 0.0042);
+  p.stamina = Math.max(0, p.stamina - (futsal ? 0.012 : 0.03));
   p.aux = skill.aux;
-  stunCloseDefenders(match, p, skill.stunR || 2.25, Math.max(skill.stunT || 0.36, _skillOut[0] * 0.72), 0.56);
+  stunCloseDefenders(match, p, skill.stunR || (futsal ? 2.55 : 2.25), Math.max(skill.stunT || 0.36, _skillOut[0] * 0.72) * (futsal ? 1.18 : 1), futsal ? 0.68 : 0.56);
   match.emit('feint', {
     player: p,
     kind: skill.id,
@@ -1325,6 +1331,7 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     cat: skill.cat,
     fx: skill.fx || '',
     aerial: !!skill.aerial,
+    futsal,
     fromUser: !!opts.fromUser,
   });
   return true;

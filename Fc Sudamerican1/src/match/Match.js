@@ -2,7 +2,7 @@
 // balón, jugadores, IA, porteros, árbitro y reglamento.
 
 import { RNG, clamp, angDiff, colorDistance, lerp } from '../core/MathUtils.js';
-import { PITCH, STATE, SET_PIECES } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH, BALL, STATE, SET_PIECES } from '../core/Config.js';
 import { EventBus } from '../core/EventBus.js';
 import { GK_KITS } from '../data/TeamsData.js';
 import { DIFFICULTIES, TEAMMATE_PROFILE, LIVE_PLANS } from './Tactics.js';
@@ -103,6 +103,7 @@ export class Match {
     this.tiebreaker = o.tiebreaker || 'none';
     this.startMode = o.startMode || 'match';
     this.arcadeMode = o.arcadeMode || 'classic';
+    this.isFutsal = !!o.isFutsal || this.arcadeMode === 'futsal';
     this.targetMode = this.startMode === 'targets';
     this.freekickMode = this.startMode === 'freekick_challenge';
     this.gkChallengeMode = this.startMode === 'gk_challenge';
@@ -125,8 +126,8 @@ export class Match {
     this.kits = kits;
     const prof = (side) => (o.profiles ? DIFFICULTIES[o.profiles[side]] : (o.userSide === side || o.remoteSide === side) ? TEAMMATE_PROFILE : diff);
     this.teams = [
-      new Team(o.home, 0, o.homeTactics, kits.home, kits.homeGk, prof(0)),
-      new Team(o.away, 1, o.awayTactics, kits.away, kits.awayGk, prof(1)),
+      new Team(o.home, 0, o.homeTactics, kits.home, kits.homeGk, prof(0), this.isFutsal),
+      new Team(o.away, 1, o.awayTactics, kits.away, kits.awayGk, prof(1), this.isFutsal),
     ];
     this.teams[0].opponent = this.teams[1];
     this.teams[1].opponent = this.teams[0];
@@ -145,7 +146,8 @@ export class Match {
       }
     }
     this.roster = [...this.teams[0].players, ...this.teams[1].players];
-    if (this.arcadeMode === 'rush5v5') {
+    if (this.arcadeMode === 'rush5v5' && !this.isFutsal) {
+      // Rush 5v5 clásico sobre cancha 11v11
       const keepIdx = new Set([0, 2, 6, 7, 9]);
       for (const t of this.teams) {
         const kept = [];
@@ -188,7 +190,10 @@ export class Match {
     this.ball.altitudeKm = this.altitudeM / 1000;
     this.ball.gravityScale = this.isLowGrav ? 0.46 : 1;
     this.ball.radiusScale = this.isGiantBall ? 2.2 : 1;
-    this.ball.stylePhysics = { ...getBallDef(this.ballStyle).physics };
+    this.ball.stylePhysics = this.isFutsal
+      ? { spinMul: 1.18, dragMul: 0.88, bounceMul: 0.62, powerMul: 1.06 }
+      : { ...getBallDef(this.ballStyle).physics };
+    this.ball.isFutsal = this.isFutsal;
     this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
     this.playerCareerMode = !!o.playerCareerMode;
     this.playerCareerCamera = this.playerCareerMode;
@@ -560,7 +565,7 @@ export class Match {
     const b = this.ball;
     let best = null, bd = 1e9;
     for (const p of team.players) {
-      if (p === exclude || p.sentOff || (p.isGK && b.owner !== p)) continue;
+      if (p === exclude || p.sentOff || (!this.isFutsal && p.isGK && b.owner !== p)) continue;
       const d = Math.hypot(p.x - b.x, p.z - b.z) + (p.state !== 'free' ? 4 : 0);
       if (d < bd) { bd = d; best = p; }
     }
@@ -581,7 +586,7 @@ export class Match {
       );
       return -_swOut[0];
     };
-    const list = team.players.filter((p) => !p.isGK && !p.sentOff).sort((a, c) => score(a) - score(c));
+    const list = team.players.filter((p) => (this.isFutsal || !p.isGK) && !p.sentOff).sort((a, c) => score(a) - score(c));
     if (!list.length) return;
     if (this.switchT > 0.9) this.switchIdx = 0;
     this.switchT = 0;
@@ -604,7 +609,7 @@ export class Match {
       );
       return -_swOut[0];
     };
-    const list = team.players.filter((p) => !p.isGK && !p.sentOff).sort((a, c) => score(a) - score(c));
+    const list = team.players.filter((p) => (this.isFutsal || !p.isGK) && !p.sentOff).sort((a, c) => score(a) - score(c));
     if (!list.length) return;
     if (this.remoteSwitchT > 0.9) this.remoteSwitchIdx = 0;
     this.remoteSwitchT = 0;
@@ -1162,7 +1167,7 @@ export class Match {
       || spOrigin === 'GOAL_KICK'
       || spOrigin === 'KICKOFF'
     );
-    const hasOffsideCandidate = !own && !isDirectSetPieceGoal && !!(b.lastPassOffsideClose || b.offside);
+    const hasOffsideCandidate = !this.isFutsal && !own && !isDirectSetPieceGoal && !!(b.lastPassOffsideClose || b.offside);
     const goalVar = hasOffsideCandidate
       ? evaluateVARReview(this, 'goal', {
           own,
@@ -2123,7 +2128,7 @@ export class Match {
     p.vz = vz * k;
     p.runPhase += dt * (4.2 + sp * 1.45);
     const aimZ = run.opts.aimZ ?? 0;
-    const goalX = run.dir * HL;
+    const goalX = run.dir * (this.isFutsal ? FUTSAL_PITCH.HL : HL);
     const targetAng = Math.atan2(aimZ - p.z, goalX - p.x);
     p.facing = run.dir > 0
       ? Math.atan2((run.spotZ - p.z) * (1 - u * 0.6) + (aimZ * 0.15) * u, Math.max(0.25, run.spotX - p.x + 1.4 * u))
@@ -2135,7 +2140,8 @@ export class Match {
     const pow = clamp(o.power ?? 0.55, 0, 1);
     const finesse = !!o.finesse;
     const style = o.style || '';
-    const aimZ = clamp(o.aimZ ?? 0, -3.28, 3.28);
+    const maxZ = this.isFutsal ? FUTSAL_PITCH.GOAL_HW - 0.18 : 3.28;
+    const aimZ = clamp(o.aimZ ?? 0, -maxZ, maxZ);
     const aimY = clamp(o.aimY ?? (0.25 + pow * 1.7), 0.14, 0.35);
     const sigmaMul = o.sigmaMul ?? (finesse ? 0.36 : pow > 0.9 ? 0.95 : 0.48);
     const shotPower = style === 'power' ? clamp(0.76 + pow * 0.22, 0.76, 0.98) : clamp(0.42 + pow * 0.46, 0.40, 0.90);
@@ -2164,26 +2170,31 @@ export class Match {
       p.fixed = false; p.stop(); p.queued = null;
       if (p.state !== 'free') p.setState('free');
     }
-    const candidates = kickTeam.players.filter((p) => !p.isGK && !p.sentOff)
+    const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    const candidates = kickTeam.players.filter((p) => (this.isFutsal || !p.isGK) && !p.sentOff)
       .sort((a, b) => b.a.tiro - a.a.tiro);
     const idx = so.takers[so.turn]++ % Math.max(1, candidates.length);
     const taker = candidates[idx] || kickTeam.players[0];
-    const spotX = HL - PITCH.PEN_SPOT;
+    const spotX = F.HL - (this.isFutsal ? F.PEN2_SPOT : PITCH.PEN_SPOT);
     const sideSign = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
     this.ball.reset(spotX, 0);
     this.ball.owner = taker;
     this.ball.lastTouch = taker;
-    const sx = spotX - 3.85;
-    const sz = sideSign * 1.18;
+    const sx = spotX - (this.isFutsal ? 2.8 : 3.85);
+    const sz = sideSign * (this.isFutsal ? 0.95 : 1.18);
     taker.place(sx, sz, Math.atan2(-sz, spotX - sx));
     taker.fixed = true;
-    defTeam.gk.place(HL - 0.15, 0, Math.PI);
-    kickTeam.gk.place(-4, -8, 0);
+    defTeam.gk.place(F.HL - (this.isFutsal ? 0.25 : 0.15), 0, Math.PI);
+    kickTeam.gk.place(this.isFutsal ? -2 : -4, this.isFutsal ? -4.5 : -8, 0);
     let k = 0;
     for (const T of this.teams) {
       for (const p of T.players) {
         if (p === taker || p.isGK) continue;
-        p.place(-3 - Math.floor(k / 5) * 2.5, ((k % 5) - 2) * 3.2, 0);
+        if (this.isFutsal) {
+          p.place(-3 - Math.floor(k / 3) * 2.2, ((k % 3) - 1) * 3.0, 0);
+        } else {
+          p.place(-3 - Math.floor(k / 5) * 2.5, ((k % 5) - 2) * 3.2, 0);
+        }
         k++;
       }
     }
@@ -2217,15 +2228,17 @@ export class Match {
     so.phase = 'runup';
     so.phaseT = 0;
     so.keeperDived = false;
-    const z = o.aimZ !== undefined ? clamp(o.aimZ, -3.28, 3.28)
-      : (Math.abs(o.dirx || 0) > 0.24 ? Math.sign(o.dirx) * (2.0 + (o.power ?? 0.5) * 1.15)
-        : (Math.abs(o.dirz || 0) > 0.28 ? Math.sign(o.dirz) * (2.0 + (o.power ?? 0.5) * 1.15) : (this.rng.next() - 0.5) * 1.6));
+    const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    const maxZ = F.GOAL_HW - (this.isFutsal ? 0.18 : 0.38);
+    const z = o.aimZ !== undefined ? clamp(o.aimZ, -maxZ, maxZ)
+      : (Math.abs(o.dirx || 0) > 0.24 ? Math.sign(o.dirx) * Math.min(maxZ, (this.isFutsal ? 1.35 : 2.0) + (o.power ?? 0.5) * (this.isFutsal ? 0.72 : 1.15))
+        : (Math.abs(o.dirz || 0) > 0.28 ? Math.sign(o.dirz) * Math.min(maxZ, (this.isFutsal ? 1.35 : 2.0) + (o.power ?? 0.5) * (this.isFutsal ? 0.72 : 1.15)) : (this.rng.next() - 0.5) * (this.isFutsal ? 1.2 : 1.6)));
     so.runup = {
       t: 0,
       dur: 0.62,
       startX: p.x,
       startZ: p.z,
-      spotX: HL - PITCH.PEN_SPOT,
+      spotX: F.HL - (this.isFutsal ? F.PEN2_SPOT : PITCH.PEN_SPOT),
       spotZ: 0,
       dir: 1,
       sideSign: so.sideSign || 1,
@@ -2261,8 +2274,9 @@ export class Match {
       b.update(dt, this);
       const limit = userTakes ? 15 : 1.5;
       if (so.phaseT >= limit) {
-        const z = (this.rng.chance(0.5) ? 1 : -1) * (1.7 + this.rng.next() * 1.45);
-        this.takeShootoutKick(so.taker, { power: 0.45 + this.rng.next() * 0.34, aimZ: z, aimY: 0.35 + this.rng.next() * 1.45, sigmaMul: 0.65 });
+        const zLim = this.isFutsal ? FUTSAL_PITCH.GOAL_HW - 0.35 : 3.15;
+        const z = (this.rng.chance(0.5) ? 1 : -1) * Math.min(zLim, (this.isFutsal ? 1.1 : 1.7) + this.rng.next() * (this.isFutsal ? 0.85 : 1.45));
+        this.takeShootoutKick(so.taker, { power: 0.45 + this.rng.next() * 0.34, aimZ: z, aimY: 0.35 + this.rng.next() * (this.isFutsal ? 1.05 : 1.45), sigmaMul: 0.65 });
       }
       return;
     }
@@ -2298,9 +2312,11 @@ export class Match {
         }
         this.gks[defTeam.side].penaltyDive(side);
       }
-      if (b.inNet && Math.abs(b.x) > HL + 0.11) {
+      const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+      const inFutsalGoal = this.isFutsal && b.x > F.HL + 0.08 && Math.abs(b.z) < F.GOAL_HW - 0.08 && b.y < F.GOAL_H - 0.08;
+      if ((b.inNet && Math.abs(b.x) > F.HL + 0.11) || inFutsalGoal) {
         this.finishShootoutKick(true);
-      } else if (so.phaseT > 0.25 && (b.owner === so.keeper || b.x > HL + 0.6 || Math.abs(b.z) > HW || (b.vx < 0.25 && b.speed < 2.2) || so.phaseT > 2.8)) {
+      } else if (so.phaseT > 0.25 && (b.owner === so.keeper || b.x > F.HL + 0.6 || Math.abs(b.z) > F.HW || (b.vx < 0.25 && b.speed < 2.2) || so.phaseT > 2.8)) {
         this.finishShootoutKick(false);
       }
       return;
@@ -2543,6 +2559,7 @@ export class Match {
     }
     this.separate();
     b.update(dt, this);
+    if (this.isFutsal) this.enforceFutsalArena();
 
     if (this.state === STATE.PLAYING) {
       resolveBallBodyDeflections(this);
@@ -2591,7 +2608,7 @@ export class Match {
             this.emit('addedTime', { minutes: this.addedMin, half: this.half });
           }
           const addedEnd = hl + Math.max(1.5, _injOut[0] || this.stoppageSec);
-          const lastAttack = Math.abs(b.x) > HL - 28 || b.kickType === 'shot' || !!b.inNet || !!this.advantage;
+          const lastAttack = Math.abs(b.x) > (this.isFutsal ? FUTSAL_PITCH.HL - 12 : HL - 28) || b.kickType === 'shot' || !!b.inNet || !!this.advantage;
           if (this.time >= addedEnd && (!lastAttack || this.time >= addedEnd + 4.5)) {
             this.endHalf();
           }
@@ -2705,7 +2722,7 @@ export class Match {
     let k = o + HEADER;
     for (let i = 0; i < 22; i++, k += STRIDE) {
       const p = this.roster[i];
-      if (p.sentOff) { arr[k + 6] = -1; continue; }
+      if (!p || p.sentOff) { arr[k + 6] = -1; continue; }
       arr[k] = p.x; arr[k + 1] = p.y; arr[k + 2] = p.z;
       arr[k + 3] = p.facing;
       arr[k + 4] = p.speed;
@@ -2796,5 +2813,76 @@ export class Match {
       stat: wall.isGK ? `${wall.matchStats?.saves || 0} atajadas` : `${wall.matchStats?.tackles || 0} robos`,
     });
     return awards;
+  }
+
+  /** Contención física del pabellón de Fútbol Sala: límites de jugadores, rebote en vallas, postes y goles indoor. */
+  enforceFutsalArena() {
+    const F = FUTSAL_PITCH;
+    const R = BALL.R * (this.ball.radiusScale || 1);
+    const b = this.ball;
+    const maxPX = F.HL - 0.45, maxPZ = F.HW - 0.45;
+    for (const p of this.active) {
+      if (p.sentOff) continue;
+      if (p.x > maxPX) { p.x = maxPX; if (p.vx > 0) p.vx *= -0.2; }
+      else if (p.x < -maxPX) { p.x = -maxPX; if (p.vx < 0) p.vx *= -0.2; }
+      if (p.z > maxPZ) { p.z = maxPZ; if (p.vz > 0) p.vz *= -0.2; }
+      else if (p.z < -maxPZ) { p.z = -maxPZ; if (p.vz < 0) p.vz *= -0.2; }
+    }
+    if (b.owner || b.held || b.frozen) return;
+
+    // Rebote en vallas laterales (siempre dentro de la cancha en fútbol sala)
+    const wallZ = F.HW - R;
+    if (Math.abs(b.z) > wallZ) {
+      const sgn = Math.sign(b.z);
+      b.z = sgn * wallZ;
+      if (b.vz * sgn > 0) {
+        const imp = Math.abs(b.vz);
+        b.vz = -b.vz * 0.78;
+        b.vx *= 0.94;
+        if (imp > 2.4) this.emit('bounce', { v: imp * 0.7, x: b.x, z: b.z });
+      }
+    }
+
+    // Fondos: portería de fútbol sala vs vallas de rebote laterales
+    const goalLineX = F.HL;
+    if (Math.abs(b.x) > goalLineX - R) {
+      const sgn = Math.sign(b.x);
+      const inMouthZ = Math.abs(b.z) < F.GOAL_HW - R * 0.4;
+      const underBar = b.y < F.GOAL_H - R * 0.4;
+      if (inMouthZ && underBar) {
+        if (Math.abs(b.x) > goalLineX + R * 0.35 && this.state === STATE.PLAYING && !b.inNet) {
+          b.inNet = sgn;
+          const scoring = this.teams[0].dir === sgn ? this.teams[0] : this.teams[1];
+          this.emit('net', { speed: b.speed });
+          this.goal(scoring);
+        }
+        const backX = goalLineX + F.GOAL_D - R;
+        if (Math.abs(b.x) > backX) {
+          b.x = sgn * backX;
+          if (b.vx * sgn > 0) b.vx *= -0.22;
+        }
+        if (b.y > F.GOAL_H - R) { b.y = F.GOAL_H - R; if (b.vy > 0) b.vy *= -0.3; }
+      } else if (Math.abs(b.z) < F.GOAL_HW + 0.14 && b.y < F.GOAL_H + 0.14 && b.vx * sgn > 0) {
+        b.x = sgn * (goalLineX - R);
+        const sp = b.speed;
+        const bar = Math.abs(b.z) < F.GOAL_HW - 0.14;
+        b.vx = -b.vx * 0.68;
+        if (bar) b.vy = Math.abs(b.vy) * 0.45 + 1.2;
+        else b.vz += Math.sign(b.z) * Math.max(1.2, sp * 0.25);
+        this.emit('post', { speed: sp, bar });
+      } else {
+        b.x = sgn * (goalLineX - R);
+        if (b.vx * sgn > 0) {
+          const imp = Math.abs(b.vx);
+          b.vx = -b.vx * 0.76;
+          b.vz *= 0.93;
+          if (imp > 2.4) this.emit('bounce', { v: imp * 0.7, x: b.x, z: b.z });
+        }
+      }
+    }
+    if (b.y > 14.2) {
+      b.y = 14.2;
+      if (b.vy > 0) b.vy *= -0.5;
+    }
   }
 }

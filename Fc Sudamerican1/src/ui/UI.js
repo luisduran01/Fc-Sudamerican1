@@ -2,11 +2,11 @@
 // ajustes del partido, multijugador (online WebSocket + 2 jugadores local), pausa, descanso y final.
 
 import {
-  TEAMS, LEAGUES, getLeague, teamsByLeague, POS_LABEL, ATTR_KEYS, ATTR_LABELS,
+  TEAMS, SA_FUTSAL_TEAMS, getFutsalTeam, LEAGUES, getLeague, teamsByLeague, POS_LABEL, ATTR_KEYS, ATTR_LABELS,
   CUSTOM_CLUB_DEFAULT, sanitizeCustomClub, buildCustomClubTeam, syncCustomClub,
 } from '../data/TeamsData.js';
 import { TURF_CONDITIONS } from '../core/Config.js';
-import { FORMATIONS, FORMATION_NAMES, pickLineup, findBestSubstitute } from '../data/Formations.js';
+import { FORMATIONS, FORMATION_NAMES, FUTSAL_FORMATIONS, FUTSAL_FORMATION_NAMES, pickLineup, findBestSubstitute } from '../data/Formations.js';
 import { MENTALITIES, SLIDERS, DIFFICULTIES, DIFFICULTY_ORDER, tacticsFromStyle, presetForMentality } from '../match/Tactics.js';
 import {
   CONTROLS_HELP,
@@ -283,6 +283,16 @@ export class UI {
         this.game.audio.ui('move');
         return;
       }
+      if (nav === 'prevTab' && this.actions.prevTab) {
+        this.run('prevTab', -1, cur);
+        this.game.audio.ui('move');
+        return;
+      }
+      if (nav === 'nextTab' && this.actions.nextTab) {
+        this.run('nextTab', 1, cur);
+        this.game.audio.ui('move');
+        return;
+      }
       const tabActive = this.root.querySelector('.tab.on, .league-tab.on, .ltab.on, .mode-tab.on, [data-act="tab"].on, [data-act="league"].on');
       if (tabActive && tabActive.parentElement) {
         const siblings = Array.from(tabActive.parentElement.querySelectorAll('[data-act]'));
@@ -419,6 +429,7 @@ export class UI {
     const unlockedCount = Object.keys(progress.achievements || {}).length;
     const items = [
       ['play', 'Jugar partido', 'Amistoso, modos arcade y mutadores'],
+      ['futsal', 'Fútbol Sala CONMEBOL', 'Solo selecciones de Sudamérica · 5v5 · Baby fútbol'],
       ['daily', 'Desafío del día', dc.doneToday ? 'Completado hoy ✓' : `${dc.title} · ×2 XP`],
       ['targets', 'Tiro al Blanco', 'Minijuego de 10 rondas'],
       ['freekickChallenge', 'Maestro de Faltas', '8 tiros libres · Bonus escuadra'],
@@ -475,7 +486,8 @@ export class UI {
         }
       },
       play: () => { this._mainIdx = 0; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'match' }); },
-      daily: () => { this._mainIdx = 1; g.audio.ui('ok'); this.launchDailyChallenge(dc); },
+      futsal: () => { this._mainIdx = 1; g.audio.ui('ok'); this.futsalSetup(); },
+      daily: () => { this._mainIdx = 2; g.audio.ui('ok'); this.launchDailyChallenge(dc); },
       targets: () => { this._mainIdx = 2; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'targets' }); },
       freekickChallenge: () => { this._mainIdx = 3; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'freekick_challenge' }); },
       gkChallenge: () => { this._mainIdx = 4; g.audio.ui('ok'); this.teams({ local2p: false, startMode: 'gk_challenge' }); },
@@ -512,6 +524,211 @@ export class UI {
     });
     if (this._mainIdx) this.focus(this._mainIdx, true);
     g.audio.music('menu');
+  }
+
+  // ------------------------------------------------ Fútbol Sala CONMEBOL (5v5)
+  futsalSetup() {
+    const g = this.game;
+    const fs = this.state.futsal || (this.state.futsal = {
+      homeId: 'sel-arg',
+      awayId: 'sel-bra',
+      homeKit: 'home',
+      awayKit: 'auto',
+      halfMinutes: 3,
+      difficulty: g.save.settings.difficulty || 'normal',
+      showSkills: false,
+    });
+    const home = getFutsalTeam(fs.homeId);
+    const away = getFutsalTeam(fs.awayId);
+    const avgReg = (t) => Math.round(t.squad.reduce((s, p) => s + (p.attr?.regate || 80), 0) / Math.max(1, t.squad.length));
+    const avgOvr = (t) => Math.round(t.squad.reduce((s, p) => s + (p.ovr || 80), 0) / Math.max(1, t.squad.length));
+    const teamCard = (side, selectedId) => SA_FUTSAL_TEAMS.map((t) => {
+      const sel = t.id === selectedId;
+      const other = side === 'home' ? fs.awayId : fs.homeId;
+      return `
+        <button class="fs-team${sel ? ' sel' : ''}${t.id === other ? ' other' : ''}" data-nav data-act="pick-${side}" data-arg="${t.id}" data-id="${t.id}">
+          <img class="fs-crest" src="${crestURL(t)}" alt="">
+          <span class="fs-tinfo">
+            <b>${esc(t.flag || '')} ${esc(t.name)}</b>
+            <em>OVR ${avgOvr(t)} · REG ${avgReg(t)}</em>
+          </span>
+        </button>`;
+    }).join('');
+
+    const skillsDrawer = fs.showSkills ? `
+      <div class="fs-skills-box">
+        <div class="fs-skills-head">
+          <b>40 Regates de Fútbol Sala (Q / Shift+R o Stick Derecho)</b>
+          <button class="btn sm" data-nav data-act="toggleSkills">Cerrar</button>
+        </div>
+        <div class="fs-skills-grid">
+          ${Object.entries(FUTSAL_CATEGORIES).map(([cat, label]) => {
+            const list = FUTSAL_SKILLS.filter((s) => s.cat === cat).slice(0, 5);
+            return `<div class="fs-skill-col"><h4>${esc(label)}</h4>${list.map((s) => `<span>${esc(s.name)}</span>`).join('')}</div>`;
+          }).join('')}
+        </div>
+      </div>` : '';
+
+    this.render('futsal', `
+      <div class="panel fs-panel">
+        <header class="fs-hero">
+          <img src="/src/assets/images/futsal_mode_banner_1798244301253.jpg" alt="Cancha de Fútbol Sala Sudamericana">
+          <div class="fs-hero-ov">
+            <span class="fs-eyebrow">SOLO SELECCIONES DE SUDAMÉRICA · 5v5 · BABY FÚTBOL</span>
+            <h2>FÚTBOL SALA <em>CONMEBOL</em></h2>
+            <p>Cancha indoor de parquet · Zapatos de baby fútbol · Rebote en vallas · Sin fuera de juego · Mucho regate</p>
+          </div>
+        </header>
+
+        <div class="fs-vs">
+          <div class="fs-side">
+            <div class="fs-side-head">
+              <img class="fs-big-crest" src="${crestURL(home)}" alt="">
+              <div>
+                <small>LOCAL</small>
+                <strong>${esc(home.flag || '')} ${esc(home.name)}</strong>
+                <span>${esc(home.stadium)}</span>
+              </div>
+              <button class="btn sm" data-nav data-act="homeKit">${fs.homeKit === 'home' ? 'Titular' : 'Suplente'}</button>
+            </div>
+            <div class="fs-teams-grid">${teamCard('home', fs.homeId)}</div>
+          </div>
+
+          <div class="fs-side">
+            <div class="fs-side-head">
+              <img class="fs-big-crest" src="${crestURL(away)}" alt="">
+              <div>
+                <small>VISITANTE</small>
+                <strong>${esc(away.flag || '')} ${esc(away.name)}</strong>
+                <span>${esc(away.stadium)}</span>
+              </div>
+              <button class="btn sm" data-nav data-act="awayKit">${fs.awayKit === 'auto' ? 'Auto' : fs.awayKit === 'home' ? 'Titular' : 'Suplente'}</button>
+            </div>
+            <div class="fs-teams-grid">${teamCard('away', fs.awayId)}</div>
+          </div>
+        </div>
+
+        <div class="fs-opts">
+          <div class="fs-opt-group">
+            <span>Duración</span>
+            ${[2, 3, 5].map((m) => `<button class="btn sm${fs.halfMinutes === m ? ' on' : ''}" data-nav data-act="mins" data-arg="${m}" data-val="${m}">${m} min</button>`).join('')}
+          </div>
+          <div class="fs-opt-group">
+            <span>Dificultad</span>
+            ${DIFFICULTY_ORDER.map((id) => `<button class="btn sm${fs.difficulty === id ? ' on' : ''}" data-nav data-act="diff" data-arg="${id}" data-val="${id}">${esc(DIFFICULTIES[id].name)}</button>`).join('')}
+          </div>
+          <div class="fs-opt-group">
+            <span>Formación</span>
+            ${FUTSAL_FORMATION_NAMES.map((f) => `<button class="btn sm${(fs.homeTactics?.formation || '1-2-1') === f ? ' on' : ''}" data-nav data-act="fsForm" data-arg="${f}">${f}</button>`).join('')}
+          </div>
+          <button class="btn sm" data-nav data-act="toggleSkills">${fs.showSkills ? 'Ocultar regates' : 'Ver regates (40)'}</button>
+        </div>
+
+        ${skillsDrawer}
+
+        <div class="row-actions">
+          <button class="btn" data-nav data-act="back">Volver</button>
+          <button class="btn" data-nav data-act="tactics">FORMACIÓN Y CAMBIOS</button>
+          <button class="btn go" data-nav data-act="start" data-default>JUGAR FÚTBOL SALA</button>
+        </div>
+      </div>
+      ${this.hint([['Stick/Cruceta', 'Elegir'], ['A / Enter', 'Confirmar'], ['LB/RB', 'Formación'], ['X', 'Táctica y cambios'], ['Y', 'Regates'], ['Start', 'Jugar'], ['B / Esc', 'Volver']])}
+    `, {
+      'pick-home': (arg, el) => {
+        const id = arg || el?.dataset?.id;
+        if (!id) return;
+        if (id === fs.awayId) fs.awayId = fs.homeId;
+        fs.homeId = id;
+        fs.homeTactics = null;
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      'pick-away': (arg, el) => {
+        const id = arg || el?.dataset?.id;
+        if (!id) return;
+        if (id === fs.homeId) fs.homeId = fs.awayId;
+        fs.awayId = id;
+        fs.awayTactics = null;
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      homeKit: () => { fs.homeKit = fs.homeKit === 'home' ? 'away' : 'home'; g.audio.ui('ok'); this.futsalSetup(); },
+      awayKit: () => {
+        fs.awayKit = fs.awayKit === 'auto' ? 'home' : fs.awayKit === 'home' ? 'away' : 'auto';
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      mins: (arg, el) => { fs.halfMinutes = Number(arg || el?.dataset?.val) || 3; g.audio.ui('ok'); this.futsalSetup(); },
+      diff: (arg, el) => { const d = arg || el?.dataset?.val; if (d) fs.difficulty = d; g.audio.ui('ok'); this.futsalSetup(); },
+      fsForm: (arg) => {
+        if (!arg || !FUTSAL_FORMATIONS[arg]) return;
+        fs.homeTactics = { ...(fs.homeTactics || { mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55, line: 0.55, depth: 0.5 }), formation: arg, baseFormation: null, customSlots: {} };
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      prevTab: () => {
+        const curForm = fs.homeTactics?.formation || '1-2-1';
+        const idx = Math.max(0, FUTSAL_FORMATION_NAMES.indexOf(curForm));
+        const next = FUTSAL_FORMATION_NAMES[(idx - 1 + FUTSAL_FORMATION_NAMES.length) % FUTSAL_FORMATION_NAMES.length];
+        fs.homeTactics = { ...(fs.homeTactics || { mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55, line: 0.55, depth: 0.5 }), formation: next, baseFormation: null, customSlots: {} };
+        this.futsalSetup();
+      },
+      nextTab: () => {
+        const curForm = fs.homeTactics?.formation || '1-2-1';
+        const idx = Math.max(0, FUTSAL_FORMATION_NAMES.indexOf(curForm));
+        const next = FUTSAL_FORMATION_NAMES[(idx + 1) % FUTSAL_FORMATION_NAMES.length];
+        fs.homeTactics = { ...(fs.homeTactics || { mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55, line: 0.55, depth: 0.5 }), formation: next, baseFormation: null, customSlots: {} };
+        this.futsalSetup();
+      },
+      tactics: () => {
+        g.audio.ui('ok');
+        this.state.tactics = fs.homeTactics
+          ? { ...fs.homeTactics }
+          : { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55, line: 0.55, depth: 0.5 };
+        this.tactics(false, () => this.futsalSetup(), home, (tac) => {
+          fs.homeTactics = tac;
+          this.futsalSetup();
+        });
+      },
+      alt: () => {
+        if (this.actions.tactics) this.actions.tactics();
+      },
+      special: () => {
+        fs.showSkills = !fs.showSkills;
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      toggleSkills: () => { fs.showSkills = !fs.showSkills; g.audio.ui('ok'); this.futsalSetup(); },
+      start: () => {
+        g.audio.ui('ok');
+        g.startMatch({
+          home,
+          away,
+          homeTactics: fs.homeTactics || { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55 },
+          awayTactics: fs.awayTactics || { formation: '1-2-1', mentality: 1, pressing: 0.70, tempo: 0.82, width: 0.55 },
+          homeKit: fs.homeKit,
+          awayKit: fs.awayKit === 'auto' ? undefined : fs.awayKit,
+          difficulty: fs.difficulty,
+          halfMinutes: fs.halfMinutes,
+          stadiumWeather: 'noche',
+          turfCondition: 'normal',
+          tiebreaker: 'penalties',
+          ballStyle: 'clasico',
+          userSide: 0,
+          night: true,
+          isFutsal: true,
+          arcadeMode: 'futsal',
+        });
+      },
+      back: () => {
+        g.audio.ui('back');
+        if (fs.showSkills) { fs.showSkills = false; this.futsalSetup(); }
+        else this.main();
+      },
+    }, () => {
+      if (fs.showSkills) { fs.showSkills = false; this.futsalSetup(); }
+      else this.main();
+    }, true);
   }
 
   // ----------------------------------------------------------- Creador de Club
@@ -1311,9 +1528,10 @@ export class UI {
       : this.state.tacSelected
         ? 'ELIGE UN SUPLENTE ABAJO O CLIC EN EL CAMPO PARA MOVER'
         : 'CLIC: ELIGE · CLIC EN SUPLENTE: CAMBIAR · CAMPO: MOVER';
+    const isFutsal = !!(FUTSAL_FORMATIONS[baseFormation] || (lineupOverride && lineupOverride.length <= 5));
     return `<div class="pitch">
       <div class="pitch-caption">
-        <span>ONCE INICIAL</span>
+        <span>${isFutsal ? 'QUINTETO INICIAL' : 'ONCE INICIAL'}</span>
         <b>${esc(team.name)}</b>
         <em>${esc(formation)}${formation === 'PERSONALIZADA' ? ` · BASE ${esc(baseFormation)}` : ''} · ${lineup.length} JUGADORES</em>
         <small class="pitch-edit-note">${note}</small>
@@ -1389,7 +1607,13 @@ export class UI {
       } else { g.audio.ui('ok'); this.matchSetup(); }
     };
     tac.customSlots = tac.customSlots || {};
-    const baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || '4-3-3') : tac.formation;
+    const isFutsalTac = (inMatch && !!tObj?.isFutsal) || (!inMatch && !!(cTeam?.futsal || cTeam?.squad?.[0]?.futsal));
+    const formList = isFutsalTac ? FUTSAL_FORMATION_NAMES : FORMATION_NAMES;
+    const defaultForm = isFutsalTac ? '1-2-1' : '4-3-3';
+    if (isFutsalTac && tac.formation !== 'PERSONALIZADA' && !FUTSAL_FORMATIONS[tac.formation]) {
+      tac.formation = defaultForm;
+    }
+    const baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || defaultForm) : tac.formation;
     const activeLineup = inMatch && tObj
       ? tObj.players.filter((p) => !p.sentOff).map((p) => ({ slot: p.slot, player: p.data }))
       : pickLineup(team.squad, baseFormation, tac.lineupIds);
@@ -1448,7 +1672,7 @@ export class UI {
 
     const setFormation = (f) => {
       if (f === 'PERSONALIZADA') {
-        tac.baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || '4-3-3') : tac.formation;
+        tac.baseFormation = tac.formation === 'PERSONALIZADA' ? (tac.baseFormation || defaultForm) : tac.formation;
         tac.formation = f;
       } else {
         tac.formation = f;
@@ -1490,7 +1714,7 @@ export class UI {
       <div class="tac">
         <div class="tac-forms">
           <h3>FORMACIÓN</h3>
-          ${[...FORMATION_NAMES, 'PERSONALIZADA'].map((f) => `<button class="opt${f === tac.formation ? ' on' : ''}${f === 'PERSONALIZADA' ? ' custom' : ''}" data-nav data-act="form" data-arg="${f}" ${f === tac.formation ? 'data-default' : ''}>${f}</button>`).join('')}
+          ${[...formList, 'PERSONALIZADA'].map((f) => `<button class="opt${f === tac.formation ? ' on' : ''}${f === 'PERSONALIZADA' ? ' custom' : ''}" data-nav data-act="form" data-arg="${f}" ${f === tac.formation ? 'data-default' : ''}>${f}</button>`).join('')}
         </div>
         ${this.pitchHTML(team, tac.formation, tac.customSlots, activeLineup)}
         <div class="tac-side">
@@ -1538,9 +1762,19 @@ export class UI {
           </div>
         </div>
       </div>
-      ${this.hint([['↑↓←→ / Stick', 'Moverse'], ['A / ENTER', 'Elegir / Cambiar'], ['△ / Y', 'Recomendar cambio'], ['B / ESC', 'Volver']])}
+      ${this.hint([['↑↓←→ / Stick', 'Moverse'], ['A / ENTER', 'Elegir / Cambiar'], ['LB/RB', 'Formación'], ['△ / Y', 'Recomendar cambio'], ['Start', inMatch ? 'Aplicar' : 'Continuar'], ['B / ESC', 'Volver']])}
     `, {
       form: (f) => setFormation(f),
+      prevTab: () => {
+        const all = [...formList, 'PERSONALIZADA'];
+        const idx = Math.max(0, all.indexOf(tac.formation));
+        setFormation(all[(idx - 1 + all.length) % all.length]);
+      },
+      nextTab: () => {
+        const all = [...formList, 'PERSONALIZADA'];
+        const idx = Math.max(0, all.indexOf(tac.formation));
+        setFormation(all[(idx + 1) % all.length]);
+      },
       cap: (d) => cycRole('captainId', d),
       pen: (d) => cycRole('penTakerId', d),
       fk: (d) => cycRole('fkTakerId', d),

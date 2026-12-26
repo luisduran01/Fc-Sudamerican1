@@ -10,6 +10,16 @@ export const PITCH = {
   MARGIN_X: 7, MARGIN_Z: 5.5, // césped hasta las vallas
 };
 
+/** Cancha oficial de Fútbol Sala / Baby Fútbol adaptada a juego rápido 5v5. */
+export const FUTSAL_PITCH = {
+  L: 48, W: 28, HL: 24, HW: 14,
+  GOAL_HW: 2.35, GOAL_H: 2.08, GOAL_D: 1.45, POST_R: 0.055,
+  BOX_R: 7.4,
+  PEN_SPOT: 6.2, PEN2_SPOT: 10.0, CIRCLE_R: 3.6,
+  MARGIN_X: 3.4, MARGIN_Z: 2.8,
+  WALL_H: 1.15,
+};
+
 export const BALL = {
   R: 0.11,
   MASS: 0.43,         // kg (balón FIFA oficial)

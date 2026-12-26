@@ -3,7 +3,7 @@
 // una repetición. No contiene reglas ni lógica de juego.
 
 import { lerp, lerpAngle, angDiff, clamp, hexToRgb } from '../core/MathUtils.js';
-import { BALL, PITCH, resolveTurf } from '../core/Config.js';
+import { BALL, PITCH, FUTSAL_PITCH, resolveTurf } from '../core/Config.js';
 import { turfWearAt } from '../match/Physics.js';
 import {
   createCenterPitchCrestTexture,
@@ -21,7 +21,7 @@ import * as M from './Mat4.js';
 import { Scene, Camera } from './GL.js';
 import { unitSphere, groundQuad, billboardQuad, unitBox } from './Geo.js';
 import { ballTexture, blobTexture, markersTexture, kitAtlas, drawScoreboard } from './Textures.js';
-import { buildStadium, environment, updateGlow } from './Stadium.js';
+import { buildStadium, buildFutsalArena, environment, futsalEnvironment, updateGlow } from './Stadium.js';
 import { Figures, makeLook } from './PlayerModel.js';
 import { CameraDirector } from './Camera.js';
 
@@ -50,6 +50,7 @@ export function viewSetup(match, weather, quality) {
     turfCondition: match.turf || 'auto',
     ballStyle: match.ballStyle || 'clasico',
     altitudeM: Number(match.altitudeM) || 50,
+    isFutsal: !!match.isFutsal,
     quality,
   };
 }
@@ -68,10 +69,12 @@ export class MatchView {
     this.scene = new Scene();
     this.cam = new Camera();
     this.director = new CameraDirector(this.cam);
-    this.env = environment(setup.weather);
+    this.isFutsal = !!setup.isFutsal;
+    this.director.futsalMode = this.isFutsal;
+    this.env = this.isFutsal ? futsalEnvironment() : environment(setup.weather);
     this.turf = resolveTurf(setup.turfCondition || 'auto', setup.weather);
-    this.stadium = buildStadium(r, this.scene, {
-      home: setup.home, away: setup.away, weather: setup.weather, night: setup.weather === 'noche',
+    this.stadium = (this.isFutsal ? buildFutsalArena : buildStadium)(r, this.scene, {
+      home: setup.home, away: setup.away, weather: setup.weather, night: this.isFutsal || setup.weather === 'noche',
       quality: qNum,
       pitchSize: qp ? qp.pitchSize : undefined,
       aniso: qp ? qp.aniso : undefined,
@@ -94,15 +97,29 @@ export class MatchView {
     const atlas = kitAtlas(entries, atlasCell);
     this.atlasTex = r.texture(atlas.canvas, { aniso: qp ? Math.min(4, qp.aniso) : 4 });
     this.figures = new Figures(r, this.scene, this.atlasTex, ENTITIES + 2);
-    this.looks = setup.roster.map((e, i) => makeLook(e.data, e.kit, atlas.rects[i], e.isGK, i));
+    this.looks = setup.roster.map((e, i) => {
+      const l = makeLook(e.data, e.kit, atlas.rects[i], e.isGK, i);
+      if (this.isFutsal) l.futsal = true;
+      return l;
+    });
     this.benchLooks = [
-      benchList0.map((e, i) => makeLook(e.data, e.kit, atlas.rects[benchOffsets[0] + i], e.isGK, i + 30)),
-      benchList1.map((e, i) => makeLook(e.data, e.kit, atlas.rects[benchOffsets[1] + i], e.isGK, i + 50)),
+      benchList0.map((e, i) => {
+        const l = makeLook(e.data, e.kit, atlas.rects[benchOffsets[0] + i], e.isGK, i + 30);
+        if (this.isFutsal) l.futsal = true;
+        return l;
+      }),
+      benchList1.map((e, i) => {
+        const l = makeLook(e.data, e.kit, atlas.rects[benchOffsets[1] + i], e.isGK, i + 50);
+        if (this.isFutsal) l.futsal = true;
+        return l;
+      }),
     ];
+    while (this.looks.length < 22) this.looks.push(null);
     const refData = { height: 1, skin: '#d9a57e', hair: '#22201c', hairStyle: 0, number: 0 };
     for (let i = 0; i < 3; i++) {
       const look = makeLook({ ...refData, hairStyle: i === 1 ? 1 : 0 }, REFEREE_KIT, atlas.rects[refOffset + i], false, i + 3);
       look.boots = [0.08, 0.08, 0.09];
+      if (this.isFutsal) look.futsal = true;
       if (i > 0) look.flag = i === 1 ? [0.95, 0.85, 0.1] : [0.95, 0.3, 0.1];
       this.looks.push(look);
     }
@@ -743,7 +760,7 @@ export class MatchView {
     const key = `${info.score[0]}-${info.score[1]}-${info.clock}-${info.banner || ''}`;
     if (key === this.sbKey) return;
     this.sbKey = key;
-    drawScoreboard(this.stadium.scoreboard.canvas, info);
+    drawScoreboard(this.stadium.scoreboard.canvas, { ...info, isFutsal: this.isFutsal });
     this.r.updateTexture(this.stadium.scoreboard.tex, this.stadium.scoreboard.canvas);
   }
 
@@ -859,7 +876,8 @@ export class MatchView {
 
       const camDist = Math.hypot(this.cam.pos[0] - x, this.cam.pos[1] - y, this.cam.pos[2] - z);
       const pLook = this.looks[e];
-      if (pLook && pLook.wear && dt > 0 && e < 22) {
+      if (!pLook) continue;
+      if (pLook.wear && dt > 0 && e < 22) {
         const wetMul = 0.65 + (this.turf?.moisture || 0.2) * 1.45;
         pLook.wear.sweat = clamp(pLook.wear.sweat + (0.0014 + sp * 0.00055) * dt, 0, 1);
         if (st === 2 || st === 3 || st === 4 || st === 6) {
@@ -1194,9 +1212,10 @@ export class MatchView {
 
     // Zonas de escuadra brillante en tiros libres directos / Desafío de Faltas
     if (overlay.topBinsActive) {
-      const gx = (bx >= 0 ? 1 : -1) * (PITCH.HL + 0.06);
-      const yCorner = PITCH.GOAL_H - 0.42;
-      const zCorner = PITCH.GOAL_HW - 0.48;
+      const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+      const gx = (bx >= 0 ? 1 : -1) * (F.HL + 0.06);
+      const yCorner = F.GOAL_H - 0.42;
+      const zCorner = F.GOAL_HW - 0.48;
       const sc = 0.42 + Math.sin(time * 6) * 0.05;
       for (const sz of [-zCorner, zCorner]) {
         M.fromTranslation(T, gx, yCorner, sz);
@@ -1253,7 +1272,7 @@ export class MatchView {
     this.focus.x = fo ? fo.x : bx; this.focus.y = fo ? fo.y : by; this.focus.z = fo ? fo.z : bz;
     this.cam.aspect = this.r.canvas.width / this.r.canvas.height;
     this.director.update(dt, this.focus);
-    const nearVisible = this.cam.pos[2] < 47;
+    const nearVisible = this.cam.pos[2] < (this.isFutsal ? 14 : 47);
     for (const it of this.stadium.near) it.visible = nearVisible;
     this.updateCloth(dt, windX, windZ, bx, by, bz);
     updateGlow(this.stadium, this.cam);
@@ -1266,7 +1285,7 @@ export class MatchView {
     // Pulso luminoso en vallas LED cuando la grada celebra (cero coste GPU extra)
     if (this.stadium && this.stadium.adsMat) {
       const exMax = Math.max(ex[0], ex[1]);
-      this.stadium.adsMat.emissive = (night ? 0.18 : 0.04) + exMax * 0.42;
+      this.stadium.adsMat.emissive = (this.isFutsal ? 0.10 : night ? 0.18 : 0.04) + exMax * (this.isFutsal ? 0.18 : 0.42);
     }
     this.env.excite = ex;
     this.env.shadowFocus[0] = this.focus.x * 0.8;
@@ -1744,31 +1763,33 @@ export class MatchView {
 
     // #N7 Tapete radial luminoso en el punto de penalti durante PENALTY/SHOOTOUT
     if (this.penSpotMatBatch && overlay.penTarget) {
-      const px = (overlay.penTarget.x >= 0 ? 1 : -1) * (PITCH.HL - 11);
+      const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+      const px = (overlay.penTarget.x >= 0 ? 1 : -1) * (F.HL - (this.isFutsal ? F.PEN2_SPOT : 11));
       const pulse = 1 + Math.sin(time * 4.5) * 0.05;
       M.fromTranslation(T, px, 0.024, 0);
       M.rotateY(T, T, -time * 0.5);
-      M.scale(T, T, 3.8 * pulse, 1, 3.8 * pulse);
+      M.scale(T, T, (this.isFutsal ? 2.6 : 3.8) * pulse, 1, (this.isFutsal ? 2.6 : 3.8) * pulse);
       this.penSpotMatBatch.push(T, 1, 1, 1, 0.88);
     }
 
     // #N8 Haz láser de tecnología de gol (Goal-Line Tech)
     if (this.goalLineGlowT > 0) this.goalLineGlowT = Math.max(0, this.goalLineGlowT - step);
     if (!lowSpec && this.goalLineGlowBatch && (this.goalLineGlowT > 0 || overlay.goalCeleb || overlay.penTarget)) {
+      const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
       const alpha = this.goalLineGlowT > 0
         ? clamp(this.goalLineGlowT * 0.7, 0.25, 0.88)
         : overlay.goalCeleb ? 0.72 : 0.40;
       const drawGoalLine = (gx) => {
         M.fromTranslation(T, gx, 0.032, 0);
         M.rotateY(T, T, Math.PI * 0.5);
-        M.scale(T, T, 8.6, 1, 0.95);
+        M.scale(T, T, this.isFutsal ? 5.2 : 8.6, 1, 0.95);
         this.goalLineGlowBatch.push(T, 0.35, 1.0, 0.74, alpha);
       };
-      if (this.goalLineGlowSide === 1) drawGoalLine(PITCH.HL - 0.05);
-      else if (this.goalLineGlowSide === -1) drawGoalLine(-PITCH.HL + 0.05);
+      if (this.goalLineGlowSide === 1) drawGoalLine(F.HL - 0.05);
+      else if (this.goalLineGlowSide === -1) drawGoalLine(-F.HL + 0.05);
       else {
-        drawGoalLine(PITCH.HL - 0.05);
-        drawGoalLine(-PITCH.HL + 0.05);
+        drawGoalLine(F.HL - 0.05);
+        drawGoalLine(-F.HL + 0.05);
       }
     }
 
@@ -1896,7 +1917,8 @@ export class MatchView {
     for (let i = 0; i < count; i++) {
       let k = kind;
       if (k === 'turf') {
-        if (moisture > 0.6) k = Math.random() < 0.78 ? 'water' : 'blade';
+        if (this.isFutsal) k = Math.random() < 0.72 ? 'spark' : 'dust';
+        else if (moisture > 0.6) k = Math.random() < 0.78 ? 'water' : 'blade';
         else if (w === 'nieve') k = 'snow';
         else if (wear > 0.14 || moisture < 0.14) k = Math.random() < 0.55 ? 'blade' : 'dust';
         else k = Math.random() < 0.8 ? 'blade' : 'dust';

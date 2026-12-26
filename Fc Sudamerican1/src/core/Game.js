@@ -417,6 +417,12 @@ export class Game {
           this.hud.banner('CARRERA DE JUGADOR', 'Solo controlas a tu futbolista · Pide pase con Pase/Hueco', 3.4);
         }
       });
+    } else if (cfg.isFutsal) {
+      this.later(1.0, () => {
+        if (this.match === match) {
+          this.hud.banner('FÚTBOL SALA SUDAMÉRICA', '5v5 · Baby Fútbol · Puro Regate · Rebote en vallas', 3.6);
+        }
+      });
     }
     this.cut();
     const [h, a] = match.teams;
@@ -650,7 +656,12 @@ export class Game {
         break;
       case 'feint':
         a.feint(d.kind, d.aerial);
-        if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, 'tac', 1.45);
+        if (d.futsal && d.player && this.view && this.view.spawnSparkFlare) {
+          this.view.spawnSparkFlare(d.player.x, 0.25, d.player.z, 1.5, [1.0, 0.84, 0.22]);
+        }
+        if ((d.fromUser || (d.futsal && d.label && d.label.includes('CAÑO'))) && d.label) {
+          hud.toast(`⚡ ${d.label.toUpperCase()}`, d.label.includes('CAÑO') ? 'adv' : 'tac', 1.45);
+        }
         break;
       case 'bounce':
         a.bounce(d.v);
@@ -1088,6 +1099,7 @@ export class Game {
       home: m.teams[0].data, away: m.teams[1].data,
       score: [m.teams[0].score, m.teams[1].score],
       clock: m.clockText().slice(0, 2) + "'", banner,
+      isFutsal: !!m.isFutsal,
     });
   }
 
@@ -1108,8 +1120,12 @@ export class Game {
         this.view.spawnCometVortex(d.player.x, 1.15, d.player.z, 3.3);
       } else if (d.fx === 'roar' && d.player && this.view?.spawnRoarBlast) {
         this.view.spawnRoarBlast(d.player.x, 1.15, d.player.z, 3.4);
+      } else if (d.futsal && d.player && this.view?.spawnSparkFlare) {
+        this.view.spawnSparkFlare(d.player.x, 0.25, d.player.z, 1.65, [1.0, 0.84, 0.20]);
       }
-      if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, d.cat === 'acrobatico' ? 'adv' : 'tac', 1.65);
+      if ((d.fromUser || (d.futsal && d.label && d.label.includes('CAÑO'))) && d.label) {
+        hud.toast(`⚡ ${d.label.toUpperCase()}`, d.cat === 'acrobatico' || d.label.includes('CAÑO') ? 'adv' : 'tac', 1.65);
+      }
     });
     m.on('bounce', (d) => {
       a.bounce(d.v);

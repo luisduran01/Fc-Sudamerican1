@@ -2,7 +2,7 @@
 // blocajes, despejes y saque con la mano o con el pie.
 
 import { clamp, lerp, pointSeg } from '../core/MathUtils.js';
-import { PITCH } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { predictGoalCross } from './Physics.js';
 import {
   solveGkPositionProArr,
@@ -46,6 +46,10 @@ export class GoalkeeperAI {
 
   inBox(x, z) {
     const u = x * this.team.dir;
+    if (this.m.isFutsal) {
+      const F = FUTSAL_PITCH;
+      return Math.hypot(u + F.HL, z) <= F.BOX_R && u > -F.HL - 0.4;
+    }
     return u < -HL + BOX_D && u > -HL - 0.5 && Math.abs(z) < BOX_HW;
   }
 
@@ -62,12 +66,17 @@ export class GoalkeeperAI {
     if (p.state === 'hold') p.setState('free');
 
     // Parada por contacto (de pie, saltando o en plena estirada)
-    if (!ball.owner && this.saveCd <= 0) {
+    if (!ball.owner && this.saveCd <= 0 && (!m.isFutsal || this.inBox(p.x, p.z))) {
       if (this.checkSave()) return;
     }
     if (p.state !== 'free') return;
+    // En Fútbol Sala, cuando el usuario controla al arquero juega completamente libre por toda la cancha
+    if (m.isFutsal && (m.controlled === p || m.remoteControlled === p) && !m.setPiece && m.live) {
+      return;
+    }
 
-    const gx = -HL * dir;
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+    const gx = -F.HL * dir;
     const sp = m.setPiece;
     if (sp && sp.team !== team) {
       if (sp.type === 'PENALTY') {
@@ -111,9 +120,9 @@ export class GoalkeeperAI {
       if (toward > 5 && this.scanT <= 0) {
         this.scanT = 0.05;
         const g = predictGoalCross(ball, gx, 2.2);
-        if (g && Math.abs(g.z) < GOAL_HW + 0.8 && g.y < GOAL_H + 0.6) {
+        if (g && Math.abs(g.z) < F.GOAL_HW + 0.8 && g.y < F.GOAL_H + 0.6) {
           const at = predictGoalCross(ball, p.x, 2.2) || g;
-          this.threat = { z: at.z, y: at.y, t: at.t, kick: ball.kickId, onTarget: Math.abs(g.z) < GOAL_HW && g.y < GOAL_H };
+          this.threat = { z: at.z, y: at.y, t: at.t, kick: ball.kickId, onTarget: Math.abs(g.z) < F.GOAL_HW && g.y < F.GOAL_H };
           if (this.handled !== ball.kickId) {
             this.handled = ball.kickId;
             solveGkSaveProArr(
@@ -283,9 +292,9 @@ export class GoalkeeperAI {
     }
     // Salida manual del portero pedida por el usuario
     if (this.userRush && m.live && (!c || c.team !== team)) {
-      tx = clamp(bx, -HL + 0.5, HL - 0.5);
-      if (tx * dir > -2) tx = -2 * dir;
-      tz = clamp(bz, -HW + 2, HW - 2);
+      tx = clamp(bx, -F.HL + 0.5, F.HL - 0.5);
+      if (!m.isFutsal && tx * dir > -2) tx = -2 * dir;
+      tz = clamp(bz, -F.HW + (m.isFutsal ? 1.2 : 2), F.HW - (m.isFutsal ? 1.2 : 2));
       sprint = true;
       const db = Math.hypot(ball.x - p.x, ball.z - p.z);
       if (c && db < 1.5 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1.1) {
@@ -301,10 +310,16 @@ export class GoalkeeperAI {
         }
       }
     } else if (!(ballU > 0 && m.possession === team)) {
-      // No abandonar el área salvo con el equipo volcado
-      const u = clamp(tx * dir, -HL + 0.6, -HL + BOX_D - 1);
-      tx = u * dir;
-      tz = clamp(tz, -BOX_HW + 2, BOX_HW - 2);
+      // No abandonar el área salvo con el equipo volcado (en fútbol sala el arquero puede jugar libremente más adelantado)
+      if (m.isFutsal) {
+        const u = clamp(tx * dir, -F.HL + 0.55, m.possession === team ? 4 : -F.HL + F.BOX_R + 4.5);
+        tx = u * dir;
+        tz = clamp(tz, m.possession === team ? -F.HW + 1.5 : -F.GOAL_HW - 2.8, m.possession === team ? F.HW - 1.5 : F.GOAL_HW + 2.8);
+      } else {
+        const u = clamp(tx * dir, -HL + 0.6, -HL + BOX_D - 1);
+        tx = u * dir;
+        tz = clamp(tz, -BOX_HW + 2, BOX_HW - 2);
+      }
     }
     const dx = tx - p.x, dz = tz - p.z;
     const d = Math.hypot(dx, dz);
@@ -562,7 +577,8 @@ export class GoalkeeperAI {
   /** Reacción al lanzamiento de un penalti (con duelo psicológico C++20 #32). */
   penaltyDive(userSide) {
     const p = this.gk, m = this.m, ball = m.ball, rng = m.rng, prof = this.team.profile;
-    const gx = -HL * this.team.dir;
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+    const gx = -F.HL * this.team.dir;
     this.handled = ball.kickId;
     this.threat = null;
     const g = predictGoalCross(ball, gx, 2);
@@ -581,16 +597,17 @@ export class GoalkeeperAI {
       _penOut,
     );
     const read = clamp(0.32 + (gkStat - 70) * 0.008 + (prof.gkReach - 0.84) * 0.9 - (_penOut[3] > 0.5 ? 0.08 : 0), 0.2, 0.66);
+    const diveMax = m.isFutsal ? F.GOAL_HW - 0.28 : 2.85;
     let cz, cy;
     if (userSide !== undefined && userSide !== null) {
-      cz = userSide * 2.6; cy = g ? g.y : 0.8;
+      cz = userSide * (m.isFutsal ? F.GOAL_HW - 0.35 : 2.6); cy = g ? g.y : 0.8;
     } else if (g && rng.chance(read)) {
-      cz = g.z; cy = g.y;
+      cz = clamp(g.z, -diveMax, diveMax); cy = g.y;
     } else if (rng.chance(0.14)) {
       return; // se queda en el centro
     } else {
-      cz = Math.sign(_penOut[0] || (rng.chance(0.5) ? 1 : -1)) * clamp(Math.abs(_penOut[0]) || 2.45, 1.8, 2.85);
-      cy = clamp(_penOut[1] || 0.9, 0.25, 1.65);
+      cz = Math.sign(_penOut[0] || (rng.chance(0.5) ? 1 : -1)) * clamp(Math.abs(_penOut[0]) || (diveMax * 0.85), m.isFutsal ? 1.05 : 1.8, diveMax);
+      cy = clamp(_penOut[1] || 0.9, 0.25, m.isFutsal ? F.GOAL_H - 0.35 : 1.65);
     }
     this.launchSave(p, cz, cy, g ? g.t * 0.85 : 0.45);
   }
@@ -601,9 +618,16 @@ export class GoalkeeperAI {
     const it = p.intent;
     if (m.setPiece && m.setPiece.taker === p) return;
     if (p.state === 'kick') return;
+    const isUser = m.controlled === p || m.remoteControlled === p;
     if (!ball.held) {
       // Con los pies (cesión o balón fuera del área): pase seguro o balón largo
-      if (p.state === 'free' && m.controlled !== p) this.distribute(true);
+      if (p.state === 'free' && !isUser) this.distribute(true);
+      return;
+    }
+    // En Fútbol Sala, si el usuario sale del área o mueve al arquero, el balón baja a los pies para jugar libremente
+    if (m.isFutsal && isUser && !this.inBox(p.x, p.z)) {
+      ball.held = false;
+      if (p.state === 'hold') p.setState('free');
       return;
     }
     if (p.state === 'free') p.setState('hold', 0, 0, Math.floor(rng.next() * 3));
@@ -613,13 +637,13 @@ export class GoalkeeperAI {
     if (this.holdT < 0.9) p.animVar = 0;
     else if (this.holdT < 2.2) p.animVar = (p.animVar === 2 ? 2 : 1);
     else p.animVar = 2;
-    // Avanza unos pasos hacia el borde del área pequeña
-    const tx = (-HL + 7) * dir, tz = clamp(p.z, -6, 6);
-    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-    if (d > 0.5) { it.mx = dx / d; it.mz = dz / d; it.speed = 0.6; } else { it.mx = 0; it.mz = 0; it.speed = 0; }
-    it.sprint = false;
-    it.face = dir > 0 ? 0 : Math.PI;
-    if (m.controlled === p) {
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+    if (isUser) {
+      // En Fútbol Sala el arquero no queda encerrado en el área ni forzado a soltar el balón
+      if (m.isFutsal) {
+        it.face = dir > 0 ? 0 : Math.PI;
+        return;
+      }
       // El usuario decide el saque; si no hace nada, el portero saca solo
       const u = clamp(p.x * dir, -HL + 1.5, -HL + BOX_D - 2.5);
       p.x = u * dir;
@@ -627,6 +651,12 @@ export class GoalkeeperAI {
       if (this.holdT > 4.5) this.distribute(false);
       return;
     }
+    // Avanza unos pasos hacia el borde del área pequeña
+    const tx = (-F.HL + (m.isFutsal ? 3.5 : 7)) * dir, tz = clamp(p.z, m.isFutsal ? -3 : -6, m.isFutsal ? 3 : 6);
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.5) { it.mx = dx / d; it.mz = dz / d; it.speed = 0.6; } else { it.mx = 0; it.mz = 0; it.speed = 0; }
+    it.sprint = false;
+    it.face = dir > 0 ? 0 : Math.PI;
     if (this.holdT > 1.3 + (p.ai.wait ?? (p.ai.wait = rng.next() * 1.2))) {
       p.ai.wait = undefined;
       this.distribute(false);

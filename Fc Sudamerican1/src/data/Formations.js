@@ -85,6 +85,42 @@ export const FORMATIONS = {
 
 export const FORMATION_NAMES = Object.keys(FORMATIONS);
 
+// Formaciones oficiales de Fútbol Sala / Baby Fútbol (5v5: portero + 4 jugadores de campo).
+export const FUTSAL_FORMATIONS = {
+  '1-2-1': [
+    { role: 'CB', d: 0.14, w: 0 },
+    { role: 'LM', d: 0.50, w: -0.68 },
+    { role: 'RM', d: 0.50, w: 0.68 },
+    { role: 'ST', d: 0.88, w: 0 },
+  ],
+  '2-2': [
+    { role: 'CB', d: 0.18, w: -0.44 },
+    { role: 'CB', d: 0.18, w: 0.44 },
+    { role: 'ST', d: 0.82, w: -0.46 },
+    { role: 'ST', d: 0.82, w: 0.46 },
+  ],
+  '3-1': [
+    { role: 'LB', d: 0.22, w: -0.72 },
+    { role: 'CB', d: 0.12, w: 0 },
+    { role: 'RB', d: 0.22, w: 0.72 },
+    { role: 'ST', d: 0.88, w: 0 },
+  ],
+  '1-3': [
+    { role: 'CB', d: 0.14, w: 0 },
+    { role: 'LW', d: 0.76, w: -0.72 },
+    { role: 'ST', d: 0.90, w: 0 },
+    { role: 'RW', d: 0.76, w: 0.72 },
+  ],
+  '4-0': [
+    { role: 'LW', d: 0.46, w: -0.76 },
+    { role: 'CM', d: 0.36, w: -0.26 },
+    { role: 'CM', d: 0.36, w: 0.26 },
+    { role: 'RW', d: 0.46, w: 0.76 },
+  ],
+};
+
+export const FUTSAL_FORMATION_NAMES = Object.keys(FUTSAL_FORMATIONS);
+
 // Qué posiciones naturales pueden ocupar cada rol, por orden de preferencia.
 export const COMPAT = {
   GK: ['GK'],
@@ -108,7 +144,8 @@ export const COMPAT = {
  * Devuelve una lista de 11 entradas { slot, player }; la primera es el portero.
  */
 export function pickLineup(squad, formationName, preferredIds = null) {
-  const slots = [{ role: 'GK', d: -0.5, w: 0 }, ...(FORMATIONS[formationName] || FORMATIONS['4-3-3'])];
+  const shape = FUTSAL_FORMATIONS[formationName] || FORMATIONS[formationName] || FORMATIONS['4-3-3'];
+  const slots = [{ role: 'GK', d: -0.5, w: 0 }, ...shape];
   // Con expulsados hay menos jugadores que huecos: se sacrifican los más adelantados.
   while (slots.length > squad.length) slots.pop();
   const taken = new Set();

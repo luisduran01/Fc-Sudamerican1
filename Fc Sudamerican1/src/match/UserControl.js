@@ -2,7 +2,7 @@
 // del futbolista seleccionado, tanto en juego abierto como en saques y penaltis.
 
 import { clamp } from '../core/MathUtils.js';
-import { PITCH, STATE } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH, STATE } from '../core/Config.js';
 import * as Act from './Actions.js';
 import { triggerNoTouchDribble, trySlideTackleCancel } from './FIFA16Gameplay.js';
 import {
@@ -84,7 +84,8 @@ export class UserControl {
     const dir = p.team.dir || 1;
     // Cámara detrás del lanzador: pantalla izquierda/derecha = mv.x * dir -> eje Z mundial
     if (Math.abs(mv.x) > 0.08) {
-      this.penAimZ = clamp(this.penAimZ + mv.x * dir * 7.6 * dt, -3.28, 3.28);
+      const maxZ = m.isFutsal ? FUTSAL_PITCH.GOAL_HW - 0.18 : 3.28;
+      this.penAimZ = clamp(this.penAimZ + mv.x * dir * (m.isFutsal ? 5.6 : 7.6) * dt, -maxZ, maxZ);
     }
     // W/↑ (mv.z < 0) eleva el tiro hacia la escuadra; S/↓ (mv.z > 0) lo ajusta raso
     if (Math.abs(mv.z) > 0.08) {
@@ -178,6 +179,10 @@ export class UserControl {
         }
       }
     } else if (!this.idle) {
+      if (m.isFutsal && p.isGK && ball.owner === p && ball.held) {
+        ball.held = false;
+        if (p.state === 'hold') p.setState('free');
+      }
       it.mx = mv.x; it.mz = mv.z;
       it.speed = 1;
       it.sprint = inp.down('sprint');

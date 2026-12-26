@@ -2,7 +2,7 @@
 // colocación de los jugadores en cada saque.
 
 import { clamp, angDiff } from '../core/MathUtils.js';
-import { PITCH, BALL, STATE } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH, BALL, STATE } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import { predictGoalCross } from './Physics.js';
 import * as Act from './Actions.js';
@@ -42,7 +42,7 @@ export class MatchRules {
   onKick(p, meta) {
     const m = this.m, ball = m.ball;
     const sp = m.setPiece;
-    let noOffside = meta.type === 'tackle' || !!meta.shot?.isPen;
+    let noOffside = m.isFutsal || meta.type === 'tackle' || !!meta.shot?.isPen;
     const spType = sp ? sp.type : null;
     if (sp) {
       if (sp.type === 'THROW_IN' || sp.type === 'CORNER' || sp.type === 'GOAL_KICK' || sp.type === 'PENALTY' || sp.type === 'KICKOFF') {
@@ -79,8 +79,9 @@ export class MatchRules {
     if (meta.type === 'shot' && meta.shot) {
       const team = p.team;
       team.stats.shots++;
-      const g = predictGoalCross(ball, HL * team.dir, 3);
-      const on = !!g && Math.abs(g.z) < GOAL_HW - 0.05 && g.y < GOAL_H - 0.05;
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+      const g = predictGoalCross(ball, F.HL * team.dir, 3);
+      const on = !!g && Math.abs(g.z) < F.GOAL_HW - 0.05 && g.y < F.GOAL_H - 0.05;
       meta.shot.onTarget = on;
       if (on) team.stats.onTarget++;
       const speedKmh = Math.round(Math.hypot(ball.vx, ball.vy, ball.vz) * 3.6);
@@ -116,7 +117,7 @@ export class MatchRules {
    */
   onTouch(p) {
     const m = this.m, ball = m.ball, off = ball.offside;
-    if (!off) return false;
+    if (m.isFutsal || !off) return false;
     if (off.team !== p.team) {
       ball.offside = null;
       ball.lastPassOffsideClose = false;
@@ -184,7 +185,7 @@ export class MatchRules {
   // -------------------------------------------------------------------------
   checkBall() {
     const m = this.m, b = m.ball;
-    if (m.targetMode) return;
+    if (m.targetMode || m.isFutsal) return;
     if (b.held) return;
     const R = BALL.R;
     if (b.entering) {
@@ -233,21 +234,24 @@ export class MatchRules {
     if (!offender || !victim || offender.sentOff || victim.sentOff) return;
     if (m.state !== STATE.PLAYING || m.arcadeMode === 'nofoul' || m.targetMode) return;
     const team = offender.team;
-    const x = clamp(victim.x, -HL + 0.5, HL - 0.5), z = clamp(victim.z, -HW + 0.5, HW - 0.5);
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+    const x = clamp(victim.x, -F.HL + 0.5, F.HL - 0.5), z = clamp(victim.z, -F.HW + 0.5, F.HW - 0.5);
     const dir = team.dir;
     let coverers = 0;
     for (const d of team.players) {
       if (d.isGK || d === offender) continue;
       if (d.x * dir < victim.x * dir - 1) coverers++;
     }
-    const lastMan = coverers === 0 && victim.x * dir < -HL + 30 && Math.abs(victim.z) < 18 && !info.noBall && !info.handball;
+    const lastMan = coverers === 0 && victim.x * dir < -F.HL + (m.isFutsal ? 14 : 30) && Math.abs(victim.z) < (m.isFutsal ? 10 : 18) && !info.noBall && !info.handball;
     const aiBias = m.ais?.[team.side]?.coachPlan?.tacticalFoulBias || 0;
-    const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > -14 && victim.x * dir < 26 && coverers <= 1 && victim.speed > (4.2 - aiBias * 1.1) && (info.behind || info.late || (aiBias > 0.2 && rng.chance(aiBias * 0.4)));
+    const tactical = !lastMan && !info.noBall && !info.handball && victim.x * dir > (m.isFutsal ? -8 : -14) && victim.x * dir < (m.isFutsal ? 12 : 26) && coverers <= 1 && victim.speed > (4.2 - aiBias * 1.1) && (info.behind || info.late || (aiBias > 0.2 && rng.chance(aiBias * 0.4)));
     if (tactical && !m.training) ensureRealismState(m).tacticalFouls++;
     const sevBoost = info.cardSeverity ? Math.max(0, info.cardSeverity - 1) * 0.14 : 0;
     const danger = Math.max(0, (info.relativeSpeed || 0) - 3) * 0.025 + sevBoost;
     const u = x * dir;
-    const penalty = u <= -HL + BOX_D && Math.abs(z) <= BOX_HW;
+    const penalty = m.isFutsal
+      ? Math.hypot(u + FUTSAL_PITCH.HL, z) <= FUTSAL_PITCH.BOX_R
+      : (u <= -HL + BOX_D && Math.abs(z) <= BOX_HW);
     const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
     const timeNorm = clamp(((m.half - 1) * 0.5) + (m.time / Math.max(1, hl)) * 0.5, 0, 1);
     const sevRaw = clamp((info.cardSeverity || (info.slide ? 2 : 1)) + (info.behind ? 0.65 : 0) + (info.late ? 0.35 : 0), 0.3, 3.6);
@@ -445,17 +449,22 @@ export class MatchRules {
       ai.computeShape();
       for (const p of T.players) {
         if (p.isGK) {
-          p.place((-HL + 2.5) * dir, clamp(bz * 0.05, -2, 2), dir > 0 ? 0 : Math.PI);
+          const gkX = m.isFutsal ? (-FUTSAL_PITCH.HL + 1.1) * dir : (-HL + 2.5) * dir;
+          p.place(gkX, clamp(bz * 0.05, -1.6, 1.6), dir > 0 ? 0 : Math.PI);
           continue;
         }
         ai.anchor(p);
         let u = p.ai.au, v = p.ai.av;
-        if (T === team) u = Math.min(u, ai.offsideU - 0.8);
+        if (m.isFutsal) {
+          u = clamp(u * (FUTSAL_PITCH.HL / HL), -FUTSAL_PITCH.HL + 3, FUTSAL_PITCH.HL - 3);
+          v = clamp(v * (FUTSAL_PITCH.HW / HW), -FUTSAL_PITCH.HW + 2, FUTSAL_PITCH.HW - 2);
+        }
+        if (T === team) u = Math.min(u, m.isFutsal ? FUTSAL_PITCH.HL - 2.5 : ai.offsideU - 0.8);
         if (opts.ownHalf) u = Math.min(u, -1);
         let x = u * dir, z = v * dir;
         const dx = x - bx, dz = z - bz;
         const d = Math.hypot(dx, dz);
-        const min = T === team ? 3 : minDist;
+        const min = T === team ? (m.isFutsal ? 2.2 : 3) : minDist;
         if (d < min) {
           const k = min / (d || 1);
           x = bx + (d ? dx : -dir) * k;
@@ -466,8 +475,10 @@ export class MatchRules {
           const s = Math.sign(bx);
           if (s * x > HL - BOX_D - 1.5 && Math.abs(z) < BOX_HW + 1.5) x = s * (HL - BOX_D - 2 - m.rng.next() * 3);
         }
-        x = clamp(x, -HL + 1, HL - 1);
-        z = clamp(z, -HW + 1, HW - 1);
+        const limX = m.isFutsal ? FUTSAL_PITCH.HL - 0.8 : HL - 1;
+        const limZ = m.isFutsal ? FUTSAL_PITCH.HW - 0.8 : HW - 1;
+        x = clamp(x, -limX, limX);
+        z = clamp(z, -limZ, limZ);
         p.place(x, z, Math.atan2(bz - z, bx - x));
         p.ai.runMode = 'rest';
         p.ai.runTo = null;
@@ -518,9 +529,21 @@ export class MatchRules {
       const fw = team.players.filter((p) => !p.isGK).sort((a, b) => b.slot.d - a.slot.d);
       taker = fw[0];
       taker.place(-0.5 * dir, 0.15, dir > 0 ? Math.PI : 0);
-      if (fw[1]) fw[1].place(-3.5 * dir, 5, dir > 0 ? 0 : Math.PI);
+      if (fw[1]) fw[1].place((m.isFutsal ? -2.4 : -3.5) * dir, m.isFutsal ? 3.2 : 5, dir > 0 ? 0 : Math.PI);
+      if (m.isFutsal) {
+        // Rombo de fútbol sala 1-2-1 ordenado en cancha compacta
+        const out = team.players.filter((p) => !p.isGK && p !== fw[0] && p !== fw[1]);
+        if (out[0]) out[0].place(-11.5 * dir, 0, dir > 0 ? 0 : Math.PI);
+        if (out[1]) out[1].place(-5.5 * dir, -5.2, dir > 0 ? 0 : Math.PI);
+        const oppOut = team.opponent.players.filter((p) => !p.isGK);
+        const oppSlots = [[12.5, 0], [6.5, -5.2], [6.5, 5.2], [4.4, 0]];
+        oppOut.forEach((p, idx) => {
+          const sl = oppSlots[idx] || [8, (idx - 1) * 4];
+          p.place(sl[0] * dir, sl[1], dir > 0 ? Math.PI : 0);
+        });
+      }
       face = taker.facing;
-      sp.delay = 0.45;
+      sp.delay = m.isFutsal ? 0.35 : 0.45;
     } else if (type === 'THROW_IN') {
       minDist = 2.5;
       this.placeGeneric(team, bx, bz, minDist, { attack: 0.7, defend: 0.2 });
@@ -555,15 +578,21 @@ export class MatchRules {
       m.refSpot = { x: s * (HL - 14), z: k * (HW - 11), lookX: bx, lookZ: bz };
       sp.delay = 0.85 + rng.next() * 0.28;
     } else if (type === 'PENALTY') {
-      bx = (HL - PEN_SPOT) * dir; bz = 0;
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+      bx = (m.isFutsal ? F.HL - F.PEN2_SPOT : HL - PEN_SPOT) * dir; bz = 0;
       this.placePenalty(team, bx, sp);
       taker = sp.taker;
       const sideSign = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
-      const sx = bx - dir * 3.85;
-      const sz = sideSign * 1.18;
+      const runBack = m.isFutsal ? 2.8 : 3.85;
+      const sx = bx - dir * runBack;
+      const sz = sideSign * (m.isFutsal ? 0.95 : 1.18);
       face = Math.atan2(-sz, bx - sx);
       taker.place(sx, sz, face);
-      m.refSpot = { x: bx - dir * 5.2, z: -sideSign * 7.8, lookX: bx, lookZ: 0 };
+      m.refSpot = {
+        x: clamp(bx - dir * (m.isFutsal ? 4.2 : 5.2), -F.HL + 2, F.HL - 2),
+        z: clamp(-sideSign * (m.isFutsal ? 5.6 : 7.8), -F.HW + 1.5, F.HW - 1.5),
+        lookX: bx, lookZ: 0,
+      };
       m.sprayInfo = { x: bx, z: 0, alpha: 1, fade: false };
       sp.delay = 1.05 + rng.next() * 0.3;
       sp.direct = true;
@@ -808,16 +837,30 @@ export class MatchRules {
     const desig = team.tactics.penTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.penTakerId);
     const taker = desig || team.best((p) => p.a.tiro);
     sp.taker = taker;
-    opp.gk.place(HL * dir - dir * 0.15, 0, dir > 0 ? Math.PI : 0);
-    team.gk.place((-HL + 6) * dir, 0, dir > 0 ? 0 : Math.PI);
-    const others = [];
-    for (const T of m.teams) for (const p of T.players) if (!p.isGK && p !== taker) others.push(p);
-    const n = others.length;
-    others.forEach((p, i) => {
-      const v = (i - (n - 1) / 2) * 2.1;
-      const u = HL - BOX_D - (Math.abs(v) < 9 ? 4.2 : 1) - (i % 2) * 1.2;
-      p.place(u * dir, v, Math.atan2(-v, bx - u * dir));
-    });
+    if (m.isFutsal) {
+      const F = FUTSAL_PITCH;
+      opp.gk.place(F.HL * dir - dir * 0.25, 0, dir > 0 ? Math.PI : 0);
+      team.gk.place((-F.HL + 2.5) * dir, 0, dir > 0 ? 0 : Math.PI);
+      const others = [];
+      for (const T of m.teams) for (const p of T.players) if (!p.isGK && p !== taker) others.push(p);
+      const n = others.length;
+      others.forEach((p, i) => {
+        const v = (i - (n - 1) / 2) * 2.15;
+        const u = clamp(F.HL - F.PEN2_SPOT - 4.2 - (i % 2) * 1.5, -F.HL + 4, F.HL - F.PEN2_SPOT - 3.2);
+        p.place(u * dir, clamp(v, -F.HW + 2, F.HW - 2), Math.atan2(-v, bx - u * dir));
+      });
+    } else {
+      opp.gk.place(HL * dir - dir * 0.15, 0, dir > 0 ? Math.PI : 0);
+      team.gk.place((-HL + 6) * dir, 0, dir > 0 ? 0 : Math.PI);
+      const others = [];
+      for (const T of m.teams) for (const p of T.players) if (!p.isGK && p !== taker) others.push(p);
+      const n = others.length;
+      others.forEach((p, i) => {
+        const v = (i - (n - 1) / 2) * 2.1;
+        const u = HL - BOX_D - (Math.abs(v) < 9 ? 4.2 : 1) - (i % 2) * 1.2;
+        p.place(u * dir, v, Math.atan2(-v, bx - u * dir));
+      });
+    }
     m.ais[team.side].attackness = 0.9;
     m.ais[opp.side].attackness = 0.1;
   }

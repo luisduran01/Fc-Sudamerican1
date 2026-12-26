@@ -387,6 +387,36 @@ export function unitBoot() {
   return b.data();
 }
 
+/** Zapato de baby fútbol / futsal: silueta baja indoor, puntera reforzada de gamuza y suela plana de goma caramelo sin tacos. */
+export function unitFutsalBoot() {
+  const b = new MeshBuilder();
+  // Capellada indoor perfilada (teñida con look.boots)
+  b.color(1, 1, 1, 1);
+  b.sphere(0, 0.14, -0.34, 0.88, 0.82, 0.56, 12, 6); // talón acolchado
+  b.sphere(0, 0.04, 0.12, 0.92, 0.64, 0.74, 12, 6);  // empeine ancho de toque
+  b.sphere(0, -0.06, 0.58, 0.82, 0.44, 0.52, 12, 6); // puntera redondeada tipo futsal
+  // Puntera de gamuza reforzada y collarín bajo (contraste a=0)
+  b.color(0.92, 0.90, 0.86, 0);
+  b.box(0, -0.12, 0.76, 1.32, 0.30, 0.52);
+  b.cylinder(0, 0.28, -0.24, 0.66, 0.16, 10, 0.62, false);
+  // Lengüeta y bandas laterales clásicas de zapatilla de baby fútbol
+  b.color(0.98, 0.98, 0.99, 0);
+  b.box(0, 0.30, 0.18, 0.40, 0.10, 0.48);
+  b.box(0.88, 0.04, -0.02, 0.08, 0.16, 0.62);
+  b.box(-0.88, 0.04, -0.02, 0.08, 0.16, 0.62);
+  // Entresuela blanca fina
+  b.color(0.96, 0.96, 0.97, 0);
+  b.box(0, -0.30, 0.12, 1.56, 0.14, 1.94);
+  // Suela plana gruesa de goma caramelo (gum sole característica del baby fútbol, sin tacos)
+  b.color(0.79, 0.52, 0.20, 0);
+  b.box(0, -0.50, 0.14, 1.62, 0.28, 2.02);
+  b.box(0, -0.44, 1.08, 1.46, 0.20, 0.24);
+  // Piso de goma ligeramente más oscuro para agarre en parquet
+  b.color(0.64, 0.39, 0.13, 0);
+  b.box(0, -0.66, 0.14, 1.60, 0.07, 1.98);
+  return b.data();
+}
+
 /** Cabeza humana anatómica con mandíbula definida, pómulos, orejas, nariz, cejas, ojos y labios. */
 export function unitHead() {
   const b = new MeshBuilder();
