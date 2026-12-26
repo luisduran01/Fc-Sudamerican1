@@ -117,7 +117,7 @@ inline void sync_spin_3d(BallState& s) noexcept {
   if (hs > 0.25 && std::abs(s.lift) > 1e-4) {
     const double ux = s.vx / hs;
     const double uz = s.vz / hs;
-    const double wMag = s.lift * 18.0;
+    const double wMag = -s.lift * 18.0;
     s.wx = -uz * wMag;
     s.wz = ux * wMag;
   }
@@ -204,7 +204,7 @@ inline double step_ball(BallState& s, double dt, int surface,
 
     // 3D Magnus + vertical lift + low-spin knuckleball flutter on power strikes
     const double magnusScale = BallConstants::MAGNUS * rho * (1.0 + std::min(0.28, rsp * 0.008));
-    const double magVert3D = (s.wz * rvx - s.wx * rvz) * BallConstants::MAGNUS_3D * 0.35;
+    const double magVert3D = clamp_val(-(s.wz * rvx - s.wx * rvz) * BallConstants::MAGNUS_3D * 0.25, -8.0, 8.0);
     double knuckX = 0.0, knuckY = 0.0, knuckZ = 0.0;
     const double totalSpin = std::abs(s.spinY * BallConstants::SPIN_RAD) + std::abs(s.wx) + std::abs(s.wz);
     if (rsp > 22.0 && totalSpin < 4.5 && rhs > 2.0) {

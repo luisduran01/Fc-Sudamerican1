@@ -158,18 +158,24 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   const sp = b.stylePhysics;
   const pMul = sp ? (sp.powerMul || 1) : 1;
   const sMul = sp ? (sp.spinMul || 1) : 1;
-  const isLowPass = meta.type === 'pass' || meta.type === 'through' || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || (meta.type === 'header' && !meta.shot);
+  const isGroundPass = meta.type === 'pass' || meta.type === 'through';
+  const isLowPass = isGroundPass || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || (meta.type === 'header' && !meta.shot);
   const isShot = meta.type === 'shot' || !!meta.shot;
   b.vx = vx * pMul; b.vy = vy * pMul; b.vz = vz * pMul;
   if (isLowPass) {
     b.vy = 0;
+    if (isGroundPass && b.y < 0.65) b.y = BALL.R;
   } else if (isShot) {
     b.vy = Math.min(b.vy, 0.65);
   }
   const footCurve = applyPreferredFootCurve(p, spinY || 0, meta);
   b.spinY = footCurve * sMul;
   b.lift = isLowPass ? 0 : isShot ? Math.min(lift || 0, 0) : (lift || 0);
-  if (meta && meta.wx !== undefined) {
+  if (isGroundPass) {
+    b.wx = 0;
+    b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
+    b.wz = 0;
+  } else if (meta && meta.wx !== undefined) {
     b.wx = meta.wx * sMul;
     b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
     b.wz = meta.wz * sMul;

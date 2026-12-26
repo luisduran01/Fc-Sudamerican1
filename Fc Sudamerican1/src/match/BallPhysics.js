@@ -203,7 +203,8 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
     const tz = ball.vx / sp;
     ball.vx += tx * jitter;
     ball.vz += tz * jitter;
-    if (ball.vy <= 0.12 && Math.abs(jitter) > 0.007) ball.vy += 0.2 * wear;
+    const isGroundPass = ball.kickType === 'pass' || ball.kickType === 'through' || ball.kickType === 'lob' || ball.kickType === 'cross';
+    if (!isGroundPass && ball.vy <= 0.12 && Math.abs(jitter) > 0.007) ball.vy += 0.2 * wear;
     return true;
   }
   return wet || heavy;

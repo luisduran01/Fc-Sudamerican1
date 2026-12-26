@@ -1788,7 +1788,7 @@ export class Match {
         p.update(dt, this);
       }
       b.update(dt, this);
-      this.updateSetPiece(dt);
+      if (this.setPiece) this.updateSetPiece(dt);
       return;
     }
     this.gks[1].update(dt);
@@ -1797,7 +1797,7 @@ export class Match {
       p.update(dt, this);
     }
     b.update(dt, this);
-    if (fk.phase === 'aim' || this.state === STATE.PLAYING) {
+    if (fk.phase === 'aim') {
       fk.phase = 'flight';
       fk.phaseT = 0;
     }
@@ -2662,6 +2662,7 @@ export class Match {
 
   updateSetPiece(dt) {
     const sp = this.setPiece, b = this.ball;
+    if (!sp) return;
     sp.t += dt;
     // Carrera curva realista del lanzador de penalti antes de golpear
     if (sp.type === 'PENALTY' && sp.penRunup) {

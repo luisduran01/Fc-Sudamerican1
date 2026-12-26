@@ -95,7 +95,7 @@ function jsSyncSpin3DBuf(s) {
   s[13] = (s[6] || 0) * SPIN_RAD;
   if (hs > 0.25 && Math.abs(s[7] || 0) > 1e-4) {
     const ux = s[3] / hs, uz = s[5] / hs;
-    const wMag = (s[7] || 0) * 18.0;
+    const wMag = -(s[7] || 0) * 18.0;
     s[12] = -uz * wMag;
     s[14] = ux * wMag;
   } else {
@@ -177,7 +177,7 @@ function jsStepBallArr(s, dt, sc, windX = 0, windZ = 0, airDensity = 1, localRes
     const drag = BALL.DRAG * rho * reynolds * rsp;
     const rhs = Math.hypot(rvx, rvz);
     const magnusScale = BALL.MAGNUS * rho * (1 + Math.min(0.28, rsp * 0.008));
-    const magVert3D = (wz * rvx - wx * rvz) * BALL.MAGNUS_3D * 0.35;
+    const magVert3D = clamp(-(wz * rvx - wx * rvz) * BALL.MAGNUS_3D * 0.25, -8.0, 8.0);
     let knuckX = 0, knuckY = 0, knuckZ = 0;
     const totalSpin = Math.abs(spinY * SPIN_RAD) + Math.abs(wx) + Math.abs(wz);
     if (rsp > 22 && totalSpin < 4.5 && rhs > 2) {

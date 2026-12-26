@@ -43,7 +43,7 @@ export function syncSpin3D(s) {
   s.wy = (s.spinY || 0) * SPIN_RAD;
   if (hs > 0.25 && Math.abs(s.lift || 0) > 1e-4) {
     const ux = s.vx / hs, uz = s.vz / hs;
-    const wMag = (s.lift || 0) * 18.0;
+    const wMag = -(s.lift || 0) * 18.0;
     s.wx = -uz * wMag;
     s.wz = ux * wMag;
   } else {
