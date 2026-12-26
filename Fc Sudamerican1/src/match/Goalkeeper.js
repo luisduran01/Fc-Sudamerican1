@@ -398,10 +398,16 @@ export class GoalkeeperAI {
     }
     const tc = clamp(ct, 0.12, 0.68);
     const dur = tc + 0.28;
-    const maxV = (4.6 + (p.a.porteria || 70) * 0.028) * prof.gkReach;
-    const need = Math.max(0, Math.abs(lat) - 0.82) / tc;
+    const gStat = p.a.porteria || 70;
+    const gNorm = clamp(gStat / 100, 0.45, 0.99);
+    const shotDist = Math.hypot(ball.x - p.x, ball.z - p.z);
+    const shotAng = Math.atan2(ball.z - p.z, dir * Math.max(1.5, Math.abs(ball.x - p.x)));
+    const armReach = (1.92 + gNorm * 0.28) * prof.gkReach;
+    const maxV = (4.5 + gStat * 0.032) * prof.gkReach * (shotDist > 16 ? 1.04 : 0.98);
+    const need = Math.max(0, Math.abs(lat) - 0.76) / tc;
     const v = Math.min(need, maxV);
-    const cutVx = dir * clamp(1.75 - Math.abs(lat) * 0.32, 0.35, 1.85);
+    const armAngle = Math.atan2(clamp(cy - 1.1, -0.8, 1.35), Math.max(0.35, Math.abs(lat)));
+    const cutVx = dir * clamp(1.75 - Math.abs(lat) * 0.30 + Math.cos(shotAng) * 0.25, 0.35, 1.95);
     const diveAux = (Math.abs(lat) < 0.95 && cy < 0.78) ? 0 : (cy > 1.30 ? side * 2 : side);
     let animVar = 0;
     let kind = 'dive';
@@ -415,9 +421,20 @@ export class GoalkeeperAI {
       animVar = 5; // Embolsado aéreo protegido
       kind = 'cradle';
     }
-    p.dive = { vx: cutVx, vz: side * v, h: clamp(cy - 0.42, 0.04, 1.95), side, y: cy, pc: tc / dur };
+    p.dive = {
+      vx: cutVx,
+      vz: side * v,
+      h: clamp(cy - 0.42, 0.04, 1.95),
+      side,
+      y: cy,
+      pc: tc / dur,
+      armReach,
+      armAngle,
+      shotDist,
+      shotAng,
+    };
     p.setState('dive', dur, diveAux, animVar);
-    this.m.emit('dive', { gk: p, kind, side });
+    this.m.emit('dive', { gk: p, kind, side, armReach, armAngle });
   }
 
   /** Comprueba si el balón impacta en el portero y resuelve la parada. */

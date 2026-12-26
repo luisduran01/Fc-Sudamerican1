@@ -173,13 +173,15 @@ function jsStepBallArr(s, dt, sc, windX = 0, windZ = 0, airDensity = 1, localRes
     const vx = s[3], vy = s[4], vz = s[5], spinY = s[6], lift = s[7];
     const rvx = vx - windX, rvy = vy, rvz = vz - windZ;
     const rsp = Math.hypot(rvx, rvy, rvz);
+    const totalSpin = Math.abs(spinY * SPIN_RAD) + Math.abs(wx) + Math.abs(wz);
     const reynolds = rsp > 18 ? (0.89 + 0.11 * Math.exp(-(rsp - 18) * 0.14)) : (1 + Math.min(0.10, rsp * 0.002));
-    const drag = BALL.DRAG * rho * reynolds * rsp;
+    const spinParam = clamp((totalSpin * R) / Math.max(1.2, rsp), 0, 1.25);
+    const highAltSpinDrag = s[1] > 2.2 ? (1 + spinParam * 0.42) : (1 + spinParam * 0.22);
+    const drag = BALL.DRAG * rho * reynolds * highAltSpinDrag * rsp;
     const rhs = Math.hypot(rvx, rvz);
     const magnusScale = BALL.MAGNUS * rho * (1 + Math.min(0.28, rsp * 0.008));
-    const magVert3D = clamp(-(wz * rvx - wx * rvz) * BALL.MAGNUS_3D * 0.25, -8.0, 8.0);
+    const magVert3D = clamp(-(wz * rvx - wx * rvz) * BALL.MAGNUS_3D * (s[1] > 2.5 ? 0.34 : 0.26), -9.0, 9.0);
     let knuckX = 0, knuckY = 0, knuckZ = 0;
-    const totalSpin = Math.abs(spinY * SPIN_RAD) + Math.abs(wx) + Math.abs(wz);
     if (rsp > 22 && totalSpin < 4.5 && rhs > 2) {
       const ph = s[0] * 0.85 + s[2] * 0.65 + s[1] * 1.4;
       const amp = clamp((rsp - 22) / 10, 0, 1) * (1 - totalSpin / 4.5) * 1.85;
@@ -199,7 +201,8 @@ function jsStepBallArr(s, dt, sc, windX = 0, windZ = 0, airDensity = 1, localRes
     s[1] += s[4] * dt;
     s[2] += s[5] * dt;
 
-    const d = Math.exp(-BALL.SPIN_DECAY * dt);
+    const distSpinDecay = BALL.SPIN_DECAY * (1 + Math.min(0.65, rsp * 0.022));
+    const d = Math.exp(-distSpinDecay * dt);
     s[6] *= d;
     s[7] *= d;
     wx *= d;
@@ -349,12 +352,19 @@ function jsCollideGoalArr(b, px, py, pz) {
         const vn = b[3] * nx + b[4] * ny;
         if (vn < 0) {
           const vt = b[3] * (-ny) + b[4] * nx;
-          b[3] -= invE * vn * nx + POST_FRIC * vt * (-ny);
-          b[4] -= invE * vn * ny + POST_FRIC * vt * nx;
+          const underside = ny < -0.22;
+          const barInvE = underside ? 1.72 : 1.80;
+          const barFric = underside ? 0.11 : 0.08;
+          b[3] -= barInvE * vn * nx + barFric * vt * (-ny);
+          b[4] -= barInvE * vn * ny + barFric * vt * nx;
+          if (underside) {
+            b[4] = Math.min(b[4], -Math.max(2.2, Math.abs(vn) * 0.58));
+            b[3] += s * Math.max(0, s * b[3] * 0.08);
+          }
           b[5] *= 0.96;
           b[6] *= 0.40;
           if (b.length >= 15) b[13] = b[6] * SPIN_RAD;
-          b[7] = clamp(b[7] * 0.24 - vt * 0.032, -0.38, 0.38);
+          b[7] = clamp(b[7] * 0.24 - vt * (underside ? 0.042 : 0.028), -0.44, 0.44);
           b[9] = -vn;
           ev = 2;
         }
@@ -979,12 +989,19 @@ function jsSolveGkPositionPro(bx, bz, gx, dir, tacLine, weHavePoss, nearestDefDi
 
 function jsSolveGkSavePro(gkPosZ, gkRating, gkReachMul, baseReact, ballX, ballY, ballZ, ballVx, ballVy, ballVz, dir, hitZ, hitY, out) {
   const bSpeed = Math.hypot(ballVx, ballVy, ballVz);
-  const dist = Math.hypot(ballX - (-HL * dir), ballZ - gkPosZ);
+  const gx = -HL * dir;
+  const dx = ballX - gx;
+  const dist = Math.hypot(dx, ballZ - gkPosZ);
+  const shotAng = Math.atan2(Math.abs(ballZ - hitZ), Math.max(1.0, Math.abs(dx)));
   const gNorm = clamp(gkRating / 100, 0.45, 0.99);
-  const reactionSec = Math.max(0.06, baseReact + (1 - gNorm) * 0.28 + (dist < 11 ? -0.04 : 0));
+  const reactDiff = Math.pow(1 - gNorm, 1.35) * 0.38;
+  const angDelay = Math.min(0.06, shotAng * 0.055);
+  const distAdj = dist < 10.5 ? -0.045 : Math.min(0.05, (dist - 18.0) * 0.0025);
+  const reactionSec = clamp(baseReact + reactDiff + angDelay + distAdj, 0.055, 0.48);
   const lat = Math.abs(hitZ - gkPosZ);
+  const armReach = 1.95 * gkReachMul * (0.9 + gNorm * 0.14);
   const fastShot = bSpeed > 21.5;
-  const cornerStretch = lat > 1.35 || hitY > 1.75;
+  const cornerStretch = lat > armReach * 0.68 || hitY > 1.72;
   const shouldCatch = !fastShot && !cornerStretch && (gNorm * gkReachMul > 0.56);
   const side = Math.abs(hitZ) > 0.35 ? (hitZ >= 0 ? 1 : -1) : (ballVz >= 0 ? 1 : -1);
   const parryAng = Math.atan2(side * 0.85, dir * 0.52);
@@ -1647,14 +1664,21 @@ function jsEvalManMarkingShadow(defX, defZ, carrierX, carrierZ, markX, markZ, go
   out[0] = tx; out[1] = tz; out[2] = clamp(1 - Math.hypot(tx - defX, tz - defZ) / 6, 0, 1);
 }
 
-function jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, out) {
+function jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, out, impactRelY = 0, jumpBoost = 1) {
   const hNorm = clamp(headStat / 100, 0.4, 0.99), sNorm = clamp(strStat / 100, 0.4, 0.99);
   const timing = clamp(jumpTiming, 0.50, 1.08), pwr = clamp(power, 0.15, 1), pp = clamp(contestPress * 0.18, 0, 0.26);
-  const incMom = Math.hypot(ballVx, ballVz) * 0.24;
-  const exitSp = clamp((11.5 + pwr * 8.5 + incMom) * (0.82 + hNorm * 0.22 + sNorm * 0.10) * timing * (1 - pp), 8.5, 26.5);
-  const vy = clamp(-1.4 + (1 - pwr) * 3.8 + pp * 4.5 - Math.max(0, ballVy) * 0.15, -3.6, 5.2);
-  out[0] = Math.cos(aimAng) * exitSp; out[1] = vy; out[2] = Math.sin(aimAng) * exitSp;
-  out[3] = clamp(0.32 + hNorm * 0.25 * (vy < 0 ? 1 : 0.4), 0.1, 0.65);
+  const ca = Math.cos(aimAng), sa = Math.sin(aimAng);
+  const inSp = Math.hypot(ballVx, ballVz);
+  const whipDot = inSp > 1 ? clamp((-ballVx * ca - ballVz * sa) / inSp, -1, 1) : 0.3;
+  const neckSnap = 0.86 + Math.max(0, whipDot) * 0.26;
+  const sweetHit = clamp(1 - Math.abs(impactRelY) * 0.58, 0.68, 1.06);
+  const jMul = clamp(jumpBoost, 0.85, 1.24);
+  const incMom = inSp * (0.20 + Math.max(0, whipDot) * 0.14);
+  const exitSp = clamp((10.8 + pwr * 8.2 + incMom) * (0.82 + hNorm * 0.22 + sNorm * 0.10) * timing * neckSnap * sweetHit * jMul * (1 - pp), 7.8, 25.5);
+  const heightBias = clamp(-impactRelY * 3.4, -1.8, 2.2);
+  const vy = clamp(-1.7 + (1 - pwr) * 3.6 + heightBias + pp * 4.0 - Math.max(0, ballVy) * 0.16, -4.4, 5.4);
+  out[0] = ca * exitSp; out[1] = vy; out[2] = sa * exitSp;
+  out[3] = clamp(0.28 + hNorm * 0.26 * (vy < 0 ? 1 : 0.45) + (1 - Math.abs(whipDot)) * 0.18, 0.1, 0.72);
 }
 
 function jsSolveVolleyHalfvolleyPro(ballY, ballVy, volStat, balStat, techStat, relAngle, power, out) {
@@ -2930,9 +2954,9 @@ export function evalManMarkingShadowArr(defX, defZ, carrierX, carrierZ, markX, m
   else jsEvalManMarkingShadow(defX, defZ, carrierX, carrierZ, markX, markZ, goalX, defStat, tacTightness, outBuf);
 }
 
-export function solveHeaderRedirectProArr(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf) {
-  if (native) native.solveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf);
-  else jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf);
+export function solveHeaderRedirectProArr(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf, impactRelY = 0, jumpBoost = 1) {
+  if (native) native.solveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf, impactRelY, jumpBoost);
+  else jsSolveHeaderRedirectPro(headStat, jumpTiming, ballVx, ballVy, ballVz, aimAng, power, contestPress, strStat, outBuf, impactRelY, jumpBoost);
 }
 
 export function solveVolleyHalfvolleyProArr(ballY, ballVy, volStat, balStat, techStat, relAngle, power, outBuf) {

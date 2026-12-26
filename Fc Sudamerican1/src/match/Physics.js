@@ -108,9 +108,10 @@ export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = n
   _ballBuf[6] = s.spinY || 0; _ballBuf[7] = s.lift || 0;
   _ballBuf[12] = s.wx || 0; _ballBuf[13] = s.wy || 0; _ballBuf[14] = s.wz || 0;
 
-  const localRest = turf.rest ? (turf.rest / (sc === 1 ? 0.92 : sc === 2 ? 0.78 : 1)) : 1;
-  const localDrag = turf.bounceFric ? (turf.bounceFric / (sc === 1 ? 1.12 : sc === 2 ? 0.84 : 1)) : 1;
-  const localRoll = turf.rollA ? (turf.rollA / (sc === 1 ? 0.78 : sc === 2 ? 1.48 : 1)) : 1;
+  const wet = Math.max(0, Math.min(1, s.wetness || 0));
+  const localRest = (turf.rest ? (turf.rest / (sc === 1 ? 0.92 : sc === 2 ? 0.78 : 1)) : 1) * (1 - wet * 0.20);
+  const localDrag = (turf.bounceFric ? (turf.bounceFric / (sc === 1 ? 1.12 : sc === 2 ? 0.84 : 1)) : 1) * (1 - wet * 0.06);
+  const localRoll = (turf.rollA ? (turf.rollA / (sc === 1 ? 0.78 : sc === 2 ? 1.48 : 1)) : 1) * (1 + wet * 0.08);
 
   const bounce = stepBallArr(_ballBuf, dt, sc, _aeroOut[3], _aeroOut[4], _aeroOut[0], localRest, localDrag, localRoll);
 

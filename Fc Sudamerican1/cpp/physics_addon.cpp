@@ -862,15 +862,19 @@ napi_value js_eval_man_marking_shadow(napi_env env, napi_callback_info info) {
 }
 
 napi_value js_solve_header_redirect_pro(napi_env env, napi_callback_info info) {
-  size_t argc = 10;
-  napi_value args[10];
+  size_t argc = 12;
+  napi_value args[12];
   napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  if (argc < 10) { napi_throw_type_error(env, nullptr, "Expected at least 10 arguments"); return nullptr; }
   double* out = get_f64_ptr(env, args[9], 4);
   if (!out) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  const double impactRelY = (argc >= 11) ? get_double(env, args[10]) : 0.0;
+  const double jumpBoost = (argc >= 12) ? get_double(env, args[11]) : 1.0;
   fc_physics::solve_header_redirect_pro(
     get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
     get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
-    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]), out,
+    impactRelY, jumpBoost
   );
   return make_undef(env);
 }

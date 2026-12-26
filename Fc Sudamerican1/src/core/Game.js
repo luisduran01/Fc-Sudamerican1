@@ -1218,6 +1218,13 @@ export class Game {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
+      if (this.view.triggerNetImpact) {
+        const gDir = Math.sign(m.ball.x || 1) || 1;
+        this.view.triggerNetImpact(
+          m.ball.x, Math.max(0.45, m.ball.y), m.ball.z,
+          m.ball.vx || gDir * 18, m.ball.vy || 2, m.ball.vz || 0,
+        );
+      }
       if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(1.2, m.ball.y), m.ball.z, 6.2);
       if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 3.2);
       this.view.launchFireworks(m.ball.x, m.ball.z, [d.team.kit.shirt, d.team.kit.accent || '#fbbf24', '#38bdf8']);

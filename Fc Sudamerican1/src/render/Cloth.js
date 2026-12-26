@@ -301,7 +301,15 @@ export class GoalNetXPBD {
       vel[o + 1] += vy * 0.52 * ww;
       vel[o + 2] += vz * 0.68 * ww;
     }
-    this.wake = Math.max(this.wake, clamp(0.8 + sp * 0.06, 0.9, 2.4));
+    this.wave = {
+      lx,
+      ly,
+      lz,
+      t: 0,
+      amp: clamp(sp / 14, 0.45, 2.1),
+      dir: Math.sign(vx || this.sign) || this.sign,
+    };
+    this.wake = Math.max(this.wake, clamp(1.1 + sp * 0.08, 1.2, 2.8));
   }
 
   /** Vibración al golpear poste o larguero. */
@@ -331,6 +339,12 @@ export class GoalNetXPBD {
     const stepDt = Math.min(dt, 0.033);
     const rPush = BALL.R + 0.06;
 
+    // Onda radial amortiguada (bamboleo visual de la red tras el impacto del gol)
+    const wv = this.wave;
+    if (wv) {
+      wv.t += stepDt;
+      if (wv.t > 1.85) this.wave = null;
+    }
     // Suave fuerza elástica hacia forma de reposo (simula peso del cordaje y postes tensores)
     for (let i = 0; i < nVerts; i++) {
       const im = invMass[i];
@@ -339,6 +353,13 @@ export class GoalNetXPBD {
       vel[o] += (rest[o] - pos[o]) * 8.5 * stepDt;
       vel[o + 1] += (rest[o + 1] - pos[o + 1]) * 7.2 * stepDt;
       vel[o + 2] += (rest[o + 2] - pos[o + 2]) * 8.5 * stepDt;
+      if (wv) {
+        const d = Math.hypot(rest[o] - wv.lx, rest[o + 1] - wv.ly, rest[o + 2] - wv.lz);
+        const env = Math.exp(-wv.t * 2.3 - d * 0.35);
+        const osc = Math.sin(d * 3.1 - wv.t * 14.5) * wv.amp * env * 9.5 * stepDt * im;
+        vel[o] += wv.dir * osc;
+        vel[o + 1] += osc * 0.25;
+      }
     }
 
     stepXPBD(this.sim, stepDt, 2, 2, windX * 0.35, 0, windZ * 0.35, -3.2, 4.4, 18, (p, im, n) => {

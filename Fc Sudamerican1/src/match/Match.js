@@ -2725,6 +2725,19 @@ export class Match {
       b.vx = 0; b.vy = 0; b.vz = 0;
       if (sp.type !== 'THROW_IN') { b.x = sp.bx; b.z = sp.bz; b.y = 0.11; b.held = false; } else b.held = true;
     }
+    // Micro-oscilación realista ("settle") del balón parado al tocar el césped tras colocarlo
+    if (sp.type === 'FREE_KICK' || sp.type === 'PENALTY' || sp.type === 'CORNER') {
+      if (sp.t < 0.65) {
+        const settleAmp = 0.042 * Math.exp(-sp.t * 5.2);
+        b.y = 0.11 + Math.abs(Math.sin(sp.t * 18)) * settleAmp;
+        b.spinY = Math.sin(sp.t * 11) * 0.08 * Math.exp(-sp.t * 4.5);
+        b.wy = b.spinY * 14.0;
+      } else if (b.owner === sp.taker) {
+        b.y = 0.11;
+        b.spinY = 0;
+        b.wy = 0;
+      }
+    }
     // Los rivales respetan la distancia aunque el usuario intente acercarse
     for (const p of sp.team.opponent.players) {
       if (p.isGK && sp.type === 'PENALTY') continue;

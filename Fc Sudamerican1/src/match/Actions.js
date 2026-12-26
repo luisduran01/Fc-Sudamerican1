@@ -158,15 +158,17 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   const sp = b.stylePhysics;
   const pMul = sp ? (sp.powerMul || 1) : 1;
   const sMul = sp ? (sp.spinMul || 1) : 1;
+  // Peso efectivo extra del balón mojado (absorción de agua)
+  const wetMassMul = 1 / Math.sqrt(1 + (b.wetness || 0) * 0.14);
   const isGroundPass = meta.type === 'pass' || meta.type === 'through';
   const isLowPass = isGroundPass || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || (meta.type === 'header' && !meta.shot);
   const isShot = meta.type === 'shot' || !!meta.shot;
-  b.vx = vx * pMul; b.vy = vy * pMul; b.vz = vz * pMul;
+  b.vx = vx * pMul * wetMassMul; b.vy = vy * pMul * wetMassMul; b.vz = vz * pMul * wetMassMul;
   if (isLowPass) {
     b.vy = 0;
     if (isGroundPass && b.y < 0.65) b.y = BALL.R;
   } else if (isShot) {
-    b.vy = Math.min(b.vy, 0.65);
+    b.vy = Math.min(b.vy, meta.header ? 1.85 : 0.65);
   }
   const footCurve = applyPreferredFootCurve(p, spinY || 0, meta);
   b.spinY = footCurve * sMul;
@@ -1017,19 +1019,23 @@ export function header(match, p, mode, opts = {}) {
     const contested = ndOpp < 1.3;
     const contestPress = clamp(1 - ndOpp / 2.2, 0, 1);
     const baseAng = Math.atan2(zT - b.z, gx - b.x);
+    const headBase = 1.78 * ((p.data && p.data.height) ? p.data.height : 1) + (p.y || 0);
+    const impactRelY = clamp(b.y - headBase, -0.45, 0.45);
+    const jumpBoost = diving ? 1.18 : p.state === 'jump' ? 1.10 : 0.94;
     solveHeaderRedirectProArr(
       p.a.tiro || 72, tq, b.vx, b.vy, b.vz,
       baseAng, pow, contestPress, p.a.fuerza || 74, _headOut,
+      impactRelY, jumpBoost,
     );
-    const speed = (11.8 + p.a.fisico * 0.065 + pow * 2.8) * (diving ? 1.12 : 1) * (contested ? 0.91 : 1) * (0.82 + 0.18 * tq);
-    const targetY = pow > 0.52 ? 0.18 : 0.72; // cabezazo picado al césped o colocado
+    const speed = (11.2 + p.a.fisico * 0.065 + pow * 2.8) * jumpBoost * (contested ? 0.91 : 1) * (0.82 + 0.18 * tq);
+    const targetY = pow > 0.52 ? 0.16 : 0.72; // cabezazo picado al césped o colocado
     const sol = solveShot(D, speed, targetY, 0, b.y);
     const sigma = 0.065 * (1.55 - p.a.tiro / 180 - p.a.fisico / 260) * p.team.profile.shotError * (contested ? 1.4 : 1) * (1.45 - 0.45 * tq);
     const ang = baseAng + rng.gauss() * sigma;
     const elev = sol.elev + rng.gauss() * sigma * 0.45;
-    vx = lerp(Math.cos(ang) * Math.cos(elev) * speed, _headOut[0], 0.35);
-    vy = lerp(Math.sin(elev) * speed, _headOut[1], 0.35);
-    vz = lerp(Math.sin(ang) * Math.cos(elev) * speed, _headOut[2], 0.35);
+    vx = lerp(Math.cos(ang) * Math.cos(elev) * speed, _headOut[0], 0.50);
+    vy = clamp(lerp(Math.sin(elev) * speed, _headOut[1], 0.55), -3.8, 1.85);
+    vz = lerp(Math.sin(ang) * Math.cos(elev) * speed, _headOut[2], 0.50);
     headSpin = _headOut[3];
     p.facing = Math.atan2(vz, vx);
     const q = shotQuality(match, p);

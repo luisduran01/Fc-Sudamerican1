@@ -1,7 +1,7 @@
 // Jugador: estado físico, locomoción con inercia, cansancio y estados de acción.
 // Las decisiones vienen de fuera (IA o usuario) a través de player.intent.
 
-import { clamp, angDiff } from '../core/MathUtils.js';
+import { clamp, angDiff, lerp } from '../core/MathUtils.js';
 import { PITCH, resolveTurf } from '../core/Config.js';
 import { resolveTackle } from './Actions.js';
 import { evaluateLocomotionKinematics } from './MatchController.js';
@@ -250,14 +250,35 @@ export class Player {
       this.x, this.z, effGrip, this.vx, this.vz, mx, mz,
       this.a.regate, this.a.control, hasBall, this.feintT > 0, dt, _tracOut
     );
-    const grip = _tracOut[0];
-    // Resbalones sutiles en lluvia/nieve al hacer cambios de dirección bruscos a alta velocidad
-    if ((this.surface === 'lluvia' || this.surface === 'nieve') && len > 1e-3 && this.speed > 4.6) {
-      const sp0 = this.speed || 1;
-      const cutDot = (this.vx * mx + this.vz * mz) / sp0;
-      if (cutDot < 0.35) {
-        this.balance = Math.max(0.14, (this.balance ?? 1) - dt * (this.surface === 'nieve' ? 0.42 : 0.32));
+    const spNow = this.speed || 0;
+    const cutDot = (len > 1e-3 && spNow > 0.3) ? (this.vx * mx + this.vz * mz) / spNow : 1;
+    const isSynthetic = this.turf === 'sintetico' || this.turf === 'futsal' || !!(turf.name && /sint|futsal|baby/i.test(turf.name));
+    // Fricción direccional del calzado/tacos según superficie (giro lateral vs frenado frontal)
+    const latGripMul = this.surface === 'lluvia' ? 0.78 : this.surface === 'nieve' ? 0.72 : isSynthetic ? 1.14 : 1.0;
+    const brakeGripMul = this.surface === 'lluvia' ? 0.84 : this.surface === 'nieve' ? 0.76 : isSynthetic ? 1.10 : 1.04;
+    const dirGrip = cutDot < 0.35 ? lerp(brakeGripMul, latGripMul, 1 - Math.abs(cutDot)) : 1.0;
+    const grip = _tracOut[0] * dirGrip;
+
+    // Momentum acumulado en regates: la inercia lateral aumenta el riesgo de perder control en recortes bruscos
+    if (hasBall && spNow > 3.2) {
+      this.dribbleMomentum = Math.min(1, (this.dribbleMomentum || 0) + dt * (0.42 + (spNow - 3.2) * 0.14));
+    } else {
+      this.dribbleMomentum = Math.max(0, (this.dribbleMomentum || 0) - dt * (hasBall ? 0.65 : 1.35));
+    }
+    this._dribbleSlip = 0;
+    if (hasBall && len > 1e-3 && spNow > 4.2 && cutDot < 0.18 && (this.dribbleMomentum || 0) > 0.45) {
+      const ctrlSkill = clamp((this.a.control * 0.5 + this.a.regate * 0.5) / 100, 0.35, 0.99);
+      const wetMul = (this.surface === 'lluvia' || this.surface === 'nieve') ? 1.45 : 1.0;
+      const slipAmt = (0.18 - cutDot) * this.dribbleMomentum * (1.28 - ctrlSkill * 0.82) * wetMul;
+      this.balance = Math.max(0.14, (this.balance ?? 1) - slipAmt * dt * 1.4);
+      if (cutDot < -0.15 && this.dribbleMomentum > 0.68 && slipAmt > 0.24) {
+        this._dribbleSlip = clamp(slipAmt, 0.2, 1.0);
+        this.dribbleMomentum *= 0.45;
       }
+    }
+    // Resbalones sutiles en lluvia/nieve al hacer cambios de dirección bruscos a alta velocidad
+    if ((this.surface === 'lluvia' || this.surface === 'nieve') && len > 1e-3 && spNow > 4.6 && cutDot < 0.35) {
+      this.balance = Math.max(0.14, (this.balance ?? 1) - dt * (this.surface === 'nieve' ? 0.42 : 0.32));
     }
     if (len > 1e-3 && !this.fixed) {
       const top = this.topSpeed();
@@ -310,7 +331,7 @@ export class Player {
       const balFactor = 0.72 + 0.28 * this.balance;
       const loco = evaluateLocomotionKinematics(this, mx, mz, hasBall, dt);
       if (loco.pivotBalanceLoss > 0) this.balance = Math.max(0.2, this.balance - loco.pivotBalanceLoss);
-      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake * loco.pivotBrakeMul : this.accel() * turnBoost * sprintAccel * loco.inertiaDrag) * grip * balFactor;
+      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake * loco.pivotBrakeMul * brakeGripMul : this.accel() * turnBoost * sprintAccel * loco.inertiaDrag * (cutDot < 0.55 ? latGripMul : 1)) * grip * balFactor;
       if (target < 1e-3 && postSpeed < 1.35) {
         const settle = Math.exp(-10.5 * grip * dt);
         this.vx *= settle;
@@ -478,6 +499,20 @@ export class Player {
     switch (this.state) {
       case 'free':
         this.locomote(dt, 1, hasBall);
+        if (this._dribbleSlip > 0 && match.ball.owner === this && match.live) {
+          const b = match.ball, s = this._dribbleSlip;
+          const sp0 = Math.max(0.5, this.speed || 1);
+          const ix = this.vx / sp0, iz = this.vz / sp0;
+          b.owner = null;
+          b.vx = ix * (3.6 + s * 2.8);
+          b.vy = 0.08 * s;
+          b.vz = iz * (3.6 + s * 2.8);
+          b.spinY = Math.max(-0.5, Math.min(0.5, (b.spinY || 0) + (match.rng.next() - 0.5) * 0.4));
+          b.lastTouch = this;
+          this.cooldownControl = 0.28 + s * 0.16;
+          this._dribbleSlip = 0;
+          match.emit('dribbleSlip', { player: this, slip: s });
+        }
         break;
       case 'hold':
         this.locomote(dt, 0.45, false);

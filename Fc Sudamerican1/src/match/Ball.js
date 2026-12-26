@@ -93,6 +93,13 @@ export class Ball {
     const onNetHit = match && match.onBallNetImpact
       ? (hx, hy, hz, hvx, hvy, hvz, ripple) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz, ripple)
       : null;
+    // Absorción progresiva de agua en lluvia (más peso efectivo y menos rebote con el partido avanzado)
+    const isRain = this.surface === 'lluvia';
+    const matchProg = match && match.clock ? Math.min(1, match.clock / 180) : 0;
+    const prevWet = this.wetness || 0;
+    this.wetness = isRain
+      ? Math.min(1, Math.max(prevWet + dt / 240, matchProg * 0.65))
+      : Math.max(0, prevWet - dt / 180);
     for (let i = 0; i < n; i++) {
       const px = this.x, py = this.y, pz = this.z;
       let bounce = stepBall(this, h, this.surface, this.turf, this.wind);

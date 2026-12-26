@@ -197,16 +197,18 @@ inline double step_ball(BallState& s, double dt, int surface,
     const double rvy = s.vy;
     const double rvz = s.vz - windZ;
     const double rsp = std::sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
-    // Reynolds drag crisis curve above ~18 m/s
+    // Rotational spin-induced drag (stronger on towering high balls/crosses) + Reynolds drag crisis
+    const double totalSpin = std::abs(s.spinY * BallConstants::SPIN_RAD) + std::abs(s.wx) + std::abs(s.wz);
     const double reynolds = (rsp > 18.0) ? (0.89 + 0.11 * std::exp(-(rsp - 18.0) * 0.14)) : (1.0 + std::min(0.10, rsp * 0.002));
-    const double drag = BallConstants::DRAG * rho * reynolds * rsp;
+    const double spinParam = clamp_val((totalSpin * R) / std::max(1.2, rsp), 0.0, 1.25);
+    const double highAltSpinDrag = (s.y > 2.2) ? (1.0 + spinParam * 0.42) : (1.0 + spinParam * 0.22);
+    const double drag = BallConstants::DRAG * rho * reynolds * highAltSpinDrag * rsp;
     const double rhs = std::hypot(rvx, rvz);
 
     // 3D Magnus + vertical lift + low-spin knuckleball flutter on power strikes
     const double magnusScale = BallConstants::MAGNUS * rho * (1.0 + std::min(0.28, rsp * 0.008));
-    const double magVert3D = clamp_val(-(s.wz * rvx - s.wx * rvz) * BallConstants::MAGNUS_3D * 0.25, -8.0, 8.0);
+    const double magVert3D = clamp_val(-(s.wz * rvx - s.wx * rvz) * BallConstants::MAGNUS_3D * (s.y > 2.5 ? 0.34 : 0.26), -9.0, 9.0);
     double knuckX = 0.0, knuckY = 0.0, knuckZ = 0.0;
-    const double totalSpin = std::abs(s.spinY * BallConstants::SPIN_RAD) + std::abs(s.wx) + std::abs(s.wz);
     if (rsp > 22.0 && totalSpin < 4.5 && rhs > 2.0) {
       const double ph = s.x * 0.85 + s.z * 0.65 + s.y * 1.4;
       const double amp = clamp_val((rsp - 22.0) / 10.0, 0.0, 1.0) * (1.0 - totalSpin / 4.5) * 1.85;
@@ -226,7 +228,9 @@ inline double step_ball(BallState& s, double dt, int surface,
     s.y += s.vy * dt;
     s.z += s.vz * dt;
 
-    const double d = std::exp(-BallConstants::SPIN_DECAY * dt);
+    // Progressive long-distance spin/curl decay coupled to flight speed
+    const double distSpinDecay = BallConstants::SPIN_DECAY * (1.0 + std::min(0.65, rsp * 0.022));
+    const double d = std::exp(-distSpinDecay * dt);
     s.spinY *= d;
     s.lift *= d;
     s.wx *= d;
@@ -402,12 +406,21 @@ inline double step_ball(BallState& s, double dt, int surface,
         const double vn = b.vx * nx + b.vy * ny;
         if (vn < 0.0) {
           const double vt = b.vx * (-ny) + b.vy * nx;
-          b.vx -= invE * vn * nx + POST_FRIC * vt * (-ny);
-          b.vy -= invE * vn * ny + POST_FRIC * vt * nx;
+          // Differentiate underside/inside crossbar hits (downward bounce) vs outside/top deflection
+          const bool underside = ny < -0.22;
+          const double barInvE = underside ? 1.72 : 1.80;
+          const double barFric = underside ? 0.11 : 0.08;
+          b.vx -= barInvE * vn * nx + barFric * vt * (-ny);
+          b.vy -= barInvE * vn * ny + barFric * vt * nx;
+          if (underside) {
+            // Underside graze adds slight inward/downward snap toward goal line
+            b.vy = std::min(b.vy, -std::max(2.2, std::abs(vn) * 0.58));
+            b.vx += s * std::max(0.0, s * b.vx * 0.08);
+          }
           b.vz *= 0.96;
           b.spinY *= 0.40;
           b.wy = b.spinY * BallConstants::SPIN_RAD;
-          b.lift = std::clamp(b.lift * 0.24 - vt * 0.032, -0.38, 0.38);
+          b.lift = std::clamp(b.lift * 0.24 - vt * (underside ? 0.042 : 0.028), -0.44, 0.44);
           b.hit = -vn;
           ev = 2;
         }
@@ -1203,13 +1216,21 @@ inline void solve_gk_save_pro(double gkPosZ, double gkRating, double gkReachMul,
                               double ballX, double ballY, double ballZ, double ballVx, double ballVy, double ballVz,
                               int dir, double hitZ, double hitY, double* out) noexcept {
   const double bSpeed = std::sqrt(ballVx * ballVx + ballVy * ballVy + ballVz * ballVz);
-  const double dist = std::hypot(ballX - (-PitchConstants::HL * dir), ballZ - gkPosZ);
+  const double gx = -PitchConstants::HL * dir;
+  const double dx = ballX - gx;
+  const double dist = std::hypot(dx, ballZ - gkPosZ);
+  const double shotAng = std::atan2(std::abs(ballZ - hitZ), std::max(1.0, std::abs(dx)));
   const double gNorm = clamp_val(gkRating / 100.0, 0.45, 0.99);
-  const double reactionSec = std::max(0.06, baseReact + (1.0 - gNorm) * 0.28 + (dist < 11.0 ? -0.04 : 0.0));
+  // Nonlinear stat-dependent reaction delay adjusted by distance & shot angle
+  const double reactDiff = std::pow(1.0 - gNorm, 1.35) * 0.38;
+  const double angDelay = std::min(0.06, shotAng * 0.055);
+  const double distAdj = (dist < 10.5) ? -0.045 : std::min(0.05, (dist - 18.0) * 0.0025);
+  const double reactionSec = clamp_val(baseReact + reactDiff + angDelay + distAdj, 0.055, 0.48);
 
   const double lat = std::abs(hitZ - gkPosZ);
+  const double armReach = 1.95 * gkReachMul * (0.9 + gNorm * 0.14);
   const bool fastShot = bSpeed > 21.5;
-  const bool cornerStretch = lat > 1.35 || hitY > 1.75;
+  const bool cornerStretch = lat > armReach * 0.68 || hitY > 1.72;
   const bool shouldCatch = !fastShot && !cornerStretch && (gNorm * gkReachMul > 0.56);
 
   // Safe wide parry directs rebound toward flanks/touchlines rather than penalty spot
@@ -2016,23 +2037,32 @@ inline void eval_man_marking_shadow(double defX, double defZ, double carrierX, d
 inline void solve_header_redirect_pro(double headStat, double jumpTiming,
                                       double ballVx, double ballVy, double ballVz,
                                       double aimAng, double power, double contestPress,
-                                      double strStat, double* out) noexcept {
+                                      double strStat, double* out,
+                                      double impactRelY = 0.0, double jumpBoost = 1.0) noexcept {
   const double hNorm = clamp_val(headStat / 100.0, 0.4, 0.99);
   const double sNorm = clamp_val(strStat / 100.0, 0.4, 0.99);
   const double timing = clamp_val(jumpTiming, 0.50, 1.08);
   const double pwr = clamp_val(power, 0.15, 1.0);
   const double pressPenalty = clamp_val(contestPress * 0.18, 0.0, 0.26);
-
-  const double incomingMom = std::hypot(ballVx, ballVz) * 0.24;
-  const double exitSpeed = clamp_val((11.5 + pwr * 8.5 + incomingMom) * (0.82 + hNorm * 0.22 + sNorm * 0.10) * timing * (1.0 - pressPenalty), 8.5, 26.5);
   const double ca = std::cos(aimAng), sa = std::sin(aimAng);
-  // Crisp headers aim downwards slightly unless contest forces high glance
-  const double vy = clamp_val(-1.4 + (1.0 - pwr) * 3.8 + pressPenalty * 4.5 - std::max(0.0, ballVy) * 0.15, -3.6, 5.2);
+
+  // Forehead sweet-spot vs grazing high/low impact & neck whip angle relative to incoming ball
+  const double inSp = std::hypot(ballVx, ballVz);
+  const double whipDot = inSp > 1.0 ? clamp_val((-ballVx * ca - ballVz * sa) / inSp, -1.0, 1.0) : 0.3;
+  const double neckSnap = 0.86 + std::max(0.0, whipDot) * 0.26;
+  const double sweetHit = clamp_val(1.0 - std::abs(impactRelY) * 0.58, 0.68, 1.06);
+  const double jMul = clamp_val(jumpBoost, 0.85, 1.24);
+
+  const double incomingMom = inSp * (0.20 + std::max(0.0, whipDot) * 0.14);
+  const double exitSpeed = clamp_val((10.8 + pwr * 8.2 + incomingMom) * (0.82 + hNorm * 0.22 + sNorm * 0.10) * timing * neckSnap * sweetHit * jMul * (1.0 - pressPenalty), 7.8, 25.5);
+  // Impact height & neck angle steer downward spike vs glancing flick upward
+  const double heightBias = clamp_val(-impactRelY * 3.4, -1.8, 2.2);
+  const double vy = clamp_val(-1.7 + (1.0 - pwr) * 3.6 + heightBias + pressPenalty * 4.0 - std::max(0.0, ballVy) * 0.16, -4.4, 5.4);
 
   out[0] = ca * exitSpeed;
   out[1] = vy;
   out[2] = sa * exitSpeed;
-  out[3] = clamp_val(0.32 + hNorm * 0.25 * (vy < 0.0 ? 1.0 : 0.4), 0.1, 0.65);
+  out[3] = clamp_val(0.28 + hNorm * 0.26 * (vy < 0.0 ? 1.0 : 0.45) + (1.0 - std::abs(whipDot)) * 0.18, 0.1, 0.72);
 }
 
 // 37. Volley, Half-Volley & Scissor Timing Strike Solver
