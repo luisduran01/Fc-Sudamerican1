@@ -522,6 +522,8 @@ export function createPlayerProfile(draft) {
   const marketValue = calcMarketValue(ovr, age, 72);
   const wageK = calcWeeklyWage(ovr, marketValue);
 
+  const hiddenBonus = Math.round(Math.max(4, 24 - age) * (0.65 + Math.random() * 0.72));
+  const potentialTrue = clamp(ovr + hiddenBonus, ovr + 5, 98);
   return {
     name,
     short,
@@ -538,7 +540,10 @@ export function createPlayerProfile(draft) {
     },
     attrs,
     ovr,
-    potential: clamp(ovr + Math.max(8, 28 - age), ovr + 4, 98),
+    potential: potentialTrue,
+    potentialTrue,
+    potentialRevealed: false,
+    scoutProgress: 12,
     level: 1,
     xp: 0,
     xpNeed: 220,
@@ -557,6 +562,35 @@ export function createPlayerProfile(draft) {
       apps: 0, goals: 0, assists: 0, trophies: 0, bestRating: 0,
     },
   };
+}
+
+/** Avanza el scouting/descubrimiento del potencial oculto del futbolista. */
+export function advanceScoutingReveal(player, amount = 10) {
+  if (!player) return false;
+  if (typeof player.potentialTrue !== 'number') {
+    player.potentialTrue = clamp(player.potential || (player.ovr + 10), player.ovr + 4, 98);
+  }
+  player.scoutProgress = clamp((player.scoutProgress || 0) + Math.max(0, amount), 0, 100);
+  if (player.scoutProgress >= 100 && !player.potentialRevealed) {
+    player.potentialRevealed = true;
+    player.potential = player.potentialTrue;
+    return true;
+  }
+  return false;
+}
+
+/** Devuelve una estimación de potencial oculto (rango amplio → exacto según scouting). */
+export function getPotentialDisplay(player) {
+  if (!player) return { label: '—', revealed: false, progress: 0 };
+  const truePot = player.potentialTrue ?? player.potential ?? (player.ovr + 8);
+  const prog = clamp(player.scoutProgress ?? 0, 0, 100);
+  if (player.potentialRevealed || prog >= 100) {
+    return { label: `${truePot} (Exacto)`, revealed: true, progress: 100, value: truePot };
+  }
+  const spread = Math.max(1, Math.round((1 - prog / 100) * 9));
+  const lo = clamp(Math.max(player.ovr, truePot - spread), player.ovr, 98);
+  const hi = clamp(truePot + spread, lo, 99);
+  return { label: `${lo}–${hi} (${Math.round(prog)}%)`, revealed: false, progress: Math.round(prog), lo, hi };
 }
 
 /** Convierte el futbolista creado al formato de plantilla compatible con el motor 3D de partidos. */
@@ -618,3 +652,22 @@ export function injectPlayerIntoTeam(teamBase, player) {
   squad[slot] = { ...squad[slot], ...proData };
   return { ...teamBase, squad };
 }
+
+/** Inyecta dos jugadores creados (carrera cooperativa) en la misma plantilla sin pisar sus dorsales ni posiciones. */
+export function injectCoopPlayers(teamBase, p1, p2) {
+  const squad = teamBase.squad.map((p) => ({ ...p, attrs: { ...(p.attrs || {}) } }));
+  const used = new Set();
+  const list = [
+    p1 ? { ...toMatchPlayerData(p1), id: 'career_pro_user_1' } : null,
+    p2 ? { ...toMatchPlayerData(p2), id: 'career_pro_user_2' } : null,
+  ].filter(Boolean);
+  for (const proData of list) {
+    let slot = squad.findIndex((p, idx) => idx < 11 && !used.has(idx) && p.pos === proData.pos);
+    if (slot < 0) slot = squad.findIndex((p, idx) => idx < 11 && !used.has(idx) && p.pos !== 'GK');
+    if (slot < 0) slot = used.has(9) ? 8 : 9;
+    used.add(slot);
+    squad[slot] = { ...squad[slot], ...proData };
+  }
+  return { ...teamBase, squad };
+}
+

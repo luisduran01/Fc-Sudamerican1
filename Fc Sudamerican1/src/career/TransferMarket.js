@@ -47,12 +47,49 @@ export function cancelMarketRequest(career) {
   return { ok: true, msg: 'Retiraste tu solicitud y reafirmaste tu compromiso.' };
 }
 
+/** Calcula la forma reciente del jugador usando los últimos 5 partidos jugados (rating + goles/asistencias). */
+export function getRecentFormAverage(career) {
+  const p = career?.player;
+  const fallback = clamp(Number(p?.form ?? 70), 30, 100);
+  const recent = (career?.fixtures || [])
+    .filter((f) => f.played && typeof f.playerRating === 'number' && f.playerRating > 0)
+    .slice(-5);
+  if (!recent.length) {
+    return {
+      score: Math.round(fallback),
+      avgRating: Number((p?.seasonStats?.avgRating || 6.8).toFixed(2)),
+      goals5: 0,
+      assists5: 0,
+      sample: 0,
+      label: fallback >= 80 ? 'Encendido' : fallback >= 68 ? 'Sólida' : fallback >= 55 ? 'Irregular' : 'Baja',
+    };
+  }
+  const avgRating = recent.reduce((acc, f) => acc + (f.playerRating || 6.5), 0) / recent.length;
+  const goals5 = recent.reduce((acc, f) => acc + (f.playerGoals || 0), 0);
+  const assists5 = recent.reduce((acc, f) => acc + (f.playerAssists || 0), 0);
+  const perfScore = clamp(Math.round((avgRating - 5.2) * 22 + goals5 * 6 + assists5 * 4 + fallback * 0.28), 25, 100);
+  const label = perfScore >= 82 ? 'En llamas' : perfScore >= 70 ? 'Muy buena' : perfScore >= 56 ? 'Regular' : 'En crisis';
+  return {
+    score: perfScore,
+    avgRating: Number(avgRating.toFixed(2)),
+    goals5,
+    assists5,
+    sample: recent.length,
+    label,
+  };
+}
+
 export function generateMarketOffers(career, forcedType = null, maxNew = 2, preferEurope = false) {
   const p = career.player;
   const curId = career.contract.clubId;
   const nar = ensureNarrativeState(career);
   const fame = nar.meters?.fame ?? 0;
-  const euUnlocked = getTeamRegion(curId) === 'eu' || p.ovr >= 78 || (p.ovr >= 76 && fame >= 55);
+  const recentForm = getRecentFormAverage(career);
+  const formDelta = recentForm.score - 68; // positivo si está en racha, negativo si está en baja
+  const euUnlocked = getTeamRegion(curId) === 'eu'
+    || p.ovr >= 78
+    || (p.ovr >= 76 && (fame >= 55 || recentForm.score >= 82))
+    || (p.ovr >= 74 && recentForm.score >= 88 && recentForm.sample >= 3);
 
   const saPool = SA_TEAMS.filter((t) => t.id !== curId);
   const euPool = EU_TEAMS.filter((t) => t.id !== curId);
@@ -67,24 +104,30 @@ export function generateMarketOffers(career, forcedType = null, maxNew = 2, pref
   }
   if (!candidates.length) return 0;
 
-  // Priorizar clubes acordes al nivel actual del futbolista
+  // La forma reciente desplaza el nivel de clubes interesados hasta ±6 puntos de Media
+  const perceivedOvr = p.ovr + clamp(formDelta * 0.16, -6, 6);
   const sorted = candidates
     .map((t) => {
       const euBoost = preferEurope && t.region === 'eu' ? -10 : 0;
-      return { t, score: Math.abs(t.ovr - (p.ovr + (Math.random() * 8 - 2))) + Math.random() * 11 + euBoost };
+      return { t, score: Math.abs(t.ovr - (perceivedOvr + (Math.random() * 6 - 2))) + Math.random() * 10 + euBoost };
     })
     .sort((a, b) => a.score - b.score)
     .slice(0, 8);
+
+  const formFeeMult = clamp(1 + formDelta * 0.011, 0.72, 1.38);
+  const formWageMult = clamp(1 + formDelta * 0.0085, 0.78, 1.32);
 
   let created = 0;
   for (let i = 0; i < maxNew && i < sorted.length; i++) {
     const club = sorted[Math.floor(Math.random() * sorted.length)].t;
     if (career.offers.some((o) => o.clubId === club.id)) continue;
     const isEU = club.region === 'eu';
-    const isLoan = forcedType ? forcedType === 'loan' : (!isEU && p.age <= 21 && Math.random() < 0.45);
+    const isLoan = forcedType
+      ? forcedType === 'loan'
+      : (!isEU && ((p.age <= 21 && Math.random() < 0.42) || (recentForm.score < 54 && Math.random() < 0.48)));
     const baseWage = calcWeeklyWage(p.ovr, p.marketValue);
     const euMult = isEU ? 1.38 : 1.0;
-    const mult = (isLoan ? 0.92 : clamp(1.06 + (p.form - 65) * 0.008 + Math.random() * 0.22, 0.95, 1.48)) * euMult;
+    const mult = (isLoan ? 0.90 : clamp((1.04 + Math.random() * 0.18) * formWageMult, 0.80, 1.56)) * euMult;
     const offer = {
       id: `of_${career.week}_${club.id}_${Math.floor(Math.random() * 999)}`,
       clubId: club.id,
@@ -95,10 +138,12 @@ export function generateMarketOffers(career, forcedType = null, maxNew = 2, pref
       isEliteEurope: isEU,
       clubOvr: club.ovr,
       type: isLoan ? 'loan' : 'transfer',
-      feeM: isLoan ? 0 : Math.round(p.marketValue * (isEU ? 1.25 : 0.9 + Math.random() * 0.35) * 100) / 100,
+      feeM: isLoan ? 0 : Math.round(p.marketValue * (isEU ? 1.24 : 0.92 + Math.random() * 0.28) * formFeeMult * 100) / 100,
       wageK: Math.round(baseWage * mult * 10) / 10,
       years: isLoan ? 1 : (2 + Math.floor(Math.random() * 3)),
-      role: p.ovr >= club.ovr ? 'Titular indiscutible' : p.ovr >= club.ovr - 4 ? 'Jugador importante' : 'Rotación',
+      role: perceivedOvr >= club.ovr ? 'Titular indiscutible' : perceivedOvr >= club.ovr - 4 ? 'Jugador importante' : 'Rotación',
+      formTag: recentForm.label,
+      formScore: recentForm.score,
       expiresWeek: career.week + 3,
     };
     if (offer.isEliteEurope && preferEurope) career.offers.unshift(offer);
@@ -112,22 +157,28 @@ export function generateMarketOffers(career, forcedType = null, maxNew = 2, pref
 export function requestEuropeanTransfer(career) {
   const p = career.player;
   const fame = ensureNarrativeState(career).meters?.fame ?? 0;
-  const eligible = getTeamRegion(career.clubId) === 'eu' || p.ovr >= 78 || (p.ovr >= 76 && fame >= 55);
+  const recentForm = getRecentFormAverage(career);
+  const eligible = getTeamRegion(career.clubId) === 'eu'
+    || p.ovr >= 78
+    || (p.ovr >= 76 && (fame >= 55 || recentForm.score >= 82))
+    || (p.ovr >= 74 && recentForm.score >= 88 && recentForm.sample >= 3);
   if (!eligible) {
-    return { ok: false, msg: 'Las 5 grandes ligas europeas piden Media 78+ (o 76+ con Fama 55%).' };
+    return { ok: false, msg: 'Europa pide Media 78+, 76+ con Fama 55%/forma 82, o racha de forma 88+.' };
   }
   const spawned = generateMarketOffers(career, 'transfer', 2, true);
   if (!spawned) return { ok: false, msg: 'No hay nuevas ofertas europeas esta semana.' };
-  career.news.unshift({ week: career.week, text: `Tu agente abrió conversaciones con ${spawned} club(es) de la élite europea.` });
+  career.news.unshift({ week: career.week, text: `Tu agente abrió conversaciones con ${spawned} club(es) de la élite europea (forma: ${recentForm.label}).` });
   queueNarrativeMilestone(career, { ofertaEuropa: true });
   return { ok: true, msg: `¡Llegaron ${spawned} oferta(s) de las 5 grandes ligas europeas!` };
 }
 
 export function tickMarketOffers(career) {
   career.offers = (career.offers || []).filter((o) => o.expiresWeek >= career.week);
-  const interestChance = career.transferStatus !== 'happy' ? 0.65 : career.player.form >= 76 ? 0.38 : 0.16;
-  if (career.offers.length < 4 && Math.random() < interestChance) {
-    generateMarketOffers(career, career.transferStatus === 'loan_listed' ? 'loan' : null, 1);
+  const recentForm = getRecentFormAverage(career);
+  const baseChance = career.transferStatus !== 'happy' ? 0.65 : recentForm.score >= 80 ? 0.50 : recentForm.score >= 68 ? 0.30 : 0.12;
+  const extraOffer = recentForm.score >= 84 ? 2 : 1;
+  if (career.offers.length < 4 && Math.random() < baseChance) {
+    generateMarketOffers(career, career.transferStatus === 'loan_listed' ? 'loan' : null, extraOffer);
   }
 }
 

@@ -230,6 +230,7 @@ export class Match {
     this.clock = 0;            // tiempo total de simulación
     this.time = 0;             // tiempo de juego en la parte actual
     this.half = 1;
+    this.subEntry = null;
     if (this.challenge && this.userTeam) {
       const uSide = this.userTeam.side;
       this.teams[uSide].score = this.challenge.startScore[0] || 0;
@@ -237,6 +238,37 @@ export class Match {
       this.half = 2;
       const min = clamp(this.challenge.startMinute || 60, 45, 88);
       this.time = ((min - 45) / 45) * this.currentHalfLen();
+    } else if (o.subEntry && this.userTeam) {
+      const uSide = this.userTeam.side;
+      const oSide = 1 - uSide;
+      const min = clamp(Number(o.subEntry.entryMinute) || 65, 55, 80);
+      const sFor = Math.max(0, Math.round(Number(o.subEntry.scoreFor) || 0));
+      const sAgainst = Math.max(0, Math.round(Number(o.subEntry.scoreAgainst) || 0));
+      this.half = 2;
+      this.time = ((min - 45) / 45) * this.currentHalfLen();
+      for (const t of this.teams) {
+        t.dir = -t.dir;
+        for (const pl of t.players) {
+          const isPro = this.lockedPlayer[uSide] && pl === this.lockedPlayer[uSide];
+          if (isPro) {
+            pl.stamina = 0.96;
+            pl.fatigue = 0.04;
+          } else {
+            const drained = clamp(1 - (min / 90) * 0.42 + (this.rng.next() - 0.5) * 0.1, 0.50, 0.78);
+            pl.stamina = drained;
+            pl.fatigue = clamp(1 - drained, 0.18, 0.55);
+          }
+        }
+      }
+      this.teams[uSide].score = sFor;
+      this.teams[oSide].score = sAgainst;
+      this.subEntry = {
+        entryMinute: min,
+        scoreFor: sFor,
+        scoreAgainst: sAgainst,
+        objective: o.subEntry.objective || null,
+        achieved: false,
+      };
     }
     this.stoppageSec = 0;
     this.addedMin = 1;
@@ -281,7 +313,21 @@ export class Match {
     this.remoteSwitchT = 99;
     this.remoteSwitchIdx = 0;
     this.planIdx = [0, 0];
-    this.firstKickoff = this.rng.chance(0.5) ? this.teams[0] : this.teams[1];
+    if (this.subEntry && this.userTeam) {
+      const seedGoals = (team, count) => {
+        const pool = team.players.filter((pl) => !pl.isGK && pl !== this.lockedPlayer[team.side]);
+        for (let i = 0; i < count; i++) {
+          const sc = pool.length ? pool[(i * 3 + Math.floor(this.rng.next() * pool.length)) % pool.length] : null;
+          const gMin = clamp(10 + Math.floor(((this.subEntry.entryMinute - 16) / Math.max(1, count)) * (i + 0.55)), 4, this.subEntry.entryMinute - 2);
+          this.scorers.push({ team, scorer: sc, assister: null, own: false, isPen: false, minute: gMin, simulatedPrior: true });
+        }
+      };
+      seedGoals(this.teams[this.userTeam.side], this.subEntry.scoreFor);
+      seedGoals(this.teams[1 - this.userTeam.side], this.subEntry.scoreAgainst);
+    }
+    this.firstKickoff = this.subEntry && this.userTeam
+      ? this.userTeam
+      : (this.rng.chance(0.5) ? this.teams[0] : this.teams[1]);
     this.kickoffNext = this.firstKickoff;
     this.state = STATE.INTRO;
     this.stateT = 0;

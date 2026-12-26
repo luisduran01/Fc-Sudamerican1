@@ -81,6 +81,8 @@ export const SPONSOR_DEALS = [
     minFame: 20,
     weeklyK: 4.5,
     fameTick: 1,
+    bonusClause: { type: 'rating', target: 7.4, amountK: 2.0, label: 'Bonus +$2k si nota ≥ 7.4' },
+    penaltyClause: { type: 'rating_below', target: 5.9, amountK: 1.5, label: 'Multa -$1.5k si nota < 5.9' },
     desc: 'Contrato inicial de calzado deportivo.',
   },
   {
@@ -90,6 +92,8 @@ export const SPONSOR_DEALS = [
     minFame: 40,
     weeklyK: 9.0,
     fameTick: 1,
+    bonusClause: { type: 'goal_or_assist', target: 1, amountK: 4.0, label: 'Bonus +$4k por gol o asistencia' },
+    penaltyClause: { type: 'rating_below', target: 6.0, amountK: 2.5, label: 'Multa -$2.5k si nota < 6.0' },
     desc: 'Campaña regional de bebida isotónica.',
   },
   {
@@ -99,6 +103,8 @@ export const SPONSOR_DEALS = [
     minFame: 58,
     weeklyK: 15.0,
     fameTick: 2,
+    bonusClause: { type: 'dribbles', target: 3, amountK: 5.5, label: 'Bonus +$5.5k si 3+ regates' },
+    penaltyClause: { type: 'rating_below', target: 6.2, amountK: 4.0, label: 'Multa -$4k si nota < 6.2' },
     desc: 'Imagen principal de colección urbana.',
   },
   {
@@ -108,6 +114,8 @@ export const SPONSOR_DEALS = [
     minFame: 74,
     weeklyK: 24.0,
     fameTick: 2,
+    bonusClause: { type: 'rating', target: 7.8, amountK: 9.0, label: 'Bonus +$9k si nota ≥ 7.8' },
+    penaltyClause: { type: 'rating_below', target: 6.3, amountK: 6.0, label: 'Multa -$6k si nota < 6.3' },
     desc: 'Patrocinio continental premium.',
   },
   {
@@ -117,6 +125,8 @@ export const SPONSOR_DEALS = [
     minFame: 88,
     weeklyK: 38.0,
     fameTick: 3,
+    bonusClause: { type: 'goals', target: 1, amountK: 14.0, label: 'Bonus +$14k por marcar gol' },
+    penaltyClause: { type: 'rating_below', target: 6.5, amountK: 9.5, label: 'Multa -$9.5k si nota < 6.5' },
     desc: 'Acuerdo mundial de superestrella.',
   },
 ];
@@ -134,6 +144,7 @@ export function ensureOffPitchState(career) {
       balanceK: 60,
       ownedLifestyle: [],
       activeSponsors: [],
+      sponsorLog: [],
       agentTier: 'standard',
       goalBonusK: 2.5,
       totalEarnedK: 60,
@@ -143,10 +154,22 @@ export function ensureOffPitchState(career) {
   const op = career.offPitch;
   if (!Array.isArray(op.ownedLifestyle)) op.ownedLifestyle = [];
   if (!Array.isArray(op.activeSponsors)) op.activeSponsors = [];
+  if (!Array.isArray(op.sponsorLog)) op.sponsorLog = [];
   if (!op.agentTier) op.agentTier = 'standard';
   if (typeof op.goalBonusK !== 'number') op.goalBonusK = 2.5;
   if (typeof op.balanceK !== 'number') op.balanceK = 60;
   return op;
+}
+
+/** Calcula el descuento de fama requerido por impacto positivo en redes sociales. */
+export function getSocialSponsorDiscount(career) {
+  const sentiment = career?.ecosystem?.socialSentiment ?? 0;
+  const followers = career?.ecosystem?.followers ?? 0;
+  let disc = 0;
+  if (sentiment >= 35) disc += 6;
+  else if (sentiment >= 15) disc += 3;
+  if (followers >= 100000) disc += 4;
+  return disc;
 }
 
 export function getOffPitchBonuses(career) {
@@ -187,8 +210,9 @@ export function signSponsorDeal(career, dealId) {
   const deal = SPONSOR_DEALS.find((x) => x.id === dealId);
   if (!deal) return { ok: false, msg: 'Patrocinador no encontrado.' };
   if (op.activeSponsors.includes(dealId)) return { ok: false, msg: 'Acuerdo ya firmado.' };
-  if ((nar.meters.fame || 0) < deal.minFame) {
-    return { ok: false, msg: `Necesitas ${deal.minFame} de fama (tienes ${nar.meters.fame}).` };
+  const fameReq = Math.max(10, deal.minFame - getSocialSponsorDiscount(career));
+  if ((nar.meters.fame || 0) < fameReq) {
+    return { ok: false, msg: `Necesitas ${fameReq} de fama (tienes ${nar.meters.fame}).` };
   }
   op.activeSponsors.push(dealId);
   const signBonus = Math.round(deal.weeklyK * 2.5 * 10) / 10;
@@ -230,7 +254,50 @@ export function negotiateGoalBonus(career) {
   return { ok: false, msg: 'La directiva rechazó la mejora por ahora.' };
 }
 
-/** Cobra salario, patrocinios, bonos por gol y aplica beneficios de estilo de vida cada semana. */
+/** Evalúa automáticamente las cláusulas de rendimiento (bonus / penalización) de cada patrocinador tras un partido. */
+export function evaluateSponsorClauses(career, perf) {
+  const op = ensureOffPitchState(career);
+  if (!perf || !perf.rating || !op.activeSponsors.length) return { netK: 0, events: [] };
+  let netK = 0;
+  const events = [];
+  for (const id of op.activeSponsors) {
+    const d = SPONSOR_DEALS.find((x) => x.id === id);
+    if (!d) continue;
+    const bc = d.bonusClause;
+    const pc = d.penaltyClause;
+    let delta = 0;
+    let note = '';
+    if (bc) {
+      const hit = (bc.type === 'rating' && perf.rating >= bc.target)
+        || (bc.type === 'goal_or_assist' && ((perf.goals || 0) + (perf.assists || 0)) >= bc.target)
+        || (bc.type === 'goals' && (perf.goals || 0) >= bc.target)
+        || (bc.type === 'dribbles' && (perf.dribbles || 0) >= bc.target);
+      if (hit) {
+        delta += bc.amountK;
+        note = `${d.brand}: +$${bc.amountK}k (${bc.label})`;
+      }
+    }
+    if (!delta && pc && pc.type === 'rating_below' && perf.rating < pc.target) {
+      delta -= pc.amountK;
+      note = `${d.brand}: -$${pc.amountK}k (${pc.label})`;
+    }
+    if (delta !== 0) {
+      netK = Math.round((netK + delta) * 10) / 10;
+      events.push({ brand: d.brand, deltaK: delta, note });
+      op.sponsorLog.unshift({ week: career.week, brand: d.brand, deltaK: delta, note });
+    }
+  }
+  if (op.sponsorLog.length > 12) op.sponsorLog.length = 12;
+  if (events.length) {
+    career.news.unshift({
+      week: career.week,
+      text: `Cláusulas de patrocinio: ${events.map((e) => `${e.brand} ${e.deltaK > 0 ? '+' : ''}$${e.deltaK}k`).join(' · ')}.`,
+    });
+  }
+  return { netK, events };
+}
+
+/** Cobra salario, patrocinios, bonos por gol, cláusulas de rendimiento y aplica beneficios de estilo de vida cada semana. */
 export function tickOffPitchWeek(career, perf = null) {
   const op = ensureOffPitchState(career);
   const nar = ensureNarrativeState(career);
@@ -242,11 +309,13 @@ export function tickOffPitchWeek(career, perf = null) {
     const s = SPONSOR_DEALS.find((x) => x.id === id);
     return acc + (s ? s.weeklyK : 0);
   }, 0);
+  const clauseRes = evaluateSponsorClauses(career, perf);
+  const socialSentimentBonus = (career.ecosystem?.socialSentiment || 0) >= 35 ? op.activeSponsors.length * 1.2 : 0;
   const goalBonus = (perf?.goals || 0) * op.goalBonusK;
-  const totalIn = Math.round((wageNet + sponsorIncome + goalBonus) * 10) / 10;
+  const totalIn = Math.round((wageNet + sponsorIncome + socialSentimentBonus + clauseRes.netK + goalBonus) * 10) / 10;
 
-  op.balanceK = Math.round((op.balanceK + totalIn) * 10) / 10;
-  op.totalEarnedK = Math.round((op.totalEarnedK + totalIn) * 10) / 10;
+  op.balanceK = Math.max(0, Math.round((op.balanceK + totalIn) * 10) / 10);
+  if (totalIn > 0) op.totalEarnedK = Math.round((op.totalEarnedK + totalIn) * 10) / 10;
 
   career.player.fitness = clamp(career.player.fitness + bonuses.fitnessPerWeek, 15, 100);
   career.player.morale = clamp(career.player.morale + bonuses.moralePerWeek, 15, 100);
@@ -254,5 +323,5 @@ export function tickOffPitchWeek(career, perf = null) {
   if (op.activeSponsors.length > 0 && Math.random() < 0.35) {
     nar.meters.fame = clamp(nar.meters.fame + 1, 0, 100);
   }
-  return { totalIn, goalBonus, sponsorIncome };
+  return { totalIn, goalBonus, sponsorIncome, clauseNetK: clauseRes.netK, clauseEvents: clauseRes.events };
 }

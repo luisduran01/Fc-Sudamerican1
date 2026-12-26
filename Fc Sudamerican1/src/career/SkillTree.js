@@ -51,6 +51,9 @@ export const SKILL_ARCHETYPES = [
   },
 ];
 
+export const MAX_SKILL_RESPECS = 3;
+const RESPEC_COSTS_K = [25, 50, 85];
+
 export function ensureSkillTreeState(career) {
   if (!career) return null;
   if (!career.skillTree) {
@@ -58,13 +61,69 @@ export function ensureSkillTreeState(career) {
       unlocked: [],
       traits: [],
       activeArchetype: 'regateador',
+      respecsUsed: 0,
+      maxRespecs: MAX_SKILL_RESPECS,
     };
   }
   const st = career.skillTree;
   if (!Array.isArray(st.unlocked)) st.unlocked = [];
   if (!Array.isArray(st.traits)) st.traits = [];
   if (!st.activeArchetype) st.activeArchetype = 'regateador';
+  if (typeof st.respecsUsed !== 'number') st.respecsUsed = 0;
+  if (typeof st.maxRespecs !== 'number') st.maxRespecs = MAX_SKILL_RESPECS;
   return st;
+}
+
+export function getRespecCostK(career) {
+  const st = ensureSkillTreeState(career);
+  if (!st || st.respecsUsed >= st.maxRespecs) return null;
+  return RESPEC_COSTS_K[Math.min(st.respecsUsed, RESPEC_COSTS_K.length - 1)];
+}
+
+/** Reinicia el árbol de habilidades devolviendo los puntos invertidos (usos limitados con costo). */
+export function respecSkillTree(career) {
+  const st = ensureSkillTreeState(career);
+  if (!st.unlocked.length) return { ok: false, msg: 'No tienes nodos desbloqueados para reiniciar.' };
+  if (st.respecsUsed >= st.maxRespecs) {
+    return { ok: false, msg: `Ya usaste el límite de ${st.maxRespecs} reinicios de árbol en esta carrera.` };
+  }
+  const costK = getRespecCostK(career);
+  if (!career.offPitch) {
+    career.offPitch = { balanceK: 60, ownedLifestyle: [], activeSponsors: [], agentTier: 'standard', goalBonusK: 2.5, totalEarnedK: 60 };
+  }
+  if ((career.offPitch.balanceK || 0) < costK) {
+    return { ok: false, msg: `Saldo insuficiente: el reinicio cuesta $${costK}k.` };
+  }
+
+  let refundedSp = 0;
+  for (const nodeId of st.unlocked) {
+    const found = findSkillNode(nodeId);
+    if (!found) continue;
+    refundedSp += found.node.cost || 0;
+    for (const [k, delta] of Object.entries(found.node.attrs || {})) {
+      if (k in career.player.attrs) {
+        career.player.attrs[k] = clamp(career.player.attrs[k] - delta, 40, 99);
+      }
+    }
+  }
+  career.offPitch.balanceK = Math.round((career.offPitch.balanceK - costK) * 10) / 10;
+  career.player.skillPoints += refundedSp;
+  st.unlocked = [];
+  st.traits = [];
+  st.respecsUsed += 1;
+  career.player.ovr = computePlayerOvr(career.player.attrs, career.player.pos);
+  career.player.marketValue = calcMarketValue(career.player.ovr, career.player.age, career.player.form);
+  career.news.unshift({
+    week: career.week,
+    text: `Reiniciaste tu árbol de habilidades (-$${costK}k, +${refundedSp} pts recuperados). Restan ${st.maxRespecs - st.respecsUsed} reinicios.`,
+  });
+  return {
+    ok: true,
+    refundedSp,
+    costK,
+    remaining: st.maxRespecs - st.respecsUsed,
+    msg: `Árbol reiniciado: +${refundedSp} pts recuperados (-$${costK}k). Quedan ${st.maxRespecs - st.respecsUsed} uso(s).`,
+  };
 }
 
 export function findSkillNode(nodeId) {

@@ -3,12 +3,24 @@
 // toque, control de resistencia y recuperación activa). Puntaje real -> XP y puntos de mejora.
 
 import { TRAINING_DRILLS, applyTrainingResult } from '../career/ProgressionSystem.js';
-import { savePlayerCareer } from '../career/CareerSave.js';
+import { savePlayerCareer, getDailyTrainingState, consumeTrainingSlot } from '../career/CareerSave.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** Abre el minijuego interactivo correspondiente y devuelve el resultado vía `onFinish(res)`. */
 export function openTrainingMinigame(ui, career, drillId, onFinish) {
+  const daily = getDailyTrainingState(career);
+  if (!daily.canTrain) {
+    onFinish({
+      blocked: true,
+      drillName: 'Entrenamiento diario',
+      grade: 'LÍMITE',
+      message: daily.injured
+        ? 'Estás lesionado y no puedes entrenar hoy.'
+        : `Límite diario alcanzado (${daily.used}/${daily.max}). Pasa al siguiente día para seguir entrenando.`,
+    });
+    return;
+  }
   const drill = TRAINING_DRILLS.find((d) => d.id === drillId) || TRAINING_DRILLS[0];
   let timer = null;
   const clearT = () => {
@@ -17,8 +29,15 @@ export function openTrainingMinigame(ui, career, drillId, onFinish) {
 
   const finish = (score) => {
     clearT();
+    const slot = consumeTrainingSlot(career);
+    if (!slot.ok) {
+      onFinish({ blocked: true, drillName: drill.name, grade: 'LÍMITE', message: slot.msg });
+      return;
+    }
     const res = applyTrainingResult(career, drill.id, score);
-    career.trainedThisWeek = true;
+    res.dailyUsed = slot.used;
+    res.dailyMax = daily.max;
+    res.dailyRemaining = slot.remaining;
     savePlayerCareer(career);
     ui.game.audio?.ui?.('ok');
     onFinish(res);

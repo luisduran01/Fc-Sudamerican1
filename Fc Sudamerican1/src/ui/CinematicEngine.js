@@ -5,7 +5,7 @@
 
 import { getTeam, TEAMS } from '../data/TeamsData.js';
 import {
-  NARRATIVE_METERS, ensureNarrativeState, fillNarrativeTemplate, applyNarrativeChoice,
+  NARRATIVE_METERS, ensureNarrativeState, fillNarrativeTemplate, applyNarrativeChoice, markCinematicSeen,
 } from '../career/NarrativeSystem.js';
 import { savePlayerCareer } from '../career/CareerSave.js';
 import { renderPlayerAvatarSVG } from './PlayerCareerUI.js';
@@ -229,10 +229,14 @@ export function playCinematic(ui, career, event, extra = {}, onDone = () => {}) 
         drawShot();
       },
       finishCin: () => {
+        markCinematicSeen(career, event);
+        savePlayerCareer(career);
         g.audio.ui('ok');
         onDone(resultState);
       },
     }, () => {
+      markCinematicSeen(career, event);
+      savePlayerCareer(career);
       onDone(resultState);
     });
   };
@@ -241,7 +245,7 @@ export function playCinematic(ui, career, event, extra = {}, onDone = () => {}) 
 }
 
 /** Pantalla cinematográfica de Legado al retirar al jugador. */
-export function renderLegacyScreen(ui, career, onNewCareer, onBack) {
+export function renderLegacyScreen(ui, career, onNewCareer, onBack, onStartEpilogue = null) {
   const n = ensureNarrativeState(career);
   const leg = n.legacy;
   const club = getTeam(career.clubId) || TEAMS[0];
@@ -285,12 +289,18 @@ export function renderLegacyScreen(ui, career, onNewCareer, onBack) {
           </div>
         </div>
         <div class="cin-actions">
-          <button type="button" class="btn go big" data-act="newCareer">INICIAR NUEVA CARRERA</button>
+          ${onStartEpilogue ? `
+            <button type="button" class="btn go big" data-act="startCoach">SEGUIR COMO DT (${esc(club.short)}) ▶</button>
+            <button type="button" class="btn eu-btn" data-act="startDirector">DIRECTOR DEPORTIVO</button>
+          ` : ''}
+          <button type="button" class="btn" data-act="newCareer">NUEVA CARRERA</button>
           <button type="button" class="btn" data-act="backHub">VOLVER</button>
         </div>
       </div>
     </div>
   `, {
+    startCoach: () => onStartEpilogue?.('coach'),
+    startDirector: () => onStartEpilogue?.('director'),
     newCareer: () => onNewCareer(),
     backHub: () => onBack(),
   }, () => onBack());

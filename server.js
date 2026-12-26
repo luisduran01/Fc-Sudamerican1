@@ -513,11 +513,95 @@ function leaveRoom(ws) {
   broadcastRoomsList();
 }
 
+// ── Salas cooperativas de Modo Carrera (2 jugadores creados: mismo club o rivales) ──
+const coopCareers = new Map();
+const MAX_COOP_ROOMS = 64;
+const COOP_VALID_POS = new Set(['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST']);
+const COOP_VALID_MODES = new Set(['same_club', 'rival']);
+
+function cleanStr(val, fallback, maxLen = 26) {
+  const s = String(val ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maxLen);
+  return s || fallback;
+}
+
+function cleanNum(val, fallback, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeCoopPlayer(raw, fallbackName = 'Jugador') {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const clubId = TEAMS.some((t) => t.id === src.clubId) ? src.clubId : TEAMS[0].id;
+  const pos = COOP_VALID_POS.has(src.pos) ? src.pos : 'CAM';
+  return {
+    name: cleanStr(src.name, fallbackName, 26),
+    short: cleanStr(src.short, cleanStr(src.name, fallbackName, 14), 14),
+    pos,
+    ovr: Math.round(cleanNum(src.ovr, 70, 40, 99)),
+    clubId,
+    goals: Math.round(cleanNum(src.goals, 0, 0, 999)),
+    assists: Math.round(cleanNum(src.assists, 0, 0, 999)),
+    apps: Math.round(cleanNum(src.apps, 0, 0, 999)),
+    rating: Math.round(cleanNum(src.rating, 0, 0, 10) * 10) / 10,
+  };
+}
+
+function genCoopId() {
+  let id;
+  do {
+    id = String(100000 + Math.floor(Math.random() * 900000));
+  } while (coopCareers.has(id) || rooms.has(id));
+  return id;
+}
+
+function coopStatePayload(room) {
+  return {
+    id: room.id,
+    mode: room.mode,
+    clubId: room.clubId,
+    season: room.season,
+    week: room.week,
+    host: room.host ? { name: room.host.player.name, player: room.host.player } : null,
+    guest: room.guest ? { name: room.guest.player.name, player: room.guest.player } : null,
+    history: room.history.slice(0, 12),
+  };
+}
+
+function broadcastCoop(room, payload) {
+  if (room.host?.ws) send(room.host.ws, payload);
+  if (room.guest?.ws) send(room.guest.ws, payload);
+}
+
+function leaveCoopRoom(ws) {
+  const cid = ws._coopId;
+  if (!cid) return;
+  const r = coopCareers.get(cid);
+  ws._coopId = null;
+  ws._coopRole = null;
+  if (!r) return;
+  if (r.host && r.host.ws === ws) {
+    if (r.guest?.ws) {
+      r.guest.ws._coopId = null;
+      r.guest.ws._coopRole = null;
+      send(r.guest.ws, { type: 'coop:closed', reason: 'El anfitrión cerró la carrera cooperativa.' });
+    }
+    coopCareers.delete(cid);
+  } else if (r.guest && r.guest.ws === ws) {
+    r.guest = null;
+    if (r.host?.ws) {
+      send(r.host.ws, { type: 'coop:updated', room: coopStatePayload(r), notice: 'Tu compañero salió de la sala.' });
+    }
+  }
+}
+
 wss.on('connection', (ws, req) => {
   req?.socket?.setNoDelay?.(true);
   ws._socket?.setNoDelay?.(true);
   ws._roomId = null;
   ws._role = null;
+  ws._coopId = null;
+  ws._coopRole = null;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
@@ -535,6 +619,131 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'ping') {
       send(ws, { type: 'pong', t: msg.t });
       return;
+    }
+
+    // ── Mensajes de Modo Carrera Cooperativo (2 jugadores creados) ──
+    if (msg.type === 'coop:create') {
+      if (coopCareers.size >= MAX_COOP_ROOMS) {
+        send(ws, { type: 'coop:error', message: 'Límite de salas cooperativas alcanzado.' });
+        return;
+      }
+      leaveCoopRoom(ws);
+      const id = genCoopId();
+      const mode = COOP_VALID_MODES.has(msg.mode) ? msg.mode : 'same_club';
+      const player = sanitizeCoopPlayer(msg.player, 'Jugador 1');
+      const room = {
+        id,
+        mode,
+        clubId: player.clubId,
+        season: Math.round(cleanNum(msg.season, 1, 1, 50)),
+        week: Math.round(cleanNum(msg.week, 1, 1, 99)),
+        host: { ws, player },
+        guest: null,
+        history: [],
+      };
+      coopCareers.set(id, room);
+      ws._coopId = id;
+      ws._coopRole = 'host';
+      send(ws, { type: 'coop:created', role: 'host', room: coopStatePayload(room) });
+      return;
+    }
+
+    if (msg.type === 'coop:join') {
+      const id = String(msg.roomId || '').replace(/\D/g, '').slice(0, 6);
+      if (!/^\d{6}$/.test(id)) {
+        send(ws, { type: 'coop:error', message: 'Código inválido (debe tener 6 dígitos).' });
+        return;
+      }
+      const room = coopCareers.get(id);
+      if (!room) {
+        send(ws, { type: 'coop:error', message: 'Sala cooperativa no encontrada.' });
+        return;
+      }
+      if (room.host?.ws === ws) {
+        send(ws, { type: 'coop:error', message: 'Ya eres el anfitrión de esta sala.' });
+        return;
+      }
+      if (room.guest) {
+        send(ws, { type: 'coop:error', message: 'La sala cooperativa ya está completa (2/2).' });
+        return;
+      }
+      leaveCoopRoom(ws);
+      const player = sanitizeCoopPlayer(msg.player, 'Jugador 2');
+      if (room.mode === 'same_club') player.clubId = room.clubId;
+      room.guest = { ws, player };
+      ws._coopId = id;
+      ws._coopRole = 'guest';
+      const payload = coopStatePayload(room);
+      send(ws, { type: 'coop:joined', role: 'guest', room: payload });
+      if (room.host?.ws) send(room.host.ws, { type: 'coop:updated', room: payload, notice: `${player.name} se unió a tu carrera.` });
+      return;
+    }
+
+    if (msg.type === 'coop:leave') {
+      leaveCoopRoom(ws);
+      return;
+    }
+
+    if (msg.type === 'coop:sync' || msg.type === 'coop:log_match' || msg.type === 'coop:start_match') {
+      const cid = ws._coopId;
+      const room = cid ? coopCareers.get(cid) : null;
+      if (!room) {
+        send(ws, { type: 'coop:error', message: 'No estás en ninguna sala cooperativa.' });
+        return;
+      }
+      const isHost = ws._coopRole === 'host' && room.host?.ws === ws;
+      const isGuest = ws._coopRole === 'guest' && room.guest?.ws === ws;
+      if (!isHost && !isGuest) return;
+
+      if (msg.type === 'coop:sync') {
+        const slot = isHost ? room.host : room.guest;
+        const sanitized = sanitizeCoopPlayer(msg.player, slot.player.name);
+        if (room.mode === 'same_club') sanitized.clubId = room.clubId;
+        slot.player = sanitized;
+        if (isHost) {
+          room.season = Math.round(cleanNum(msg.season, room.season, 1, 50));
+          room.week = Math.round(cleanNum(msg.week, room.week, 1, 99));
+        }
+        broadcastCoop(room, { type: 'coop:updated', room: coopStatePayload(room) });
+        return;
+      }
+
+      if (msg.type === 'coop:log_match') {
+        const actor = isHost ? room.host.player : room.guest.player;
+        const entry = {
+          week: Math.round(cleanNum(msg.week, room.week, 1, 99)),
+          season: Math.round(cleanNum(msg.season, room.season, 1, 50)),
+          by: actor.short,
+          opponent: cleanStr(msg.opponent, 'Rival', 24),
+          scoreFor: Math.round(cleanNum(msg.scoreFor, 0, 0, 30)),
+          scoreAgainst: Math.round(cleanNum(msg.scoreAgainst, 0, 0, 30)),
+          goals: Math.round(cleanNum(msg.goals, 0, 0, 15)),
+          assists: Math.round(cleanNum(msg.assists, 0, 0, 15)),
+          rating: Math.round(cleanNum(msg.rating, 6.5, 0, 10) * 10) / 10,
+        };
+        room.history.unshift(entry);
+        if (room.history.length > 24) room.history.length = 24;
+        broadcastCoop(room, { type: 'coop:updated', room: coopStatePayload(room), notice: `${entry.by}: ${entry.scoreFor}-${entry.scoreAgainst} vs ${entry.opponent} (★${entry.rating})` });
+        return;
+      }
+
+      if (msg.type === 'coop:start_match') {
+        if (!isHost) {
+          send(ws, { type: 'coop:error', message: 'Solo el anfitrión puede lanzar el partido cooperativo.' });
+          return;
+        }
+        const homeId = room.clubId;
+        const awayId = TEAMS.some((t) => t.id === msg.awayId) ? msg.awayId : (room.mode === 'rival' && room.guest?.player.clubId !== homeId ? room.guest.player.clubId : (TEAMS.find((t) => t.id !== homeId)?.id || TEAMS[1].id));
+        broadcastCoop(room, {
+          type: 'coop:match_launch',
+          mode: room.mode,
+          homeId,
+          awayId,
+          hostPlayer: room.host.player,
+          guestPlayer: room.guest?.player || null,
+        });
+        return;
+      }
     }
 
     if (msg.type === 'rooms:list') {
@@ -726,6 +935,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     leaveRoom(ws);
+    leaveCoopRoom(ws);
   });
 });
 
@@ -733,6 +943,7 @@ const wsHeartbeat = setInterval(() => {
   for (const ws of wss.clients) {
     if (ws.isAlive === false) {
       leaveRoom(ws);
+      leaveCoopRoom(ws);
       ws.terminate();
       continue;
     }

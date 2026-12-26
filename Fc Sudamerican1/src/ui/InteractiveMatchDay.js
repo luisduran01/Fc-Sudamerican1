@@ -5,6 +5,7 @@
 import { getTeam } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 import { commitInteractiveMatchResult } from '../career/CareerLoop.js';
+import { getMatchdayStatus, buildSubstituteScoreline } from '../career/CareerSave.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -13,7 +14,13 @@ export function openKeyMomentsMatch(ui, career, fx, onDone) {
   const p = career.player;
   const club = getTeam(career.clubId);
   const opp = getTeam(fx.opponentId);
-  const moments = [
+  const callup = getMatchdayStatus(career, fx);
+  const isSub = callup.code === 'suplente';
+  const entryMinute = isSub ? (callup.entryMinute || 65) : 0;
+  const subObj = isSub ? callup.subObjective : null;
+  const initScore = isSub ? buildSubstituteScoreline(career, fx, entryMinute) : { scoreFor: 0, scoreAgainst: Math.random() < 0.48 ? 1 : 0 };
+
+  const allMoments = [
     {
       min: "18'",
       title: 'CONTRAGOLPE EN BANDA',
@@ -56,16 +63,43 @@ export function openKeyMomentsMatch(ui, career, fx, onDone) {
       ],
     },
   ];
+  const moments = isSub
+    ? [
+        {
+          min: `${entryMinute + 3}'`,
+          title: 'PRIMERA PELOTA DESDE EL BANCO',
+          text: `Acabas de ingresar fresco ante una defensa cansada de ${opp?.short || 'rival'}.`,
+          opts: [
+            { id: 'dribble', lbl: 'Arrancar en velocidad y encarar', stat: 'regate' },
+            { id: 'pass', lbl: 'Asistir al espacio al delantero', stat: 'pase' },
+            { id: 'shot', lbl: 'Probar de media distancia', stat: 'tiro' },
+          ],
+        },
+        {
+          min: `${Math.min(82, entryMinute + 12)}'`,
+          title: '¡OCASIÓN CLARA EN EL ÁREA!',
+          text: 'Un rebote queda suelto frente a ti. El DT espera tu impacto inmediato.',
+          opts: [
+            { id: 'shot', lbl: 'Definir al segundo palo', stat: 'tiro' },
+            { id: 'pass', lbl: 'Pase de la muerte al compañero', stat: 'pase' },
+            { id: 'dribble', lbl: 'Recorte corto y remate cruzado', stat: 'regate' },
+          ],
+        },
+        allMoments[3],
+      ]
+    : allMoments;
 
   let idx = 0;
-  let scoreFor = 0;
-  let scoreAgainst = Math.random() < 0.48 ? 1 : 0;
+  let scoreFor = initScore.scoreFor;
+  let scoreAgainst = initScore.scoreAgainst;
   let goals = 0;
   let assists = 0;
-  let passes = 6;
-  let dribbles = 1;
+  let passes = isSub ? 2 : 6;
+  let dribbles = isSub ? 0 : 1;
   let missedPenalty = false;
-  let lastLog = `Inicio del partido ante ${opp?.name || 'rival'}.`;
+  let lastLog = isSub
+    ? `🟡 Entras desde el banco al min ${entryMinute}' (${scoreFor}-${scoreAgainst}) · Objetivo: ${subObj?.label || 'Marca o asiste'}`
+    : `Inicio del partido ante ${opp?.name || 'rival'}.`;
 
   const liveRating = () => clamp(6.0 + goals * 0.95 + assists * 0.65 + dribbles * 0.14 + passes * 0.04 + (scoreFor > scoreAgainst ? 0.5 : -0.2), 5.0, 10.0).toFixed(1);
 
@@ -74,6 +108,9 @@ export function openKeyMomentsMatch(ui, career, fx, onDone) {
     if (!m) {
       const committed = commitInteractiveMatchResult(career, fx, {
         scoreFor, scoreAgainst, goals, assists, passes, dribbles, missedPenalty, simulated: false,
+        matchStatus: isSub ? 'suplente' : 'titular',
+        entryMinute,
+        subObjective: subObj,
       });
       onDone(committed);
       return;
@@ -82,9 +119,10 @@ export function openKeyMomentsMatch(ui, career, fx, onDone) {
     ui.render('pc-match-moments', `
       <div class="mg-wrap">
         <div class="mg-head">
-          <span>⚡ MOMENTOS CLAVE · ${esc(club?.short)} ${scoreFor} - ${scoreAgainst} ${esc(opp?.short)}</span>
+          <span>${isSub ? `🟡 SUPLENTE (${entryMinute}')` : '⚡ MOMENTOS CLAVE'} · ${esc(club?.short)} ${scoreFor} - ${scoreAgainst} ${esc(opp?.short)}</span>
           <b>${m.min} · ★${liveRating()}</b>
         </div>
+        ${isSub && subObj ? `<div class="pc-match-objective" style="margin-bottom:8px">🎯 <b>${esc(subObj.label)}</b></div>` : ''}
         <div class="pc-mini-stats">
           <span>GOLES <b>${goals}</b></span>
           <span>ASIST. <b>${assists}</b></span>
@@ -136,6 +174,9 @@ export function openKeyMomentsMatch(ui, career, fx, onDone) {
     }, () => {
       const committed = commitInteractiveMatchResult(career, fx, {
         scoreFor, scoreAgainst, goals, assists, passes, dribbles, missedPenalty, simulated: false,
+        matchStatus: isSub ? 'suplente' : 'titular',
+        entryMinute,
+        subObjective: subObj,
       });
       onDone(committed);
     });
@@ -148,15 +189,23 @@ export function openInteractiveSimMatch(ui, career, fx, onDone) {
   const p = career.player;
   const club = getTeam(career.clubId);
   const opp = getTeam(fx.opponentId);
-  let minute = 0;
-  let scoreFor = 0;
-  let scoreAgainst = 0;
+  const callup = getMatchdayStatus(career, fx);
+  const isSub = callup.code === 'suplente';
+  const entryMinute = isSub ? (callup.entryMinute || 65) : 0;
+  const subObj = isSub ? callup.subObjective : null;
+  const initScore = isSub ? buildSubstituteScoreline(career, fx, entryMinute) : { scoreFor: 0, scoreAgainst: 0 };
+
+  let minute = entryMinute;
+  let scoreFor = initScore.scoreFor;
+  let scoreAgainst = initScore.scoreAgainst;
   let goals = 0;
   let assists = 0;
-  let passes = 4;
+  let passes = isSub ? 1 : 4;
   let dribbles = 0;
   let attitude = 'equilibrado'; // equilibrado | ofensivo | pressing
-  const log = [`0' · Pitazo inicial: ${club?.name} vs ${opp?.name}`];
+  const log = isSub
+    ? [`${entryMinute}' · 🟡 Ingresas desde el banco (${scoreFor}-${scoreAgainst}) · Objetivo: ${subObj?.label || 'Marca o asiste'}`]
+    : [`0' · Pitazo inicial: ${club?.name} vs ${opp?.name}`];
   let timer = null;
 
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
@@ -166,13 +215,16 @@ export function openInteractiveSimMatch(ui, career, fx, onDone) {
     stop();
     const committed = commitInteractiveMatchResult(career, fx, {
       scoreFor, scoreAgainst, goals, assists, passes, dribbles, simulated: true,
+      matchStatus: isSub ? 'suplente' : 'titular',
+      entryMinute,
+      subObjective: subObj,
     });
     onDone(committed);
   };
 
   const stepMinute = (boost = false) => {
     if (minute >= 90) { finalize(); return; }
-    minute = Math.min(90, minute + 6);
+    minute = Math.min(90, minute + (isSub ? 4 : 6));
     passes += 2 + Math.floor(Math.random() * 2);
     const attMod = attitude === 'ofensivo' ? 0.07 : attitude === 'pressing' ? 0.04 : 0;
     const defRisk = attitude === 'ofensivo' ? 0.05 : 0;
@@ -202,9 +254,10 @@ export function openInteractiveSimMatch(ui, career, fx, onDone) {
     ui.render('pc-match-sim', `
       <div class="mg-wrap">
         <div class="mg-head">
-          <span>📺 SIMULACIÓN EN VIVO · ${esc(club?.short)} ${scoreFor} - ${scoreAgainst} ${esc(opp?.short)}</span>
+          <span>${isSub ? `🟡 SUPLENTE (${entryMinute}')` : '📺 SIMULACIÓN EN VIVO'} · ${esc(club?.short)} ${scoreFor} - ${scoreAgainst} ${esc(opp?.short)}</span>
           <b>${minute}' · ★${liveRating()}</b>
         </div>
+        ${isSub && subObj ? `<div class="pc-match-objective" style="margin-bottom:8px">🎯 <b>${esc(subObj.label)}</b></div>` : ''}
         <div class="pc-drill-track"><div class="pc-drill-sweet" style="left:0;width:${(minute / 90) * 100}%"></div></div>
         <div class="pc-mini-stats">
           <span>GOLES <b>${goals}</b></span>

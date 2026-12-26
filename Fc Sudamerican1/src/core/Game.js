@@ -411,7 +411,15 @@ export class Game {
     this.audio.crowdStart();
     this.audio.crowdSet(0.4);
     this.updateScoreboard();
-    if (cfg.playerCareerMode) {
+    if (cfg.playerCareerMode && match.subEntry) {
+      const se = match.subEntry;
+      const objLbl = se.objective?.label || 'Marca o asiste';
+      this.later(1.2, () => {
+        if (this.match === match) {
+          this.hud.banner(`SUPLENTE · MIN ${se.entryMinute}'`, `Entras con ${se.scoreFor}-${se.scoreAgainst} · 🎯 ${objLbl}`, 4.6);
+        }
+      });
+    } else if (cfg.playerCareerMode) {
       this.later(1.2, () => {
         if (this.match === match) {
           this.hud.banner('CARRERA DE JUGADOR', 'Solo controlas a tu futbolista · Pide pase con Pase/Hueco', 3.4);
@@ -439,11 +447,13 @@ export class Game {
               ? 'ENTRENAMIENTO · ENTER o ESPACIO para empezar'
               : cfg.dailyChallenge
                 ? `DESAFÍO DEL DÍA: ${cfg.dailyChallenge.title.toUpperCase()} · ENTER para empezar`
-                : this.local2p
-                  ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
-                  : match.arcadeMode !== 'classic'
-                    ? `${arcadeDef.name} · ENTER o ESPACIO para empezar`
-                    : 'ENTER o ESPACIO para empezar';
+                : (cfg.playerCareerMode && match.subEntry)
+                  ? `INGRESO MIN ${match.subEntry.entryMinute}' (${match.subEntry.scoreFor}-${match.subEntry.scoreAgainst}) · ${match.subEntry.objective?.label || 'Marca o asiste'} · ENTER para entrar`
+                  : this.local2p
+                    ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
+                    : match.arcadeMode !== 'classic'
+                      ? `${arcadeDef.name} · ENTER o ESPACIO para empezar`
+                      : 'ENTER o ESPACIO para empezar';
     this.hud.banner(`${h.name}  ·  ${a.name}`, sub, 5.5, 'intro');
   }
 
@@ -1267,6 +1277,19 @@ export class Game {
         });
       }
       hud.goal(d);
+      if (m.playerCareerMode && m.subEntry && !m.subEntry.achieved && !d.own && m.userTeam && d.team === m.userTeam) {
+        const pro = m.userTeam.players.find((pl) => pl.data && pl.data.isCareerPro);
+        const objType = m.subEntry.objective?.type || 'goal_or_assist';
+        const hitGoal = !!pro && d.scorer === pro;
+        const hitAssist = !!pro && d.assister === pro;
+        const done = (objType === 'goal' && hitGoal)
+          || (objType === 'assist' && hitAssist)
+          || (objType === 'goal_or_assist' && (hitGoal || hitAssist));
+        if (done) {
+          m.subEntry.achieved = true;
+          hud.toast(`🎯 ¡OBJETIVO DE SUPLENTE CUMPLIDO! (${m.subEntry.objective?.label || 'Marca o asiste'})`, 'adv', 4.0);
+        }
+      }
       this.updateScoreboard('¡GOL DE ' + d.team.name.toUpperCase() + '!');
       this.view.director.setMode('goal', {}, false);
       const who = d.scorer ? d.scorer.data.short : d.team.short;
@@ -1653,13 +1676,14 @@ export class Game {
             const ref = this.activePlayerCareer;
             const pro = u.players.find((pl) => pl.data && pl.data.isCareerPro);
             const proGoals = pro
-              ? m.scorers.filter((sc) => !sc.own && sc.scorer === pro).length
+              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.scorer === pro).length
               : 0;
-            const teamOthersGoals = Math.max(0, u.score - proGoals);
-            const proAssists = teamOthersGoals > 0
-              ? Math.min(teamOthersGoals, Math.round((pro?.matchStats?.passesOk || 0) >= 6 ? 1 : 0))
+            const proAssists = pro
+              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.assister === pro).length
               : 0;
-            const proPasses = Math.max(pro?.matchStats?.passesOk || 0, Math.round((u.stats?.passesOk || 0) / 8));
+            const proPasses = pro
+              ? Math.max(pro?.matchStats?.passesOk || 0, Math.round((u.stats?.passesOk || 0) / (ref.callupCode === 'suplente' ? 14 : 8)))
+              : Math.round((u.stats?.passesOk || 0) / 8);
             const proDribbles = pro?.matchStats?.skills || 0;
             const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
             const perf = evaluateMatchPerformance(pc, {
@@ -1671,6 +1695,13 @@ export class Game {
               simulated: false,
             });
             const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
+            if (fx) {
+              fx.matchStatus = ref.callupCode || 'titular';
+              fx.entryMinute = ref.callupCode === 'suplente' ? (ref.entryMinute || 65) : 0;
+              if (ref.callupCode === 'suplente' && ref.subObjective && (!fx.matchObjective || !fx.matchObjective.resolved)) {
+                fx.matchObjective = { ...ref.subObjective };
+              }
+            }
             const objective = resolveMatchObjective(pc, fx, perf);
             if (fx) {
               fx.played = true;
@@ -1682,7 +1713,8 @@ export class Game {
             }
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
-            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            const roleTag = ref.callupCode === 'suplente' ? `Suplente (${ref.entryMinute || 65}') · ` : '';
+            this.lastPlayerCareerNote = `${roleTag}★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
             const realismRep = m.getRealismReport ? m.getRealismReport() : null;
             if (realismRep) {
               pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };

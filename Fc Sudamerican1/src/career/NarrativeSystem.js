@@ -21,8 +21,138 @@ export const NARRATIVE_METERS = [
   { key: 'fame', label: 'Fama / Reputación', color: '#c084fc' },
 ];
 
+/** Eventos adicionales por etapa de carrera (debut, crisis de forma, rivalidad, años finales). */
+const CAREER_PHASE_EVENTS = [
+  {
+    id: 'phase_debut_nerves',
+    timing: 'pre',
+    priority: 92,
+    repeatable: false,
+    scene: 'tunnel',
+    speaker: 'Asistente Técnico',
+    title: 'Noche de Debut',
+    body: 'La camiseta de {club} pesa en el túnel. Hoy todo el continente observa tus primeros minutos oficiales.',
+    conditions: { esDebut: true },
+    choices: [
+      { label: 'Salir a disfrutar y pedir la pelota', toneLabel: 'Audaz', reply: 'Entraste con personalidad y te ganaste la ovación inicial.', effects: { fanSupport: 7, coachTrust: 5, morale: 6 } },
+      { label: 'Jugar simple y asegurar pases', toneLabel: 'Inteligente', reply: 'El DT valora tu madurez táctica en tu estreno.', effects: { coachTrust: 8, teamChem: 5 } },
+    ],
+  },
+  {
+    id: 'phase_debut_media',
+    timing: 'post',
+    priority: 86,
+    repeatable: false,
+    scene: 'press',
+    speaker: 'Cronista de Campo',
+    title: 'Primer Micrófono Oficial',
+    body: '{player}, ya diste tu primer paso con {club} (nota {rating}). ¿Qué le prometes a la hinchada?',
+    conditions: { faseDebut: true },
+    choices: [
+      { label: 'Prometer entrega y sacrificio diario', toneLabel: 'Humilde', reply: 'La tribuna aplaude tus palabras y el vestuario te arropa.', effects: { fanSupport: 8, teamChem: 6, morale: 4 } },
+      { label: 'Avisar que viniste a ser figura', toneLabel: 'Ambicioso', reply: 'Tus declaraciones encienden la prensa y suben tu fama.', effects: { fame: 9, rivalIntensity: 8, coachTrust: 2 } },
+    ],
+  },
+  {
+    id: 'phase_crisis_whisper',
+    timing: 'pre',
+    priority: 88,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'locker',
+    speaker: 'Capitán del Plantel',
+    title: 'Crisis de Forma',
+    body: 'La racha pesa, {player}. Algunos dudan afuera sobre tu nivel actual en {club}. ¿Cómo respondes en el vestuario?',
+    conditions: { enCrisisForma: true },
+    choices: [
+      { label: 'Quedarse entrenando extra con el grupo', toneLabel: 'Liderazgo', reply: 'El grupo responde y recuperas confianza antes del partido.', effects: { teamChem: 9, coachTrust: 6, morale: 8 } },
+      { label: 'Enfocarme en silencio y hablar en la cancha', toneLabel: 'Frío', reply: 'Aíslas el ruido externo y preparas un partido serio.', effects: { coachTrust: 5, morale: 5, fame: 2 } },
+      { label: 'Responderle duro a la prensa', toneLabel: 'Polémico', reply: 'Sube la presión mediática, pero el público respeta tu carácter.', effects: { fame: 7, fanSupport: 4, coachTrust: -4, morale: 2 } },
+    ],
+  },
+  {
+    id: 'phase_crisis_turnaround',
+    timing: 'post',
+    priority: 80,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'press',
+    speaker: 'Periodista Deportivo',
+    title: '¿Fin de la Sequía?',
+    body: 'Después de semanas difíciles, {player} firmó un ★{rating} ante {rivalClub}. ¿Cambió el viento?',
+    conditions: { enCrisisForma: true, calificacionMin: 7.4 },
+    choices: [
+      { label: 'Agradecer al cuerpo técnico y compañeros', toneLabel: 'Equipo', reply: 'Ciertas críticas se apagan y tu vestuario se fortalece.', effects: { teamChem: 8, coachTrust: 8, morale: 10 } },
+      { label: 'Dedicarlo a quienes dudaron', toneLabel: 'Desafiante', reply: 'Te vuelves tendencia en redes y ganas respeto.', effects: { fame: 10, fanSupport: 6, morale: 6 } },
+    ],
+  },
+  {
+    id: 'phase_rivalry_war',
+    timing: 'pre',
+    priority: 90,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'press',
+    speaker: 'Zona Mixta',
+    title: 'Duelo Caliente con {rivalName}',
+    body: '{rivalName} calentó la previa diciendo que {rivalClub} te va a anular todo el partido. ¿Qué contestas?',
+    conditions: { rivalidad: true },
+    bonusObjective: { id: 'rival_duel_win', label: 'Supera ★7.6 ante {rivalName}', rewardSp: 2 },
+    choices: [
+      { label: 'Aceptar el reto mano a mano', toneLabel: 'Guerrero', reply: '¡Duelo encendido! Tienes un objetivo extra de ★7.6.', effects: { fame: 8, fanSupport: 7, rivalIntensity: 14, morale: 5 } },
+      { label: 'Respetarlo y responder jugando', toneLabel: 'Profesional', reply: 'Mantienes la cabeza fría sin bajar la ambición.', effects: { coachTrust: 7, teamChem: 5, rivalIntensity: 6 } },
+    ],
+  },
+  {
+    id: 'phase_twilight_wisdom',
+    timing: 'pre',
+    priority: 85,
+    repeatable: false,
+    scene: 'locker',
+    speaker: 'Presidente del Club',
+    title: 'Años Finales y Legado',
+    body: 'Tus piernas ya no son las de los 18, pero tu mente vale oro en {club}. ¿Cuál será tu rol en esta etapa final?',
+    conditions: { anosFinales: true },
+    choices: [
+      { label: 'Guiar a los juveniles como referente', toneLabel: 'Mentor', reply: 'El plantel te venera y crece la química colectiva.', effects: { teamChem: 12, coachTrust: 9, fanSupport: 8, skillPoints: 1 } },
+      { label: 'Ir por un último baile y romper récords', toneLabel: 'Ambición', reply: 'Todo el estadio sueña con verte levantar un título más.', effects: { fame: 10, fanSupport: 10, morale: 8 } },
+    ],
+  },
+  {
+    id: 'phase_twilight_ovation',
+    timing: 'post',
+    priority: 84,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'tunnel',
+    speaker: 'Hinchada en el Estadio',
+    title: 'Ovación de Leyenda',
+    body: 'El estadio coreó tu nombre tras otro gran partido en tus años finales. El legado de {player} ya es eterno.',
+    conditions: { anosFinales: true, calificacionMin: 7.3 },
+    choices: [
+      { label: 'Saludar a las cuatro tribunas', toneLabel: 'Emotivo', reply: 'Una imagen inolvidable para la historia del club.', effects: { fanSupport: 12, fame: 8, morale: 10 } },
+      { label: 'Llamar al técnico y pedir más minutos', toneLabel: 'Competitivo', reply: 'Tu fuego sigue intacto y contagia al equipo.', effects: { coachTrust: 6, morale: 8, skillPoints: 1 } },
+    ],
+  },
+];
+
 export function getNarrativeEventsCatalog() {
-  return scriptData?.events || [];
+  const base = scriptData?.events || [];
+  return [...base, ...CAREER_PHASE_EVENTS];
+}
+
+/** Determina la etapa narrativa actual de la carrera. */
+export function getCareerPhase(career) {
+  const n = ensureNarrativeState(career);
+  const p = career?.player || {};
+  const apps = p.careerStats?.apps || 0;
+  const age = p.age || 18;
+  const avgForm = p.form ?? 70;
+  if (apps <= 2) return 'debut';
+  if ((n.lossStreak || 0) >= 2 || avgForm < 54 || (n.lastRating > 0 && n.lastRating < 6.0 && apps >= 3)) return 'crisis';
+  if (age >= 32) return 'twilight';
+  if ((n.rival?.intensity || 0) >= 62) return 'rivalry';
+  return 'prime';
 }
 
 export function isClassicMatch(clubId, oppId) {
@@ -85,6 +215,7 @@ export function ensureNarrativeState(career) {
       rival: pickRivalForClub(career.clubId, career),
       seenIds: [],
       seenBySeason: {},
+      recentCinematics: [],
       lastClassicLost: false,
       hadInjuryOut: false,
       firstCallupDone: false,
@@ -104,6 +235,7 @@ export function ensureNarrativeState(career) {
   if (!Array.isArray(n.pendingMilestones)) n.pendingMilestones = [];
   if (!Array.isArray(n.seenIds)) n.seenIds = [];
   if (!n.seenBySeason || typeof n.seenBySeason !== 'object') n.seenBySeason = {};
+  if (!Array.isArray(n.recentCinematics)) n.recentCinematics = [];
   if (!Array.isArray(n.bonusObjectives)) n.bonusObjectives = [];
   if (!Array.isArray(n.awards)) n.awards = [];
   if (!Array.isArray(n.trophies)) n.trophies = [];
@@ -112,6 +244,17 @@ export function ensureNarrativeState(career) {
     n.rival = pickRivalForClub(career.clubId, career);
   }
   return n;
+}
+
+/** Marca una cinemática como vista (incluso si se omite) para no volver a repetirla. */
+export function markCinematicSeen(career, event) {
+  if (!career || !event?.id) return;
+  const n = ensureNarrativeState(career);
+  if (!n.seenIds.includes(event.id) && !event.repeatable) {
+    n.seenIds.push(event.id);
+  }
+  n.seenBySeason[event.id] = career.season || 1;
+  n.recentCinematics = [event.id, ...n.recentCinematics.filter((id) => id !== event.id)].slice(0, 16);
 }
 
 /** Encola de forma segura una cinemática de hito/evento para mostrarse en el hub. */
@@ -129,9 +272,14 @@ export function buildEventContext(career, timing, extra = {}) {
   const totalFixtures = (career.fixtures || []).length || 16;
   const playedCount = (career.fixtures || []).filter((f) => f.played).length;
 
+  const phase = getCareerPhase(career);
   return {
     timing,
+    phase,
     esDebut: extra.esDebut ?? (career.player.careerStats.apps === 0 && playedCount === 0),
+    faseDebut: phase === 'debut',
+    enCrisisForma: extra.enCrisisForma ?? (phase === 'crisis'),
+    anosFinales: extra.anosFinales ?? (phase === 'twilight'),
     esClasico: extra.esClasico ?? isClassicMatch(career.clubId, oppId),
     esFinal: extra.esFinal ?? (!!fx && fx.week >= totalFixtures && timing === 'pre'),
     esFichaje: !!extra.esFichaje,
@@ -175,7 +323,8 @@ export function buildEventContext(career, timing, extra = {}) {
 function matchesConditions(cond, ctx) {
   if (!cond) return true;
   const boolKeys = [
-    'esDebut', 'esClasico', 'esFinal', 'esFichaje', 'rivalidad',
+    'esDebut', 'faseDebut', 'enCrisisForma', 'anosFinales',
+    'esClasico', 'esFinal', 'esFichaje', 'rivalidad',
     'lesionGrave', 'premio', 'ascenso', 'descenso',
     'golUltimoMinuto', 'derrotaHumillante', 'partidoSinGoles',
     'enBanquillo', 'esCapitan', 'falloPenal', 'revanchaClasico',
@@ -208,30 +357,37 @@ export function fillNarrativeTemplate(text, career, extra = {}) {
     .replaceAll('{rating}', (extra.calificacion ?? n.lastRating ?? 7.0).toFixed(1));
 }
 
-/** Evalúa y selecciona la cinemática/entrevista de mayor prioridad elegible para el momento actual. */
+/** Evalúa y selecciona la cinemática/entrevista evitando repeticiones en la misma temporada o seguidas. */
 export function evaluateNarrativeTrigger(career, timing, extra = {}) {
   const n = ensureNarrativeState(career);
   const ctx = buildEventContext(career, timing, extra);
   const events = getNarrativeEventsCatalog();
   const curSeason = career.season || 1;
-  const eligible = events
+  const recentSet = new Set((n.recentCinematics || []).slice(0, 12));
+
+  const matching = events
     .filter((ev) => ev.timing === timing)
-    .filter((ev) => ev.repeatable || !n.seenIds.includes(ev.id))
+    .filter((ev) => matchesConditions(ev.conditions, ctx))
+    .filter((ev) => !n.seenIds.includes(ev.id))
     .filter((ev) => {
-      // Regla de cooldown / no repetición dentro de la misma temporada (persistida en el guardado)
       const lastSeen = n.seenBySeason?.[ev.id];
-      const cd = Number(ev.cooldownSeasons ?? 0);
-      if (lastSeen !== undefined && cd > 0 && (curSeason - lastSeen) < cd) return false;
+      if (lastSeen === undefined) return true;
+      // No repetir jamás dentro de la misma temporada ni antes de cumplir su cooldown
+      const cd = Math.max(1, Number(ev.cooldownSeasons ?? 1));
+      if ((curSeason - lastSeen) < cd) return false;
       return true;
     })
-    .filter((ev) => matchesConditions(ev.conditions, ctx))
+    .filter((ev) => !recentSet.has(ev.id))
     .sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
-  if (!eligible.length) return null;
-  const chosen = eligible[0];
-  // Evitar repetir la misma charla genérica dos veces seguidas si hay opciones
+  if (!matching.length) return null;
+
+  // Variar entre eventos con prioridad similar para no mostrar siempre la misma escena
+  const topPriority = matching[0].priority || 0;
+  const topPool = matching.filter((ev) => (ev.priority || 0) >= topPriority - 12);
+  const chosen = topPool[Math.floor(Math.random() * topPool.length)];
   if (timing === 'pre' && chosen.id === 'locker_ambient_talk' && !extra.forceAmbient) {
-    return Math.random() < 0.42 ? chosen : null;
+    return Math.random() < 0.32 ? chosen : null;
   }
   return chosen;
 }
@@ -295,10 +451,7 @@ export function applyNarrativeChoice(career, event, choiceIndex) {
     }
   }
 
-  if (!n.seenIds.includes(event.id) && !event.repeatable) {
-    n.seenIds.push(event.id);
-  }
-  n.seenBySeason[event.id] = career.season || 1;
+  markCinematicSeen(career, event);
   const replyText = fillNarrativeTemplate(choice.reply, career);
   n.journal.unshift({
     week: career.week,
@@ -435,3 +588,162 @@ export function retirePlayerCareer(career) {
   };
   return n.legacy;
 }
+
+function buildCoachFixtures(clubId, count = 12) {
+  const club = getTeam(clubId) || TEAMS[0];
+  const pool = TEAMS.filter((t) => t.id !== clubId && (t.region || 'sa') === (club.region || 'sa'));
+  const others = pool.length >= 6 ? pool : TEAMS.filter((t) => t.id !== clubId);
+  const fixtures = [];
+  for (let i = 0; i < count; i++) {
+    const opp = others[i % others.length];
+    fixtures.push({
+      week: i + 1,
+      home: i % 2 === 0,
+      opponentId: opp.id,
+      opponentName: opp.name,
+      opponentShort: opp.short,
+      opponentOvr: opp.ovr || 74,
+      played: false,
+      scoreFor: null,
+      scoreAgainst: null,
+    });
+  }
+  return fixtures;
+}
+
+/** Activa el modo epílogo "Leyenda Retirada" como Director Técnico o Director Deportivo del mismo club. */
+export function enterCoachEpilogue(career, role = 'coach') {
+  const n = ensureNarrativeState(career);
+  if (!n.retired) retirePlayerCareer(career);
+  const cleanRole = role === 'director' ? 'director' : 'coach';
+  const club = getTeam(career.clubId) || TEAMS[0];
+  const budgetM = Math.max(8, Math.round((club.ovr - 62) * 1.4 + (n.legacy?.legacyScore || 0) / 140));
+  career.coachMode = {
+    active: true,
+    role: cleanRole,
+    clubId: club.id,
+    clubName: club.name,
+    clubOvr: club.ovr || 75,
+    season: 1,
+    week: 1,
+    budgetM,
+    tactics: {
+      formation: '4-3-3',
+      mentality: 'equilibrada',
+      pressing: 'media',
+    },
+    squadMorale: 76,
+    boardTrust: 74,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    gf: 0,
+    ga: 0,
+    trophies: 0,
+    managerLegacy: Math.round((n.legacy?.legacyScore || 0) * 0.25),
+    fixtures: buildCoachFixtures(club.id, 12),
+    history: [],
+    log: [
+      `¡Nueva etapa! ${career.player.name} asume como ${cleanRole === 'director' ? 'Director Deportivo' : 'Director Técnico'} de ${club.name}.`,
+    ],
+  };
+  return career.coachMode;
+}
+
+/** Ajusta la táctica o inversión del club en el epílogo de Leyenda Retirada. */
+export function applyCoachTactics(career, patch = {}) {
+  const cm = career?.coachMode;
+  if (!cm?.active) return { ok: false, msg: 'El modo Leyenda Retirada no está activo.' };
+  if (patch.formation && ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '5-3-2'].includes(patch.formation)) {
+    cm.tactics.formation = patch.formation;
+  }
+  if (patch.mentality && ['defensiva', 'equilibrada', 'ofensiva'].includes(patch.mentality)) {
+    cm.tactics.mentality = patch.mentality;
+  }
+  if (patch.pressing && ['baja', 'media', 'alta'].includes(patch.pressing)) {
+    cm.tactics.pressing = patch.pressing;
+  }
+  if (patch.signReinforcement && cm.budgetM >= 6) {
+    cm.budgetM = Math.round((cm.budgetM - 6) * 10) / 10;
+    cm.clubOvr = clamp(cm.clubOvr + 1, 60, 94);
+    cm.squadMorale = clamp(cm.squadMorale + 5, 20, 100);
+    cm.log.unshift(`Refuerzo estelar fichado (-$6M). Fuerza del club: ${cm.clubOvr} OVR.`);
+    return { ok: true, msg: `Refuerzo incorporado. Club sube a ${cm.clubOvr} OVR.` };
+  }
+  if (patch.signReinforcement) return { ok: false, msg: 'Presupuesto insuficiente (se necesitan $6M).' };
+  return { ok: true, msg: `Plan actualizado: ${cm.tactics.formation} · ${cm.tactics.mentality} · presión ${cm.tactics.pressing}.` };
+}
+
+/** Registra el resultado de un partido del epílogo (jugado con Match.js o simulado). */
+export function recordCoachMatchResult(career, fx, scoreFor, scoreAgainst) {
+  const cm = career?.coachMode;
+  if (!cm?.active || !fx) return null;
+  fx.played = true;
+  fx.scoreFor = Math.max(0, Math.round(scoreFor));
+  fx.scoreAgainst = Math.max(0, Math.round(scoreAgainst));
+  cm.gf += fx.scoreFor;
+  cm.ga += fx.scoreAgainst;
+  cm.week = fx.week + 1;
+  const win = fx.scoreFor > fx.scoreAgainst;
+  const draw = fx.scoreFor === fx.scoreAgainst;
+  if (win) {
+    cm.wins += 1;
+    cm.squadMorale = clamp(cm.squadMorale + 5, 20, 100);
+    cm.boardTrust = clamp(cm.boardTrust + 4, 15, 100);
+    cm.managerLegacy += 25;
+  } else if (draw) {
+    cm.draws += 1;
+    cm.managerLegacy += 8;
+  } else {
+    cm.losses += 1;
+    cm.squadMorale = clamp(cm.squadMorale - 4, 20, 100);
+    cm.boardTrust = clamp(cm.boardTrust - 4, 15, 100);
+  }
+  cm.log.unshift(`F${fx.week}: ${fx.home ? 'vs' : '@'} ${fx.opponentShort} — ${fx.scoreFor}-${fx.scoreAgainst} (${win ? 'Victoria' : draw ? 'Empate' : 'Derrota'}).`);
+  if (cm.log.length > 20) cm.log.length = 20;
+  return { win, draw, fx };
+}
+
+/** Simula la siguiente fecha del epílogo como entrenador / director deportivo. */
+export function simulateCoachFixture(career) {
+  const cm = career?.coachMode;
+  if (!cm?.active) return null;
+  const fx = cm.fixtures.find((f) => !f.played);
+  if (!fx) return { seasonComplete: true };
+  const tacBonus = cm.tactics.mentality === 'ofensiva' ? 0.35 : cm.tactics.mentality === 'defensiva' ? -0.25 : 0;
+  const defBonus = cm.tactics.mentality === 'defensiva' ? -0.30 : cm.tactics.mentality === 'ofensiva' ? 0.25 : 0;
+  const diff = (cm.clubOvr - fx.opponentOvr) * 0.08 + (cm.squadMorale - 70) * 0.015 + (fx.home ? 0.28 : -0.18);
+  const lambdaFor = clamp(1.35 + diff + tacBonus, 0.35, 3.8);
+  const lambdaAg = clamp(1.25 - diff * 0.7 + defBonus, 0.25, 3.6);
+  const scoreFor = Math.max(0, Math.round(lambdaFor + (Math.random() - 0.42) * 2.1));
+  const scoreAgainst = Math.max(0, Math.round(lambdaAg + (Math.random() - 0.45) * 2.0));
+  return recordCoachMatchResult(career, fx, scoreFor, scoreAgainst);
+}
+
+/** Cierra la temporada del epílogo y abre la siguiente con premios y nuevo presupuesto. */
+export function advanceCoachSeason(career) {
+  const cm = career?.coachMode;
+  if (!cm?.active) return null;
+  const points = cm.wins * 3 + cm.draws;
+  const champ = points >= Math.ceil(cm.fixtures.length * 2.0);
+  if (champ) {
+    cm.trophies += 1;
+    cm.managerLegacy += 140;
+    cm.budgetM = Math.round((cm.budgetM + 12) * 10) / 10;
+    cm.log.unshift(`¡CAMPEÓN Temp. ${cm.season} como ${cm.role === 'director' ? 'Director Deportivo' : 'DT'}! (+$12M presupuesto).`);
+  } else {
+    cm.budgetM = Math.round((cm.budgetM + 6) * 10) / 10;
+    cm.log.unshift(`Cierre Temp. ${cm.season}: ${cm.wins}G ${cm.draws}E ${cm.losses}P (${points} pts). +$6M presupuesto.`);
+  }
+  cm.history.push({ season: cm.season, wins: cm.wins, draws: cm.draws, losses: cm.losses, points, champ });
+  cm.season += 1;
+  cm.week = 1;
+  cm.wins = 0;
+  cm.draws = 0;
+  cm.losses = 0;
+  cm.gf = 0;
+  cm.ga = 0;
+  cm.fixtures = buildCoachFixtures(cm.clubId, 12);
+  return { champ, points, newSeason: cm.season };
+}
+

@@ -65,6 +65,28 @@ const MATCH_OBJECTIVE_TEMPLATES = [
   { type: 'dribbles', label: 'Completa 2 regates', target: 2 },
 ];
 
+const SUB_OBJECTIVE_TEMPLATES = [
+  { type: 'goal_or_assist', label: 'Marca o asiste', target: 1, rewardXp: 65, rewardSp: 1 },
+  { type: 'goal', label: 'Marca un gol decisivo', target: 1, rewardXp: 75, rewardSp: 1 },
+  { type: 'assist', label: 'Da una asistencia', target: 1, rewardXp: 65, rewardSp: 1 },
+];
+
+export function createSubstituteObjective(entryMinute = 65, seed = 0) {
+  const min = [60, 65, 70].includes(Number(entryMinute)) ? Number(entryMinute) : 65;
+  const tpl = SUB_OBJECTIVE_TEMPLATES[Math.abs(Math.trunc(seed)) % SUB_OBJECTIVE_TEMPLATES.length];
+  return {
+    type: tpl.type,
+    label: `Entra al ${min}': ${tpl.label}`,
+    target: tpl.target,
+    rewardXp: tpl.rewardXp,
+    rewardSp: tpl.rewardSp,
+    isSubstitute: true,
+    entryMinute: min,
+    resolved: false,
+    completed: false,
+  };
+}
+
 export function createMatchObjective(index = 0) {
   const template = MATCH_OBJECTIVE_TEMPLATES[Math.abs(Math.trunc(index)) % MATCH_OBJECTIVE_TEMPLATES.length];
   return { ...template, rewardXp: 45, rewardSp: 1, resolved: false, completed: false };
@@ -81,10 +103,11 @@ export function resolveMatchObjective(career, fixture, perf) {
   if (objective.resolved) return objective;
 
   const actual = objective.type === 'rating' ? perf.rating
-    : objective.type === 'goals' ? perf.goals
-      : objective.type === 'assists' ? perf.assists
-        : objective.type === 'passes' ? perf.passes
-          : perf.dribbles;
+    : objective.type === 'goals' || objective.type === 'goal' ? perf.goals
+      : objective.type === 'assists' || objective.type === 'assist' ? perf.assists
+        : objective.type === 'goal_or_assist' ? (perf.goals || 0) + (perf.assists || 0)
+          : objective.type === 'passes' ? perf.passes
+            : perf.dribbles;
   objective.completed = actual >= objective.target;
   objective.resolved = true;
 
@@ -104,8 +127,29 @@ export function resolveMatchObjective(career, fixture, perf) {
   return objective;
 }
 
+export const KEY_ATTRS = new Set(['ritmo', 'tiro', 'aceleracion', 'regate', 'pase']);
+
+/** Costo progresivo en puntos de mejora según nivel actual y si es atributo clave. */
+export function getAttrUpgradeCost(currentVal, attrKey = '') {
+  const v = Math.round(currentVal || 60);
+  const isKey = KEY_ATTRS.has(attrKey);
+  if (v >= 92) return isKey ? 4 : 3;
+  if (v >= 86) return isKey ? 3 : 2;
+  if (v >= 80) return isKey ? 2 : 2;
+  if (v >= 74 && isKey) return 2;
+  return 1;
+}
+
+/** Calcula el techo real de crecimiento del jugador (respeta potencial oculto si existe). */
+export function getEffectiveAttrCap(player, attrKey = '') {
+  const pot = player?.potentialTrue ?? player?.potential ?? 95;
+  const isKey = KEY_ATTRS.has(attrKey);
+  return clamp(Math.round(pot + (isKey ? 2 : 0)), 70, 99);
+}
+
 export function xpNeededForLevel(level) {
-  return Math.round(200 + (Math.max(1, level) - 1) * 95 + Math.pow(Math.max(0, level - 1), 1.35) * 28);
+  const lv = Math.max(1, level);
+  return Math.round(220 + (lv - 1) * 115 + Math.pow(lv - 1, 1.48) * 36);
 }
 
 /** Aplica el resultado (score 0..100) de un minijuego/drill de entrenamiento. */
@@ -143,10 +187,16 @@ export function applyTrainingResult(career, drillId, score = 75) {
   const attrGains = [];
   if (grade === 'ORO' || (grade === 'PLATA' && Math.random() < 0.65)) {
     const key = drill.attrs[Math.floor(Math.random() * drill.attrs.length)];
-    if (key && p.attrs[key] < 98) {
+    const cap = getEffectiveAttrCap(p, key);
+    if (key && p.attrs[key] < cap) {
       p.attrs[key] += 1;
       attrGains.push(key);
     }
+  }
+  // El entrenamiento constante ayuda a revelar el potencial oculto del futbolista
+  if (typeof p.scoutProgress === 'number') {
+    p.scoutProgress = Math.min(100, p.scoutProgress + (grade === 'ORO' ? 14 : grade === 'PLATA' ? 9 : 4));
+    if (p.scoutProgress >= 100) p.potentialRevealed = true;
   }
 
   const leveled = addPlayerXp(p, xpGain);
@@ -178,12 +228,16 @@ export function addPlayerXp(player, amount) {
   return leveledUp;
 }
 
-/** Invierte 1 punto de mejora en un atributo concreto. */
+/** Invierte puntos de mejora en un atributo (costo progresivo en niveles altos y atributos clave). */
 export function spendSkillPoint(player, attrKey) {
-  if (!player || player.skillPoints <= 0) return false;
-  if (!(attrKey in player.attrs) || player.attrs[attrKey] >= 99) return false;
+  if (!player || !(attrKey in player.attrs)) return false;
+  const cur = player.attrs[attrKey];
+  const cap = getEffectiveAttrCap(player, attrKey);
+  if (cur >= cap) return false;
+  const cost = getAttrUpgradeCost(cur, attrKey);
+  if (player.skillPoints < cost) return false;
   player.attrs[attrKey] += 1;
-  player.skillPoints -= 1;
+  player.skillPoints -= cost;
   player.ovr = computePlayerOvr(player.attrs, player.pos);
   player.marketValue = calcMarketValue(player.ovr, player.age, player.form);
   return true;
