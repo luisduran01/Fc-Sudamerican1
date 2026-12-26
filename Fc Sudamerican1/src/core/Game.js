@@ -190,7 +190,10 @@ export class Game {
     this.hud.showRadar = !!s.radar;
     const spIdx = REPLAY_SPEEDS.indexOf(Number(s.replaySpeed));
     if (spIdx >= 0) this.replaySpeedIdx = spIdx;
-    if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
+    if (this.view && this.mode === 'match') {
+      this.view.director.setStyle(s.camera);
+      this.syncCameraBasis();
+    }
     const q = this.quality;
     if (this.renderer.shadowSize !== q.shadows) this.renderer.setShadowSize(q.shadows);
     if (typeof this.renderer.setShadowTaps === 'function') this.renderer.setShadowTaps(q.shadowTaps || 5);
@@ -1010,6 +1013,23 @@ export class Game {
     this.hud.toast(`ENTRENAMIENTO: ${lbl}`, 'tac', 2.0);
   }
 
+  syncCameraBasis() {
+    const m = this.match, dir = this.view && this.view.director;
+    if (!m || !dir) return;
+    const isPro = dir.mode === 'pro' || (dir.mode === 'tv' && dir.style?.id === 'pro');
+    m.playerCareerCamera = !!(m.playerCareerMode && isPro);
+    if (isPro && dir.cam) {
+      const dx = dir.cam.target[0] - dir.cam.pos[0];
+      const dz = dir.cam.target[2] - dir.cam.pos[2];
+      const len = Math.hypot(dx, dz);
+      if (len > 1e-4) {
+        m.cameraBasis = { fx: dx / len, fz: dz / len };
+        return;
+      }
+    }
+    m.cameraBasis = null;
+  }
+
   cycleCameraStyle() {
     if (!this.view) return;
     const ids = Object.keys(CAMERA_STYLES);
@@ -1019,10 +1039,10 @@ export class Game {
     const next = ids[(ids.indexOf(cur) + 1) % ids.length];
     this.save.setSetting('camera', next);
     this.view.director.setStyle(next);
-    if (this.match) this.match.playerCareerCamera = this.match.playerCareerMode && next === 'pro';
     if (this.match && this.match.state === STATE.PLAYING) {
       this.view.director.setMode(next === 'pro' ? 'pro' : 'tv', {}, false);
     }
+    this.syncCameraBasis();
     this.hud.banner('CÁMARA', CAMERA_STYLES[next].name, 1.5);
   }
 
@@ -1543,18 +1563,20 @@ export class Game {
     m.on('setPiece', (d) => {
       this.cut();
       this.view.hasPrev = false;
-      if (d.type === 'FREE_KICK' && d.direct) {
+      const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
+      const userIsTaker = !m.playerCareerMode || d.taker === m.controlled;
+      if (userIsTaker && d.type === 'FREE_KICK' && d.direct) {
         this.view.director.setMode('freekick', { bx: d.bx, bz: d.bz, dir: d.team.dir }, true);
-      } else if (d.type === 'CORNER') {
+      } else if (userIsTaker && d.type === 'CORNER') {
         this.view.director.setMode('corner', { bx: d.bx, bz: d.bz }, true);
-      } else if (d.type === 'PENALTY') {
+      } else if (userIsTaker && d.type === 'PENALTY') {
         this.view.director.setMode('penalty', { side: d.team.dir }, true);
         a.heartbeat();
         hud.banner('PENALTI', 'A/D dirección · W/S altura', 2.5, 'alert');
       } else {
-        const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
         this.view.director.setMode(defaultPlayCam, {}, true);
       }
+      this.syncCameraBasis();
       this.updateScoreboard();
     });
     m.on('setPieceStrike', (d) => {
@@ -1831,6 +1853,7 @@ export class Game {
     this.cut();
     const camMode = m.targetMode ? 'targets' : (m.startMode === 'shootout' ? 'penalty' : (m.playerCareerMode ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.startMode === 'shootout' ? { side: 1 } : {}, true);
+    this.syncCameraBasis();
     m.beginPlay();
     if (m.freekickMode) {
       this.view.director.setMode('freekick', { bx: m.ball.x, bz: m.ball.z, dir: 1 }, true);
@@ -1877,6 +1900,7 @@ export class Game {
     if (!this.networkMode) this.view.capture(m);
     const camMode = m.targetMode ? 'targets' : (m.state === STATE.SHOOTOUT ? 'penalty' : ((m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
+    this.syncCameraBasis();
     this.view.focusOverride = null;
     this.audio.crowdSet(0.4);
     this.acc = 0;
@@ -2231,6 +2255,7 @@ export class Game {
         view.focusOverride = { x: h.x, y: 1, z: h.z };
       } else view.focusOverride = null;
       view.draw(this.paused ? 1 : alpha, this.paused ? 0 : simDt, this.time, overlay);
+      this.syncCameraBasis();
     }
     this.afterFrame(dt);
   }

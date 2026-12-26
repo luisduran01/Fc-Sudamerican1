@@ -102,11 +102,13 @@ export class HUD {
         <div class="me-num"></div>
         <div class="me-info"><b class="me-name"></b><span class="me-pos"></span>
           <div class="me-bars"><div class="me-st"><i></i></div></div></div>
+        <div class="me-rate tier-mid"><span class="me-rate-l">NOTA</span><b class="me-rate-v">6.0</b><span class="me-rate-d" hidden></span></div>
       </div>
       <div class="me me-p2" hidden>
         <div class="me-num"></div>
         <div class="me-info"><b class="me-name"></b><span class="me-pos"></span>
           <div class="me-bars"><div class="me-st"><i></i></div></div></div>
+        <div class="me-rate tier-mid"><span class="me-rate-l">NOTA</span><b class="me-rate-v">6.0</b><span class="me-rate-d" hidden></span></div>
       </div>
       <div class="power" hidden><span class="power-l"></span><div class="power-b"><u class="power-sweet"></u><i></i></div></div>
       <div class="power power-p2" hidden><span class="power-l"></span><div class="power-b"><u class="power-sweet"></u><i></i></div></div>
@@ -152,7 +154,9 @@ export class HUD {
       goal: q('.goal'), goalWho: q('.goal-who'), celebPick: q('.celeb-pick'),
       replay: q('.replay'), repMeta: q('.rep-meta'),
       me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meSt: q('.me:not(.me-p2) .me-st i'),
+      meRate: q('.me:not(.me-p2) .me-rate'), meRateV: q('.me:not(.me-p2) .me-rate-v'), meRateD: q('.me:not(.me-p2) .me-rate-d'),
       me2: q('.me-p2'), me2Num: q('.me-p2 .me-num'), me2Name: q('.me-p2 .me-name'), me2Pos: q('.me-p2 .me-pos'), me2St: q('.me-p2 .me-st i'),
+      me2Rate: q('.me-p2 .me-rate'), me2RateV: q('.me-p2 .me-rate-v'), me2RateD: q('.me-p2 .me-rate-d'),
       power: q('.power:not(.power-p2)'), powerB: q('.power:not(.power-p2) .power-b i'), powerL: q('.power:not(.power-p2) .power-l'), powerSweet: q('.power:not(.power-p2) .power-sweet'),
       power2: q('.power-p2'), power2B: q('.power-p2 .power-b i'), power2L: q('.power-p2 .power-l'), power2Sweet: q('.power-p2 .power-sweet'),
       emotes: q('.emotes'), emotePops: q('.emote-pops'),
@@ -169,8 +173,57 @@ export class HUD {
     this.last = {};
     this.showRadar = true;
     this.showTrainer = true;
+    this._ratePopT = 0;
+    this._rate2PopT = 0;
     this._handlers = {};
     this._bound = false;
+  }
+
+  updateRatingBadge(player, box, valEl, deltaEl, key, dt) {
+    if (!box || !valEl || !player) return;
+    const raw = Number.isFinite(player.matchRating) ? player.matchRating : 6.0;
+    const valStr = raw.toFixed(1);
+    const tier = raw >= 8.0 ? 'tier-gold' : raw >= 7.0 ? 'tier-good' : raw >= 6.0 ? 'tier-mid' : raw >= 5.0 ? 'tier-warn' : 'tier-bad';
+    if (this.last[key + 'v'] !== valStr) {
+      this.last[key + 'v'] = valStr;
+      valEl.textContent = valStr;
+    }
+    if (this.last[key + 't'] !== tier) {
+      this.last[key + 't'] = tier;
+      box.className = `me-rate ${tier}`;
+    }
+    const seq = player.ratingSeq || 0;
+    const prevP = this.last[key + 'p'];
+    if (prevP !== player) {
+      this.last[key + 'p'] = player;
+      this.last[key + 's'] = seq;
+      if (deltaEl) deltaEl.hidden = true;
+      this[key === 'r1' ? '_ratePopT' : '_rate2PopT'] = 0;
+      return;
+    }
+    const popField = key === 'r1' ? '_ratePopT' : '_rate2PopT';
+    if (seq !== this.last[key + 's']) {
+      this.last[key + 's'] = seq;
+      const d = Number(player.lastRatingDelta || 0);
+      if (deltaEl && d !== 0) {
+        const sign = d > 0 ? '+' : '';
+        const dTxt = `${sign}${d.toFixed(1)}`;
+        const reason = player.lastRatingReason ? ` ${player.lastRatingReason}` : '';
+        deltaEl.textContent = `${dTxt}${reason}`;
+        deltaEl.className = `me-rate-d ${d > 0 ? 'up' : 'down'}`;
+        deltaEl.hidden = false;
+        this[popField] = 2.6;
+        box.classList.remove('bump-up', 'bump-down');
+        void box.offsetWidth;
+        box.classList.add(d > 0 ? 'bump-up' : 'bump-down');
+      }
+    } else if (this[popField] > 0) {
+      this[popField] = Math.max(0, this[popField] - dt);
+      if (this[popField] === 0 && deltaEl) {
+        deltaEl.hidden = true;
+        box.classList.remove('bump-up', 'bump-down');
+      }
+    }
   }
 
   bindControls(handlers) {
@@ -578,6 +631,7 @@ export class HUD {
       }
       const st = Math.round(mainPlayer.stamina * 100);
       if (L.st !== st) { L.st = st; e.meSt.style.width = st + '%'; e.meSt.className = st < 25 ? 'low' : ''; }
+      this.updateRatingBadge(mainPlayer, e.meRate, e.meRateV, e.meRateD, 'r1', dt);
     }
 
     // Sin orbes ni poderes en partido normal
@@ -631,6 +685,7 @@ export class HUD {
       }
       const st2 = Math.round(p2.stamina * 100);
       if (L.st2 !== st2) { L.st2 = st2; e.me2St.style.width = st2 + '%'; e.me2St.className = st2 < 25 ? 'low' : ''; }
+      this.updateRatingBadge(p2, e.me2Rate, e.me2RateV, e.me2RateD, 'r2', dt);
     }
 
     // Barra de potencia (local o sincronizada por servidor) con zona dorada de Tiro Perfecto

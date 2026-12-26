@@ -64,6 +64,40 @@ export class CameraDirector {
     }
   }
 
+  /** Cámara trasera estable para Modo Carrera de Jugador y estilo JUGADOR PRO. */
+  computeProCamera(p, fx, fy, fz) {
+    const hx = p.px ?? fx;
+    const hz = p.pz ?? fz;
+    const gDir = p.goalDir || 1;
+    const toBallX = fx - hx;
+    const toBallZ = fz - hz;
+    const dBall = Math.hypot(toBallX, toBallZ);
+    const goalAng = Math.atan2(-hz * 0.35, gDir * HL - hx);
+    const ballAng = dBall > 2.2 ? Math.atan2(toBallZ, toBallX) : goalAng;
+    const hasBall = dBall < 2.6;
+    // Sin feedback de p.facing ni saltos laterales al cruzar z=0: dirección estable hacia arco/balón.
+    const ballW = hasBall ? 0 : clamp((dBall - 2.2) / 4.0, 0, 1) * 0.42;
+    const goalW = 1 - ballW;
+    const baseX = Math.cos(goalAng) * goalW + Math.cos(ballAng) * ballW;
+    const baseZ = Math.sin(goalAng) * goalW + Math.sin(ballAng) * ballW;
+    const lookAng = Math.hypot(baseX, baseZ) > 1e-4 ? Math.atan2(baseZ, baseX) : goalAng;
+    const cosL = Math.cos(lookAng), sinL = Math.sin(lookAng);
+    const sprintBoost = clamp(p.sprint || 0, 0, 1);
+    const backDist = (this.style.id === 'pro' ? this.style.d : 11.8) + sprintBoost * 1.4;
+    const camH = (this.style.id === 'pro' ? this.style.h : 4.4) + (hasBall ? 0.35 : 0.75);
+    const lookAhead = hasBall ? 14.5 : clamp(7.0 + dBall * 0.4, 7.0, 18.0);
+    return {
+      px: clamp(hx - cosL * backDist, -HL - 8.5, HL + 8.5),
+      pz: clamp(hz - sinL * backDist, -HW - 7.5, HW + 7.5),
+      py: camH,
+      tx: clamp(hx + cosL * lookAhead, -HL - 2, HL + 2),
+      ty: hasBall ? 1.2 : 1.05 + clamp(fy * 0.25, 0, 1.0),
+      tz: clamp(hz + sinL * lookAhead, -HW - 2, HW + 2),
+      fov: 44 + sprintBoost * 3.5 + (p.epicTime ? -1.4 : 0),
+      rate: hasBall ? 5.2 : 4.2,
+    };
+  }
+
   /**
    * focus: { x, y, z } (normalmente el balón). dt en segundos reales.
    */
@@ -207,63 +241,19 @@ export class CameraDirector {
         break;
       }
       case 'pro': {
-        // Cámara trasera especial para Modo Carrera de Jugador:
-        // sigue la espalda del futbolista controlado con leve desplazamiento sobre el hombro,
-        // orientada hacia la portería rival o suavemente hacia el balón.
-        const hx = p.px ?? fx;
-        const hz = p.pz ?? fz;
-        const gDir = p.goalDir || 1;
-        const toBallX = fx - hx;
-        const toBallZ = fz - hz;
-        const dBall = Math.hypot(toBallX, toBallZ);
-        const goalAng = Math.atan2(-hz * 0.48, gDir * HL - hx);
-        const ballAng = dBall > 1.8 ? Math.atan2(toBallZ, toBallX) : goalAng;
-        const hasBall = dBall < 2.6;
-        const facing = Number.isFinite(p.facing) ? p.facing : goalAng;
-        // Mezcla ángulo: con balón prioriza la dirección hacia el arco; sin balón acompaña balón y arco.
-        const baseX = Math.cos(goalAng) * (hasBall ? 0.62 : 0.46) + Math.cos(ballAng) * (hasBall ? 0.14 : 0.44) + Math.cos(facing) * (hasBall ? 0.24 : 0.10);
-        const baseZ = Math.sin(goalAng) * (hasBall ? 0.62 : 0.46) + Math.sin(ballAng) * (hasBall ? 0.14 : 0.44) + Math.sin(facing) * (hasBall ? 0.24 : 0.10);
-        const lookAng = Math.atan2(baseZ, baseX);
-        const cosL = Math.cos(lookAng), sinL = Math.sin(lookAng);
-        const sprintBoost = clamp(p.sprint || 0, 0, 1);
-        const backDist = (this.style.id === 'pro' ? this.style.d : 11.8) + sprintBoost * 1.45;
-        const camH = (this.style.id === 'pro' ? this.style.h : 4.4) + (hasBall ? 0.22 : 0.65);
-        // Pequeño desplazamiento lateral para visión despejada del control y los desmarques
-        const sideShift = 0.72 * (hz >= 0 ? -1 : 1);
-        px = clamp(hx - cosL * backDist - sinL * sideShift, -HL - 8.5, HL + 8.5);
-        pz = clamp(hz - sinL * backDist + cosL * sideShift, -HW - 7.5, HW + 7.5);
-        py = camH;
-        const lookAhead = hasBall ? 14.5 : clamp(6.0 + dBall * 0.42, 6.0, 18.0);
-        tx = clamp(hx + cosL * lookAhead, -HL - 2, HL + 2);
-        ty = hasBall ? 1.25 : 1.05 + clamp(fy * 0.3, 0, 1.2);
-        tz = clamp(hz + sinL * lookAhead, -HW - 2, HW + 2);
-        fov = 44 + sprintBoost * 3.8 + (p.epicTime ? -1.4 : 0);
-        rate = hasBall ? 6.2 : 4.8;
+        const res = this.computeProCamera(p, fx, fy, fz);
+        px = res.px; py = res.py; pz = res.pz;
+        tx = res.tx; ty = res.ty; tz = res.tz;
+        fov = res.fov; rate = res.rate;
         break;
       }
       default: {
-        // Si el usuario eligió el estilo 'pro' manualmente con TAB, usa la cámara trasera
+        // Si el usuario eligió el estilo 'pro' manualmente con TAB, usa la misma cámara trasera estable
         if (this.style && this.style.id === 'pro') {
-          const hx = p.px ?? fx;
-          const hz = p.pz ?? fz;
-          const gDir = p.goalDir || 1;
-          const goalAng = Math.atan2(-hz * 0.48, gDir * HL - hx);
-          const dBall = Math.hypot(fx - hx, fz - hz);
-          const ballAng = dBall > 1.8 ? Math.atan2(fz - hz, fx - hx) : goalAng;
-          const lookAng = Math.atan2(
-            Math.sin(goalAng) * 0.56 + Math.sin(ballAng) * 0.44,
-            Math.cos(goalAng) * 0.56 + Math.cos(ballAng) * 0.44,
-          );
-          const cosL = Math.cos(lookAng), sinL = Math.sin(lookAng);
-          const sprintBoost = clamp(p.sprint || 0, 0, 1);
-          px = clamp(hx - cosL * (11.8 + sprintBoost * 1.4), -HL - 8.5, HL + 8.5);
-          pz = clamp(hz - sinL * (11.8 + sprintBoost * 1.4), -HW - 7.5, HW + 7.5);
-          py = 4.6;
-          tx = clamp(hx + cosL * 13.5, -HL - 2, HL + 2);
-          ty = 1.2;
-          tz = clamp(hz + sinL * 13.5, -HW - 2, HW + 2);
-          fov = 44 + sprintBoost * 3.5;
-          rate = 5.4;
+          const res = this.computeProCamera(p, fx, fy, fz);
+          px = res.px; py = res.py; pz = res.pz;
+          tx = res.tx; ty = res.ty; tz = res.tz;
+          fov = res.fov; rate = res.rate;
           break;
         }
         // Retransmisión: lateral elevada con zoom contextual y respiración en tensión

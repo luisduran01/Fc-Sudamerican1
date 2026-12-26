@@ -52,7 +52,14 @@ export class UserControl {
   }
 
   cameraMovement(p, move = this.input.move) {
-    if (!this.m.playerCareerMode || !this.m.playerCareerCamera || this.side !== this.m.userTeam?.side) return move;
+    if (this.side !== this.m.userTeam?.side) return move;
+    const b = this.m.cameraBasis;
+    if (b && (b.fx || b.fz)) {
+      const up = -move.z;
+      const rt = move.x;
+      return { x: b.fx * up - b.fz * rt, z: b.fz * up + b.fx * rt };
+    }
+    if (!this.m.playerCareerMode || !this.m.playerCareerCamera) return move;
     const dir = p.team.dir || 1;
     return { x: -move.z * dir, z: move.x * dir };
   }
@@ -615,7 +622,7 @@ export class UserControl {
   }
 
   defenseInput(p) {
-    const m = this.m, inp = this.input, mv = inp.move, b = m.ball;
+    const m = this.m, inp = this.input, mv = this.cameraMovement(p), b = m.ball;
     const isPad = !!(inp.padUsing || inp.pad);
     this.charge = null;
     const dBall = Math.hypot(b.x - p.x, b.z - p.z);

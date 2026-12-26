@@ -75,7 +75,9 @@ export function buildLiveMatchStats(match) {
       const passes = pro.matchStats?.passesOk || 0;
       const skills = pro.matchStats?.skills || 0;
       const shots = pro.matchStats?.shots || 0;
-      const rating = clamp(6.0 + goals * 0.95 + passes * 0.055 + skills * 0.22 + shots * 0.14 + (uTeam.score > uTeam.opponent.score ? 0.35 : -0.15), 5.0, 10.0);
+      const rating = Number.isFinite(pro.matchRating)
+        ? clamp(pro.matchRating, 3.0, 10.0)
+        : clamp(6.0 + goals * 0.95 + passes * 0.055 + skills * 0.22 + shots * 0.14 + (uTeam.score > uTeam.opponent.score ? 0.35 : -0.15), 5.0, 10.0);
       const xpEst = Math.round(35 + goals * 42 + passes * 3 + skills * 10 + (rating - 6.0) * 18);
       proLive = {
         name: pro.data.short || pro.data.name,

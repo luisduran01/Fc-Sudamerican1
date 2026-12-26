@@ -99,7 +99,13 @@ export class Player {
     this.rushPace = 1;
     this.eventTurbo = false;
     this.minutesPlayed = 0;
-    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
+    this.matchRating = 6.0;
+    this.lastRatingDelta = 0;
+    this.lastRatingAt = -99;
+    this.lastRatingReason = '';
+    this.ratingSeq = 0;
+    this._lastTurnoverAt = -99;
+    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, turnovers: 0, maxShotKmh: 0 };
     this.ai = { decT: 0, holdT: 0, runMode: 'rest', runT: Math.random() * 3, icept: { x: 0, z: 0, t: 0 }, eta: 9, au: 0, av: 0, supT: 0 };
     this.dist = 0;              // distancia recorrida (estadística)
   }
@@ -145,7 +151,13 @@ export class Player {
     this.shieldBlockMul = 1;
     this.dist = 0;
     this.minutesPlayed = 0;
-    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, maxShotKmh: 0 };
+    this.matchRating = 6.0;
+    this.lastRatingDelta = 0;
+    this.lastRatingAt = -99;
+    this.lastRatingReason = '';
+    this.ratingSeq = 0;
+    this._lastTurnoverAt = -99;
+    this.matchStats = { goals: 0, assists: 0, shots: 0, passes: 0, passesOk: 0, tackles: 0, skills: 0, saves: 0, turnovers: 0, maxShotKmh: 0 };
     this.benchLookIdx = benchLookIdx;
   }
 

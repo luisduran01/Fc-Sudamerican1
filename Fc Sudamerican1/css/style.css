@@ -609,9 +609,26 @@ kbd {
 .goal-word { font-weight: 800; letter-spacing: 0.03em; -webkit-text-stroke: 0.025em #09090b; }
 .goal-who { background: rgba(9, 9, 11, 0.94); border: 1px solid rgba(255, 255, 255, 0.22); border-bottom: 0.22em solid #ffffff; font-weight: 600; letter-spacing: 0.04em; }
 .replay b { background: #ffffff; color: #09090b; font-weight: 800; letter-spacing: 0.07em; border-radius: 0.25em; transform: none; }
-.me { transform: none; border-radius: 0.38em; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 0.45em 1.2em rgba(0, 0, 0, 0.55); }
-.me-num { background: #ffffff; color: #09090b; font-weight: 800; letter-spacing: 0.02em; }
+.me { transform: none; border-radius: 0.38em; overflow: visible; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 0.45em 1.2em rgba(0, 0, 0, 0.55); }
+.me-num { background: #ffffff; color: #09090b; font-weight: 800; letter-spacing: 0.02em; border-radius: 0.16em 0 0 0.16em; }
 .me-info { background: rgba(9, 9, 11, 0.94); }
+.me-rate { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 3.1em; padding: 0.18em 0.5em; background: rgba(24, 24, 27, 0.96); border-left: 1px solid rgba(255, 255, 255, 0.16); border-radius: 0 0.32em 0.32em 0; transition: background 0.2s ease, transform 0.18s ease; }
+.me-rate-l { font: 700 0.56em var(--ui); letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.65); line-height: 1; }
+.me-rate-v { font: 900 1.48em var(--display); line-height: 1.05; color: #f4f4f5; }
+.me-rate.tier-gold { background: linear-gradient(145deg, rgba(234, 179, 8, 0.96), rgba(180, 120, 6, 0.96)); }
+.me-rate.tier-gold .me-rate-l, .me-rate.tier-gold .me-rate-v { color: #09090b; }
+.me-rate.tier-good { background: linear-gradient(145deg, rgba(22, 163, 74, 0.95), rgba(21, 128, 61, 0.95)); }
+.me-rate.tier-mid { background: rgba(39, 39, 42, 0.96); }
+.me-rate.tier-warn { background: linear-gradient(145deg, rgba(217, 119, 6, 0.95), rgba(180, 83, 9, 0.95)); }
+.me-rate.tier-bad { background: linear-gradient(145deg, rgba(220, 38, 38, 0.95), rgba(153, 27, 27, 0.95)); }
+.me-rate.bump-up { animation: rateBumpUp 0.45s ease; }
+.me-rate.bump-down { animation: rateBumpDown 0.45s ease; }
+.me-rate-d { position: absolute; bottom: calc(100% + 0.35em); right: 0; white-space: nowrap; padding: 0.18em 0.5em; border-radius: 0.3em; font: 800 0.78em var(--ui); letter-spacing: 0.04em; box-shadow: 0 0.25em 0.7em rgba(0, 0, 0, 0.55); pointer-events: none; animation: ratePop 0.28s ease-out; }
+.me-rate-d.up { background: #16a34a; color: #f0fdf4; border: 1px solid rgba(187, 247, 208, 0.55); }
+.me-rate-d.down { background: #dc2626; color: #fef2f2; border: 1px solid rgba(254, 202, 202, 0.55); }
+@keyframes rateBumpUp { 0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes rateBumpDown { 0% { transform: scale(1); } 35% { transform: scale(0.9); } 100% { transform: scale(1); } }
+@keyframes ratePop { 0% { opacity: 0; transform: translateY(0.4em) scale(0.9); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 .me-name { font-weight: 700; letter-spacing: 0.02em; }
 .me-st, .power-b { border-radius: 0.4em; }
 .me-st { background: rgba(255, 255, 255, 0.14); }

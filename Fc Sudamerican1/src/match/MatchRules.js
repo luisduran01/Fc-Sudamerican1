@@ -167,7 +167,7 @@ export class MatchRules {
         m.ball.passTarget = null;
         m.referee.flag(lineX);
         m.referee.signal(GESTURE.whistle, 1.4);
-        m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
+        m.deadBall(STATE.OFFSIDE, 1.2, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
         m.addStoppage(0.35);
         if (p.state === 'free') p.setState('gesture', 1.25, -2);
         m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender });
@@ -183,7 +183,7 @@ export class MatchRules {
     m.ball.passTarget = null;
     m.referee.flag(lineX);
     m.referee.signal(GESTURE.whistle, 1.4);
-    m.deadBall(STATE.OFFSIDE, 1.8, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
+    m.deadBall(STATE.OFFSIDE, 1.2, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
     m.addStoppage(0.35);
     if (p.state === 'free') p.setState('gesture', 1.25, -2);
     m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender });
@@ -213,8 +213,8 @@ export class MatchRules {
     if (Math.abs(b.z) > HW + R && Math.abs(b.x) <= HL + R) {
       const x = clamp(b.x, -HL + 0.5, HL - 0.5), z = Math.sign(b.z) * HW;
       m.referee.signal(GESTURE.point, 1.2);
-      m.deadBall(STATE.BALL_OUT, 1.1, { type: 'THROW_IN', team: last.opponent, x, z });
-      m.emit('out', { kind: 'THROW_IN', team: last.opponent });
+      m.deadBall(STATE.BALL_OUT, 0.8, { type: 'THROW_IN', team: last.opponent, x, z });
+      m.emit('out', { kind: 'THROW_IN', team: last.opponent, lastKicker: b.lastKicker, kickType: b.kickType });
       return;
     }
     if (Math.abs(b.x) > HL + R && !b.inNet) {
@@ -224,14 +224,14 @@ export class MatchRules {
       m.referee.signal(GESTURE.point, 1.2);
       if (last === defending) {
         defending.opponent.stats.corners++;
-        m.deadBall(STATE.BALL_OUT, 1.3, { type: 'CORNER', team: defending.opponent, x: s * HL, z: kz * HW });
+        m.deadBall(STATE.BALL_OUT, 0.9, { type: 'CORNER', team: defending.opponent, x: s * HL, z: kz * HW });
         m.emit('out', { kind: 'CORNER', team: defending.opponent });
       } else {
-        m.deadBall(STATE.BALL_OUT, 1.3, { type: 'GOAL_KICK', team: defending, x: s * (HL - SIX_D), z: kz * 5.5 });
+        m.deadBall(STATE.BALL_OUT, 0.9, { type: 'GOAL_KICK', team: defending, x: s * (HL - SIX_D), z: kz * 5.5 });
         if (m.lastShooter && m.clock - m.lastShooter.time < 2.5 && m.lastShooter.xg > 0.16 && m.lastShooter.player.state === 'free') {
           m.lastShooter.player.setState('gesture', 0.95, -1);
         }
-        m.emit('out', { kind: 'GOAL_KICK', team: defending });
+        m.emit('out', { kind: 'GOAL_KICK', team: defending, lastKicker: b.lastKicker, kickType: b.kickType });
       }
     }
   }
@@ -397,7 +397,7 @@ export class MatchRules {
     const next = penalty
       ? { type: 'PENALTY', team: victim.team }
       : { type: 'FREE_KICK', team: victim.team, x, z };
-    m.deadBall(STATE.FOUL, card ? 3.2 : (hard ? 2.3 : 1.95), next);
+    m.deadBall(STATE.FOUL, card ? 2.6 : (hard ? 1.6 : 1.25), next);
     m.addStoppage(card ? 1.25 : 0.65);
     if (Math.abs(z) > HW - 6) m.referee.flag(x);
     m.emit('whistle', { kind: 'long' });
@@ -521,7 +521,7 @@ export class MatchRules {
     let taker = null, minDist = CIRCLE_R, bx = next.x, bz = next.z, face = 0;
     const sp = {
       type, team, taker: null, decoy: null, shortMate: null, runners: [],
-      minDist, t: 0, delay: 0.7 + rng.next() * 0.25, direct: false, indirect: !!next.indirect,
+      minDist, t: 0, delay: 0.35 + rng.next() * 0.15, direct: false, indirect: !!next.indirect,
       wall: [],
     };
     m.refSpot = null;
@@ -553,7 +553,7 @@ export class MatchRules {
         });
       }
       face = taker.facing;
-      sp.delay = m.isFutsal ? 0.35 : 0.45;
+      sp.delay = m.isFutsal ? 0.25 : 0.3;
     } else if (type === 'THROW_IN') {
       minDist = 2.5;
       this.placeGeneric(team, bx, bz, minDist, { attack: 0.7, defend: 0.2 });
@@ -566,7 +566,7 @@ export class MatchRules {
         .sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz));
       if (near[0]) near[0].place(clamp(bx + dir * 7, -HL + 2, HL - 2), k * (HW - 7), Math.atan2(k, 0));
       if (near[1]) near[1].place(clamp(bx - dir * 5, -HL + 2, HL - 2), k * (HW - 9), Math.atan2(k, 0));
-      sp.delay = 0.52 + rng.next() * 0.28;
+      sp.delay = 0.3 + rng.next() * 0.15;
     } else if (type === 'GOAL_KICK') {
       this.placeGeneric(team, bx, bz, CIRCLE_R, { attack: 0.55, defend: 0.35, outOfBox: true });
       taker = team.gk;
@@ -586,7 +586,7 @@ export class MatchRules {
       face = Math.atan2(-k * 0.92, -s * 0.28);
       taker.place(s * (HL + 0.32), k * (HW + 0.65), face);
       m.refSpot = { x: s * (HL - 14), z: k * (HW - 11), lookX: bx, lookZ: bz };
-      sp.delay = 0.85 + rng.next() * 0.28;
+      sp.delay = 0.45 + rng.next() * 0.15;
     } else if (type === 'PENALTY') {
       const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
       bx = (m.isFutsal ? F.HL - F.PEN2_SPOT : HL - PEN_SPOT) * dir; bz = 0;
@@ -604,7 +604,7 @@ export class MatchRules {
         lookX: bx, lookZ: 0,
       };
       m.sprayInfo = { x: bx, z: 0, alpha: 1, fade: false };
-      sp.delay = 1.05 + rng.next() * 0.3;
+      sp.delay = 0.65 + rng.next() * 0.2;
       sp.direct = true;
       sp.penSideSign = sideSign;
     } else {
@@ -698,7 +698,7 @@ export class MatchRules {
       }
       const runBack = direct ? 0.96 : 0.6;
       taker.place(bx - Math.cos(face) * runBack, bz - Math.sin(face) * runBack, face);
-      sp.delay = direct ? 1.1 + rng.next() * 0.35 : 0.62 + rng.next() * 0.28;
+      sp.delay = direct ? 0.55 + rng.next() * 0.2 : 0.35 + rng.next() * 0.15;
     }
 
     sp.taker = taker;

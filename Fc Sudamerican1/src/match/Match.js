@@ -197,6 +197,7 @@ export class Match {
     this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
     this.playerCareerMode = !!o.playerCareerMode;
     this.playerCareerCamera = this.playerCareerMode;
+    this.cameraBasis = null;
     this.playerLock = [!!o.lockPlayer, false];
     this.lockedPlayer = [null, null];
     if (this.playerCareerMode && this.userTeam) {
@@ -341,12 +342,17 @@ export class Match {
         this.shiftMomentum(d.gk.team.side, 0.12);
         d.gk.matchStats.saves++;
         this.addUltimateCharge(d.gk.team.side, 15);
+        this.adjustPlayerRating(d.gk, 0.3, 'PARADA');
       }
+    });
+    this.bus.on('goalLineSave', (d) => {
+      if (d.player) this.adjustPlayerRating(d.player, 0.45, 'SALVADA');
     });
     this.bus.on('passComplete', (d) => {
       if (!d.from || !d.to || d.from.team !== d.to.team) return;
       d.from.matchStats.passesOk++;
       d.from.matchStats.passes = Math.max(d.from.matchStats.passes || 0, d.from.matchStats.passesOk);
+      this.adjustPlayerRating(d.from, 0.15, 'PASE');
       d.to._lastPassFrom = d.from;
       d.to._lastPassAt = this.clock;
       recordMatchKeyAction(this, d.from, 'pass');
@@ -377,6 +383,12 @@ export class Match {
       if (d.player) {
         d.player.matchStats.tackles++;
         this.addUltimateCharge(d.player.team.side, 8);
+        this.adjustPlayerRating(d.player, 0.18, 'ROBO');
+      }
+      if (d.from && d.player && d.from.team !== d.player.team) {
+        d.from.matchStats.turnovers = (d.from.matchStats.turnovers || 0) + 1;
+        d.from._lastTurnoverAt = this.clock;
+        this.adjustPlayerRating(d.from, -0.22, 'PASE MAL');
       }
       if (d.player && d.player.team.side !== this.combo.side) {
         this.combo = { side: -1, count: 0, lastPlayer: null, expiresAt: 0 };
@@ -386,11 +398,14 @@ export class Match {
       if (d.player) {
         d.player.matchStats.skills++;
         this.addUltimateCharge(d.player.team.side, 8);
+        this.adjustPlayerRating(d.player, 0.08, 'REGATE');
       }
     });
     this.bus.on('nutmeg', (d) => {
       if (!d.passer) return;
       d.passer.matchStats.skills += 2;
+      this.adjustPlayerRating(d.passer, 0.25, 'CAÑO');
+      if (d.victim) this.adjustPlayerRating(d.victim, -0.12, 'CAÑO');
       const side = d.passer.team.side;
       this.addUltimateCharge(side, 16);
       if (this.combo.side === side) this.combo.count += 2;
@@ -407,6 +422,7 @@ export class Match {
       if (d.shooter) {
         d.shooter.matchStats.shots++;
         d.shooter.matchStats.maxShotKmh = Math.max(d.shooter.matchStats.maxShotKmh || 0, Math.round(kmh));
+        this.adjustPlayerRating(d.shooter, d.onTarget ? 0.15 : -0.06, d.onTarget ? 'TIRO' : 'FUERA');
       }
       if (d.team) this.addUltimateCharge(d.team.side, d.onTarget ? 15 : 8);
       if (!this.userTeam || d.team === this.userTeam) {
@@ -422,18 +438,56 @@ export class Match {
         d.player.matchStats.tackles++;
         this.shiftMomentum(d.player.team.side, 0.05);
         this.addUltimateCharge(d.player.team.side, 10);
+        this.adjustPlayerRating(d.player, 0.2, 'ROBO');
+      }
+      if (d.clean && d.victim && d.victim.team !== d.player?.team && (this.clock - (d.victim._lastTurnoverAt || -99)) > 0.35) {
+        d.victim.matchStats.turnovers = (d.victim.matchStats.turnovers || 0) + 1;
+        d.victim._lastTurnoverAt = this.clock;
+        this.adjustPlayerRating(d.victim, -0.2, 'PÉRDIDA');
       }
     });
     this.bus.on('goal', (d) => {
       if (d.team) this.shiftMomentum(d.team.side, 0.34);
       this.addStoppage(1.5);
+      if (d.own && d.scorer) {
+        this.adjustPlayerRating(d.scorer, -0.8, 'AUTOGOL');
+      } else if (!d.own) {
+        if (d.scorer) this.adjustPlayerRating(d.scorer, (d.spectacular || d.outsideBox) ? 1.5 : 1.2, 'GOL');
+        if (d.assister) this.adjustPlayerRating(d.assister, 0.8, 'ASIST.');
+      }
       if (!d.own && d.scorer && (!this.userTeam || d.team === this.userTeam)) {
         this.bumpFire(d.scorer, 2);
         if (d.distM) this.longestGoalM = Math.max(this.longestGoalM, d.distM);
         if (d.outsideBox) this.outsideGoalsUser++;
       }
     });
+    this.bus.on('foul', (d) => {
+      if (d.offender) this.adjustPlayerRating(d.offender, -0.18, 'FALTA');
+    });
+    this.bus.on('card', (d) => {
+      if (d.player) this.adjustPlayerRating(d.player, d.card === 'red' ? -1.0 : -0.35, d.card === 'red' ? 'ROJA' : 'AMARILLA');
+    });
+    this.bus.on('offside', (d) => {
+      if (d.player) this.adjustPlayerRating(d.player, -0.12, 'OFFSIDE');
+    });
+    this.bus.on('out', (d) => {
+      if (d.lastKicker && PASS_TYPES.has(d.kickType)) {
+        d.lastKicker.matchStats.turnovers = (d.lastKicker.matchStats.turnovers || 0) + 1;
+        this.adjustPlayerRating(d.lastKicker, -0.2, 'PASE FUERA');
+      }
+    });
     this.bus.on('cramp', () => this.addStoppage(0.9));
+  }
+
+  adjustPlayerRating(player, delta, reason = '') {
+    if (!player || !Number.isFinite(delta) || delta === 0) return;
+    const prev = Number.isFinite(player.matchRating) ? player.matchRating : 6.0;
+    const next = clamp(prev + delta, 3.0, 10.0);
+    player.matchRating = next;
+    player.lastRatingDelta = delta;
+    player.lastRatingAt = this.clock;
+    player.lastRatingReason = reason;
+    player.ratingSeq = (player.ratingSeq || 0) + 1;
   }
 
   bumpFire() {
@@ -681,6 +735,7 @@ export class Match {
   giveBall(p, steal) {
     const b = this.ball;
     const prev = b.lastKicker, type = b.kickType;
+    const prevOwner = b.owner;
     if (prev && prev !== p && PASS_TYPES.has(type)) {
       if (prev.team === p.team) {
         p.team.stats.passesOk++;
@@ -689,6 +744,10 @@ export class Match {
       } else {
         this.emit('interception', { player: p, from: prev });
       }
+    } else if (steal && prevOwner && prevOwner !== p && prevOwner.team !== p.team && (this.clock - (prevOwner._lastTurnoverAt || -99)) > 0.35) {
+      prevOwner.matchStats.turnovers = (prevOwner.matchStats.turnovers || 0) + 1;
+      prevOwner._lastTurnoverAt = this.clock;
+      this.adjustPlayerRating(prevOwner, -0.2, 'PÉRDIDA');
     }
     const changed = this.possession && this.possession !== p.team;
     b.owner = p;
@@ -2582,7 +2641,7 @@ export class Match {
       this.updateCelebration(dt);
     } else if (sp) {
       // Esperando el saque: la mayoría vigila el balón; en córners los rematadores inician desmarques escalonados
-      const runnerSet = sp.type === 'CORNER' && sp.t > 0.65 && sp.runners && sp.runners.length ? new Set(sp.runners) : null;
+      const runnerSet = sp.type === 'CORNER' && sp.t > 0.25 && sp.runners && sp.runners.length ? new Set(sp.runners) : null;
       for (const p of this.active) {
         if (p === sp.taker || p === this.controlled || p === this.remoteControlled) continue;
         if (runnerSet && runnerSet.has(p) && p.ai.setRun) {
@@ -2794,9 +2853,11 @@ export class Match {
         p.vx = 0; p.vz = 0;
       }
     }
-    const userTakes = (this.userTeam === sp.team && this.user) || (this.remoteTeam === sp.team && this.remoteUser);
+    const userTakes =
+      (this.userTeam === sp.team && this.user && sp.taker === this.controlled) ||
+      (this.remoteTeam === sp.team && this.remoteUser && sp.taker === this.remoteControlled);
     const limit = userTakes ? (sp.type === 'PENALTY' ? 12 : 9) : sp.delay;
-    if (sp.t >= limit && sp.taker.state === 'free' && (!sp.tried || sp.t - sp.tried > 0.45)) {
+    if (sp.t >= limit && sp.taker.state === 'free' && (!sp.tried || sp.t - sp.tried > 0.25)) {
       sp.tried = sp.t;
       this.rules.aiTake(sp);
     }
