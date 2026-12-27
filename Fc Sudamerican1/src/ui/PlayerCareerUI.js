@@ -62,6 +62,7 @@ import { getNextWeeklyStop } from '../career/CareerLoop.js';
 import { openTrainingMinigame } from './InteractiveTraining.js';
 import { openKeyMomentsMatch, openInteractiveSimMatch } from './InteractiveMatchDay.js';
 import { renderWealthTabHTML, bindWealthLiveInputs, createWealthActions } from './WealthUI.js';
+import { wrapTurntableHTML, bindAllTurntables, updateTurntableFaces } from './Turntable.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -683,6 +684,85 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   `;
 }
 
+/** Vista trasera realista del futbolista (espalda con nombre, dorsal, peinado trasero, gemelos y botas). */
+export function renderPlayerBackSVG(draftOrPlayer, club, opts = {}) {
+  const ap = draftOrPlayer?.appearance || {};
+  const kit = club?.home || { shirt: '#0ea5e9', accent: '#f8fafc', shorts: '#0f172a', socks: '#0ea5e9' };
+  const skin = ap.skin || '#d4a373';
+  const skinShade = shadeHex(skin, -0.22);
+  const hairBase = ap.hairColor || '#161311';
+  const hairHi = shadeHex(hairBase, 0.25);
+  const hairStyle = ap.hairStyle ?? 1;
+  const bootP = ap.bootPrimary || '#06b6d4';
+  const bootA = ap.bootAccent || '#f8fafc';
+  const build = ap.build || 'athletic';
+  const sx = build === 'lean' ? 0.94 : build === 'strong' ? 1.07 : build === 'stocky' ? 1.13 : 1.0;
+  const number = esc(draftOrPlayer?.shirtNumber ?? draftOrPlayer?.number ?? 10);
+  const rawName = String(draftOrPlayer?.short || draftOrPlayer?.name || 'JUGADOR').trim().split(/\s+/).pop() || 'JUGADOR';
+  const backName = esc(rawName.toUpperCase().slice(0, 12));
+  const tat = ap.tattoo || 'none';
+  const tatInk = ap.tattooInk || '#111827';
+  const tatZone = ap.tattooZone || 'arm_l';
+  const customTat = ap.customTattoo || '';
+  const hasCalfTat = tat === 'calf' || tat === 'full_tribal' || (tatZone === 'calf' && tat !== 'none');
+  const zoom = opts.zoom || 'body';
+  const viewBox = zoom === 'face' ? '66 20 88 94' : zoom === 'tattoo' ? '44 92 92 100' : zoom === 'boots' ? '64 234 92 54' : '0 0 220 302';
+  const isLong = [3, 13, 15, 19, 20, 24, 27].includes(hairStyle);
+  const hasBun = hairStyle === 7 || hairStyle === 23;
+  const hasBackFade = (ap.hairFade ?? 0.45) > 0.2 && !isLong;
+  return `
+    <svg class="pc-avatar-svg${zoom === 'face' ? ' is-face' : zoom === 'tattoo' ? ' is-tattoo' : zoom === 'boots' ? ' is-boots' : ''}" viewBox="${viewBox}" aria-label="Vista trasera del jugador">
+      <ellipse cx="110" cy="285" rx="46" ry="8" fill="rgba(0,0,0,0.42)"/>
+      <g transform="translate(110 282) scale(${sx} 1) translate(-110 -282)">
+        <!-- Piernas y gemelos -->
+        <rect x="83" y="200" width="21" height="58" rx="6" fill="${skin}"/>
+        <rect x="116" y="200" width="21" height="58" rx="6" fill="${skin}"/>
+        ${hasCalfTat ? (tat === 'custom' && customTat
+          ? `<image href="${customTat}" x="116" y="210" width="20" height="24" preserveAspectRatio="xMidYMid slice" opacity="0.88"/>`
+          : `<path d="M120 212 q6 8 0 16 q6 6 12 0 q-4 -10 0 -16 z" fill="${tatInk}" opacity="0.62"/>`) : ''}
+        <!-- Medias -->
+        <rect x="82" y="228" width="23" height="36" rx="4" fill="${kit.socks}"/>
+        <rect x="115" y="228" width="23" height="36" rx="4" fill="${kit.socks}"/>
+        <rect x="82" y="232" width="23" height="4" fill="${kit.accent}" opacity="0.85"/>
+        <rect x="115" y="232" width="23" height="4" fill="${kit.accent}" opacity="0.85"/>
+        <!-- Talones botas -->
+        <rect x="81" y="260" width="25" height="16" rx="6" fill="${bootP}"/>
+        <rect x="114" y="260" width="25" height="16" rx="6" fill="${bootP}"/>
+        <rect x="89" y="262" width="9" height="10" rx="2" fill="${bootA}" opacity="0.9"/>
+        <rect x="122" y="262" width="9" height="10" rx="2" fill="${bootA}" opacity="0.9"/>
+        <!-- Shorts trasero -->
+        <rect x="78" y="168" width="64" height="39" rx="6" fill="${kit.shorts}"/>
+        <line x1="110" y1="184" x2="110" y2="207" stroke="rgba(0,0,0,0.34)" stroke-width="3"/>
+        <rect x="78" y="168" width="64" height="4" fill="${kit.accent}" opacity="0.5"/>
+        <!-- Brazos traseros -->
+        <rect x="59" y="102" width="18" height="62" rx="8" fill="${skin}"/>
+        <rect x="143" y="102" width="18" height="62" rx="8" fill="${skin}"/>
+        <rect x="57" y="96" width="22" height="28" rx="6" fill="${kit.shirt}"/>
+        <rect x="141" y="96" width="22" height="28" rx="6" fill="${kit.shirt}"/>
+        <!-- Camiseta espalda con NOMBRE + DORSAL -->
+        <path d="M74 96 h72 l-4 76 h-64 z" fill="${kit.shirt}" stroke="rgba(0,0,0,0.22)" stroke-width="1"/>
+        <rect x="76" y="96" width="68" height="6" rx="2" fill="${kit.accent}" opacity="0.88"/>
+        <text x="110" y="118" text-anchor="middle" fill="${kit.accent || '#ffffff'}" font-size="9.5" font-weight="900" font-family="Barlow Condensed, system-ui, sans-serif" letter-spacing="0.8">${backName}</text>
+        <text x="110" y="156" text-anchor="middle" fill="${kit.accent || '#ffffff'}" font-size="40" font-weight="900" font-family="Barlow Condensed, system-ui, sans-serif">${number}</text>
+        <!-- Cuello trasero -->
+        <rect x="98" y="80" width="24" height="19" rx="5" fill="${skinShade}"/>
+        <!-- Orejas -->
+        <ellipse cx="83" cy="66" rx="3.8" ry="6" fill="${skinShade}"/>
+        <ellipse cx="137" cy="66" rx="3.8" ry="6" fill="${skinShade}"/>
+        <!-- Nuca / cabeza trasera -->
+        <rect x="85" y="37" width="50" height="53" rx="22" fill="${skin}"/>
+        <!-- Cabello trasero -->
+        <path d="M84 62 Q82 32 110 30 Q138 32 136 62 Q132 76 110 78 Q88 76 84 62 Z" fill="${hairBase}"/>
+        ${hasBackFade ? `<path d="M87 68 Q110 82 133 68 L131 78 Q110 86 89 78 Z" fill="${skin}" opacity="0.48"/>` : ''}
+        <path d="M92 44 Q110 34 128 44" stroke="${hairHi}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.42"/>
+        ${isLong ? `<path d="M84 58 L80 96 Q110 104 140 96 L136 58 Z" fill="${hairBase}"/><path d="M92 64 L90 92 M110 62 L110 96 M128 64 L130 92" stroke="${hairHi}" stroke-width="1.4" opacity="0.35"/>` : ''}
+        ${hasBun ? `<circle cx="110" cy="54" r="10.5" fill="${hairBase}" stroke="${hairHi}" stroke-width="1.2"/>` : ''}
+        <text x="110" y="297" text-anchor="middle" font-size="8.5" font-weight="800" fill="rgba(226,232,240,0.72)">ESPALDA · #${number}</text>
+      </g>
+    </svg>
+  `;
+}
+
 function colorSwatches(list, activeVal, actName) {
   return `<div class="pc-swatches">${list.map((c) => `
     <button type="button" class="pc-swatch${activeVal === c.id ? ' on' : ''}" data-act="${actName}" data-arg="${esc(c.id)}" title="${esc(c.label)}" style="background:${c.id}"></button>
@@ -720,10 +800,13 @@ function bindDrawCanvas({ canvasId, stateObj, getUrl, onSave, ui, draft, club })
     try {
       onSave(canvas.toDataURL('image/png'));
     } catch { return; }
-    const stage = document.getElementById('pc-preview-stage');
-    if (stage) {
-      stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: ui.state.pcZoom || 'body' });
-    }
+    const z = ui.state.pcZoom || 'body';
+    updateTurntableFaces(
+      document.getElementById('pc-preview-stage'),
+      'pc_player',
+      renderPlayerAvatarSVG(draft, club, { zoom: z }),
+      renderPlayerBackSVG(draft, club, { zoom: z }),
+    );
   };
 
   const getPos = (e) => {
@@ -1036,8 +1119,8 @@ export function renderPlayerCreator(ui, editingCareer = null) {
           <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Tatuaje</button>
           <button type="button" class="pc-zoom-btn${zoom === 'boots' ? ' on' : ''}" data-act="setZoom" data-arg="boots">Botas</button>
         </div>
-        <div id="pc-preview-stage" class="pc-preview-stage">
-          ${renderPlayerAvatarSVG(draft, club, { zoom })}
+        <div id="pc-preview-stage" class="pc-preview-stage pc-preview-tt">
+          ${wrapTurntableHTML('pc_player', renderPlayerAvatarSVG(draft, club, { zoom }), renderPlayerBackSVG(draft, club, { zoom }))}
         </div>
         <div class="pc-meta-row">
           <span><b>${draft.heightCm}</b> cm</span>
@@ -1248,6 +1331,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       ui, draft, club,
     });
   }
+  bindAllTurntables(document.getElementById('ui'));
 }
 
 export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMilestone = false) {

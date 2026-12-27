@@ -1,12 +1,13 @@
 // Interfaz del Imperio Personal (Modo Carrera de Jugador):
-// Vitrina, Estudio de Lujo SVG (Casas, Cadenas, Autos, Relojes), Bolsa & Cripto,
-// Inmobiliaria (Arriendos), Negocios & Marca Personal, Staff, Viajes, Flota VIP y Banca.
+// Vitrina 360°, Estudio de Lujo SVG con +20 nuevos modelos, Lienzo Libre "Crear de 0"
+// (Autos, Cadenas y Relojes), Bolsa & Cripto, Inmobiliaria, Negocios & Marca Personal, Staff, Flota VIP y Banca.
 
 import {
   HOUSE_STYLES, HOUSE_CITIES, HOUSE_AMENITIES,
   CHAIN_MATERIALS, CHAIN_LINKS, CHAIN_PENDANTS,
   CAR_BODIES, CAR_FINISHES, CAR_RIMS,
-  WATCH_CASES, WATCH_DIALS, WATCH_STRAPS, WATCH_BEZELS,
+  WATCH_CASES, WATCH_DIALS, WATCH_STRAPS, WATCH_BEZELS, WATCH_SHAPES,
+  SCRATCH_TIERS,
   LUXURY_SWATCHES, STOCK_CATALOG, CRYPTO_CATALOG, PROPERTY_CATALOG,
   JET_MODELS, YACHT_MODELS, ART_CATALOG, COLLECTIBLE_CATALOG,
   BUSINESS_CATALOG, VIP_DEALS, STAFF_CATALOG, PET_CATALOG,
@@ -21,19 +22,49 @@ import {
   savePersonalBrand, upgradePersonalBrand, signVipSponsor, investEsports, donateFoundation,
   toggleStaff, takeVacation, toggleInsurance,
   getWealthSummary,
-  renderSparklineSVG, renderCustomHouseSVG, renderCustomChainSVG,
-  renderCustomCarSVG, renderCustomWatchSVG, renderBrandBadgeSVG,
+  renderSparklineSVG,
+  renderCustomHouseSVG, renderCustomHouseBackSVG,
+  renderCustomChainSVG, renderCustomChainBackSVG,
+  renderCustomCarSVG, renderCustomCarBackSVG,
+  renderCustomWatchSVG, renderCustomWatchBackSVG,
+  renderBrandBadgeSVG, renderBrandBadgeBackSVG,
 } from '../career/WealthSystem.js';
 import { ensureOffPitchState } from '../career/OffPitchSystem.js';
 import { ensureNarrativeState } from '../career/NarrativeSystem.js';
 import { savePlayerCareer } from '../career/CareerSave.js';
 import { PLAYER_CAREER_ASSETS } from '../career/PlayerCreator.js';
+import { wrapTurntableHTML, bindAllTurntables, updateTurntableFaces } from './Turntable.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function ensureScratchState(st, kind, career) {
+  if (!st.wlScratch) st.wlScratch = {};
+  if (!st.wlScratch[kind]) {
+    const defName = kind === 'car'
+      ? `Hyper ${career?.player?.short || '10'}`.slice(0, 20)
+      : kind === 'chain'
+        ? `Cadena ${career?.player?.short || '10'}`.slice(0, 20)
+        : `Reloj ${career?.player?.short || '10'}`.slice(0, 20);
+    st.wlScratch[kind] = {
+      dataUrl: '',
+      history: [],
+      tool: 'brush',
+      color: kind === 'car' ? '#ef4444' : '#f5c542',
+      size: 6,
+      mirror: kind !== 'car',
+      glow: kind !== 'car',
+      showGuide: true,
+      tier: 'oro',
+      label: defName,
+    };
+  }
+  return st.wlScratch[kind];
+}
 
 function ensureUiState(ui, career) {
   if (!ui.state.wlSub) ui.state.wlSub = 'vitrina';
   if (!ui.state.wlKind) ui.state.wlKind = 'house';
+  if (!ui.state.wlMode) ui.state.wlMode = { car: 'catalog', chain: 'catalog', watch: 'catalog' };
   if (!ui.state.wlDrafts) {
     ui.state.wlDrafts = {
       house: defaultStudioDraft('house', career),
@@ -42,14 +73,35 @@ function ensureUiState(ui, career) {
       watch: defaultStudioDraft('watch', career),
     };
   }
+  if (!ui.state.wlDrafts.watch.shape) ui.state.wlDrafts.watch.shape = 'redondo';
   return ui.state;
 }
 
-function renderPreviewByKind(kind, cfg) {
+function renderFrontByKind(kind, cfg) {
   if (kind === 'house') return renderCustomHouseSVG(cfg);
   if (kind === 'chain') return renderCustomChainSVG(cfg);
   if (kind === 'car') return renderCustomCarSVG(cfg);
   return renderCustomWatchSVG(cfg);
+}
+
+function renderBackByKind(kind, cfg) {
+  if (kind === 'house') return renderCustomHouseBackSVG(cfg);
+  if (kind === 'chain') return renderCustomChainBackSVG(cfg);
+  if (kind === 'car') return renderCustomCarBackSVG(cfg);
+  return renderCustomWatchBackSVG(cfg);
+}
+
+function buildEffectiveDraft(st, kind, career) {
+  if (['car', 'chain', 'watch'].includes(kind) && st.wlMode?.[kind] === 'scratch') {
+    const sc = ensureScratchState(st, kind, career);
+    return {
+      scratch: true,
+      scratchDataUrl: sc.dataUrl || '',
+      scratchTier: sc.tier || 'oro',
+      customLabel: sc.label || `${kind} 1/1`,
+    };
+  }
+  return st.wlDrafts[kind];
 }
 
 function swatchRow(act, field, current) {
@@ -73,7 +125,7 @@ export function renderWealthTabHTML(ui, career) {
         <div>
           <span class="wl-rank-badge" style="border-color:${sum.rank.color};color:${sum.rank.color}">★ ${esc(sum.rank.title.toUpperCase())}</span>
           <h2>IMPERIO, LUJO E INVERSIONES</h2>
-          <p>Personaliza casas, cadenas, autos y relojes · Invierte en bolsa, cripto, viviendas en alquiler, negocios y marca propia.</p>
+          <p>Gira 360° tus diseños · +20 modelos nuevos · Crea autos, cadenas y relojes desde cero · Bolsa, cripto y bienes raíces.</p>
         </div>
       </div>
       <div class="pc-banner-kpis">
@@ -85,7 +137,7 @@ export function renderWealthTabHTML(ui, career) {
     </div>
     <div class="wl-subtabs">
       <button type="button" class="pc-chip${sub === 'vitrina' ? ' on' : ''}" data-act="wlSub" data-arg="vitrina">🏛️ VITRINA Y RESUMEN</button>
-      <button type="button" class="pc-chip${sub === 'estudio' ? ' on' : ''}" data-act="wlSub" data-arg="estudio">💎 ESTUDIO LUJO</button>
+      <button type="button" class="pc-chip${sub === 'estudio' ? ' on' : ''}" data-act="wlSub" data-arg="estudio">💎 ESTUDIO LUJO 360°</button>
       <button type="button" class="pc-chip${sub === 'bolsa' ? ' on' : ''}" data-act="wlSub" data-arg="bolsa">📈 BOLSA, CRIPTO Y BANCA</button>
       <button type="button" class="pc-chip${sub === 'inmo' ? ' on' : ''}" data-act="wlSub" data-arg="inmo">🏠 INMOBILIARIA (${w.properties.length})</button>
       <button type="button" class="pc-chip${sub === 'negocios' ? ' on' : ''}" data-act="wlSub" data-arg="negocios">🏢 NEGOCIOS, ARTE Y MARCA</button>
@@ -103,7 +155,9 @@ export function renderWealthTabHTML(ui, career) {
       return `
         <div class="wl-showcase-card">
           <div class="wl-sc-head"><span>${titles[k]}</span>${item ? `<b>$${item.valueK.toFixed(0)}k</b>` : '<b class="pc-muted">—</b>'}</div>
-          ${item ? renderPreviewByKind(k, item.cfg) : `<div class="wl-sc-empty"><p>Sin ${titles[k].toLowerCase()} equipada</p><button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="${k}">DISEÑAR</button></div>`}
+          ${item
+            ? wrapTurntableHTML(`sc_${k}`, renderFrontByKind(k, item.cfg), renderBackByKind(k, item.cfg), { compact: true })
+            : `<div class="wl-sc-empty"><p>Sin ${titles[k].toLowerCase()} equipada</p><button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="${k}">DISEÑAR</button></div>`}
           <div class="wl-sc-foot">${item ? esc(item.label) : 'Personaliza la tuya en el Estudio'}</div>
         </div>
       `;
@@ -138,7 +192,7 @@ export function renderWealthTabHTML(ui, career) {
           </div>
           ${w.personalBrand?.active ? `
             <div class="wl-brand-strip">
-              ${renderBrandBadgeSVG(w.personalBrand)}
+              ${wrapTurntableHTML('brand_vit', renderBrandBadgeSVG(w.personalBrand), renderBrandBadgeBackSVG(w.personalBrand), { compact: true })}
               <div>
                 <strong>Marca Personal: ${esc(w.personalBrand.name)} (Nv.${w.personalBrand.level})</strong>
                 <p>Regalías est.: +$${sum.weeklyBrandEstK.toFixed(1)}k/sem · Total: $${(w.personalBrand.totalRoyaltiesK || 0).toFixed(1)}k</p>
@@ -158,18 +212,70 @@ export function renderWealthTabHTML(ui, career) {
     `;
   } else if (sub === 'estudio') {
     const kind = st.wlKind;
+    const canScratch = ['car', 'chain', 'watch'].includes(kind);
+    const isScratch = canScratch && st.wlMode?.[kind] === 'scratch';
+    const effCfg = buildEffectiveDraft(st, kind, career);
     const cfg = st.wlDrafts[kind];
-    const priceK = calcCustomPriceK(kind, cfg);
+    const priceK = calcCustomPriceK(kind, effCfg);
     const canAfford = op.balanceK >= priceK;
     const ownedSame = w.customItems.filter((x) => x.kind === kind);
 
     let controls = '';
-    if (kind === 'house') {
+    if (isScratch) {
+      const sc = ensureScratchState(st, kind, career);
+      const labelWord = kind === 'car' ? 'AUTO' : kind === 'chain' ? 'CADENA' : 'RELOJ';
+      const tools = [
+        ['brush', 'Pincel'],
+        ['line', 'Línea'],
+        ['rect', 'Rect'],
+        ['circle', 'Círculo'],
+        ['star', 'Brillo'],
+        ['eraser', 'Goma'],
+      ];
+      controls = `
+        <div class="wl-scratch-panel">
+          <p class="pc-studio-hint">Diseña tu <b>${labelWord}</b> 100% desde 0 con ratón o dedo. Se actualiza en vivo en la vista girable 360° y se guarda en tu vitrina como pieza única 1/1.</p>
+          <label class="wl-field"><span>NOMBRE DE TU ${labelWord} 1/1</span>
+            <input type="text" class="wl-input" id="wlScratchName" maxlength="20" value="${esc(sc.label)}" placeholder="Ej: Mi Edición Leyenda">
+          </label>
+          <div class="wl-field"><span>CALIDAD Y EDICIÓN</span>
+            <div class="pc-chips">${SCRATCH_TIERS.map((t) => {
+              const p = kind === 'car' ? t.carK : kind === 'chain' ? t.chainK : t.watchK;
+              return `<button type="button" class="pc-chip${sc.tier === t.id ? ' on' : ''}" data-act="wlScTier" data-arg="${t.id}">${esc(t.name)} ($${p}k)</button>`;
+            }).join('')}</div>
+          </div>
+          <div class="wl-field"><span>HERRAMIENTA</span>
+            <div class="pc-chips">${tools.map(([tid, tl]) => `<button type="button" class="pc-chip${sc.tool === tid ? ' on' : ''}" data-act="wlScTool" data-arg="${tid}">${tl}</button>`).join('')}</div>
+          </div>
+          <div class="wl-scratch-canvas-wrap${sc.showGuide ? ' with-guide' : ''}" data-guide-kind="${kind}">
+            <canvas id="wlScratchCanvas" width="320" height="160" class="wl-scratch-canvas"></canvas>
+          </div>
+          <div class="wl-scratch-bar">
+            <label class="wl-size-lbl">Grosor <b id="wlScSizeVal">${sc.size}</b>px
+              <input type="range" id="wlScSize" min="1" max="26" value="${sc.size}">
+            </label>
+            <button type="button" class="pc-chip${sc.mirror ? ' on' : ''}" data-act="wlScToggle" data-arg="mirror">⇄ Espejo</button>
+            <button type="button" class="pc-chip${sc.glow ? ' on' : ''}" data-act="wlScToggle" data-arg="glow">✨ Brillo</button>
+            <button type="button" class="pc-chip${sc.showGuide ? ' on' : ''}" data-act="wlScToggle" data-arg="showGuide">Guía</button>
+          </div>
+          <div class="wl-field"><span>COLOR / METAL</span>
+            <div class="wl-swatches">${['#f8fafc', '#cbd5e1', '#94a3b8', '#0f172a', '#f5c542', '#e5988b', '#a5f3fc', '#dc2626', '#f97316', '#22c55e', '#0ea5e9', '#1d4ed8', '#7c3aed', '#ec4899', '#eab308'].map((hex) => `
+              <button type="button" class="wl-sw${sc.color === hex ? ' on' : ''}" data-act="wlScColor" data-arg="${hex}" style="background:${hex}" aria-label="${hex}"></button>
+            `).join('')}</div>
+          </div>
+          <div class="pc-chips">
+            <button type="button" class="pc-chip" data-act="wlScStamp">📐 Cargar plantilla base</button>
+            <button type="button" class="pc-chip" data-act="wlScUndo">↶ Deshacer</button>
+            <button type="button" class="pc-chip" data-act="wlScClear">🗑 Limpiar todo</button>
+          </div>
+        </div>
+      `;
+    } else if (kind === 'house') {
       controls = `
         <label class="wl-field"><span>NOMBRE DE TU RESIDENCIA</span>
           <input type="text" class="wl-input" data-wl-text="house:customName" maxlength="20" value="${esc(cfg.customName)}">
         </label>
-        <div class="wl-field"><span>ESTILO ARQUITECTÓNICO</span>
+        <div class="wl-field"><span>ESTILO ARQUITECTÓNICO (${HOUSE_STYLES.length} modelos)</span>
           <div class="pc-chips">${HOUSE_STYLES.map((x) => `<button type="button" class="pc-chip${cfg.style === x.id ? ' on' : ''}" data-act="wlSet" data-arg="style:${x.id}">${esc(x.name)} ($${x.baseK}k)</button>`).join('')}</div>
         </div>
         <div class="wl-field"><span>CIUDAD</span>
@@ -199,7 +305,7 @@ export function renderWealthTabHTML(ui, career) {
         <div class="wl-field"><span>GROSOR</span>
           <div class="pc-chips">${[[1, 'Fina'], [2, 'Clásica'], [3, 'Pesada']].map(([v, l]) => `<button type="button" class="pc-chip${cfg.thickness === v ? ' on' : ''}" data-act="wlSetNum" data-arg="thickness:${v}">${l}</button>`).join('')}</div>
         </div>
-        <div class="wl-field"><span>DIJE / COLGANTE</span>
+        <div class="wl-field"><span>DIJE / COLGANTE (${CHAIN_PENDANTS.length} modelos)</span>
           <div class="pc-chips">${CHAIN_PENDANTS.map((x) => `<button type="button" class="pc-chip${cfg.pendantType === x.id ? ' on' : ''}" data-act="wlSet" data-arg="pendantType:${x.id}">${esc(x.name)} (+$${x.costK}k)</button>`).join('')}</div>
         </div>
         <div class="wl-field"><span>BAÑO DE DIAMANTES</span>
@@ -211,7 +317,7 @@ export function renderWealthTabHTML(ui, career) {
         <label class="wl-field"><span>PATENTE / PLACA PERSONALIZADA</span>
           <input type="text" class="wl-input" data-wl-text="car:plate" maxlength="9" value="${esc(cfg.plate)}">
         </label>
-        <div class="wl-field"><span>CARROCERÍA</span>
+        <div class="wl-field"><span>CARROCERÍA (${CAR_BODIES.length} modelos)</span>
           <div class="pc-chips">${CAR_BODIES.map((x) => `<button type="button" class="pc-chip${cfg.bodyType === x.id ? ' on' : ''}" data-act="wlSet" data-arg="bodyType:${x.id}">${esc(x.name)} ($${x.baseK}k)</button>`).join('')}</div>
         </div>
         <div class="wl-field"><span>ACABADO DE PINTURA</span>
@@ -231,7 +337,10 @@ export function renderWealthTabHTML(ui, career) {
         <label class="wl-field"><span>GRABADO EN LA TAPA (máx 14)</span>
           <input type="text" class="wl-input" data-wl-text="watch:engraving" maxlength="14" value="${esc(cfg.engraving)}">
         </label>
-        <div class="wl-field"><span>CAJA / MATERIAL</span>
+        <div class="wl-field"><span>FORMA / MODELO DE CAJA (${WATCH_SHAPES.length} modelos)</span>
+          <div class="pc-chips">${WATCH_SHAPES.map((x) => `<button type="button" class="pc-chip${(cfg.shape || 'redondo') === x.id ? ' on' : ''}" data-act="wlSet" data-arg="shape:${x.id}">${esc(x.name)}${x.costK ? ` (+$${x.costK}k)` : ''}</button>`).join('')}</div>
+        </div>
+        <div class="wl-field"><span>MATERIAL</span>
           <div class="pc-chips">${WATCH_CASES.map((x) => `<button type="button" class="pc-chip${cfg.caseMaterial === x.id ? ' on' : ''}" data-act="wlSet" data-arg="caseMaterial:${x.id}">${esc(x.name)} ($${x.costK}k)</button>`).join('')}</div>
         </div>
         <div class="wl-field"><span>ESFERA / MECANISMO</span>
@@ -257,13 +366,15 @@ export function renderWealthTabHTML(ui, career) {
             <button type="button" class="pc-chip${kind === 'car' ? ' on' : ''}" data-act="wlKind" data-arg="car">🏎️ AUTO</button>
             <button type="button" class="pc-chip${kind === 'watch' ? ' on' : ''}" data-act="wlKind" data-arg="watch">⌚ RELOJ</button>
           </div>
-          <div id="wlStudioPreview" class="wl-preview-stage">${renderPreviewByKind(kind, cfg)}</div>
+          <div id="wlStudioPreview" class="wl-preview-stage">
+            ${wrapTurntableHTML(`studio_${kind}`, renderFrontByKind(kind, effCfg), renderBackByKind(kind, effCfg))}
+          </div>
           <div class="wl-buy-bar">
             <div>
-              <span>PRECIO DEL DISEÑO</span>
+              <span>${isScratch ? 'PIEZA ÚNICA 1/1 DESDE 0' : 'PRECIO DEL DISEÑO'}</span>
               <b class="wl-price">$${priceK.toFixed(1)}k</b>
             </div>
-            <button type="button" class="btn${canAfford ? ' go' : ''}" data-act="wlBuyCustom" ${canAfford ? '' : 'disabled'}>${canAfford ? 'COMPRAR Y EQUIPAR' : 'SALDO INSUFICIENTE'}</button>
+            <button type="button" class="btn${canAfford ? ' go' : ''}" data-act="wlBuyCustom" ${canAfford ? '' : 'disabled'}>${canAfford ? (isScratch ? 'FABRICAR 1/1 Y EQUIPAR' : 'COMPRAR Y EQUIPAR') : 'SALDO INSUFICIENTE'}</button>
           </div>
           <h4>MIS PIEZAS (${ownedSame.length})</h4>
           <div class="pc-cal-list lf-list">
@@ -279,7 +390,15 @@ export function renderWealthTabHTML(ui, career) {
           </div>
         </section>
         <section class="pc-card wl-studio-right">
-          <h3>PERSONALIZAR ${kind === 'house' ? 'RESIDENCIA' : kind === 'chain' ? 'CADENA / JOYA' : kind === 'car' ? 'AUTO DEPORTIVO' : 'RELOJ DE LUJO'}</h3>
+          <div class="wl-studio-head">
+            <h3>${kind === 'house' ? 'PERSONALIZAR RESIDENCIA' : kind === 'chain' ? 'CADENA / JOYA' : kind === 'car' ? 'AUTO DEPORTIVO' : 'RELOJ DE LUJO'}</h3>
+            ${canScratch ? `
+              <div class="wl-mode-switch">
+                <button type="button" class="pc-chip${!isScratch ? ' on' : ''}" data-act="wlMode" data-arg="catalog">CATÁLOGO</button>
+                <button type="button" class="pc-chip wl-scratch-tab${isScratch ? ' on' : ''}" data-act="wlMode" data-arg="scratch">✨ CREAR DE 0</button>
+              </div>
+            ` : ''}
+          </div>
           ${controls}
         </section>
       </div>
@@ -423,6 +542,7 @@ export function renderWealthTabHTML(ui, career) {
     `;
   } else if (sub === 'negocios') {
     const br = w.personalBrand;
+    const brandObj = br.active ? br : { name: `${career.player?.short || 'PRO'}10`, color: '#eab308', accent: '#0f172a', emblem: 'crown', level: 1 };
     content = `
       <div class="pc-grid2 pc-hub-cols">
         <section class="pc-card">
@@ -454,9 +574,11 @@ export function renderWealthTabHTML(ui, career) {
           </div>
         </section>
         <section class="pc-card">
-          <h3>MARCA PERSONAL DE ROPA / BOTINES</h3>
+          <h3>MARCA PERSONAL DE ROPA / BOTINES (360°)</h3>
           <div class="wl-brand-editor">
-            <div id="wlBrandPreview">${renderBrandBadgeSVG(br.active ? br : { name: `${career.player?.short || 'PRO'}10`, color: '#eab308', accent: '#0f172a', emblem: 'crown' })}</div>
+            <div id="wlBrandPreview" class="wl-brand-tt">
+              ${wrapTurntableHTML('brand_edit', renderBrandBadgeSVG(brandObj), renderBrandBadgeBackSVG(brandObj), { compact: true })}
+            </div>
             <div style="flex:1">
               <input type="text" id="wlBrandName" class="wl-input" maxlength="16" placeholder="Nombre de tu marca" value="${esc(br.name || `${career.player?.short || 'PRO'}10`)}">
               <div class="pc-chips" style="margin-top:6px">
@@ -562,34 +684,245 @@ export function renderWealthTabHTML(ui, career) {
   return `${banner}<div class="wl-body">${content}</div>`;
 }
 
+function drawWireframeStamp(ctx, kind, color) {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'car') {
+    ctx.beginPath();
+    ctx.moveTo(30, 108); ctx.lineTo(44, 80); ctx.lineTo(106, 68);
+    ctx.lineTo(148, 44); ctx.lineTo(222, 46); ctx.lineTo(260, 74);
+    ctx.lineTo(292, 86); ctx.lineTo(292, 108); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(92, 110, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(232, 110, 22, 0, Math.PI * 2); ctx.stroke();
+  } else if (kind === 'chain') {
+    ctx.beginPath();
+    ctx.moveTo(76, 8); ctx.bezierCurveTo(74, 72, 118, 92, 160, 92);
+    ctx.bezierCurveTo(202, 92, 246, 72, 244, 8); ctx.stroke();
+    ctx.beginPath(); ctx.arc(160, 120, 26, 0, Math.PI * 2); ctx.stroke();
+  } else {
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    ctx.strokeRect(136, 6, 48, 30);
+    ctx.strokeRect(136, 124, 48, 30);
+    ctx.beginPath(); ctx.arc(160, 80, 46, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(160, 80, 36, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(160, 80); ctx.lineTo(160, 56); ctx.moveTo(160, 80); ctx.lineTo(182, 72); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawStarShape(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.38;
+    const ang = (i * Math.PI) / 4 - Math.PI / 2;
+    const x = cx + Math.cos(ang) * rad;
+    const y = cy + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function bindScratchCanvas(root, st, career) {
+  const canvas = root.querySelector('#wlScratchCanvas');
+  if (!canvas) return;
+  const kind = st.wlKind;
+  const sc = ensureScratchState(st, kind, career);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const paintExisting = () => {
+    ctx.clearRect(0, 0, W, H);
+    if (sc.dataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(img, 0, 0, W, H);
+      };
+      img.src = sc.dataUrl;
+    }
+  };
+  paintExisting();
+
+  const syncPreview = () => {
+    const cfg = buildEffectiveDraft(st, kind, career);
+    updateTurntableFaces(root, `studio_${kind}`, renderFrontByKind(kind, cfg), renderBackByKind(kind, cfg));
+  };
+
+  const sizeInp = root.querySelector('#wlScSize');
+  const sizeVal = root.querySelector('#wlScSizeVal');
+  if (sizeInp) {
+    sizeInp.addEventListener('input', () => {
+      sc.size = Number(sizeInp.value) || 6;
+      if (sizeVal) sizeVal.textContent = String(sc.size);
+    });
+  }
+
+  const nameInp = root.querySelector('#wlScratchName');
+  if (nameInp) {
+    nameInp.addEventListener('input', () => {
+      sc.label = nameInp.value;
+      syncPreview();
+    });
+  }
+
+  let drawing = false;
+  let startX = 0;
+  let startY = 0;
+  let snapData = null;
+
+  const getPt = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / Math.max(1, r.width)) * W,
+      y: ((e.clientY - r.top) / Math.max(1, r.height)) * H,
+    };
+  };
+
+  const setupStroke = () => {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = sc.size || 6;
+    if (sc.tool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.shadowBlur = 0;
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = sc.color;
+      ctx.fillStyle = sc.color;
+      ctx.shadowColor = sc.glow ? sc.color : 'transparent';
+      ctx.shadowBlur = sc.glow ? Math.max(4, sc.size * 0.9) : 0;
+    }
+  };
+
+  const pushHistory = () => {
+    sc.history.push(sc.dataUrl || '');
+    if (sc.history.length > 20) sc.history.shift();
+  };
+
+  const commit = () => {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    sc.dataUrl = canvas.toDataURL('image/png');
+    syncPreview();
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    pushHistory();
+    drawing = true;
+    const pt = getPt(e);
+    startX = pt.x;
+    startY = pt.y;
+    snapData = ctx.getImageData(0, 0, W, H);
+    setupStroke();
+    if (sc.tool === 'star') {
+      drawStarShape(ctx, pt.x, pt.y, Math.max(6, sc.size * 2.2));
+      if (sc.mirror) drawStarShape(ctx, W - pt.x, pt.y, Math.max(6, sc.size * 2.2));
+      drawing = false;
+      commit();
+      return;
+    }
+    if (sc.tool === 'brush' || sc.tool === 'eraser') {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, (sc.size || 6) / 2, 0, Math.PI * 2);
+      ctx.fill();
+      if (sc.mirror) {
+        ctx.beginPath();
+        ctx.arc(W - pt.x, pt.y, (sc.size || 6) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const pt = getPt(e);
+    setupStroke();
+    if (sc.tool === 'brush' || sc.tool === 'eraser') {
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+      if (sc.mirror) {
+        ctx.beginPath();
+        ctx.moveTo(W - startX, startY);
+        ctx.lineTo(W - pt.x, pt.y);
+        ctx.stroke();
+      }
+      startX = pt.x;
+      startY = pt.y;
+    } else if (snapData) {
+      ctx.putImageData(snapData, 0, 0);
+      setupStroke();
+      if (sc.tool === 'line') {
+        ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+        if (sc.mirror) {
+          ctx.beginPath(); ctx.moveTo(W - startX, startY); ctx.lineTo(W - pt.x, pt.y); ctx.stroke();
+        }
+      } else if (sc.tool === 'rect') {
+        ctx.strokeRect(startX, startY, pt.x - startX, pt.y - startY);
+        if (sc.mirror) ctx.strokeRect(W - startX, startY, -(pt.x - startX), pt.y - startY);
+      } else if (sc.tool === 'circle') {
+        const r = Math.hypot(pt.x - startX, pt.y - startY);
+        ctx.beginPath(); ctx.arc(startX, startY, r, 0, Math.PI * 2); ctx.stroke();
+        if (sc.mirror) {
+          ctx.beginPath(); ctx.arc(W - startX, startY, r, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    }
+  });
+
+  const endDraw = (e) => {
+    if (!drawing) return;
+    drawing = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    commit();
+  };
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+}
+
 export function bindWealthLiveInputs(ui, career) {
   const root = document.getElementById('ui');
   if (!root) return;
   const st = ensureUiState(ui, career);
-  const preview = root.querySelector('#wlStudioPreview');
   root.querySelectorAll('[data-wl-text]').forEach((inp) => {
     inp.addEventListener('input', () => {
       const [kind, field] = inp.getAttribute('data-wl-text').split(':');
       if (!st.wlDrafts[kind]) return;
       st.wlDrafts[kind][field] = inp.value;
-      if (preview && st.wlKind === kind) {
-        preview.innerHTML = renderPreviewByKind(kind, st.wlDrafts[kind]);
+      if (st.wlKind === kind) {
+        const cfg = buildEffectiveDraft(st, kind, career);
+        updateTurntableFaces(root, `studio_${kind}`, renderFrontByKind(kind, cfg), renderBackByKind(kind, cfg));
       }
     });
   });
   const brandInp = root.querySelector('#wlBrandName');
-  const brandPrev = root.querySelector('#wlBrandPreview');
-  if (brandInp && brandPrev) {
+  if (brandInp) {
     brandInp.addEventListener('input', () => {
       const w = ensureWealthState(career);
-      brandPrev.innerHTML = renderBrandBadgeSVG({
+      const bObj = {
         name: brandInp.value || `${career.player?.short || 'PRO'}10`,
         color: w.personalBrand?.color || '#eab308',
         accent: w.personalBrand?.accent || '#0f172a',
         emblem: w.personalBrand?.emblem || 'crown',
-      });
+        level: w.personalBrand?.level || 1,
+      };
+      updateTurntableFaces(root, 'brand_edit', renderBrandBadgeSVG(bObj), renderBrandBadgeBackSVG(bObj));
     });
   }
+  bindScratchCanvas(root, st, career);
+  bindAllTurntables(root);
 }
 
 export function createWealthActions(ui, career, g, rerender) {
@@ -602,6 +935,12 @@ export function createWealthActions(ui, career, g, rerender) {
   return {
     wlSub: (s) => { st.wlSub = s; rerender(''); },
     wlKind: (k) => { st.wlKind = k; rerender(''); },
+    wlMode: (m) => {
+      if (!st.wlMode) st.wlMode = {};
+      st.wlMode[st.wlKind] = m;
+      if (m === 'scratch') ensureScratchState(st, st.wlKind, career);
+      rerender('');
+    },
     wlGoStudio: (k) => { st.wlSub = 'estudio'; st.wlKind = k; rerender(''); },
     wlSet: (arg) => {
       const idx = arg.indexOf(':');
@@ -624,7 +963,51 @@ export function createWealthActions(ui, career, g, rerender) {
       st.wlDrafts.house.amenities = cur.includes(amId) ? cur.filter((x) => x !== amId) : [...cur, amId];
       rerender('');
     },
-    wlBuyCustom: () => done(buyCustomItem(career, st.wlKind, st.wlDrafts[st.wlKind])),
+    wlScTool: (t) => { ensureScratchState(st, st.wlKind, career).tool = t; rerender(''); },
+    wlScColor: (c) => { ensureScratchState(st, st.wlKind, career).color = c; rerender(''); },
+    wlScTier: (t) => { ensureScratchState(st, st.wlKind, career).tier = t; rerender(''); },
+    wlScToggle: (f) => {
+      const sc = ensureScratchState(st, st.wlKind, career);
+      sc[f] = !sc[f];
+      rerender('');
+    },
+    wlScUndo: () => {
+      const sc = ensureScratchState(st, st.wlKind, career);
+      if (sc.history.length) sc.dataUrl = sc.history.pop() || '';
+      rerender('');
+    },
+    wlScClear: () => {
+      const sc = ensureScratchState(st, st.wlKind, career);
+      sc.history.push(sc.dataUrl || '');
+      sc.dataUrl = '';
+      rerender('');
+    },
+    wlScStamp: () => {
+      const sc = ensureScratchState(st, st.wlKind, career);
+      const cv = document.createElement('canvas');
+      cv.width = 320; cv.height = 160;
+      const ctx = cv.getContext('2d');
+      if (sc.dataUrl) {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, 320, 160);
+          drawWireframeStamp(ctx, st.wlKind, sc.color || '#f5c542');
+          sc.history.push(sc.dataUrl || '');
+          sc.dataUrl = cv.toDataURL('image/png');
+          rerender('Plantilla base cargada.');
+        };
+        img.src = sc.dataUrl;
+      } else {
+        drawWireframeStamp(ctx, st.wlKind, sc.color || '#f5c542');
+        sc.history.push('');
+        sc.dataUrl = cv.toDataURL('image/png');
+        rerender('Plantilla base cargada.');
+      }
+    },
+    wlBuyCustom: () => {
+      const cfg = buildEffectiveDraft(st, st.wlKind, career);
+      done(buyCustomItem(career, st.wlKind, cfg));
+    },
     wlEquip: (id) => done(equipCustomItem(career, id)),
     wlSellCustom: (id) => done(sellCustomItem(career, id)),
     wlBuyStock: (arg) => { const [s, n] = arg.split(':'); done(buyStock(career, s, Number(n))); },

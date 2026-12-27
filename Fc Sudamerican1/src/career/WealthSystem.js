@@ -17,6 +17,11 @@ export const HOUSE_STYLES = [
   { id: 'penthouse', name: 'Penthouse Panorámico', baseK: 220 },
   { id: 'hacienda', name: 'Hacienda Privada', baseK: 260 },
   { id: 'mansion', name: 'Mansión Élite', baseK: 390 },
+  { id: 'chalet', name: 'Chalet Alpino', baseK: 295 },
+  { id: 'loft', name: 'Loft Industrial', baseK: 165 },
+  { id: 'futurista', name: 'Casa Futurista Domo', baseK: 420 },
+  { id: 'palacio', name: 'Palacio Neo-Clásico', baseK: 640 },
+  { id: 'isla', name: 'Villa Sobre el Agua', baseK: 520 },
 ];
 export const HOUSE_CITIES = ['Buenos Aires', 'Madrid', 'Miami', 'Río de Janeiro', 'Lisboa', 'Milán', 'Dubái', 'Londres'];
 export const HOUSE_AMENITIES = [
@@ -49,6 +54,11 @@ export const CHAIN_PENDANTS = [
   { id: 'lightning', name: 'Rayo', costK: 9 },
   { id: 'star', name: 'Estrella', costK: 10 },
   { id: 'ball', name: 'Balón Oro', costK: 15 },
+  { id: 'diamond', name: 'Diamante Esmeralda', costK: 19 },
+  { id: 'wing', name: 'Alas de Campeón', costK: 13 },
+  { id: 'lion', name: 'León Imperial', costK: 21 },
+  { id: 'anchor', name: 'Ancla Náutica', costK: 11 },
+  { id: 'globe', name: 'Globo Mundial', costK: 24 },
 ];
 
 export const CAR_BODIES = [
@@ -58,6 +68,11 @@ export const CAR_BODIES = [
   { id: 'classic', name: 'Clásico Colección', baseK: 110 },
   { id: 'electric', name: 'GT Eléctrico', baseK: 105 },
   { id: 'hypercar', name: 'Hiperdeportivo', baseK: 260 },
+  { id: 'pickup', name: 'Pickup Monstruo 4x4', baseK: 115 },
+  { id: 'convertible', name: 'Cabrio Roadster', baseK: 145 },
+  { id: 'muscle', name: 'Muscle V8 Clásico', baseK: 98 },
+  { id: 'limo', name: 'Limusina Ejecutiva', baseK: 230 },
+  { id: 'f1', name: 'Monoplaza Circuito', baseK: 490 },
 ];
 export const CAR_FINISHES = [
   { id: 'metalico', name: 'Metálico', costK: 0 },
@@ -95,6 +110,21 @@ export const WATCH_BEZELS = [
   { id: 'taquimetro', name: 'Taquímetro', costK: 6 },
   { id: 'ceramica', name: 'Cerámica', costK: 8 },
   { id: 'diamantes', name: 'Bisel Diamantes', costK: 26 },
+];
+export const WATCH_SHAPES = [
+  { id: 'redondo', name: 'Redondo Clásico', costK: 0 },
+  { id: 'octagonal', name: 'Octagonal Royal', costK: 18 },
+  { id: 'cuadrado', name: 'Cuadrado Avant', costK: 12 },
+  { id: 'tonneau', name: 'Tonneau Racing', costK: 24 },
+  { id: 'cojin', name: 'Cojín Vintage', costK: 14 },
+  { id: 'tourbillon', name: 'Tourbillon Imperial', costK: 42 },
+];
+
+export const SCRATCH_TIERS = [
+  { id: 'artesanal', name: 'Artesanal Custom', carK: 85, chainK: 24, watchK: 28, color: '#cbd5e1', accent: '#38bdf8' },
+  { id: 'oro', name: 'Edición Oro 18k', carK: 145, chainK: 48, watchK: 56, color: '#f5c542', accent: '#fef08a' },
+  { id: 'titanio', name: 'Titanio Pro', carK: 195, chainK: 62, watchK: 74, color: '#94a3b8', accent: '#22d3ee' },
+  { id: 'diamante', name: 'Única Diamante', carK: 320, chainK: 98, watchK: 125, color: '#a5f3fc', accent: '#f0abfc' },
 ];
 
 export const LUXURY_SWATCHES = [
@@ -353,6 +383,7 @@ export function defaultStudioDraft(kind, career = null) {
   }
   return {
     caseMaterial: 'oro',
+    shape: 'redondo',
     dialColor: '#0f172a',
     dialStyle: 'cronografo',
     strapType: 'metal',
@@ -362,7 +393,15 @@ export function defaultStudioDraft(kind, career = null) {
   };
 }
 
+function isValidScratchUrl(url) {
+  return typeof url === 'string' && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length < 360000;
+}
+
 export function calcCustomPriceK(kind, cfg = {}) {
+  if (cfg.scratch && ['chain', 'car', 'watch'].includes(kind)) {
+    const tier = SCRATCH_TIERS.find((x) => x.id === cfg.scratchTier) || SCRATCH_TIERS[0];
+    return kind === 'car' ? tier.carK : kind === 'chain' ? tier.chainK : tier.watchK;
+  }
   if (kind === 'house') {
     const st = HOUSE_STYLES.find((x) => x.id === cfg.style) || HOUSE_STYLES[0];
     const szMul = cfg.size === 3 ? 1.45 : cfg.size === 1 ? 0.78 : 1;
@@ -389,7 +428,8 @@ export function calcCustomPriceK(kind, cfg = {}) {
   const dl = WATCH_DIALS.find((x) => x.id === cfg.dialStyle) || WATCH_DIALS[0];
   const sr = WATCH_STRAPS.find((x) => x.id === cfg.strapType) || WATCH_STRAPS[0];
   const bz = WATCH_BEZELS.find((x) => x.id === cfg.bezel) || WATCH_BEZELS[0];
-  return round1(cs.costK + dl.costK + sr.costK + bz.costK);
+  const sh = WATCH_SHAPES.find((x) => x.id === cfg.shape) || WATCH_SHAPES[0];
+  return round1(cs.costK + dl.costK + sr.costK + bz.costK + sh.costK);
 }
 
 export function buyCustomItem(career, kind, rawCfg) {
@@ -398,15 +438,26 @@ export function buyCustomItem(career, kind, rawCfg) {
   const nar = ensureNarrativeState(career);
   if (!['house', 'chain', 'car', 'watch'].includes(kind)) return { ok: false, msg: 'Categoría inválida.' };
   const cfg = { ...defaultStudioDraft(kind, career), ...rawCfg };
-  if (kind === 'house') {
-    cfg.customName = cleanText(cfg.customName, 20) || 'Casa Custom';
-    cfg.amenities = Array.isArray(cfg.amenities) ? cfg.amenities.filter((id) => HOUSE_AMENITIES.some((a) => a.id === id)) : [];
-  } else if (kind === 'chain') {
-    cfg.pendantText = cleanText(cfg.pendantText, 4).toUpperCase() || 'FC';
-  } else if (kind === 'car') {
-    cfg.plate = cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10';
-  } else if (kind === 'watch') {
-    cfg.engraving = cleanText(cfg.engraving, 14) || 'CAMPEON';
+  if (cfg.scratch && ['chain', 'car', 'watch'].includes(kind)) {
+    if (!isValidScratchUrl(cfg.scratchDataUrl)) {
+      return { ok: false, msg: 'Primero dibuja tu diseño en el lienzo libre.' };
+    }
+    cfg.scratch = true;
+    cfg.scratchTier = SCRATCH_TIERS.some((t) => t.id === cfg.scratchTier) ? cfg.scratchTier : 'artesanal';
+    cfg.customLabel = cleanText(cfg.customLabel, 20) || (kind === 'car' ? 'Auto 1/1 Custom' : kind === 'chain' ? 'Cadena 1/1 Custom' : 'Reloj 1/1 Custom');
+  } else {
+    delete cfg.scratch;
+    delete cfg.scratchDataUrl;
+    if (kind === 'house') {
+      cfg.customName = cleanText(cfg.customName, 20) || 'Casa Custom';
+      cfg.amenities = Array.isArray(cfg.amenities) ? cfg.amenities.filter((id) => HOUSE_AMENITIES.some((a) => a.id === id)) : [];
+    } else if (kind === 'chain') {
+      cfg.pendantText = cleanText(cfg.pendantText, 4).toUpperCase() || 'FC';
+    } else if (kind === 'car') {
+      cfg.plate = cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10';
+    } else if (kind === 'watch') {
+      cfg.engraving = cleanText(cfg.engraving, 14) || 'CAMPEON';
+    }
   }
   const priceK = calcCustomPriceK(kind, cfg);
   if (op.balanceK < priceK) return { ok: false, msg: `Saldo insuficiente ($${priceK}k requeridos, tienes $${op.balanceK.toFixed(1)}k).` };
@@ -415,9 +466,9 @@ export function buyCustomItem(career, kind, rawCfg) {
   const id = `cx_${w.seq++}`;
   const labelMap = {
     house: cfg.customName,
-    chain: `Cadena ${(CHAIN_LINKS.find((x) => x.id === cfg.linkType)?.name || '')} ${cfg.pendantText}`,
-    car: `${(CAR_BODIES.find((x) => x.id === cfg.bodyType)?.name || 'Auto')} [${cfg.plate}]`,
-    watch: `Reloj ${(WATCH_CASES.find((x) => x.id === cfg.caseMaterial)?.name || '')} "${cfg.engraving}"`,
+    chain: cfg.scratch ? `✨ ${cfg.customLabel}` : `Cadena ${(CHAIN_LINKS.find((x) => x.id === cfg.linkType)?.name || '')} ${cfg.pendantText}`,
+    car: cfg.scratch ? `✨ ${cfg.customLabel}` : `${(CAR_BODIES.find((x) => x.id === cfg.bodyType)?.name || 'Auto')} [${cfg.plate}]`,
+    watch: cfg.scratch ? `✨ ${cfg.customLabel}` : `Reloj ${(WATCH_CASES.find((x) => x.id === cfg.caseMaterial)?.name || '')} "${cfg.engraving}"`,
   };
   const item = { id, kind, label: labelMap[kind], cfg, paidK: priceK, valueK: priceK, boughtWeek: career.week || 1 };
   w.customItems.unshift(item);
@@ -1171,6 +1222,47 @@ export function renderSparklineSVG(values = [], color = '#22c55e', w = 110, h = 
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="wl-spark"><polygon points="${fillPts}" fill="${esc(color)}" opacity="0.16"/><polyline points="${pts}" fill="none" stroke="${esc(color)}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+function renderScratchFrameSVG(kind, cfg = {}, side = 'front') {
+  const tier = SCRATCH_TIERS.find((x) => x.id === cfg.scratchTier) || SCRATCH_TIERS[0];
+  const label = esc(cleanText(cfg.customLabel, 20) || (kind === 'car' ? 'AUTO 1/1' : kind === 'chain' ? 'CADENA 1/1' : 'RELOJ 1/1'));
+  const imgUrl = isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '';
+  const kindTxt = kind === 'car' ? 'AUTO CUSTOM 1/1' : kind === 'chain' ? 'CADENA CUSTOM 1/1' : 'RELOJ CUSTOM 1/1';
+  if (side === 'back') {
+    return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Reverso pieza custom">
+      <defs>
+        <radialGradient id="scBackBg" cx="50%" cy="45%" r="70%">
+          <stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+        </radialGradient>
+      </defs>
+      <rect width="320" height="185" fill="url(#scBackBg)"/>
+      <rect x="16" y="14" width="288" height="157" rx="14" fill="#0b1220" stroke="${tier.color}" stroke-width="2.5"/>
+      <rect x="24" y="22" width="272" height="141" rx="10" fill="none" stroke="${tier.accent}" stroke-width="1" stroke-dasharray="6 4" opacity="0.7"/>
+      <text x="160" y="54" text-anchor="middle" font-size="10" font-weight="800" fill="${tier.accent}" letter-spacing="2">CERTIFICADO DE PIEZA ÚNICA</text>
+      <text x="160" y="82" text-anchor="middle" font-size="18" font-weight="900" fill="${tier.color}" font-family="Barlow Condensed, sans-serif">${label}</text>
+      <line x1="88" y1="94" x2="232" y2="94" stroke="${tier.color}" stroke-opacity="0.45" stroke-width="1"/>
+      <text x="160" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="#e2e8f0">${kindTxt} · ${esc(tier.name.toUpperCase())}</text>
+      <text x="160" y="135" text-anchor="middle" font-size="9.5" font-weight="700" fill="#94a3b8">EDICIÓN 1 DE 1 · HECHO DESDE CERO</text>
+      <circle cx="160" cy="153" r="6" fill="${tier.color}"/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa custom desde cero">
+    <defs>
+      <radialGradient id="scBg" cx="50%" cy="46%" r="68%">
+        <stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+      </radialGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#scBg)"/>
+    <ellipse cx="160" cy="146" rx="118" ry="11" fill="#000000" opacity="0.48"/>
+    <rect x="8" y="8" width="304" height="169" rx="12" fill="none" stroke="${tier.color}" stroke-width="1.5" stroke-opacity="0.55"/>
+    ${imgUrl
+      ? `<image href="${imgUrl}" x="10" y="10" width="300" height="148" preserveAspectRatio="xMidYMid meet"/>`
+      : `<text x="160" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="#94a3b8">Dibuja tu ${kind === 'car' ? 'auto' : kind === 'chain' ? 'cadena' : 'reloj'} en el lienzo libre →</text>`}
+    <rect x="14" y="152" width="166" height="22" rx="6" fill="#020617" opacity="0.86" stroke="${tier.color}" stroke-width="1"/>
+    <text x="22" y="167" font-size="10.5" font-weight="800" fill="${tier.color}">✨ ${label}</text>
+    <text x="304" y="167" text-anchor="end" font-size="9.5" font-weight="800" fill="${tier.accent}">1/1 · ${esc(tier.name.toUpperCase())}</text>
+  </svg>`;
+}
+
 export function renderCustomHouseSVG(cfg = {}) {
   const style = cfg.style || 'moderna';
   const facade = esc(cfg.facadeColor || '#f8fafc');
@@ -1179,6 +1271,79 @@ export function renderCustomHouseSVG(cfg = {}) {
   const ams = Array.isArray(cfg.amenities) ? cfg.amenities : [];
   const sizeScale = cfg.size === 3 ? 1.12 : cfg.size === 1 ? 0.88 : 1.0;
   const label = esc(cleanText(cfg.customName, 20) || 'MI RESIDENCIA');
+
+  let houseBody = '';
+  if (style === 'penthouse') {
+    houseBody = `<rect x="108" y="34" width="104" height="98" rx="4" fill="${facade}" stroke="${roof}" stroke-width="2"/>
+      <rect x="102" y="28" width="116" height="9" rx="2" fill="${roof}"/>
+      <rect x="118" y="46" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.65"/>
+      <rect x="118" y="72" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.55"/>
+      <rect x="118" y="98" width="84" height="22" rx="2" fill="#facc15" opacity="0.4"/>`;
+  } else if (style === 'mediterranea' || style === 'hacienda') {
+    houseBody = `<rect x="82" y="78" width="156" height="54" rx="2" fill="${facade}" stroke="#0f172a" stroke-opacity="0.25"/>
+      <polygon points="72,80 160,40 248,80" fill="${roof}"/>
+      <rect x="116" y="64" width="88" height="16" fill="${facade}"/>
+      <rect x="96" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
+      <rect x="200" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
+      <rect x="148" y="96" width="24" height="36" rx="12" fill="${accent}"/>`;
+  } else if (style === 'mansion') {
+    houseBody = `<rect x="58" y="82" width="204" height="50" fill="${facade}"/>
+      <rect x="92" y="54" width="136" height="32" fill="${facade}"/>
+      <rect x="86" y="48" width="148" height="8" fill="${roof}"/>
+      <rect x="52" y="78" width="216" height="6" fill="${roof}"/>
+      <rect x="102" y="62" width="116" height="18" fill="#38bdf8" opacity="0.55"/>
+      <rect x="70" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
+      <rect x="212" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
+      <rect x="142" y="96" width="36" height="36" fill="${accent}"/>`;
+  } else if (style === 'chalet') {
+    houseBody = `<polygon points="62,132 160,34 258,132" fill="${facade}" stroke="${roof}" stroke-width="2"/>
+      <polygon points="50,118 160,24 270,118 258,128 160,40 62,128" fill="${roof}"/>
+      <polygon points="102,120 160,60 218,120" fill="#0ea5e9" opacity="0.55"/>
+      <rect x="146" y="98" width="28" height="34" fill="${accent}"/>
+      <rect x="196" y="48" width="16" height="30" fill="#475569"/>`;
+  } else if (style === 'loft') {
+    houseBody = `<rect x="78" y="62" width="164" height="70" fill="${facade}" stroke="${roof}" stroke-width="2"/>
+      <rect x="72" y="56" width="176" height="8" fill="${roof}"/>
+      <g fill="#0ea5e9" opacity="0.58">
+        <rect x="92" y="72" width="32" height="50"/><rect x="132" y="72" width="32" height="24"/>
+        <rect x="172" y="72" width="32" height="50"/><rect x="210" y="72" width="20" height="24"/>
+      </g>
+      <rect x="134" y="102" width="28" height="30" fill="${accent}"/>`;
+  } else if (style === 'futurista') {
+    houseBody = `<ellipse cx="160" cy="112" rx="98" ry="54" fill="${facade}" stroke="${accent}" stroke-width="2.2"/>
+      <ellipse cx="160" cy="112" rx="68" ry="34" fill="#0ea5e9" opacity="0.52"/>
+      <rect x="52" y="122" width="216" height="12" rx="6" fill="${roof}"/>
+      <rect x="142" y="94" width="36" height="38" rx="18" fill="${accent}"/>
+      <line x1="160" y1="58" x2="160" y2="38" stroke="${accent}" stroke-width="2"/>
+      <circle cx="160" cy="36" r="4" fill="#38bdf8"/>`;
+  } else if (style === 'palacio') {
+    houseBody = `<rect x="48" y="76" width="224" height="56" fill="${facade}"/>
+      <polygon points="88,76 160,38 232,76" fill="${roof}"/>
+      <rect x="132" y="28" width="56" height="16" rx="8" fill="${accent}"/>
+      <g fill="${roof}" opacity="0.65">
+        <rect x="64" y="76" width="8" height="56"/><rect x="94" y="76" width="8" height="56"/>
+        <rect x="124" y="76" width="8" height="56"/><rect x="188" y="76" width="8" height="56"/>
+        <rect x="218" y="76" width="8" height="56"/><rect x="248" y="76" width="8" height="56"/>
+      </g>
+      <rect x="142" y="92" width="36" height="40" rx="18" fill="${accent}"/>`;
+  } else if (style === 'isla') {
+    houseBody = `<rect x="0" y="126" width="320" height="59" fill="#0284c7"/>
+      <path d="M0 146 Q40 140 80 146 T160 146 T240 146 T320 146" fill="none" stroke="#bae6fd" stroke-width="1.5" opacity="0.6"/>
+      <rect x="76" y="114" width="168" height="14" rx="2" fill="#8b5e3c"/>
+      <rect x="92" y="128" width="8" height="24" fill="#5c3d28"/><rect x="156" y="128" width="8" height="24" fill="#5c3d28"/><rect x="220" y="128" width="8" height="24" fill="#5c3d28"/>
+      <rect x="86" y="72" width="148" height="42" fill="${facade}"/>
+      <polygon points="74,74 160,40 246,74" fill="${roof}"/>
+      <rect x="102" y="82" width="52" height="24" fill="#38bdf8" opacity="0.72"/>
+      <rect x="172" y="80" width="34" height="34" fill="${accent}"/>`;
+  } else {
+    houseBody = `<rect x="84" y="74" width="152" height="58" fill="${facade}"/>
+      <rect x="130" y="48" width="106" height="28" fill="${facade}"/>
+      <rect x="76" y="70" width="168" height="7" fill="${roof}"/>
+      <rect x="124" y="44" width="118" height="7" fill="${roof}"/>
+      <rect x="98" y="88" width="54" height="28" fill="#38bdf8" opacity="0.65"/>
+      <rect x="166" y="92" width="26" height="40" fill="${accent}"/>
+      <rect x="142" y="54" width="82" height="16" fill="#facc15" opacity="0.45"/>`;
+  }
 
   return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa casa">
     <defs>
@@ -1191,40 +1356,11 @@ export function renderCustomHouseSVG(cfg = {}) {
     </defs>
     <rect width="320" height="185" fill="url(#hSky)"/>
     <circle cx="272" cy="36" r="18" fill="#fef08a" opacity="0.88"/>
-    <rect x="0" y="132" width="320" height="53" fill="#14532d"/>
-    <rect x="0" y="132" width="320" height="4" fill="#166534"/>
-    ${ams.includes('pitch') ? `<g><rect x="14" y="142" width="66" height="32" rx="2" fill="#15803d" stroke="#f8fafc" stroke-width="1.2"/><line x1="47" y1="142" x2="47" y2="174" stroke="#f8fafc" stroke-width="1"/><circle cx="47" cy="158" r="6" fill="none" stroke="#f8fafc" stroke-width="1"/></g>` : ''}
-    ${ams.includes('pool') ? `<g><rect x="94" y="148" width="132" height="22" rx="5" fill="url(#hPool)" stroke="#e2e8f0" stroke-width="1.8"/><line x1="108" y1="156" x2="155" y2="156" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/><line x1="170" y1="162" x2="210" y2="162" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/></g>` : ''}
+    ${style !== 'isla' ? `<rect x="0" y="132" width="320" height="53" fill="#14532d"/><rect x="0" y="132" width="320" height="4" fill="#166534"/>` : ''}
+    ${ams.includes('pitch') && style !== 'isla' ? `<g><rect x="14" y="142" width="66" height="32" rx="2" fill="#15803d" stroke="#f8fafc" stroke-width="1.2"/><line x1="47" y1="142" x2="47" y2="174" stroke="#f8fafc" stroke-width="1"/><circle cx="47" cy="158" r="6" fill="none" stroke="#f8fafc" stroke-width="1"/></g>` : ''}
+    ${ams.includes('pool') && style !== 'isla' ? `<g><rect x="94" y="148" width="132" height="22" rx="5" fill="url(#hPool)" stroke="#e2e8f0" stroke-width="1.8"/><line x1="108" y1="156" x2="155" y2="156" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/><line x1="170" y1="162" x2="210" y2="162" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/></g>` : ''}
     <g transform="translate(160 132) scale(${sizeScale}) translate(-160 -132)">
-      ${style === 'penthouse'
-        ? `<rect x="108" y="34" width="104" height="98" rx="4" fill="${facade}" stroke="${roof}" stroke-width="2"/>
-           <rect x="102" y="28" width="116" height="9" rx="2" fill="${roof}"/>
-           <rect x="118" y="46" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.65"/>
-           <rect x="118" y="72" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.55"/>
-           <rect x="118" y="98" width="84" height="22" rx="2" fill="#facc15" opacity="0.4"/>`
-        : style === 'mediterranea' || style === 'hacienda'
-        ? `<rect x="82" y="78" width="156" height="54" rx="2" fill="${facade}" stroke="#0f172a" stroke-opacity="0.25"/>
-           <polygon points="72,80 160,40 248,80" fill="${roof}"/>
-           <rect x="116" y="64" width="88" height="16" fill="${facade}"/>
-           <rect x="96" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
-           <rect x="200" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
-           <rect x="148" y="96" width="24" height="36" rx="12" fill="${accent}"/>`
-        : style === 'mansion'
-        ? `<rect x="58" y="82" width="204" height="50" fill="${facade}"/>
-           <rect x="92" y="54" width="136" height="32" fill="${facade}"/>
-           <rect x="86" y="48" width="148" height="8" fill="${roof}"/>
-           <rect x="52" y="78" width="216" height="6" fill="${roof}"/>
-           <rect x="102" y="62" width="116" height="18" fill="#38bdf8" opacity="0.55"/>
-           <rect x="70" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
-           <rect x="212" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
-           <rect x="142" y="96" width="36" height="36" fill="${accent}"/>`
-        : `<rect x="84" y="74" width="152" height="58" fill="${facade}"/>
-           <rect x="130" y="48" width="106" height="28" fill="${facade}"/>
-           <rect x="76" y="70" width="168" height="7" fill="${roof}"/>
-           <rect x="124" y="44" width="118" height="7" fill="${roof}"/>
-           <rect x="98" y="88" width="54" height="28" fill="#38bdf8" opacity="0.65"/>
-           <rect x="166" y="92" width="26" height="40" fill="${accent}"/>
-           <rect x="142" y="54" width="82" height="16" fill="#facc15" opacity="0.45"/>`}
+      ${houseBody}
       ${ams.includes('gym') ? `<rect x="238" y="102" width="34" height="30" fill="${facade}" stroke="${accent}" stroke-width="1.5"/><rect x="243" y="108" width="24" height="12" fill="#38bdf8" opacity="0.5"/>` : ''}
       ${ams.includes('helipad') ? `<g><ellipse cx="272" cy="154" rx="28" ry="12" fill="#334155" stroke="#eab308" stroke-width="1.8"/><text x="272" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#eab308">H</text></g>` : ''}
     </g>
@@ -1234,7 +1370,40 @@ export function renderCustomHouseSVG(cfg = {}) {
   </svg>`;
 }
 
+export function renderCustomHouseBackSVG(cfg = {}) {
+  const facade = esc(cfg.facadeColor || '#f8fafc');
+  const roof = esc(cfg.roofColor || '#1e293b');
+  const accent = esc(cfg.accentColor || '#eab308');
+  const ams = Array.isArray(cfg.amenities) ? cfg.amenities : [];
+  const label = esc(cleanText(cfg.customName, 20) || 'MI RESIDENCIA');
+  const city = esc(cleanText(cfg.city, 18) || 'MIAMI');
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista trasera casa">
+    <defs>
+      <linearGradient id="hbSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#090d16"/><stop offset="70%" stop-color="#1e293b"/><stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#hbSky)"/>
+    <circle cx="52" cy="36" r="14" fill="#e2e8f0" opacity="0.82"/>
+    <rect x="0" y="126" width="320" height="59" fill="#064e3b"/>
+    <rect x="66" y="70" width="188" height="56" fill="${facade}" stroke="${roof}" stroke-width="2"/>
+    <rect x="60" y="64" width="200" height="8" fill="${roof}"/>
+    <rect x="84" y="84" width="152" height="32" rx="3" fill="#0ea5e9" opacity="0.48"/>
+    <line x1="134" y1="84" x2="134" y2="116" stroke="${roof}" stroke-width="2"/>
+    <line x1="186" y1="84" x2="186" y2="116" stroke="${roof}" stroke-width="2"/>
+    <rect x="44" y="120" width="232" height="10" fill="#334155"/>
+    <rect x="76" y="138" width="168" height="32" rx="8" fill="#0284c7" stroke="#e2e8f0" stroke-width="2"/>
+    <line x1="94" y1="150" x2="150" y2="150" stroke="#bae6fd" stroke-width="1.4" opacity="0.75"/>
+    <line x1="176" y1="158" x2="224" y2="158" stroke="#bae6fd" stroke-width="1.4" opacity="0.75"/>
+    ${ams.includes('cinema') ? `<rect x="260" y="134" width="44" height="28" rx="4" fill="#1e293b" stroke="${accent}" stroke-width="1.5"/><text x="282" y="152" text-anchor="middle" font-size="8" font-weight="800" fill="${accent}">CINE</text>` : ''}
+    ${ams.includes('helipad') ? `<ellipse cx="38" cy="150" rx="22" ry="10" fill="#334155" stroke="#eab308" stroke-width="1.6"/><text x="38" y="154" text-anchor="middle" font-size="10" font-weight="800" fill="#eab308">H</text>` : ''}
+    <rect x="10" y="10" width="194" height="22" rx="6" fill="#020617" opacity="0.78" stroke="${accent}" stroke-width="1"/>
+    <text x="18" y="25" font-size="10" font-weight="800" fill="#f8fafc">JARDÍN TRASERO · ${label} · ${city}</text>
+  </svg>`;
+}
+
 export function renderCustomChainSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('chain', cfg, 'front');
   const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
   const linkType = cfg.linkType || 'cubana';
   const sw = cfg.thickness === 3 ? 13 : cfg.thickness === 1 ? 7 : 10;
@@ -1254,6 +1423,16 @@ export function renderCustomChainSVG(cfg = {}) {
     pendantSvg = `<polygon points="160,92 169,112 190,114 174,129 178,150 160,139 142,150 146,129 130,114 151,112" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/>`;
   } else if (pType === 'ball') {
     pendantSvg = `<circle cx="160" cy="122" r="24" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/><polygon points="160,108 170,116 166,128 154,128 150,116" fill="${mat.dark}"/>`;
+  } else if (pType === 'diamond') {
+    pendantSvg = `<polygon points="146,96 174,96 186,114 160,152 134,114" fill="#cffafe" stroke="#22d3ee" stroke-width="2.2"/><polygon points="146,96 160,114 174,96" fill="#ffffff" opacity="0.85"/><line x1="134" y1="114" x2="186" y2="114" stroke="#0891b2" stroke-width="1.4"/>`;
+  } else if (pType === 'wing') {
+    pendantSvg = `<path d="M160 120 Q138 96 116 106 Q128 118 142 122 Q122 126 116 138 Q138 140 160 132 Q182 140 204 138 Q198 126 178 122 Q192 118 204 106 Q182 96 160 120 Z" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="1.8"/><circle cx="160" cy="124" r="9" fill="${mat.hi}" stroke="${mat.dark}" stroke-width="1.6"/>`;
+  } else if (pType === 'lion') {
+    pendantSvg = `<circle cx="160" cy="124" r="26" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2.2"/><polygon points="160,94 172,104 186,102 182,118 190,130 176,142 160,152 144,142 130,130 138,118 134,102 148,104" fill="none" stroke="${mat.dark}" stroke-width="2"/><circle cx="151" cy="120" r="2.8" fill="#0f172a"/><circle cx="169" cy="120" r="2.8" fill="#0f172a"/><polygon points="156,128 164,128 160,134" fill="#0f172a"/>`;
+  } else if (pType === 'anchor') {
+    pendantSvg = `<circle cx="160" cy="100" r="6" fill="none" stroke="url(#chGrad)" stroke-width="4"/><line x1="160" y1="106" x2="160" y2="146" stroke="url(#chGrad)" stroke-width="6"/><line x1="142" y1="116" x2="178" y2="116" stroke="url(#chGrad)" stroke-width="5"/><path d="M134 132 Q160 162 186 132" fill="none" stroke="url(#chGrad)" stroke-width="6" stroke-linecap="round"/>`;
+  } else if (pType === 'globe') {
+    pendantSvg = `<circle cx="160" cy="124" r="25" fill="#0ea5e9" stroke="${mat.color}" stroke-width="4"/><ellipse cx="160" cy="124" rx="12" ry="24" fill="none" stroke="${mat.hi}" stroke-width="1.6"/><line x1="135" y1="124" x2="185" y2="124" stroke="${mat.hi}" stroke-width="1.6"/><line x1="140" y1="110" x2="180" y2="110" stroke="${mat.hi}" stroke-width="1"/><line x1="140" y1="138" x2="180" y2="138" stroke="${mat.hi}" stroke-width="1"/>`;
   } else {
     pendantSvg = `<circle cx="160" cy="124" r="27" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2.5"/>
       <circle cx="160" cy="124" r="21" fill="#0f172a" opacity="0.28"/>
@@ -1280,7 +1459,26 @@ export function renderCustomChainSVG(cfg = {}) {
   </svg>`;
 }
 
+export function renderCustomChainBackSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('chain', cfg, 'back');
+  const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
+  const pText = esc(cleanText(cfg.pendantText, 4).toUpperCase() || 'FC');
+  const mark = cfg.material === 'platino' ? 'PT 950' : cfg.material === 'diamante' ? 'VVS1 · 18K' : 'AU 750 · 18K';
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Reverso cadena">
+    <rect width="320" height="185" fill="#090d16"/>
+    <path d="M 78 6 C 82 54, 120 72, 160 72 C 200 72, 238 54, 242 6" fill="none" stroke="${mat.dark}" stroke-width="11" stroke-linecap="round"/>
+    <rect x="130" y="60" width="60" height="24" rx="6" fill="${mat.color}" stroke="${mat.dark}" stroke-width="2"/>
+    <text x="160" y="76" text-anchor="middle" font-size="9" font-weight="900" fill="#0f172a">BROCHE PRO</text>
+    <circle cx="160" cy="126" r="30" fill="${mat.color}" stroke="${mat.dark}" stroke-width="2.5"/>
+    <circle cx="160" cy="126" r="24" fill="none" stroke="${mat.dark}" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <text x="160" y="122" text-anchor="middle" font-size="13" font-weight="900" fill="#0f172a">${pText}</text>
+    <text x="160" y="138" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f172a">${mark}</text>
+    <text x="160" y="175" text-anchor="middle" font-size="10" font-weight="700" fill="${mat.hi}">SELLO DE AUTENTICIDAD · REVERSO</text>
+  </svg>`;
+}
+
 export function renderCustomCarSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('car', cfg, 'front');
   const body = cfg.bodyType || 'supercar';
   const paint = esc(cfg.paintColor || '#dc2626');
   const interior = esc(cfg.interiorColor || '#0f172a');
@@ -1297,7 +1495,33 @@ export function renderCustomCarSVG(cfg = {}) {
     ? 'M 42 118 L 46 96 L 112 90 L 140 62 L 204 62 L 228 90 L 282 94 L 282 118 Z'
     : body === 'hypercar'
     ? 'M 30 118 L 44 96 L 104 82 L 152 58 L 228 62 L 264 84 L 292 98 L 292 118 Z'
+    : body === 'pickup'
+    ? 'M 32 116 L 34 80 L 124 80 L 128 50 L 204 50 L 232 76 L 288 84 L 288 116 Z'
+    : body === 'convertible'
+    ? 'M 36 118 L 46 94 L 106 88 L 124 88 L 182 88 L 208 66 L 218 86 L 284 94 L 284 118 Z'
+    : body === 'muscle'
+    ? 'M 34 118 L 40 88 L 96 84 L 124 60 L 194 60 L 214 84 L 286 88 L 286 118 Z'
+    : body === 'limo'
+    ? 'M 20 118 L 24 88 L 62 84 L 84 62 L 246 62 L 268 86 L 302 92 L 302 118 Z'
+    : body === 'f1'
+    ? 'M 24 114 L 44 96 L 98 92 L 138 78 L 166 90 L 234 98 L 296 108 L 296 118 L 24 118 Z'
     : 'M 34 118 L 48 92 L 108 82 L 146 62 L 218 62 L 258 84 L 288 94 L 288 118 Z';
+
+  const winPath = body === 'suv'
+    ? 'M 118 58 L 228 58 L 254 80 L 106 80 Z'
+    : body === 'pickup'
+    ? 'M 134 56 L 200 56 L 222 76 L 134 76 Z'
+    : body === 'convertible'
+    ? 'M 192 70 L 208 68 L 220 86 L 196 86 Z'
+    : body === 'limo'
+    ? 'M 90 68 L 240 68 L 258 84 L 78 84 Z'
+    : body === 'f1'
+    ? 'M 128 84 Q 148 68 170 84 Z'
+    : 'M 142 66 L 210 66 L 242 84 L 118 84 Z';
+
+  const w1x = body === 'limo' ? 76 : 94;
+  const w2x = body === 'limo' ? 248 : body === 'f1' ? 242 : 232;
+  const wR = body === 'pickup' ? 25 : 22;
 
   return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa auto">
     <defs>
@@ -1311,22 +1535,23 @@ export function renderCustomCarSVG(cfg = {}) {
       </linearGradient>
     </defs>
     <rect width="320" height="185" fill="url(#cBg)"/>
-    <ellipse cx="160" cy="132" rx="134" ry="14" fill="#000000" opacity="0.55"/>
+    <ellipse cx="160" cy="132" rx="138" ry="14" fill="#000000" opacity="0.55"/>
     <rect x="0" y="132" width="320" height="53" fill="#0f172a"/>
     <line x1="0" y1="132" x2="320" y2="132" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
-    ${cfg.spoiler ? `<g><path d="M 42 84 L 28 70 L 58 70 L 52 84 Z" fill="${interior}" stroke="#94a3b8" stroke-width="1"/></g>` : ''}
+    ${cfg.spoiler || body === 'f1' ? `<g><path d="${body === 'f1' ? 'M 36 96 L 22 68 L 58 68 L 48 96 Z' : 'M 42 84 L 28 70 L 58 70 L 52 84 Z'}" fill="${interior}" stroke="#94a3b8" stroke-width="1"/></g>` : ''}
+    ${body === 'f1' ? `<path d="M 278 106 L 306 106 L 306 118 L 286 118 Z" fill="${interior}" stroke="#94a3b8"/>` : ''}
     <path d="${bodyPath}" fill="url(#cPaint)" stroke="#ffffff" stroke-opacity="${isMatte ? '0.08' : '0.28'}" stroke-width="1.4"/>
-    <path d="${body === 'suv' ? 'M 118 58 L 228 58 L 254 80 L 106 80 Z' : 'M 142 66 L 210 66 L 242 84 L 118 84 Z'}" fill="${interior}" stroke="#94a3b8" stroke-opacity="0.4"/>
+    <path d="${winPath}" fill="${interior}" stroke="#94a3b8" stroke-opacity="0.4"/>
+    ${body === 'muscle' ? `<rect x="220" y="76" width="34" height="9" rx="2" fill="#1e293b" stroke="#94a3b8" stroke-width="0.8"/>` : ''}
     ${!isMatte ? `<path d="M 96 92 L 242 90" stroke="#ffffff" stroke-width="2" opacity="0.35"/>` : ''}
-    <ellipse cx="282" cy="99" rx="7" ry="4" fill="#fef08a"/>
-    <rect x="38" y="96" width="12" height="5" rx="2" fill="#ef4444"/>
+    ${body !== 'f1' ? `<ellipse cx="${body === 'limo' ? 296 : 282}" cy="99" rx="7" ry="4" fill="#fef08a"/><rect x="${body === 'limo' ? 24 : 38}" y="96" width="12" height="5" rx="2" fill="#ef4444"/>` : ''}
     <g>
-      <circle cx="94" cy="120" r="22" fill="#090d16" stroke="#334155" stroke-width="2"/>
-      <circle cx="94" cy="120" r="14" fill="${rimObj.color}"/>
-      <circle cx="94" cy="120" r="5" fill="#0f172a"/>
-      <circle cx="232" cy="120" r="22" fill="#090d16" stroke="#334155" stroke-width="2"/>
-      <circle cx="232" cy="120" r="14" fill="${rimObj.color}"/>
-      <circle cx="232" cy="120" r="5" fill="#0f172a"/>
+      <circle cx="${w1x}" cy="120" r="${wR}" fill="#090d16" stroke="#334155" stroke-width="2"/>
+      <circle cx="${w1x}" cy="120" r="${wR - 8}" fill="${rimObj.color}"/>
+      <circle cx="${w1x}" cy="120" r="5" fill="#0f172a"/>
+      <circle cx="${w2x}" cy="120" r="${wR}" fill="#090d16" stroke="#334155" stroke-width="2"/>
+      <circle cx="${w2x}" cy="120" r="${wR - 8}" fill="${rimObj.color}"/>
+      <circle cx="${w2x}" cy="120" r="5" fill="#0f172a"/>
     </g>
     <rect x="114" y="150" width="92" height="22" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
     <rect x="114" y="150" width="92" height="6" rx="2" fill="#1d4ed8"/>
@@ -1334,29 +1559,80 @@ export function renderCustomCarSVG(cfg = {}) {
   </svg>`;
 }
 
+export function renderCustomCarBackSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('car', cfg, 'back');
+  const paint = esc(cfg.paintColor || '#dc2626');
+  const interior = esc(cfg.interiorColor || '#0f172a');
+  const plate = esc(cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10');
+  const body = cfg.bodyType || 'supercar';
+  const isWide = body === 'suv' || body === 'pickup';
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista trasera auto">
+    <rect width="320" height="185" fill="#0b1220"/>
+    <rect x="0" y="132" width="320" height="53" fill="#0f172a"/>
+    <ellipse cx="160" cy="134" rx="116" ry="12" fill="#000" opacity="0.6"/>
+    ${cfg.spoiler || body === 'f1' ? `<rect x="64" y="48" width="192" height="9" rx="3" fill="${interior}" stroke="#94a3b8"/><rect x="92" y="57" width="8" height="20" fill="#1e293b"/><rect x="220" y="57" width="8" height="20" fill="#1e293b"/>` : ''}
+    <rect x="66" y="${isWide ? 46 : 70}" width="188" height="${isWide ? 82 : 58}" rx="14" fill="${paint}" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.6"/>
+    <rect x="86" y="${isWide ? 54 : 76}" width="148" height="20" rx="6" fill="${interior}" stroke="#94a3b8" stroke-opacity="0.4"/>
+    <rect x="76" y="96" width="168" height="8" rx="4" fill="#ef4444"/>
+    <rect x="76" y="98" width="168" height="3" rx="1.5" fill="#fca5a5" opacity="0.75"/>
+    <rect x="88" y="116" width="144" height="12" rx="4" fill="#020617"/>
+    <circle cx="104" cy="122" r="5" fill="#94a3b8"/><circle cx="120" cy="122" r="5" fill="#94a3b8"/>
+    <circle cx="200" cy="122" r="5" fill="#94a3b8"/><circle cx="216" cy="122" r="5" fill="#94a3b8"/>
+    <rect x="122" y="106" width="76" height="16" rx="3" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5"/>
+    <text x="160" y="118" text-anchor="middle" font-size="9" font-weight="900" fill="#0f172a" font-family="monospace">${plate}</text>
+    <text x="160" y="168" text-anchor="middle" font-size="10.5" font-weight="800" fill="#94a3b8">VISTA TRASERA · ${esc(body.toUpperCase())}</text>
+  </svg>`;
+}
+
 export function renderCustomWatchSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('watch', cfg, 'front');
   const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
   const dial = esc(cfg.dialColor || '#0f172a');
   const dialStyle = cfg.dialStyle || 'cronografo';
+  const shape = cfg.shape || 'redondo';
   const strapColor = cfg.strapType === 'metal' ? cs.color : esc(cfg.strapColor || '#1e293b');
   const bezel = cfg.bezel || 'diamantes';
   const eng = esc(cleanText(cfg.engraving, 14) || 'CAMPEON');
 
   const marks = Array.from({ length: 12 }, (_, i) => {
     const a = (i * Math.PI) / 6;
-    const x1 = 160 + Math.cos(a) * 37;
-    const y1 = 88 + Math.sin(a) * 37;
-    const x2 = 160 + Math.cos(a) * 43;
-    const y2 = 88 + Math.sin(a) * 43;
+    const x1 = 160 + Math.cos(a) * 34;
+    const y1 = 88 + Math.sin(a) * 34;
+    const x2 = 160 + Math.cos(a) * 40;
+    const y2 = 88 + Math.sin(a) * 40;
     return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${bezel === 'diamantes' ? '#e0f2fe' : cs.color}" stroke-width="${i % 3 === 0 ? 2.4 : 1.3}"/>`;
   }).join('');
 
   const gemDots = bezel === 'diamantes' ? Array.from({ length: 16 }, (_, i) => {
     const a = (i * Math.PI) / 8;
-    const gx = 160 + Math.cos(a) * 51;
-    const gy = 88 + Math.sin(a) * 51;
-    return `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="2.7" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.6"/>`;
+    const gx = 160 + Math.cos(a) * 48;
+    const gy = 88 + Math.sin(a) * 48;
+    return `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="2.5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.6"/>`;
   }).join('') : '';
+
+  let caseSvg = '';
+  if (shape === 'octagonal') {
+    caseSvg = `<polygon points="136,34 184,34 214,64 214,112 184,142 136,142 106,112 106,64" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <polygon points="140,44 180,44 204,68 204,108 180,132 140,132 116,108 116,68" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
+  } else if (shape === 'cuadrado') {
+    caseSvg = `<rect x="108" y="36" width="104" height="104" rx="14" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <rect x="118" y="46" width="84" height="84" rx="10" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
+  } else if (shape === 'tonneau') {
+    caseSvg = `<path d="M126 32 Q160 22 194 32 Q218 88 194 144 Q160 154 126 144 Q102 88 126 32 Z" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <path d="M134 44 Q160 36 186 44 Q204 88 186 132 Q160 140 134 132 Q116 88 134 44 Z" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
+  } else if (shape === 'cojin') {
+    caseSvg = `<rect x="105" y="33" width="110" height="110" rx="34" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <circle cx="160" cy="88" r="44" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
+  } else if (shape === 'tourbillon') {
+    caseSvg = `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="2.5"/>
+      <circle cx="160" cy="112" r="14" fill="#020617" stroke="#eab308" stroke-width="2"/>
+      <circle cx="160" cy="112" r="9" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <line x1="151" y1="112" x2="169" y2="112" stroke="#eab308" stroke-width="1.5"/>`;
+  } else {
+    caseSvg = `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+      <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="${bezel === 'taquimetro' ? 4 : 2}"/>`;
+  }
 
   return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa reloj">
     <defs>
@@ -1369,8 +1645,7 @@ export function renderCustomWatchSVG(cfg = {}) {
     <rect x="136" y="130" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
     ${cfg.strapType === 'metal' ? `<line x1="149" y1="4" x2="149" y2="172" stroke="#0f172a" stroke-opacity="0.35"/><line x1="171" y1="4" x2="171" y2="172" stroke="#0f172a" stroke-opacity="0.35"/>` : ''}
     <rect x="212" y="80" width="12" height="16" rx="3" fill="${cs.color}" stroke="${cs.dark}"/>
-    <circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-    <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="${bezel === 'taquimetro' ? 4 : 2}"/>
+    ${caseSvg}
     ${gemDots}
     ${marks}
     ${dialStyle === 'cronografo' ? `<circle cx="144" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="176" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="160" cy="112" r="9" fill="none" stroke="${cs.color}" stroke-width="1"/>` : ''}
@@ -1384,6 +1659,28 @@ export function renderCustomWatchSVG(cfg = {}) {
   </svg>`;
 }
 
+export function renderCustomWatchBackSVG(cfg = {}) {
+  if (cfg.scratch) return renderScratchFrameSVG('watch', cfg, 'back');
+  const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
+  const strapColor = cfg.strapType === 'metal' ? cs.color : esc(cfg.strapColor || '#1e293b');
+  const eng = esc(cleanText(cfg.engraving, 14) || 'CAMPEON');
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Tapa trasera reloj">
+    <rect width="320" height="185" fill="#090d16"/>
+    <rect x="136" y="4" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
+    <rect x="136" y="130" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
+    <circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+    <circle cx="160" cy="88" r="44" fill="#1e293b" stroke="${cs.dark}" stroke-width="2"/>
+    <circle cx="160" cy="88" r="34" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="5 3"/>
+    <path d="M122 88 A38 38 0 0 1 198 88 L160 88 Z" fill="#eab308" opacity="0.82"/>
+    <circle cx="160" cy="88" r="10" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+    <circle cx="140" cy="108" r="6" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    <circle cx="180" cy="108" r="6" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="160" y="66" text-anchor="middle" font-size="8" font-weight="900" fill="#f8fafc">SAPPHIRE · 300M</text>
+    <rect x="78" y="156" width="164" height="22" rx="6" fill="#020617" opacity="0.9" stroke="${cs.color}" stroke-width="1"/>
+    <text x="160" y="171" text-anchor="middle" font-size="10" font-weight="800" fill="${cs.color}">GRABADO: “${eng}”</text>
+  </svg>`;
+}
+
 export function renderBrandBadgeSVG(brand = {}) {
   const c = esc(brand.color || '#eab308');
   const a = esc(brand.accent || '#0f172a');
@@ -1393,5 +1690,19 @@ export function renderBrandBadgeSVG(brand = {}) {
     <rect x="6" y="6" width="108" height="108" rx="22" fill="${a}" stroke="${c}" stroke-width="5"/>
     <text x="60" y="62" text-anchor="middle" font-size="42" fill="${c}">${sym}</text>
     <text x="60" y="96" text-anchor="middle" font-size="12" font-weight="900" fill="#f8fafc" font-family="Barlow Condensed, sans-serif">${nm}</text>
+  </svg>`;
+}
+
+export function renderBrandBadgeBackSVG(brand = {}) {
+  const c = esc(brand.color || '#eab308');
+  const a = esc(brand.accent || '#0f172a');
+  const nm = esc(cleanText(brand.name, 14) || 'MI MARCA');
+  const lvl = Number(brand.level) || 1;
+  return `<svg viewBox="0 0 120 120" class="wl-brand-svg">
+    <rect x="6" y="6" width="108" height="108" rx="22" fill="#090d16" stroke="${c}" stroke-width="4" stroke-dasharray="6 3"/>
+    <circle cx="60" cy="48" r="22" fill="${a}" stroke="${c}" stroke-width="2.5"/>
+    <text x="60" y="53" text-anchor="middle" font-size="11" font-weight="900" fill="${c}">NV.${lvl}</text>
+    <text x="60" y="84" text-anchor="middle" font-size="9.5" font-weight="800" fill="#f8fafc">${nm}</text>
+    <text x="60" y="99" text-anchor="middle" font-size="7.5" font-weight="700" fill="#94a3b8">OFICIAL · 100%</text>
   </svg>`;
 }
