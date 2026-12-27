@@ -212,6 +212,18 @@ export function acceptMarketOffer(career, offerId) {
   career.transferStatus = 'happy';
   career.player.morale = clamp(career.player.morale + 14, 0, 100);
   career.offers = [];
+  if (!Array.isArray(career.transferHistory)) career.transferHistory = [];
+  career.transferHistory.unshift({
+    season: career.season,
+    week: career.week,
+    type: offer.type,
+    fromClub: prevClub?.name || 'Club anterior',
+    toClub: offer.clubName,
+    feeM: offer.feeM || 0,
+    wageK: offer.wageK,
+    league: offer.league || '',
+  });
+  if (career.transferHistory.length > 20) career.transferHistory.length = 20;
   const calInfo = rebuildFixturesOnTransfer(career, prevClub?.id, offer.clubId);
   ensureContinentalState(career, prevClub?.region !== offer.region);
   const nar = ensureNarrativeState(career);

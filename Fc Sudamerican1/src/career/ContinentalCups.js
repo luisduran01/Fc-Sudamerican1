@@ -8,6 +8,7 @@ import { clamp } from '../core/MathUtils.js';
 import { addPlayerXp } from './ProgressionSystem.js';
 import { ensureNarrativeState } from './NarrativeSystem.js';
 import { ensureEcosystemState } from './LeagueEcosystem.js';
+import { getOffPitchBonuses } from './OffPitchSystem.js';
 
 export const CONTINENTAL_CUPS = {
   libertadores: {
@@ -163,6 +164,13 @@ export function playContinentalTie(career) {
   p.fitness = clamp(p.fitness - 9, 20, 100);
   p.morale = clamp(p.morale + (won ? 9 : -5), 15, 100);
 
+  const xpMul = 1 + (getOffPitchBonuses(career).xpBonusPct || 0) / 100;
+  if (p.injuryWeeks <= 0) {
+    p.careerStats.apps += 1;
+    p.careerStats.goals += pGoals;
+    p.careerStats.assists += pAssists;
+  }
+
   let trophyWon = '';
   if (won) {
     if (tie.round >= ROUND_SCHEDULE.length - 1) {
@@ -170,9 +178,10 @@ export function playContinentalTie(career) {
       trophyWon = `${cup.name} (T${career.season})`;
       ct.trophies.push({ name: cup.name, season: career.season, clubName: club?.name || '' });
       eco.records.titles += 1;
+      p.careerStats.trophies = (p.careerStats.trophies || 0) + 1;
       nar.trophies.push(trophyWon);
       nar.meters.fame = clamp(nar.meters.fame + cup.fameTitle, 0, 100);
-      addPlayerXp(p, cup.xpTitle + pGoals * 45);
+      addPlayerXp(p, Math.round((cup.xpTitle + pGoals * 45) * xpMul));
       eco.socialFeed.unshift({
         week: career.week,
         author: '@FutbolContinental',
@@ -186,7 +195,7 @@ export function playContinentalTie(career) {
     } else {
       ct.round += 1;
       nar.meters.fame = clamp(nar.meters.fame + 4, 0, 100);
-      addPlayerXp(p, cup.xpWin + pGoals * 35);
+      addPlayerXp(p, Math.round((cup.xpWin + pGoals * 35) * xpMul));
       career.news.unshift({
         week: career.week,
         text: `${cup.badge} Clasificaste en ${cup.name}: ${scoreFor}-${scoreAgainst} ante ${tie.opponentShort}.`,
@@ -194,7 +203,7 @@ export function playContinentalTie(career) {
     }
   } else {
     ct.status = 'eliminated';
-    addPlayerXp(p, 55 + pGoals * 25);
+    addPlayerXp(p, Math.round((55 + pGoals * 25) * xpMul));
     career.news.unshift({
       week: career.week,
       text: `Eliminados en ${tie.roundName} de ${cup.name} (${scoreFor}-${scoreAgainst} vs ${tie.opponentShort}).`,

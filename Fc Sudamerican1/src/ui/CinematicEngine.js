@@ -302,6 +302,254 @@ export function renderLegacyScreen(ui, career, onNewCareer, onBack, onStartEpilo
     startCoach: () => onStartEpilogue?.('coach'),
     startDirector: () => onStartEpilogue?.('director'),
     newCareer: () => onNewCareer(),
-    backHub: () => onBack(),
+      backHub: () => onBack(),
   }, () => onBack());
+}
+
+/** Efectos sonoros sutiles por Web Audio API para la llegada en auto deportivo (sin assets externos). */
+function playCarArrivalSFX(audio) {
+  try {
+    const ctx = audio?.ctx;
+    if (!ctx || ctx.state === 'suspended' || audio?.muted) return;
+    const now = ctx.currentTime;
+    // Motor deportivo (rampa grave -> ralentí suave)
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = 'sawtooth';
+    osc2.type = 'triangle';
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(720, now + 0.9);
+    filter.frequency.exponentialRampToValueAtTime(190, now + 2.55);
+    osc.frequency.setValueAtTime(52, now);
+    osc.frequency.exponentialRampToValueAtTime(118, now + 0.85);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 2.2);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 2.9);
+    osc2.frequency.setValueAtTime(104, now);
+    osc2.frequency.exponentialRampToValueAtTime(236, now + 0.85);
+    osc2.frequency.exponentialRampToValueAtTime(72, now + 2.9);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.28);
+    gain.gain.linearRampToValueAtTime(0.055, now + 1.0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.0);
+    osc.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 3.05);
+    osc2.stop(now + 3.05);
+  } catch { /* audio opcional */ }
+}
+
+/** SVG detallado del deportivo de lujo con faros LED, alerón, ruedas giratorias y puerta de tijera animada. */
+function renderSportCarSVG(accent = '#e3263f') {
+  return `
+    <svg class="car-svg" viewBox="0 0 640 240" aria-label="Deportivo de lujo">
+      <defs>
+        <linearGradient id="carBody" x1="0" y1="0" x2="1" y2="0.8">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="42%" stop-color="#1e293b"/>
+          <stop offset="72%" stop-color="#0b1120"/>
+          <stop offset="100%" stop-color="#1f2937"/>
+        </linearGradient>
+        <linearGradient id="carSheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="carGlass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.65"/>
+          <stop offset="48%" stop-color="#0f172a" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#020617" stop-opacity="0.96"/>
+        </linearGradient>
+        <linearGradient id="beamCone" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.58"/>
+          <stop offset="45%" stop-color="#bae6fd" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#bae6fd" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="tailGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ef4444" stop-opacity="0.95"/>
+          <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="cabinGlow" cx="50%" cy="80%" r="60%">
+          <stop offset="0%" stop-color="#fde68a" stop-opacity="0.68"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Sombra en el asfalto -->
+      <ellipse cx="300" cy="196" rx="236" ry="18" fill="rgba(0,0,0,0.72)"/>
+
+      <!-- Haz de luz de faros delanteros -->
+      <polygon class="car-headbeam" points="528,138 640,98 640,214 522,166" fill="url(#beamCone)"/>
+
+      <!-- Resplandor rojo de freno trasero -->
+      <ellipse class="car-tailglow" cx="76" cy="136" rx="34" ry="18" fill="url(#tailGlow)"/>
+
+      <!-- Luz interior al abrir puerta -->
+      <ellipse class="car-cabin-glow" cx="308" cy="128" rx="68" ry="34" fill="url(#cabinGlow)"/>
+
+      <!-- Alerón trasero deportivo -->
+      <path d="M74 106 L104 106 L112 128 L92 128 Z" fill="#0f172a"/>
+      <path d="M58 98 Q88 94 122 100 L118 108 L62 106 Z" fill="${accent}"/>
+
+      <!-- Carrocería aerodinámica -->
+      <path d="M68 152 Q70 124 114 116 L176 112 Q228 72 308 72 Q378 72 426 108 L518 122 Q546 128 548 152 L542 172 Q528 178 492 178 L112 178 Q72 178 68 152 Z" fill="url(#carBody)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+
+      <!-- Franja lateral color del club / deportivo -->
+      <path d="M84 150 Q196 146 312 138 Q426 130 538 148 L536 156 Q424 140 310 148 Q196 156 82 158 Z" fill="${accent}" opacity="0.92"/>
+      <!-- Reflejo metálico superior -->
+      <path d="M180 112 Q232 76 308 76 Q372 76 418 108 Q350 96 294 98 Q228 100 180 112 Z" fill="url(#carSheen)"/>
+
+      <!-- Ventanales / cabina -->
+      <path d="M214 109 Q248 80 306 80 Q364 80 402 109 L214 109 Z" fill="url(#carGlass)" stroke="rgba(148,163,184,0.35)" stroke-width="1.2"/>
+
+      <!-- Puerta de tijera / ala animada -->
+      <g class="car-door">
+        <path d="M266 148 L266 112 Q292 84 342 84 L388 112 L378 150 Z" fill="#152036" stroke="${accent}" stroke-width="1.6"/>
+        <path d="M276 110 Q298 88 338 88 L374 110 Z" fill="url(#carGlass)"/>
+        <rect x="292" y="132" width="24" height="3.2" rx="1.5" fill="rgba(255,255,255,0.45)"/>
+      </g>
+
+      <!-- Faros LED delanteros -->
+      <path d="M498 131 L540 138 L536 146 L494 140 Z" fill="#fef9c3"/>
+      <path d="M500 133 L538 140" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Barra LED trasera -->
+      <rect x="70" y="131" width="38" height="6" rx="3" fill="#ef4444"/>
+      <rect x="70" y="132.5" width="34" height="2.4" rx="1.2" fill="#fecaca"/>
+
+      <!-- Rueda trasera -->
+      <g class="car-wheel" style="transform-origin: 158px 172px">
+        <circle cx="158" cy="172" r="34" fill="#090d16" stroke="#334155" stroke-width="4"/>
+        <circle cx="158" cy="172" r="22" fill="#1e293b" stroke="#cbd5e1" stroke-width="2.5"/>
+        <circle cx="158" cy="172" r="6" fill="${accent}"/>
+        <path d="M158 150 L158 194 M136 172 L180 172 M142 156 L174 188 M174 156 L142 188" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+
+      <!-- Rueda delantera -->
+      <g class="car-wheel" style="transform-origin: 458px 172px">
+        <circle cx="458" cy="172" r="34" fill="#090d16" stroke="#334155" stroke-width="4"/>
+        <circle cx="458" cy="172" r="22" fill="#1e293b" stroke="#cbd5e1" stroke-width="2.5"/>
+        <circle cx="458" cy="172" r="6" fill="${accent}"/>
+        <path d="M458 150 L458 194 M436 172 L480 172 M442 156 L474 188 M474 156 L442 188" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+    </svg>
+  `;
+}
+
+/** Construye etiquetas cortas para todos los accesorios equipados visibles en el avatar. */
+function getEquippedGearBadges(player) {
+  const ap = player?.appearance || {};
+  const list = [];
+  if (ap.watch && ap.watch !== 'none') list.push({ ico: '⌚', label: ap.watch === 'diamond' ? 'Reloj Diamante' : ap.watch === 'gold' ? 'Reloj Oro' : ap.watch === 'rosegold' ? 'Reloj Oro Rosa' : ap.watch === 'silver' ? 'Reloj Plata' : 'Reloj Deportivo' });
+  if (ap.chain && ap.chain !== 'none') list.push({ ico: '📿', label: ap.chain === 'diamond_chain' ? 'Cadena Diamantes' : ap.chain === 'cuban_gold' ? 'Cubana Oro' : ap.chain === 'cross_gold' ? 'Cruz de Oro' : ap.chain === 'rosegold_chain' ? 'Cadena Oro Rosa' : ap.chain === 'silver_chain' ? 'Cadena Plata' : 'Cadena Oro' });
+  if (ap.faceAccessory === 'sports_glasses') list.push({ ico: '🕶', label: 'Gafas' });
+  if (ap.faceAccessory === 'visor_mask') list.push({ ico: '😷', label: 'Máscara' });
+  if (ap.faceAccessory === 'stud_earring') list.push({ ico: '✨', label: 'Aretes' });
+  if (ap.headband && ap.headband !== 'none') list.push({ ico: '🎀', label: 'Vincha' });
+  if (ap.wristAcc && ap.wristAcc !== 'none') list.push({ ico: '🩹', label: 'Muñequera' });
+  return list;
+}
+
+/**
+ * Reproduce la animación cinematográfica del jugador llegando al estadio en su auto deportivo recién comprado.
+ */
+export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
+  const g = ui.game;
+  const club = getTeam(career.clubId) || TEAMS[0];
+  const accent = club?.home?.accent && club.home.accent !== '#ffffff' && club.home.accent !== '#f8fafc'
+    ? club.home.accent
+    : (club?.home?.shirt || '#e3263f');
+  const stadiumName = club?.stadium || `Estadio de ${club.name}`;
+  const gear = getEquippedGearBadges(career.player);
+  const stadiumBg = '/src/assets/images/stadium_hero_bg_1797715628128.jpg';
+
+  const drawArrival = () => {
+    playCarArrivalSFX(g?.audio);
+    ui.render('car-arrival', `
+      <div class="car-arr-stage" style="--car-accent:${accent}">
+        <div class="car-arr-bg" style="background-image:url('${stadiumBg}')"></div>
+        <div class="car-arr-beams">
+          <i class="beam b1"></i>
+          <i class="beam b2"></i>
+          <i class="beam b3"></i>
+        </div>
+        <div class="car-arr-flashes">
+          <i class="fl f1"></i><i class="fl f2"></i><i class="fl f3"></i>
+          <i class="fl f4"></i><i class="fl f5"></i><i class="fl f6"></i>
+        </div>
+
+        <div class="cin-letterbox top">
+          <span class="cin-cam-tag">● CAM VIP · ACCESO PRINCIPAL</span>
+          <span class="cin-badge">${esc(stadiumName.toUpperCase())}</span>
+        </div>
+
+        <div class="car-arr-scene">
+          <!-- Arco de entrada VIP al estadio -->
+          <div class="car-arr-arch">
+            <div class="arch-sign">${esc(club.short)} · ENTRADA VIP</div>
+          </div>
+
+          <!-- Alfombra roja y asfalto -->
+          <div class="car-arr-road">
+            <div class="road-dashes"></div>
+            <div class="red-carpet"></div>
+          </div>
+
+          <!-- Vapor / humo de escape -->
+          <div class="car-arr-smoke">
+            <i></i><i></i><i></i>
+          </div>
+
+          <!-- Jugador saliendo del auto con TODO su equipamiento visible -->
+          <div class="car-arr-player">
+            ${renderPlayerAvatarSVG(career.player, club, { zoom: 'body' })}
+          </div>
+
+          <!-- Auto deportivo llegando -->
+          <div class="car-arr-vehicle">
+            ${renderSportCarSVG(accent)}
+          </div>
+        </div>
+
+        <div class="cin-letterbox bottom car-arr-bottom">
+          <div class="car-arr-card">
+            <div class="car-arr-card-head">
+              <div>
+                <span class="car-arr-kicker">🏎️ NUEVA LLEGADA AL ESTADIO · DEPORTIVO DE LUJO</span>
+                <h2>${esc(career.player.name)} <span>#${career.player.number} · ${esc(club.name)}</span></h2>
+              </div>
+              <div class="car-arr-bonus">
+                <b>+8 FAMA</b>
+                <span>+3 MORAL / SEM</span>
+              </div>
+            </div>
+            ${gear.length ? `
+              <div class="car-arr-gear">
+                ${gear.map((x) => `<span>${x.ico} ${esc(x.label)}</span>`).join('')}
+              </div>
+            ` : ''}
+            <div class="cin-actions">
+              <button type="button" class="btn" data-act="replayArrival">REPETIR ↻</button>
+              <button type="button" class="btn go big" data-act="closeArrival">CONTINUAR ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `, {
+      replayArrival: () => {
+        g?.audio?.ui?.('ok');
+        drawArrival();
+      },
+      closeArrival: () => {
+        g?.audio?.ui?.('ok');
+        onDone();
+      },
+    }, () => onDone());
+  };
+
+  drawArrival();
 }

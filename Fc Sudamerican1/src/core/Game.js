@@ -23,10 +23,8 @@ import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
 import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
 import { evaluateMatchPerformance, resolveMatchObjective } from '../career/ProgressionSystem.js';
-import { advanceScoutingReveal } from '../career/PlayerCreator.js';
 import { recordMatchNarrative } from '../career/NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
-import { updateLongTermGoals } from '../career/CareerGoals.js';
 import {
   ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
@@ -192,10 +190,7 @@ export class Game {
     this.hud.showRadar = !!s.radar;
     const spIdx = REPLAY_SPEEDS.indexOf(Number(s.replaySpeed));
     if (spIdx >= 0) this.replaySpeedIdx = spIdx;
-    if (this.view && this.mode === 'match') {
-      this.view.director.setStyle(s.camera);
-      this.syncCameraBasis();
-    }
+    if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
     const q = this.quality;
     if (this.renderer.shadowSize !== q.shadows) this.renderer.setShadowSize(q.shadows);
     if (typeof this.renderer.setShadowTaps === 'function') this.renderer.setShadowTaps(q.shadowTaps || 5);
@@ -416,24 +411,10 @@ export class Game {
     this.audio.crowdStart();
     this.audio.crowdSet(0.4);
     this.updateScoreboard();
-    if (cfg.playerCareerMode && match.subEntry) {
-      const se = match.subEntry;
-      const objLbl = se.objective?.label || 'Marca o asiste';
-      this.later(1.2, () => {
-        if (this.match === match) {
-          this.hud.banner(`SUPLENTE · MIN ${se.entryMinute}'`, `Entras con ${se.scoreFor}-${se.scoreAgainst} · 🎯 ${objLbl}`, 4.6);
-        }
-      });
-    } else if (cfg.playerCareerMode) {
+    if (cfg.playerCareerMode) {
       this.later(1.2, () => {
         if (this.match === match) {
           this.hud.banner('CARRERA DE JUGADOR', 'Solo controlas a tu futbolista · Pide pase con Pase/Hueco', 3.4);
-        }
-      });
-    } else if (cfg.isFutsal) {
-      this.later(1.0, () => {
-        if (this.match === match) {
-          this.hud.banner('FÚTBOL SALA SUDAMÉRICA', '5v5 · Baby Fútbol · Puro Regate · Rebote en vallas', 3.6);
         }
       });
     }
@@ -452,13 +433,11 @@ export class Game {
               ? 'ENTRENAMIENTO · ENTER o ESPACIO para empezar'
               : cfg.dailyChallenge
                 ? `DESAFÍO DEL DÍA: ${cfg.dailyChallenge.title.toUpperCase()} · ENTER para empezar`
-                : (cfg.playerCareerMode && match.subEntry)
-                  ? `INGRESO MIN ${match.subEntry.entryMinute}' (${match.subEntry.scoreFor}-${match.subEntry.scoreAgainst}) · ${match.subEntry.objective?.label || 'Marca o asiste'} · ENTER para entrar`
-                  : this.local2p
-                    ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
-                    : match.arcadeMode !== 'classic'
-                      ? `${arcadeDef.name} · ENTER o ESPACIO para empezar`
-                      : 'ENTER o ESPACIO para empezar';
+                : this.local2p
+                  ? 'J1 (LOCAL) vs J2 (VISITANTE) · ENTER para empezar'
+                  : match.arcadeMode !== 'classic'
+                    ? `${arcadeDef.name} · ENTER o ESPACIO para empezar`
+                    : 'ENTER o ESPACIO para empezar';
     this.hud.banner(`${h.name}  ·  ${a.name}`, sub, 5.5, 'intro');
   }
 
@@ -477,11 +456,10 @@ export class Game {
     this.onlineMeta = { ch0: null, ch1: null, pt0: -1, pt1: -1 };
     this.renderer.releaseAll();
 
-    const isFutsal = !!cfg.isFutsal || cfg.mode === 'futsal';
     const home = TEAMS.find((t) => t.id === cfg.homeId) || TEAMS[0];
     const away = TEAMS.find((t) => t.id === cfg.awayId) || TEAMS[1];
-    const homeTactics = cfg.homeTactics || (isFutsal ? { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55 } : tacticsFromStyle(home.style));
-    const awayTactics = cfg.awayTactics || (isFutsal ? { formation: '1-2-1', mentality: 1, pressing: 0.70, tempo: 0.82, width: 0.55 } : tacticsFromStyle(away.style));
+    const homeTactics = cfg.homeTactics || tacticsFromStyle(home.style);
+    const awayTactics = cfg.awayTactics || tacticsFromStyle(away.style);
 
     this.lastCfg = {
       home,
@@ -492,11 +470,9 @@ export class Game {
       awayKit: cfg.awayKit,
       difficulty: cfg.difficulty,
       halfMinutes: cfg.halfMinutes,
-      stadiumWeather: isFutsal ? 'noche' : cfg.stadiumWeather,
-      turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
-      tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
-      isFutsal,
-      arcadeMode: isFutsal ? 'futsal' : 'classic',
+      stadiumWeather: cfg.stadiumWeather,
+      turfCondition: cfg.turfCondition || 'auto',
+      tiebreaker: cfg.tiebreaker || 'none',
       userSide: this.networkMode === 'guest' ? 1 : 0,
       networkRole: this.networkMode,
     };
@@ -510,11 +486,9 @@ export class Game {
       awayKit: cfg.awayKit === 'auto' ? undefined : cfg.awayKit,
       difficulty: cfg.difficulty || 'normal',
       halfMinutes: cfg.halfMinutes || 3,
-      stadiumWeather: isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'),
-      turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
-      tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
-      isFutsal,
-      arcadeMode: isFutsal ? 'futsal' : 'classic',
+      stadiumWeather: cfg.stadiumWeather || 'noche',
+      turfCondition: cfg.turfCondition || 'auto',
+      tiebreaker: cfg.tiebreaker || 'none',
       userSide: 0,
       remoteSide: cfg.hasGuest ? 1 : null,
       seed: cfg.seed,
@@ -524,7 +498,7 @@ export class Game {
     this.match = match;
     this.user = null;
     this.user2 = null;
-    this.view = new MatchView(this.renderer, viewSetup(match, isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'), this.quality));
+    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -551,8 +525,7 @@ export class Game {
     this.updateScoreboard();
     this.cut();
     const roleLabel = this.networkMode === 'host' ? 'LOCAL (ANFITRIÓN)' : 'VISITANTE (INVITADO)';
-    const modeLabel = isFutsal ? 'FÚTBOL SALA ONLINE · 5v5' : 'MULTIJUGADOR ONLINE · 11v11';
-    this.hud.banner(`${home.name}  ·  ${away.name}`, `${modeLabel} · Juegas como ${roleLabel}`, 5.5, 'intro');
+    this.hud.banner(`${home.name}  ·  ${away.name}`, `MULTIJUGADOR ONLINE · Juegas como ${roleLabel}`, 5.5, 'intro');
   }
 
   applyOnlineSnapshot(s) {
@@ -597,17 +570,12 @@ export class Game {
     m.ball.owner = s.bo >= 0 ? m.roster[s.bo] : null;
     m.ball.held = !!s.bh;
     m.celebHero = s.hero >= 0 ? m.roster[s.hero] : null;
-    if (Array.isArray(s.pf) && s.pf.length >= 2) {
-      m.teams[0].stats.periodFouls = s.pf[0];
-      m.teams[1].stats.periodFouls = s.pf[1];
-    }
     m.setPiece = s.sp ? {
       type: s.sp.type,
       team: m.teams[s.sp.side],
       taker: s.sp.taker >= 0 ? m.roster[s.sp.taker] : null,
       intro: !!s.sp.intro,
       direct: !!s.sp.direct,
-      doublePenalty: !!s.sp.doublePenalty,
       bx: s.sp.bx,
       bz: s.sp.bz,
     } : null;
@@ -682,12 +650,7 @@ export class Game {
         break;
       case 'feint':
         a.feint(d.kind, d.aerial);
-        if (d.futsal && d.player && this.view && this.view.spawnSparkFlare) {
-          this.view.spawnSparkFlare(d.player.x, 0.25, d.player.z, 1.5, [1.0, 0.84, 0.22]);
-        }
-        if ((d.fromUser || (d.futsal && d.label && d.label.includes('CAÑO'))) && d.label) {
-          hud.toast(`⚡ ${d.label.toUpperCase()}`, d.label.includes('CAÑO') ? 'adv' : 'tac', 1.45);
-        }
+        if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, 'tac', 1.45);
         break;
       case 'bounce':
         a.bounce(d.v);
@@ -879,14 +842,10 @@ export class Game {
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
         break;
       case 'foul': {
-        const pf = m.isFutsal ? (d.periodFouls || m.teams[d.offenderSide]?.stats?.periodFouls || 0) : 0;
-        const title = d.doublePenalty ? '¡DOBLE PENALTI! (10m)' : d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
-        const sub = m.isFutsal
-          ? `${d.offenderShort} (${m.teams[d.offenderSide].short}) · Acum. ${Math.min(pf, 5)}/5${pf >= 6 ? ' (DP)' : ''}`
-          : `${d.offenderShort} (${m.teams[d.offenderSide].short})`;
-        hud.banner(title, sub, d.doublePenalty ? 3.2 : 2.4, d.doublePenalty || d.penalty || d.nearBox ? 'alert' : '');
+        const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+        hud.banner(title, `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
         const mySide = this.networkMode === 'guest' ? 1 : 0;
-        if (d.offenderSide !== mySide) a.boo(d.doublePenalty || d.penalty ? 1 : 0.5); else a.ooh(0.3);
+        if (d.offenderSide !== mySide) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
         break;
       }
       case 'card':
@@ -1030,23 +989,6 @@ export class Game {
     this.hud.toast(`ENTRENAMIENTO: ${lbl}`, 'tac', 2.0);
   }
 
-  syncCameraBasis() {
-    const m = this.match, dir = this.view && this.view.director;
-    if (!m || !dir) return;
-    const isPro = dir.mode === 'pro' || (dir.mode === 'tv' && dir.style?.id === 'pro');
-    m.playerCareerCamera = !!(m.playerCareerMode && isPro);
-    if (isPro && dir.cam) {
-      const dx = dir.cam.target[0] - dir.cam.pos[0];
-      const dz = dir.cam.target[2] - dir.cam.pos[2];
-      const len = Math.hypot(dx, dz);
-      if (len > 1e-4) {
-        m.cameraBasis = { fx: dx / len, fz: dz / len };
-        return;
-      }
-    }
-    m.cameraBasis = null;
-  }
-
   cycleCameraStyle() {
     if (!this.view) return;
     const ids = Object.keys(CAMERA_STYLES);
@@ -1056,10 +998,10 @@ export class Game {
     const next = ids[(ids.indexOf(cur) + 1) % ids.length];
     this.save.setSetting('camera', next);
     this.view.director.setStyle(next);
+    if (this.match) this.match.playerCareerCamera = this.match.playerCareerMode && next === 'pro';
     if (this.match && this.match.state === STATE.PLAYING) {
       this.view.director.setMode(next === 'pro' ? 'pro' : 'tv', {}, false);
     }
-    this.syncCameraBasis();
     this.hud.banner('CÁMARA', CAMERA_STYLES[next].name, 1.5);
   }
 
@@ -1146,7 +1088,6 @@ export class Game {
       home: m.teams[0].data, away: m.teams[1].data,
       score: [m.teams[0].score, m.teams[1].score],
       clock: m.clockText().slice(0, 2) + "'", banner,
-      isFutsal: !!m.isFutsal,
     });
   }
 
@@ -1167,12 +1108,8 @@ export class Game {
         this.view.spawnCometVortex(d.player.x, 1.15, d.player.z, 3.3);
       } else if (d.fx === 'roar' && d.player && this.view?.spawnRoarBlast) {
         this.view.spawnRoarBlast(d.player.x, 1.15, d.player.z, 3.4);
-      } else if (d.futsal && d.player && this.view?.spawnSparkFlare) {
-        this.view.spawnSparkFlare(d.player.x, 0.25, d.player.z, 1.65, [1.0, 0.84, 0.20]);
       }
-      if ((d.fromUser || (d.futsal && d.label && d.label.includes('CAÑO'))) && d.label) {
-        hud.toast(`⚡ ${d.label.toUpperCase()}`, d.cat === 'acrobatico' || d.label.includes('CAÑO') ? 'adv' : 'tac', 1.65);
-      }
+      if (d.fromUser && d.label) hud.toast(`⚡ ${d.label.toUpperCase()}`, d.cat === 'acrobatico' ? 'adv' : 'tac', 1.65);
     });
     m.on('bounce', (d) => {
       a.bounce(d.v);
@@ -1265,13 +1202,6 @@ export class Game {
       const home = homeIs(d.team);
       if (m.userTeam && d.team === m.userTeam && !d.own) this.unlockAch('first_goal');
       this.view.triggerNetRipple(m.ball.x, 22, m.ball.z);
-      if (this.view.triggerNetImpact) {
-        const gDir = Math.sign(m.ball.x || 1) || 1;
-        this.view.triggerNetImpact(
-          m.ball.x, Math.max(0.45, m.ball.y), m.ball.z,
-          m.ball.vx || gDir * 18, m.ball.vy || 2, m.ball.vz || 0,
-        );
-      }
       if (this.view.spawnNetRippleGlow) this.view.spawnNetRippleGlow(m.ball.x, Math.max(1.2, m.ball.y), m.ball.z, 6.2);
       if (this.view.triggerGoalLineGlow) this.view.triggerGoalLineGlow(m.ball.x >= 0 ? 1 : -1, 3.2);
       this.view.launchFireworks(m.ball.x, m.ball.z, [d.team.kit.shirt, d.team.kit.accent || '#fbbf24', '#38bdf8']);
@@ -1314,36 +1244,18 @@ export class Game {
         });
       }
       hud.goal(d);
-      if (m.playerCareerMode && m.subEntry && !m.subEntry.achieved && !d.own && m.userTeam && d.team === m.userTeam) {
-        const pro = m.userTeam.players.find((pl) => pl.data && pl.data.isCareerPro);
-        const objType = m.subEntry.objective?.type || 'goal_or_assist';
-        const hitGoal = !!pro && d.scorer === pro;
-        const hitAssist = !!pro && d.assister === pro;
-        const done = (objType === 'goal' && hitGoal)
-          || (objType === 'assist' && hitAssist)
-          || (objType === 'goal_or_assist' && (hitGoal || hitAssist));
-        if (done) {
-          m.subEntry.achieved = true;
-          hud.toast(`🎯 ¡OBJETIVO DE SUPLENTE CUMPLIDO! (${m.subEntry.objective?.label || 'Marca o asiste'})`, 'adv', 4.0);
-        }
-      }
       this.updateScoreboard('¡GOL DE ' + d.team.name.toUpperCase() + '!');
       this.view.director.setMode('goal', {}, false);
       const who = d.scorer ? d.scorer.data.short : d.team.short;
-      const assistTxt = d.assister && !d.own ? ` Asistencia de ${d.assister.data.short}.` : '';
-      const diffScore = Math.abs(m.teams[0].score - m.teams[1].score);
-      const commentTxt = d.own
-        ? `¡Autogol de ${who}! Qué mala fortuna para ${d.team.opponent.name}.`
-        : d.doubleValue
-          ? `¡GOOOOOLAZO DE ${who} DESDE FUERA DEL ÁREA! ¡Vale doble!${assistTxt}`
+      this.speakCommentary(
+        d.doubleValue
+          ? `¡GOOOOOLAZO DE ${who} DESDE FUERA DEL ÁREA! ¡Vale doble!`
           : d.topBins
-            ? `¡GOOOOLAZO DE ${who} A LA MISMA ESCUADRA!${assistTxt}`
-            : diffScore === 0
-              ? `¡EMPATA ${who} para ${d.team.name}! ¡El partido está al rojo vivo!${assistTxt}`
-              : (d.minute >= 85 && diffScore === 1)
-                ? `¡GOL AGÓNICO DE ${who} al ${d.minute}'! ¡Estalla el estadio!${assistTxt}`
-                : `¡GOOOOL de ${who} para ${d.team.name}! (${m.teams[0].score}-${m.teams[1].score})${assistTxt}`;
-      this.speakCommentary(commentTxt, 'hot', true);
+            ? `¡GOOOOLAZO DE ${who} A LA MISMA ESCUADRA!`
+            : `¡GOOOOL de ${who} para ${d.team.name}!`,
+        'hot',
+        true,
+      );
     });
     m.on('superNova', () => {
       a.superNovaKick();
@@ -1457,11 +1369,7 @@ export class Game {
       hud.banner(names[d.kind], d.team.name, 1.8);
     });
     m.on('advantage', () => hud.toast('LEY DE LA VENTAJA', 'adv', 2.4));
-    m.on('cramp', (d) => {
-      a.crowdGasp(0.45);
-      hud.toast(`CALAMBRE / MOLESTIA: ${d.player.data.short}`, 'warn', 2.6);
-      this.speakCommentary(`¡Se resiente ${d.player.data.short}! Problemas físicos en el campo, podría necesitar cambio.`, 'warn');
-    });
+    m.on('cramp', (d) => hud.toast(`CALAMBRE: ${d.player.data.short}`, 'warn', 2.6));
     m.on('sub', (d) => {
       a.subChime();
       this.view.applySub(d.slotIndex, d.side, d.benchLookIdx);
@@ -1501,48 +1409,23 @@ export class Game {
       hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
     });
     m.on('foul', (d) => {
-      const pf = m.isFutsal ? (d.periodFouls || d.offender.team.stats.periodFouls || 0) : 0;
-      const title = d.doublePenalty ? '¡DOBLE PENALTI! (10m)' : d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
-      const sub = m.isFutsal
-        ? `${d.offender.data.short} (${d.offender.team.short}) · Falta ${pf}${pf >= 5 ? ' ⚠' : '/5'}`
-        : `${d.offender.data.short} (${d.offender.team.short})`;
-      hud.banner(title, sub, 2.5, d.penalty || d.nearBox || pf >= 5 ? 'alert' : '');
+      const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+      hud.banner(title, `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
       if (!homeIs(d.offender.team)) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
-      if (d.doublePenalty) this.speakCommentary(`¡Sexta falta acumulada! Doble penalti desde 10 metros contra ${d.offender.team.short}, sin barrera.`, 'hot', true);
-      else if (d.penalty) this.speakCommentary(`¡Penal sancionado contra ${d.offender.team.short}! Momento de máxima tensión.`, 'hot', true);
-      else if (m.isFutsal && pf === 5) this.speakCommentary(`Quinta falta acumulada de ${d.offender.team.short}. ¡La próxima será doble penalti desde 10 metros!`, 'warn', true);
-      else if (d.nearBox) { a.crowdSwell(0.65, 1.5); this.speakCommentary(`Falta peligrosa al borde del área de ${d.offender.data.short}.`, 'tac'); }
-      else if (d.hard) this.speakCommentary(`Dura entrada de ${d.offender.data.short}. El árbitro detiene el juego.`, 'warn');
+      if (d.penalty) this.speakCommentary(`¡Penal sancionado contra ${d.offender.team.short}!`, 'hot', true);
     });
     m.on('card', (d) => {
       a.cardSting(d.card !== 'yellow');
-      if (d.card !== 'yellow') a.crowdGasp(0.85);
       if (this.view && this.view.spawnCardFlash && d.player) {
         this.view.spawnCardFlash(d.player.x, 2.5, d.player.z, 3.8, d.card === 'yellow' ? [1.0, 0.88, 0.24] : [1.0, 0.28, 0.28]);
       }
       hud.card(d.player, d.card);
-      const label = d.card === 'yellow' ? 'TARJETA AMARILLA' : d.card === 'second' ? 'DOBLE AMARILLA · ROJA' : 'TARJETA ROJA';
-      hud.banner(label, d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
-      const careerNote = this.lastCfg?.career && d.card !== 'yellow'
-        ? (d.card === 'second' ? ' Se perderá 1 fecha por suspensión.' : ' Se perderá 2 fechas por sanción.')
-        : '';
-      this.speakCommentary(
-        d.card === 'yellow'
-          ? `Amarilla para ${d.player.data.short}. Tendrá que cuidarse el resto del encuentro.`
-          : d.card === 'second'
-            ? `¡Segunda amarilla y expulsión para ${d.player.data.short}!${careerNote}`
-            : `¡Tarjeta roja directa para ${d.player.data.short}! Su equipo queda con uno menos.${careerNote}`,
-        'warn',
-        true,
-      );
+      hud.banner(d.card === 'yellow' ? 'TARJETA AMARILLA' : 'TARJETA ROJA', d.player.data.name, 2.4, d.card === 'yellow' ? 'yellow' : 'alert');
+      this.speakCommentary(d.card === 'yellow' ? `Amarilla para ${d.player.data.short}.` : `¡Tarjeta roja directa para ${d.player.data.short}!`, 'warn', true);
     });
     m.on('offside', (d) => {
-      if (this.view.spawnOffsideBeam && d.player) this.view.spawnOffsideBeam(d.lineX ?? d.player.x, d.player.z);
-      a.crowdGasp(0.4);
-      const mTxt = typeof d.margin === 'number' ? ` (+${d.margin.toFixed(2)}m)` : '';
-      const defTxt = d.defender ? ` · línea: ${d.defender}` : '';
-      hud.banner('FUERA DE JUEGO', `${d.player.data.short}${mTxt}${defTxt}`, 2.0, 'offside');
-      this.speakCommentary(`¡Bandera arriba! Fuera de juego de ${d.player.data.short}${mTxt}.`, 'tac');
+      if (this.view.spawnOffsideBeam && d.player) this.view.spawnOffsideBeam(d.player.x, d.player.z);
+      hud.banner('FUERA DE JUEGO', d.player.data.short, 1.8, 'offside');
     });
     m.on('varCheck', (d) => {
       a.whistle('short');
@@ -1586,20 +1469,18 @@ export class Game {
     m.on('setPiece', (d) => {
       this.cut();
       this.view.hasPrev = false;
-      const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
-      const userIsTaker = !m.playerCareerMode || d.taker === m.controlled;
-      if (userIsTaker && d.type === 'FREE_KICK' && d.direct) {
+      if (d.type === 'FREE_KICK' && d.direct) {
         this.view.director.setMode('freekick', { bx: d.bx, bz: d.bz, dir: d.team.dir }, true);
-      } else if (userIsTaker && d.type === 'CORNER') {
+      } else if (d.type === 'CORNER') {
         this.view.director.setMode('corner', { bx: d.bx, bz: d.bz }, true);
-      } else if (userIsTaker && d.type === 'PENALTY') {
+      } else if (d.type === 'PENALTY') {
         this.view.director.setMode('penalty', { side: d.team.dir }, true);
         a.heartbeat();
         hud.banner('PENALTI', 'A/D dirección · W/S altura', 2.5, 'alert');
       } else {
+        const defaultPlayCam = (m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv';
         this.view.director.setMode(defaultPlayCam, {}, true);
       }
-      this.syncCameraBasis();
       this.updateScoreboard();
     });
     m.on('setPieceStrike', (d) => {
@@ -1719,65 +1600,36 @@ export class Game {
           const pc = loadPlayerCareer();
           if (pc) {
             const ref = this.activePlayerCareer;
-            const proLive = (u.players || []).find((pl) => pl.data && pl.data.isCareerPro)
-              || (u.dismissed || []).find((pl) => pl.data && pl.data.isCareerPro)
-              || null;
-            const proSub = !proLive
-              ? (u.subbedOut || []).find((d) => d && d.isCareerPro) || null
-              : null;
-            const proRef = proLive || proSub;
-            const proMs = proRef?.matchStats || {};
-            const proGoals = proLive
-              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.scorer === proLive).length
-              : (proMs.goals || 0);
-            const proAssists = proLive
-              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.assister === proLive).length
-              : (proMs.assists || 0);
-            const proPasses = proRef ? (proMs.passesOk || 0) : Math.round((u.stats?.passesOk || 0) / 8);
-            const proPassAttempts = proRef ? Math.max(proPasses, proMs.passes || proPasses) : proPasses;
-            const proDribbles = proMs.skills || 0;
-            const proShots = proMs.shots || 0;
-            const proTackles = proMs.tackles || 0;
-            const proSaves = proMs.saves || 0;
-            const proTurnovers = proMs.turnovers || 0;
-            const proYellows = proRef?.yellow || 0;
-            const proReds = proRef?.sentOff ? 1 : 0;
-            const proMinutes = Math.round(proRef?.minutesPlayed || (ref.callupCode === 'suplente' ? Math.max(15, 90 - (ref.entryMinute || 65)) : 90));
+            const pro = u.players.find((pl) => pl.data && pl.data.isCareerPro);
+            const proGoals = pro
+              ? m.scorers.filter((sc) => !sc.own && sc.scorer === pro).length
+              : 0;
+            const teamOthersGoals = Math.max(0, u.score - proGoals);
+            const proAssists = teamOthersGoals > 0
+              ? Math.min(teamOthersGoals, m.scorers.filter((sc) => !sc.own && sc.assist === pro).length || ((pro?.matchStats?.passesOk || 0) >= 6 ? 1 : 0))
+              : 0;
+            const proPasses = Math.max(pro?.matchStats?.passesOk || 0, Math.round((u.stats?.passesOk || 0) / 8));
+            const proDribbles = pro?.matchStats?.skills || 0;
+            const proTackles = pro?.matchStats?.tackles || 0;
+            const proShots = pro?.matchStats?.shots || 0;
+            const proYellow = pro?.yellow || 0;
+            const proRed = pro?.sentOff ? 1 : 0;
             const cleanSheet = o.score === 0;
-            const mvpInfo = m.manOfTheMatch ? m.manOfTheMatch() : null;
-            const proMotm = !!(mvpInfo && (
-              (proLive && mvpInfo.name === proLive.data?.name && mvpInfo.team === u.short) ||
-              (proSub && mvpInfo.name === proSub.name && mvpInfo.team === u.short)
-            ));
-            const liveRating = proRef && Number.isFinite(proRef.matchRating) ? proRef.matchRating : undefined;
             const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
             const perf = evaluateMatchPerformance(pc, {
-              rating: liveRating,
               goals: proGoals,
               assists: proAssists,
               passes: proPasses,
-              passAttempts: proPassAttempts,
               dribbles: proDribbles,
-              shots: proShots,
               tackles: proTackles,
-              saves: proSaves,
-              turnovers: proTurnovers,
-              yellows: proYellows,
-              reds: proReds,
+              shots: proShots,
+              yellowCards: proYellow,
+              redCards: proRed,
               cleanSheet,
-              motm: proMotm,
-              minutes: proMinutes,
               result,
               simulated: false,
             });
             const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
-            if (fx) {
-              fx.matchStatus = ref.callupCode || 'titular';
-              fx.entryMinute = ref.callupCode === 'suplente' ? (ref.entryMinute || 65) : 0;
-              if (ref.callupCode === 'suplente' && ref.subObjective && (!fx.matchObjective || !fx.matchObjective.resolved)) {
-                fx.matchObjective = { ...ref.subObjective };
-              }
-            }
             const objective = resolveMatchObjective(pc, fx, perf);
             if (fx) {
               fx.played = true;
@@ -1786,37 +1638,14 @@ export class Game {
               fx.goals = perf.goals;
               fx.assists = perf.assists;
               fx.rating = perf.rating;
-              fx.shots = perf.shots || 0;
-              fx.tackles = perf.tackles || 0;
-              fx.saves = perf.saves || 0;
-              fx.turnovers = perf.turnovers || 0;
-              fx.yellow = perf.yellows || 0;
-              fx.red = perf.reds || 0;
-              fx.motm = !!perf.motm;
-              fx.minutes = perf.minutes || 0;
-              fx.playerGoals = perf.goals;
-              fx.playerAssists = perf.assists;
-              fx.playerRating = perf.rating;
-            }
-            const justRevealed = advanceScoutingReveal(pc.player, perf.rating >= 7.5 ? 12 : 8);
-            if (justRevealed) {
-              pc.news.unshift({ week: pc.week, text: `🔍 ¡Scouting completo! Potencial real revelado: ${pc.player.potentialTrue}.` });
             }
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
-            const roleTag = ref.callupCode === 'suplente' ? `Suplente (${ref.entryMinute || 65}') · ` : '';
-            const passAcc = proPassAttempts > 0 ? Math.round((proPasses / proPassAttempts) * 100) : 0;
-            this.lastPlayerCareerStats = {
-              ...perf,
-              passAcc,
-              role: ref.callupCode || 'titular',
-              entryMinute: ref.entryMinute || 0,
-              objectiveLabel: objective?.label || '',
-              objectiveCompleted: !!objective?.completed,
-              scoutRevealed: justRevealed,
-              playerName: pc.player?.name || '',
-            };
-            this.lastPlayerCareerNote = `${roleTag}${perf.motm ? '🏆 MVP · ' : ''}★${perf.rating.toFixed(1)} · ${perf.goals}G ${perf.assists}A · ${proPasses}/${proPassAttempts} pases (${passAcc}%) · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.autoUp?.length ? ` · +1 ${perf.autoUp[0]}` : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            const cardTxt = `${proYellow ? ` · 🟨×${proYellow}` : ''}${proRed ? ' · 🟥' : ''}`;
+            this.lastPlayerCareerRating = perf.rating;
+            this.lastPlayerCareerGoals = perf.goals;
+            this.lastPlayerCareerOppId = fx?.opponentId || null;
+            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A${cardTxt} · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
             const realismRep = m.getRealismReport ? m.getRealismReport() : null;
             if (realismRep) {
               pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
@@ -1824,14 +1653,10 @@ export class Game {
             }
             recordMatchNarrative(pc, fx, perf, result);
             updateEcosystemAfterMatch(pc, fx, perf, result);
-            updateLongTermGoals(pc);
             advanceCareerWeek(pc, perf);
             savePlayerCareer(pc);
           }
           this.activePlayerCareer = null;
-        } else {
-          this.lastPlayerCareerStats = null;
-          this.lastPlayerCareerNote = '';
         }
       }
       this.later(isSpecial ? 1.8 : 3, () => {
@@ -1903,11 +1728,6 @@ export class Game {
       this.input.endStep();
       return;
     }
-    if (a === 'replay' && !this.networkMode && m.state !== STATE.INTRO) {
-      this.startReplay('chance', true);
-      this.input.endStep();
-      return;
-    }
     if (a === 'emote1' || a === 'emote2' || a === 'emote3' || a === 'emote4') {
       if (m.state !== STATE.INTRO) this.sendEmote(Number(a.slice(5)) - 1);
       return;
@@ -1937,7 +1757,6 @@ export class Game {
     this.cut();
     const camMode = m.targetMode ? 'targets' : (m.startMode === 'shootout' ? 'penalty' : (m.playerCareerMode ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.startMode === 'shootout' ? { side: 1 } : {}, true);
-    this.syncCameraBasis();
     m.beginPlay();
     if (m.freekickMode) {
       this.view.director.setMode('freekick', { bx: m.ball.x, bz: m.ball.z, dir: 1 }, true);
@@ -1968,8 +1787,7 @@ export class Game {
     this.view.director.setMode('replay', { angle: segs[0].angle, goalSide: side }, true);
     this.view.focusOverride = null;
     this.view.ballLast = null;
-    const secStr = (clip.n / 60).toFixed(1);
-    this.hud.replay(true, manual ? `ÚLTIMA JUGADA (${clip.n}f · ${secStr}s)` : 'REPETICIÓN');
+    this.hud.replay(true, manual ? 'ÚLTIMA JUGADA' : 'REPETICIÓN');
     this.cut();
     this.audio.crowdSet(0.25);
   }
@@ -1984,7 +1802,6 @@ export class Game {
     if (!this.networkMode) this.view.capture(m);
     const camMode = m.targetMode ? 'targets' : (m.state === STATE.SHOOTOUT ? 'penalty' : ((m.playerCareerMode && this.view.director.style?.id === 'pro') ? 'pro' : 'tv'));
     this.view.director.setMode(camMode, m.state === STATE.SHOOTOUT ? { side: 1 } : {}, true);
-    this.syncCameraBasis();
     this.view.focusOverride = null;
     this.audio.crowdSet(0.4);
     this.acc = 0;
@@ -2213,27 +2030,15 @@ export class Game {
           this.startReplay(rq.reason);
           if (this.replay) { this.frameReplay(0); this.afterFrame(dt); return; }
         }
-        const hl = m.currentHalfLen ? m.currentHalfLen() : m.halfLen;
-        const closeScore = Math.abs(m.teams[0].score - m.teams[1].score) <= 1;
-        const lateMatch = m.half >= 2 && m.time > hl * 0.72;
-        const ballSpd = Math.hypot(m.ball.vx || 0, m.ball.vz || 0);
-        const speedBoost = Math.min(0.22, ballSpd / 110);
-        const liveTension = Math.min(1.2,
-          (m.epicTime ? 0.95 : 0) +
-          (m.addedAnnounced ? 0.55 : lateMatch && closeScore ? 0.42 : 0) +
-          Math.abs(m.momentum || 0) * 0.42 +
-          speedBoost
-        );
+        const liveTension = m.epicTime ? 0.95 : (m.addedAnnounced ? 0.8 : Math.abs(m.momentum || 0) * 0.45);
         const homeBias = m.possession ? (m.possession.side === 0 ? 0.85 : 0.35) : 0.55;
         this.audio.crowdTick(dt, m.state === STATE.PLAYING, homeBias, liveTension);
         this.crowdT -= dt;
         if (this.crowdT <= 0 && m.state === STATE.PLAYING) {
-          this.crowdT = 0.5;
+          this.crowdT = 0.6;
           const bx = Number.isFinite(m.ball.x) ? m.ball.x : 0;
-          const halfField = m.isFutsal ? 24 : 52.5;
-          const danger = Math.max(0, (Math.abs(bx) - halfField * 0.42) / (halfField * 0.58));
-          const intensity = Math.min(1.25, 0.3 + danger * 0.52 + (closeScore ? 0.12 : 0) + speedBoost * 0.8);
-          this.audio.crowdSet(intensity, liveTension * 0.88);
+          const danger = Math.max(0, (Math.abs(bx) - 25) / 27);
+          this.audio.crowdSet(0.35 + danger * 0.38, liveTension * 0.85);
         }
       }
 
@@ -2339,7 +2144,6 @@ export class Game {
         view.focusOverride = { x: h.x, y: 1, z: h.z };
       } else view.focusOverride = null;
       view.draw(this.paused ? 1 : alpha, this.paused ? 0 : simDt, this.time, overlay);
-      this.syncCameraBasis();
     }
     this.afterFrame(dt);
   }

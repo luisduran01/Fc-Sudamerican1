@@ -69,7 +69,7 @@ export class Figures {
     this.boxGeo = r.geometry(unitBox());
 
     this.limbs = r.batch(this.limbGeo, capacity * 4);
-    this.spheres = r.batch(this.sphereGeo, capacity * 16);
+    this.spheres = r.batch(this.sphereGeo, capacity * 22);
     this.torsos = r.batch(this.torsoGeo, capacity);
     this.pelvis = r.batch(this.pelvisGeo, capacity);
     this.shorts = r.batch(this.shortsGeo, capacity * 2);
@@ -83,7 +83,7 @@ export class Figures {
     this.futsalBoots = r.batch(this.futsalBootGeo, capacity * 2);
     this.heads = r.batch(this.headGeo, capacity);
     this.hairs = this.hairGeos.map((g) => r.batch(g, capacity));
-    this.boxes = r.batch(this.boxGeo, capacity * 36);
+    this.boxes = r.batch(this.boxGeo, capacity * 48);
 
     this.mat = { map: atlasTex, spec: 0.15 };
     this.torsoItem = scene.add({ geo: this.torsoGeo, batch: this.torsos, mat: this.mat, castShadow: true });
@@ -1126,6 +1126,53 @@ export class Figures {
       this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
     }
 
+    // Cadena 3D equipada alrededor del cuello y sobre el pecho
+    if (!lowDetail && look.chain && look.chain !== 'none') {
+      const chMap = {
+        gold_chain: { col: [0.98, 0.80, 0.14], acc: [1.0, 0.94, 0.56], p: 'none', thick: 1.0 },
+        cuban_gold: { col: [0.94, 0.72, 0.08], acc: [1.0, 0.96, 0.64], p: 'medallion', thick: 1.45 },
+        silver_chain: { col: [0.80, 0.84, 0.90], acc: [0.98, 0.99, 1.0], p: 'none', thick: 1.0 },
+        diamond_chain: { col: [0.92, 0.96, 1.0], acc: [0.56, 0.86, 1.0], p: 'diamond', thick: 1.35 },
+        cross_gold: { col: [0.98, 0.80, 0.14], acc: [1.0, 0.94, 0.56], p: 'cross', thick: 1.05 },
+        rosegold_chain: { col: [0.91, 0.64, 0.58], acc: [0.99, 0.88, 0.88], p: 'medallion', thick: 1.15 },
+      };
+      const ch = chMap[look.chain];
+      if (ch) {
+        // Collar envolvente con caída frontal en V sobre la camiseta
+        for (let ci = -3; ci <= 3; ci++) {
+          const frac = Math.abs(ci) / 3;
+          const cx = ci * 0.025 * h * bw;
+          const cy = (0.556 - (1 - frac) * 0.056) * h;
+          const cz = (0.045 + (1 - frac) * 0.082) * h * bw;
+          M.translate(T, SP, cx, cy, cz);
+          M.scale(T, T, 0.017 * h * ch.thick, 0.014 * h * ch.thick, 0.016 * h * ch.thick);
+          S.push(T, ch.col[0], ch.col[1], ch.col[2]);
+        }
+        // Tramo posterior del cuello
+        M.translate(T, SP, 0, 0.565 * h, -0.052 * h);
+        M.scale(T, T, 0.118 * h * bw, 0.014 * h * ch.thick, 0.018 * h * ch.thick);
+        this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
+        // Dije / medallón / cruz / diamante frontal
+        if (ch.p === 'medallion') {
+          M.translate(T, SP, 0, 0.470 * h, 0.132 * h * bw);
+          M.scale(T, T, 0.032 * h, 0.032 * h, 0.010 * h);
+          S.push(T, ch.acc[0], ch.acc[1], ch.acc[2]);
+        } else if (ch.p === 'diamond') {
+          M.translate(T, SP, 0, 0.472 * h, 0.134 * h * bw);
+          M.rotateZ(T, T, Math.PI / 4);
+          M.scale(T, T, 0.036 * h, 0.036 * h, 0.014 * h);
+          this.boxes.push(T, ch.acc[0], ch.acc[1], ch.acc[2]);
+        } else if (ch.p === 'cross') {
+          M.translate(T, SP, 0, 0.464 * h, 0.132 * h * bw);
+          M.scale(T, T, 0.014 * h, 0.056 * h, 0.010 * h);
+          this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
+          M.translate(T, SP, 0, 0.476 * h, 0.132 * h * bw);
+          M.scale(T, T, 0.042 * h, 0.013 * h, 0.010 * h);
+          this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
+        }
+      }
+    }
+
     M.translate(H, SP, 0, (0.72 + (hsHead - 1) * 0.095) * h, 0.014 * h);
     if (headYaw) M.rotateY(H, H, headYaw);
     if (headRoll) M.rotateZ(H, H, headRoll);
@@ -1178,15 +1225,26 @@ export class Figures {
         }
       }
 
-      // Accesorios faciales 3D: máscara protectora o gafas deportivas
+      // Accesorios faciales 3D: máscara protectora, gafas deportivas o aretes
       if (look.faceAccessory === 'visor_mask') {
         M.translate(T, H, 0, 0.004 * h * hsHead, 0.104 * h * hsHead);
-        M.scale(T, T, 0.142 * h * hsHead, 0.042 * h * hsHead, 0.024 * h * hsHead);
+        M.scale(T, T, 0.146 * h * hsHead, 0.046 * h * hsHead, 0.024 * h * hsHead);
         this.boxes.push(T, 0.08, 0.09, 0.12);
       } else if (look.faceAccessory === 'sports_glasses') {
         M.translate(T, H, 0, 0.014 * h * hsHead, 0.106 * h * hsHead);
-        M.scale(T, T, 0.126 * h * hsHead, 0.022 * h * hsHead, 0.014 * h * hsHead);
-        this.boxes.push(T, 0.12, 0.58, 0.88);
+        M.scale(T, T, 0.136 * h * hsHead, 0.024 * h * hsHead, 0.016 * h * hsHead);
+        this.boxes.push(T, 0.10, 0.62, 0.92);
+        for (let gs = -1; gs <= 1; gs += 2) {
+          M.translate(T, H, gs * 0.088 * h * hsHead, 0.014 * h * hsHead, 0.056 * h * hsHead);
+          M.scale(T, T, 0.010 * h * hsHead, 0.010 * h * hsHead, 0.098 * h * hsHead);
+          this.boxes.push(T, 0.08, 0.10, 0.14);
+        }
+      } else if (look.faceAccessory === 'stud_earring') {
+        for (let es = -1; es <= 1; es += 2) {
+          M.translate(T, H, es * 0.104 * h * hsHead, -0.018 * h * hsHead, 0.004 * h * hsHead);
+          M.scale(T, T, 0.015 * h * hsHead, 0.015 * h * hsHead, 0.015 * h * hsHead);
+          S.push(T, 0.99, 0.86, 0.24);
+        }
       }
 
       // Brillo de sudor progresivo en la frente
@@ -1311,9 +1369,35 @@ export class Figures {
 
       if (!lowDetail && !look.gloves && look.wristMask && (side > 0 ? (look.wristMask & 1) : (look.wristMask & 2))) {
         const wc = look.wristCol || [0.95, 0.96, 0.98];
-        M.translate(T, K, 0, -0.215 * h, 0);
-        M.scale(T, T, 0.068 * h * bw, 0.056 * h, 0.062 * h * bw);
+        M.translate(T, K, 0, -0.205 * h, 0);
+        M.scale(T, T, 0.068 * h * bw, 0.048 * h, 0.062 * h * bw);
         this.boxes.push(T, wc[0], wc[1], wc[2]);
+      }
+
+      // Reloj 3D equipado en la muñeca izquierda (visible sobre piel o muñequera)
+      if (!lowDetail && !look.gloves && side > 0 && look.watch && look.watch !== 'none') {
+        const wtMap = {
+          gold: { strap: [0.85, 0.65, 0.10], bezel: [1.0, 0.85, 0.24], dial: [0.08, 0.10, 0.14] },
+          silver: { strap: [0.64, 0.69, 0.76], bezel: [0.92, 0.95, 0.98], dial: [0.06, 0.10, 0.18] },
+          rosegold: { strap: [0.76, 0.52, 0.46], bezel: [0.95, 0.72, 0.65], dial: [0.14, 0.11, 0.20] },
+          diamond: { strap: [0.82, 0.87, 0.93], bezel: [0.98, 0.99, 1.0], dial: [0.22, 0.75, 0.98] },
+          sport: { strap: [0.12, 0.16, 0.21], bezel: [0.24, 0.28, 0.34], dial: [0.16, 0.82, 0.40] },
+        };
+        const wt = wtMap[look.watch];
+        if (wt) {
+          // Correa metálica / deportiva
+          M.translate(T, K, 0, -0.232 * h, 0);
+          M.scale(T, T, 0.084 * h * bw, 0.026 * h, 0.082 * h * bw);
+          this.boxes.push(T, wt.strap[0], wt.strap[1], wt.strap[2]);
+          // Caja del reloj en el dorso de la muñeca
+          M.translate(T, K, 0.042 * h * bw, -0.232 * h, 0.018 * h);
+          M.scale(T, T, 0.022 * h * bw, 0.040 * h, 0.040 * h);
+          this.boxes.push(T, wt.bezel[0], wt.bezel[1], wt.bezel[2]);
+          // Carátula / esfera brillante
+          M.translate(T, K, 0.052 * h * bw, -0.232 * h, 0.018 * h);
+          M.scale(T, T, 0.008 * h * bw, 0.028 * h, 0.028 * h);
+          this.boxes.push(T, wt.dial[0], wt.dial[1], wt.dial[2]);
+        }
       }
 
       // Muñeca articulada + mano / guante

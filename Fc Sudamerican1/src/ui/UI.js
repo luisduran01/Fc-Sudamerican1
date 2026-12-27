@@ -3003,14 +3003,22 @@ export class UI {
     `, {
       playerCareerHub: () => {
         const note = g.lastPlayerCareerNote || '';
+        const postCtx = {
+          calificacion: g.lastPlayerCareerRating || undefined,
+          golesPartido: g.lastPlayerCareerGoals || undefined,
+          opponentId: g.lastPlayerCareerOppId || undefined,
+        };
         g.lastPlayerCareerNote = '';
+        g.lastPlayerCareerRating = null;
+        g.lastPlayerCareerGoals = null;
+        g.lastPlayerCareerOppId = null;
         g.cleanupMatchOnly();
         g.mode = 'menu';
         g.buildMenuScene();
         const pc = loadPlayerCareer();
-        const postEv = pc ? evaluateNarrativeTrigger(pc, 'post', {}) : null;
+        const postEv = pc ? evaluateNarrativeTrigger(pc, 'post', postCtx) : null;
         if (pc && postEv) {
-          playCinematic(this, pc, postEv, {}, () => this.playerCareerHub('resumen', note));
+          playCinematic(this, pc, postEv, postCtx, () => this.playerCareerHub('resumen', note));
         } else {
           this.playerCareerHub('resumen', note);
         }

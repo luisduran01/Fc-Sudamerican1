@@ -62,26 +62,6 @@ export const HAIR_STYLES = [
   { id: 7, label: 'Moño Samurái' },
   { id: 8, label: 'Undercut Raya' },
   { id: 9, label: 'Dibujado por ti' },
-  { id: 10, label: 'Cresta Media Alta' },
-  { id: 11, label: 'Rizos Textura Fade' },
-  { id: 12, label: 'Buzz Cut Naval' },
-  { id: 13, label: 'Afro Redondo Clásico' },
-  { id: 14, label: 'Locs Cortos Caídos' },
-  { id: 15, label: 'Coleta Alta Nórdica' },
-  { id: 16, label: 'Raya Media Cortina' },
-  { id: 17, label: 'Mullet Deportivo' },
-  { id: 18, label: 'Corte Retro Clásico' },
-  { id: 19, label: 'Largo con Cinta' },
-  { id: 20, label: 'Fade Alto Perfilado' },
-  { id: 21, label: 'Trenzas Pegadas' },
-  { id: 22, label: 'Peinado Hacia Atrás' },
-  { id: 23, label: 'Copete Lateral Clásico' },
-  { id: 24, label: 'Flequillo Texturizado' },
-  { id: 25, label: 'Dreads Largos Caídos' },
-  { id: 26, label: 'Rapado Frontal Triángulo' },
-  { id: 27, label: 'Rizos con Flequillo' },
-  { id: 28, label: 'Militar Degradado' },
-  { id: 29, label: 'Melena Ondulada' },
 ];
 
 export const HAIR_COLORS = [
@@ -184,6 +164,25 @@ export const WRIST_COLORS = [
   { id: '#0ea5e9', label: 'Celeste' },
   { id: '#eab308', label: 'Dorado' },
   { id: '#22c55e', label: 'Verde' },
+];
+
+export const WATCH_OPTIONS = [
+  { id: 'none', label: 'Sin reloj', strap: null, caseCol: null, dial: null },
+  { id: 'gold', label: 'Reloj Oro', strap: '#d4a017', caseCol: '#facc15', dial: '#111827' },
+  { id: 'silver', label: 'Reloj Plata', strap: '#94a3b8', caseCol: '#e2e8f0', dial: '#0f172a' },
+  { id: 'rosegold', label: 'Oro Rosa', strap: '#c08474', caseCol: '#f0b8a8', dial: '#1e1b2e' },
+  { id: 'diamond', label: 'Diamante VIP', strap: '#cbd5e1', caseCol: '#f8fafc', dial: '#38bdf8' },
+  { id: 'sport', label: 'Deportivo', strap: '#1f2937', caseCol: '#374151', dial: '#22c55e' },
+];
+
+export const CHAIN_OPTIONS = [
+  { id: 'none', label: 'Sin cadena', color: null, accent: null, pendant: null },
+  { id: 'gold_chain', label: 'Cadena Oro', color: '#facc15', accent: '#fef08a', pendant: 'none' },
+  { id: 'cuban_gold', label: 'Cubana Oro', color: '#eab308', accent: '#fef9c3', pendant: 'medallion' },
+  { id: 'silver_chain', label: 'Cadena Plata', color: '#cbd5e1', accent: '#f8fafc', pendant: 'none' },
+  { id: 'diamond_chain', label: 'Diamantes VIP', color: '#e2e8f0', accent: '#bae6fd', pendant: 'diamond' },
+  { id: 'cross_gold', label: 'Cruz de Oro', color: '#facc15', accent: '#fef08a', pendant: 'cross' },
+  { id: 'rosegold_chain', label: 'Oro Rosa', color: '#e8a598', accent: '#fce7f3', pendant: 'medallion' },
 ];
 
 export const TATTOO_OPTIONS = [
@@ -505,6 +504,8 @@ export function defaultCreatorDraft(teamId = null) {
       sleeveStyle: 'short',
       wristAcc: 'none',
       wristColor: '#f8fafc',
+      watch: 'none',
+      chain: 'none',
       tattoo: 'japanese',
       tattooInk: '#111827',
       tattooZone: 'arm_l',
@@ -542,8 +543,6 @@ export function createPlayerProfile(draft) {
   const marketValue = calcMarketValue(ovr, age, 72);
   const wageK = calcWeeklyWage(ovr, marketValue);
 
-  const hiddenBonus = Math.round(Math.max(4, 24 - age) * (0.65 + Math.random() * 0.72));
-  const potentialTrue = clamp(ovr + hiddenBonus, ovr + 5, 98);
   return {
     name,
     short,
@@ -560,10 +559,7 @@ export function createPlayerProfile(draft) {
     },
     attrs,
     ovr,
-    potential: potentialTrue,
-    potentialTrue,
-    potentialRevealed: false,
-    scoutProgress: 12,
+    potential: clamp(ovr + Math.max(8, 28 - age), ovr + 4, 98),
     level: 1,
     xp: 0,
     xpNeed: 220,
@@ -576,46 +572,12 @@ export function createPlayerProfile(draft) {
     injuryWeeks: 0,
     injuryName: '',
     seasonStats: {
-      apps: 0, goals: 0, assists: 0, passes: 0, passAttempts: 0, dribbles: 0,
-      shots: 0, tackles: 0, saves: 0, turnovers: 0,
-      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
-      ratingSum: 0, avgRating: 0,
+      apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, ratingSum: 0, avgRating: 0,
     },
     careerStats: {
-      apps: 0, goals: 0, assists: 0, trophies: 0, bestRating: 0,
-      shots: 0, tackles: 0, saves: 0, turnovers: 0,
-      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
+      apps: 0, goals: 0, assists: 0, trophies: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, bestRating: 0,
     },
   };
-}
-
-/** Avanza el scouting/descubrimiento del potencial oculto del futbolista. */
-export function advanceScoutingReveal(player, amount = 10) {
-  if (!player) return false;
-  if (typeof player.potentialTrue !== 'number') {
-    player.potentialTrue = clamp(player.potential || (player.ovr + 10), player.ovr + 4, 98);
-  }
-  player.scoutProgress = clamp((player.scoutProgress || 0) + Math.max(0, amount), 0, 100);
-  if (player.scoutProgress >= 100 && !player.potentialRevealed) {
-    player.potentialRevealed = true;
-    player.potential = player.potentialTrue;
-    return true;
-  }
-  return false;
-}
-
-/** Devuelve una estimación de potencial oculto (rango amplio → exacto según scouting). */
-export function getPotentialDisplay(player) {
-  if (!player) return { label: '—', revealed: false, progress: 0 };
-  const truePot = player.potentialTrue ?? player.potential ?? (player.ovr + 8);
-  const prog = clamp(player.scoutProgress ?? 0, 0, 100);
-  if (player.potentialRevealed || prog >= 100) {
-    return { label: `${truePot} (Exacto)`, revealed: true, progress: 100, value: truePot };
-  }
-  const spread = Math.max(1, Math.round((1 - prog / 100) * 9));
-  const lo = clamp(Math.max(player.ovr, truePot - spread), player.ovr, 98);
-  const hi = clamp(truePot + spread, lo, 99);
-  return { label: `${lo}–${hi} (${Math.round(prog)}%)`, revealed: false, progress: Math.round(prog), lo, hi };
 }
 
 /** Convierte el futbolista creado al formato de plantilla compatible con el motor 3D de partidos. */
@@ -650,6 +612,8 @@ export function toMatchPlayerData(player) {
     sleeveStyle: ap.sleeveStyle || 'short',
     wristAcc: ap.wristAcc || 'none',
     wristColor: ap.wristColor || '#f8fafc',
+    watch: ap.watch || 'none',
+    chain: ap.chain || 'none',
     tattoo: ap.tattoo || 'none',
     tattooInk: ap.tattooInk || '#111827',
     tattooZone: ap.tattooZone || 'arm_l',
@@ -677,22 +641,3 @@ export function injectPlayerIntoTeam(teamBase, player) {
   squad[slot] = { ...squad[slot], ...proData };
   return { ...teamBase, squad };
 }
-
-/** Inyecta dos jugadores creados (carrera cooperativa) en la misma plantilla sin pisar sus dorsales ni posiciones. */
-export function injectCoopPlayers(teamBase, p1, p2) {
-  const squad = teamBase.squad.map((p) => ({ ...p, attrs: { ...(p.attrs || {}) } }));
-  const used = new Set();
-  const list = [
-    p1 ? { ...toMatchPlayerData(p1), id: 'career_pro_user_1' } : null,
-    p2 ? { ...toMatchPlayerData(p2), id: 'career_pro_user_2' } : null,
-  ].filter(Boolean);
-  for (const proData of list) {
-    let slot = squad.findIndex((p, idx) => idx < 11 && !used.has(idx) && p.pos === proData.pos);
-    if (slot < 0) slot = squad.findIndex((p, idx) => idx < 11 && !used.has(idx) && p.pos !== 'GK');
-    if (slot < 0) slot = used.has(9) ? 8 : 9;
-    used.add(slot);
-    squad[slot] = { ...squad[slot], ...proData };
-  }
-  return { ...teamBase, squad };
-}
-

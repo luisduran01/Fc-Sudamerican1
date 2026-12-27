@@ -62,6 +62,30 @@ export const LIFESTYLE_ITEMS = [
     desc: '+12 Fama, +5 energía y +4 moral semanal.',
   },
   {
+    id: 'luxury_watch',
+    name: 'Reloj Diamante VIP',
+    category: 'Joyas',
+    costK: 38,
+    fitnessPerWeek: 0,
+    moralePerWeek: 1,
+    xpBonusPct: 0,
+    fameBonus: 5,
+    equipWatch: 'diamond',
+    desc: '+5 Fama y se equipa automáticamente en tu muñeca (2D y 3D).',
+  },
+  {
+    id: 'diamond_chain',
+    name: 'Cadena de Diamantes',
+    category: 'Joyas',
+    costK: 48,
+    fitnessPerWeek: 0,
+    moralePerWeek: 1,
+    xpBonusPct: 0,
+    fameBonus: 6,
+    equipChain: 'diamond_chain',
+    desc: '+6 Fama y luce en tu cuello durante menús, cinemáticas y partidos.',
+  },
+  {
     id: 'media_team',
     name: 'Equipo de Prensa y Redes',
     category: 'Imagen',
@@ -204,11 +228,19 @@ export function buyLifestyleItem(career, itemId) {
 
   op.balanceK = Math.round((op.balanceK - item.costK) * 10) / 10;
   op.ownedLifestyle.push(itemId);
+  if (item.equipWatch) {
+    career.player.appearance = career.player.appearance || {};
+    career.player.appearance.watch = item.equipWatch;
+  }
+  if (item.equipChain) {
+    career.player.appearance = career.player.appearance || {};
+    career.player.appearance.chain = item.equipChain;
+  }
   if (item.fameBonus) nar.meters.fame = clamp(nar.meters.fame + item.fameBonus, 0, 100);
   if (item.moralePerWeek) career.player.morale = clamp(career.player.morale + 5, 0, 100);
   career.news.unshift({ week: career.week, text: `Adquiriste ${item.name} (-$${item.costK}k).` });
   queueNarrativeMilestone(career, { compraEstiloVida: true });
-  return { ok: true, msg: `¡${item.name} adquirido! Bonos activos.` };
+  return { ok: true, itemId, msg: `¡${item.name} adquirido!${item.equipWatch || item.equipChain ? ' Equipado en tu jugador.' : ' Bonos activos.'}` };
 }
 
 export function signSponsorDeal(career, dealId) {

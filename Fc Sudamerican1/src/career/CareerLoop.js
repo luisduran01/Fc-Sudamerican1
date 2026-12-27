@@ -2,20 +2,15 @@
 // Determina la próxima parada obligatoria/sugerida al pulsar "Avanzar Semana" y consolida
 // resultados de partidos interactivos (momentos clave / simulación en vivo) en el guardado.
 
-import {
-  getNextFixture, advanceCareerWeek, savePlayerCareer,
-  getDailyTrainingState, getMatchdayStatus, formatCareerDate,
-} from './CareerSave.js';
+import { getNextFixture, advanceCareerWeek, savePlayerCareer } from './CareerSave.js';
 import { evaluateMatchPerformance, resolveMatchObjective } from './ProgressionSystem.js';
 import { ensureNarrativeState, evaluateNarrativeTrigger, recordMatchNarrative } from './NarrativeSystem.js';
-import { ensureEcosystemState, updateEcosystemAfterMatch, getRivalryInfo } from './LeagueEcosystem.js';
+import { updateEcosystemAfterMatch } from './LeagueEcosystem.js';
 import { ensureContinentalState } from './ContinentalCups.js';
 import { ensureNationalTeamState } from './NationalTeam.js';
-import { advanceScoutingReveal } from './PlayerCreator.js';
-import { updateLongTermGoals } from './CareerGoals.js';
 
 /**
- * Devuelve la siguiente parada interactiva del ciclo diario/semanal:
+ * Devuelve la siguiente parada interactiva del ciclo semanal:
  * milestone -> season_end -> cup_tie -> national_callup -> market_offer -> training -> pre_interview -> match_day.
  */
 export function getNextWeeklyStop(career, uiFlags = {}) {
@@ -55,10 +50,9 @@ export function getNextWeeklyStop(career, uiFlags = {}) {
     return { type: 'market_offer', label: `Oferta de Mercado (${career.offers.length})` };
   }
 
-  // 6. Sesión de entrenamiento interactiva diaria (máximo 2 por día)
-  const daily = getDailyTrainingState(career);
-  if (daily.canTrain && daily.used === 0) {
-    return { type: 'training', label: `Entrenar hoy (${daily.used}/${daily.max})` };
+  // 6. Sesión de entrenamiento interactiva semanal (solo si no está lesionado)
+  if (!career.trainedThisWeek && p.injuryWeeks <= 0) {
+    return { type: 'training', label: 'Entrenamiento Semanal' };
   }
 
   // 7. Previa / charla de vestuario o clásico antes de saltar al campo
@@ -69,15 +63,8 @@ export function getNextWeeklyStop(career, uiFlags = {}) {
     }
   }
 
-  // 8. Día de partido con estado de convocatoria real (Titular / Suplente / No citado)
-  const callup = getMatchdayStatus(career, nextFx);
-  const dateShort = nextFx.dateISO ? formatCareerDate(nextFx.dateISO) : '';
-  return {
-    type: 'match_day',
-    label: `${callup.label} vs ${nextFx.opponentShort}${dateShort ? ` (${dateShort})` : ''}`,
-    fixture: nextFx,
-    callup,
-  };
+  // 8. Día de partido (completo 3D, momentos clave o simulación interactiva)
+  return { type: 'match_day', label: `Día de Partido vs ${nextFx.opponentShort}`, fixture: nextFx };
 }
 
 /**
@@ -89,33 +76,20 @@ export function commitInteractiveMatchResult(career, fx, payload) {
   const scoreFor = Math.max(0, Math.round(payload.scoreFor ?? 0));
   const scoreAgainst = Math.max(0, Math.round(payload.scoreAgainst ?? 0));
   const result = scoreFor > scoreAgainst ? 'win' : scoreFor < scoreAgainst ? 'loss' : 'draw';
-  const callup = getMatchdayStatus(career, fx);
 
   const perf = evaluateMatchPerformance(career, {
-    rating: typeof payload.rating === 'number' ? payload.rating : undefined,
     goals: Math.max(0, payload.goals || 0),
     assists: Math.max(0, payload.assists || 0),
     passes: Math.max(0, payload.passes || 0),
-    passAttempts: Math.max(0, payload.passAttempts ?? (payload.passes || 0)),
     dribbles: Math.max(0, payload.dribbles || 0),
-    shots: Math.max(0, payload.shots || 0),
     tackles: Math.max(0, payload.tackles || 0),
-    saves: Math.max(0, payload.saves || 0),
-    turnovers: Math.max(0, payload.turnovers || 0),
-    yellows: Math.max(0, payload.yellows || 0),
-    reds: Math.max(0, payload.reds || 0),
+    shots: Math.max(0, payload.shots || 0),
+    yellowCards: Math.max(0, payload.yellowCards || 0),
+    redCards: Math.max(0, payload.redCards || 0),
     cleanSheet: scoreAgainst === 0,
-    motm: !!payload.motm,
-    minutes: Math.max(0, payload.minutes ?? (payload.matchStatus === 'suplente' ? 90 - (payload.entryMinute || 65) : 90)),
     result,
     simulated: !!payload.simulated,
   });
-  const isSub = payload.matchStatus === 'suplente' || callup.code === 'suplente';
-  const entryMin = isSub ? (payload.entryMinute || callup.entryMinute || 65) : 0;
-  const subObj = isSub ? (payload.subObjective || callup.subObjective) : null;
-  if (isSub && subObj && (!fx.matchObjective || !fx.matchObjective.resolved)) {
-    fx.matchObjective = { ...subObj };
-  }
   const objective = resolveMatchObjective(career, fx, perf);
 
   fx.played = true;
@@ -124,32 +98,12 @@ export function commitInteractiveMatchResult(career, fx, payload) {
   fx.goals = perf.goals;
   fx.assists = perf.assists;
   fx.rating = perf.rating;
-  fx.shots = perf.shots || 0;
-  fx.tackles = perf.tackles || 0;
-  fx.saves = perf.saves || 0;
-  fx.yellow = perf.yellows || 0;
-  fx.red = perf.reds || 0;
-  fx.motm = !!perf.motm;
-  fx.minutes = perf.minutes || 0;
-  fx.playerGoals = perf.goals;
-  fx.playerAssists = perf.assists;
-  fx.playerRating = perf.rating;
-  fx.matchStatus = isSub ? 'suplente' : callup.code;
-  fx.entryMinute = entryMin;
-  const rivalry = getRivalryInfo(career.clubId, fx.opponentId);
-  fx.rivalryName = rivalry?.name || null;
-
-  const justRevealed = advanceScoutingReveal(career.player, perf.rating >= 7.5 ? 12 : 8);
-  if (justRevealed) {
-    career.news.unshift({ week: career.week, text: `🔍 ¡Scouting completo! Potencial real revelado: ${career.player.potentialTrue}.` });
-  }
 
   recordMatchNarrative(career, fx, perf, result);
   if (payload.missedPenalty) {
     ensureNarrativeState(career).pendingMilestones.push({ falloPenal: true, opponentId: fx.opponentId });
   }
   updateEcosystemAfterMatch(career, fx, perf, result);
-  updateLongTermGoals(career);
   advanceCareerWeek(career, perf);
   savePlayerCareer(career);
 
@@ -159,5 +113,5 @@ export function commitInteractiveMatchResult(career, fx, payload) {
     golesPartido: perf.goals,
     falloPenal: !!payload.missedPenalty,
   });
-  return { fx, perf, result, postEvent, objective, rivalry };
+  return { fx, perf, result, postEvent, objective };
 }

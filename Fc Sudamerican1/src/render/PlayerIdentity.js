@@ -235,6 +235,8 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const headbandCol = hexToRgb((headbandOpt && hbColors[headbandOpt]) || kit.accent || '#f8fafc');
   const longSleeve = !!isGK || (data.sleeveStyle ? (data.sleeveStyle === 'long' || data.sleeveStyle === 'thermal') : (!isGK && rng() < 0.16));
   const faceAccessory = data.faceAccessory || 'none';
+  const watch = data.watch || 'none';
+  const chain = data.chain || 'none';
 
   // --- 4. Personalidad de movimiento y gestos ---
   const runStyleDef = PRESET_DICTIONARY.runStyles[Math.floor(rng() * PRESET_DICTIONARY.runStyles.length)];
@@ -280,6 +282,8 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     headband,
     headbandCol,
     longSleeve,
+    watch,
+    chain,
     personality: {
       runStyle: runStyleDef.id,
       runLabel: runStyleDef.label,
