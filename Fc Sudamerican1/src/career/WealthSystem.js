@@ -118,6 +118,15 @@ export const WATCH_SHAPES = [
   { id: 'tonneau', name: 'Tonneau Racing', costK: 24 },
   { id: 'cojin', name: 'Cojín Vintage', costK: 14 },
   { id: 'tourbillon', name: 'Tourbillon Imperial', costK: 42 },
+  { id: 'rectangular', name: 'Rectangular Tank', costK: 16 },
+  { id: 'oval_dress', name: 'Ovalado Gala', costK: 15 },
+  { id: 'diver_bezel', name: 'Diver Submarino', costK: 22 },
+  { id: 'aviator_fluted', name: 'Aviador Estriado', costK: 20 },
+  { id: 'driver_bullhead', name: 'Bullhead Crono', costK: 26 },
+  { id: 'skeleton_hex', name: 'Hexagonal Esqueleto', costK: 34 },
+  { id: 'futurista_led', name: 'Futurista Cyber', costK: 30 },
+  { id: 'sport_chrono', name: 'Sport Taquímetro', costK: 19 },
+  { id: 'diamond_crown', name: 'Corona Diamantes', costK: 48 },
 ];
 
 export const SCRATCH_TIERS = [
@@ -473,6 +482,7 @@ export function buyCustomItem(career, kind, rawCfg) {
   const item = { id, kind, label: labelMap[kind], cfg, paidK: priceK, valueK: priceK, boughtWeek: career.week || 1 };
   w.customItems.unshift(item);
   w.equipped[kind] = id;
+  syncEquippedAppearance(career, kind);
 
   const fameGain = Math.min(10, Math.max(2, Math.round(priceK / 35)));
   nar.meters.fame = clamp((nar.meters.fame || 0) + fameGain, 0, 100);
@@ -482,12 +492,107 @@ export function buyCustomItem(career, kind, rawCfg) {
   return { ok: true, item, msg: `¡${item.label} creado y equipado! (+${fameGain} Fama)` };
 }
 
+export function getEquippedCustomItem(career, kind) {
+  const w = career?.wealth;
+  if (!w || !w.equipped || !Array.isArray(w.customItems)) return null;
+  const id = w.equipped[kind];
+  if (!id) return null;
+  return w.customItems.find((x) => x.id === id && x.kind === kind) || null;
+}
+
+export function syncEquippedAppearance(career, onlyKind = null) {
+  if (!career?.player) return;
+  const ap = (career.player.appearance ||= {});
+  const w = ensureWealthState(career);
+  const kinds = onlyKind ? [onlyKind] : ['watch', 'chain', 'car'];
+
+  for (const kind of kinds) {
+    const it = w.customItems.find((x) => x.id === w.equipped[kind] && x.kind === kind) || null;
+    if (kind === 'watch') {
+      if (!it) {
+        if (ap.customWatchCfg) {
+          ap.customWatchCfg = null;
+          ap.watch = 'none';
+        }
+        continue;
+      }
+      const cfg = it.cfg || {};
+      const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
+      const presetMap = { oro: 'gold', oro_rosa: 'rosegold', acero: 'silver', titanio: 'silver', ceramica: 'sport' };
+      ap.watch = cfg.bezel === 'diamantes' || cfg.shape === 'diamond_crown' ? 'diamond' : (presetMap[cfg.caseMaterial] || 'gold');
+      ap.customWatchCfg = {
+        id: it.id,
+        label: it.label,
+        shape: cfg.shape || 'redondo',
+        caseMaterial: cfg.caseMaterial || 'oro',
+        caseColor: cs.color,
+        caseDark: cs.dark,
+        dialColor: cfg.dialColor || '#0f172a',
+        dialStyle: cfg.dialStyle || 'cronografo',
+        strapType: cfg.strapType || 'metal',
+        strapColor: cfg.strapType === 'metal' ? cs.color : (cfg.strapColor || '#1e293b'),
+        bezel: cfg.bezel || 'diamantes',
+        engraving: cleanText(cfg.engraving, 14) || 'CAMPEON',
+        scratch: !!cfg.scratch,
+        scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
+      };
+    } else if (kind === 'chain') {
+      if (!it) {
+        if (ap.customChainCfg) {
+          ap.customChainCfg = null;
+          ap.chain = 'none';
+        }
+        continue;
+      }
+      const cfg = it.cfg || {};
+      const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
+      const presetMap = { oro: cfg.linkType === 'cubana' ? 'cuban_gold' : 'gold_chain', oro_rosa: 'rosegold_chain', oro_blanco: 'silver_chain', platino: 'silver_chain', diamante: 'diamond_chain' };
+      ap.chain = cfg.iced ? 'diamond_chain' : (presetMap[cfg.material] || 'gold_chain');
+      ap.customChainCfg = {
+        id: it.id,
+        label: it.label,
+        material: cfg.material || 'oro',
+        color: mat.color,
+        hi: mat.hi,
+        dark: mat.dark,
+        linkType: cfg.linkType || 'cubana',
+        thickness: Number(cfg.thickness) || 2,
+        pendantType: cfg.pendantType || 'initials',
+        pendantText: cleanText(cfg.pendantText, 4).toUpperCase() || 'FC',
+        iced: !!cfg.iced,
+        scratch: !!cfg.scratch,
+        scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
+      };
+    } else if (kind === 'car') {
+      if (!it) {
+        ap.customCarCfg = null;
+        continue;
+      }
+      const cfg = it.cfg || {};
+      ap.customCarCfg = {
+        id: it.id,
+        label: it.label,
+        bodyType: cfg.bodyType || 'supercar',
+        paintColor: cfg.paintColor || '#dc2626',
+        finish: cfg.finish || 'metalico',
+        rims: cfg.rims || 'dorada',
+        spoiler: !!cfg.spoiler,
+        interiorColor: cfg.interiorColor || '#0f172a',
+        plate: cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10',
+        scratch: !!cfg.scratch,
+        scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
+      };
+    }
+  }
+}
+
 export function equipCustomItem(career, itemId) {
   const w = ensureWealthState(career);
   const it = w.customItems.find((x) => x.id === itemId);
   if (!it) return { ok: false, msg: 'Artículo no encontrado.' };
   w.equipped[it.kind] = it.id;
-  return { ok: true, msg: `${it.label} equipado en tu vitrina.` };
+  syncEquippedAppearance(career, it.kind);
+  return { ok: true, item: it, msg: `${it.label} equipado y visible en tu jugador.` };
 }
 
 export function sellCustomItem(career, itemId) {
@@ -502,6 +607,7 @@ export function sellCustomItem(career, itemId) {
   if (w.equipped[it.kind] === it.id) {
     const next = w.customItems.find((x) => x.kind === it.kind);
     w.equipped[it.kind] = next ? next.id : null;
+    syncEquippedAppearance(career, it.kind);
   }
   logWealthEvent(career, `Vendiste ${it.label} por $${saleK}k.`);
   return { ok: true, msg: `Vendiste ${it.label} (+$${saleK}k).` };
@@ -1584,55 +1690,119 @@ export function renderCustomCarBackSVG(cfg = {}) {
   </svg>`;
 }
 
+function buildWatchCaseSVG(shape, cs, dial, bezel, isBack = false) {
+  const stroke = isBack ? cs.dark : (bezel === 'ceramica' ? '#020617' : cs.dark);
+  const face = isBack ? '#1e293b' : dial;
+  const sw = bezel === 'taquimetro' && !isBack ? 4 : 2.2;
+  switch (shape) {
+    case 'octagonal':
+      return `<polygon points="136,34 184,34 214,64 214,112 184,142 136,142 106,112 106,64" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <polygon points="140,44 180,44 204,68 204,108 180,132 140,132 116,108 116,68" fill="${face}" stroke="${stroke}" stroke-width="2"/>
+        <g fill="${cs.dark}" opacity="0.72"><circle cx="143" cy="40" r="1.6"/><circle cx="177" cy="40" r="1.6"/><circle cx="208" cy="67" r="1.6"/><circle cx="208" cy="109" r="1.6"/><circle cx="177" cy="136" r="1.6"/><circle cx="143" cy="136" r="1.6"/><circle cx="112" cy="109" r="1.6"/><circle cx="112" cy="67" r="1.6"/></g>`;
+    case 'cuadrado':
+      return `<rect x="108" y="36" width="104" height="104" rx="14" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <rect x="118" y="46" width="84" height="84" rx="10" fill="${face}" stroke="${stroke}" stroke-width="2"/>`;
+    case 'tonneau':
+      return `<path d="M126 32 Q160 22 194 32 Q218 88 194 144 Q160 154 126 144 Q102 88 126 32 Z" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <path d="M134 44 Q160 36 186 44 Q204 88 186 132 Q160 140 134 132 Q116 88 134 44 Z" fill="${face}" stroke="${stroke}" stroke-width="2"/>`;
+    case 'cojin':
+      return `<rect x="105" y="33" width="110" height="110" rx="34" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <circle cx="160" cy="88" r="44" fill="${face}" stroke="${stroke}" stroke-width="2"/>`;
+    case 'tourbillon':
+      return `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <circle cx="160" cy="88" r="46" fill="${face}" stroke="${stroke}" stroke-width="2.5"/>
+        ${isBack ? '' : `<circle cx="160" cy="112" r="14" fill="#020617" stroke="#eab308" stroke-width="2"/><circle cx="160" cy="112" r="9" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="3 2"/><line x1="151" y1="112" x2="169" y2="112" stroke="#eab308" stroke-width="1.5"/>`}`;
+    case 'rectangular':
+      return `<rect x="118" y="30" width="84" height="116" rx="8" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <rect x="128" y="42" width="64" height="92" rx="5" fill="${face}" stroke="${stroke}" stroke-width="2"/>`;
+    case 'oval_dress':
+      return `<ellipse cx="160" cy="88" rx="64" ry="50" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <ellipse cx="160" cy="88" rx="52" ry="40" fill="${face}" stroke="${stroke}" stroke-width="2"/>`;
+    case 'diver_bezel':
+      return `<circle cx="160" cy="88" r="58" fill="#0f172a" stroke="${cs.color}" stroke-width="4" stroke-dasharray="6 3"/>
+        <circle cx="160" cy="88" r="54" fill="${cs.color}" stroke="${cs.dark}" stroke-width="2"/>
+        <circle cx="160" cy="88" r="46" fill="${isBack ? '#1e293b' : '#020617'}" stroke="#38bdf8" stroke-width="2"/>
+        <circle cx="160" cy="88" r="39" fill="${face}" stroke="${cs.dark}" stroke-width="1.4"/>
+        ${isBack ? '' : `<polygon points="160,44 155,52 165,52" fill="#facc15"/>`}`;
+    case 'aviator_fluted':
+      return `<circle cx="160" cy="88" r="57" fill="${cs.color}" stroke="#fef3c7" stroke-width="3.5" stroke-dasharray="2.5 2.5"/>
+        <circle cx="160" cy="88" r="50" fill="${cs.color}" stroke="${cs.dark}" stroke-width="2"/>
+        <circle cx="160" cy="88" r="44" fill="${face}" stroke="${stroke}" stroke-width="2"/>
+        ${isBack ? '' : `<polygon points="160,49 156,57 164,57" fill="#f8fafc"/>`}`;
+    case 'driver_bullhead':
+      return `<rect x="132" y="24" width="12" height="14" rx="3" fill="${cs.color}" stroke="${cs.dark}" stroke-width="1.5"/>
+        <rect x="176" y="24" width="12" height="14" rx="3" fill="${cs.color}" stroke="${cs.dark}" stroke-width="1.5"/>
+        <rect x="152" y="20" width="16" height="16" rx="4" fill="#ef4444" stroke="${cs.dark}" stroke-width="1.5"/>
+        <circle cx="160" cy="88" r="55" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <circle cx="160" cy="88" r="45" fill="${face}" stroke="${stroke}" stroke-width="2.5"/>`;
+    case 'skeleton_hex':
+      return `<polygon points="160,29 212,59 212,117 160,147 108,117 108,59" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <polygon points="160,39 203,64 203,112 160,137 117,112 117,64" fill="${face}" stroke="${stroke}" stroke-width="2"/>
+        ${isBack ? '' : `<circle cx="160" cy="88" r="24" fill="none" stroke="#eab308" stroke-width="2.2" stroke-dasharray="5 3"/><circle cx="145" cy="76" r="10" fill="none" stroke="#94a3b8" stroke-width="1.6"/><circle cx="176" cy="100" r="11" fill="none" stroke="#cbd5e1" stroke-width="1.6"/>`}`;
+    case 'futurista_led':
+      return `<polygon points="122,38 198,38 220,88 198,138 122,138 100,88" fill="#0f172a" stroke="#22d3ee" stroke-width="3"/>
+        <polygon points="128,46 192,46 210,88 192,130 128,130 110,88" fill="${face}" stroke="${cs.color}" stroke-width="2"/>
+        ${isBack ? '' : `<text x="160" y="96" text-anchor="middle" font-size="20" font-weight="900" font-family="monospace" fill="#22d3ee" opacity="0.92">10:10</text>`}`;
+    case 'sport_chrono':
+      return `<rect x="210" y="56" width="12" height="12" rx="3" fill="#ef4444" stroke="${cs.dark}" stroke-width="1.2"/>
+        <rect x="210" y="108" width="12" height="12" rx="3" fill="${cs.color}" stroke="${cs.dark}" stroke-width="1.2"/>
+        <circle cx="160" cy="88" r="56" fill="#0f172a" stroke="${cs.color}" stroke-width="3.5"/>
+        <circle cx="160" cy="88" r="46" fill="${face}" stroke="#ef4444" stroke-width="2"/>`;
+    case 'diamond_crown':
+      return `<polygon points="160,26 210,48 222,88 210,128 160,150 110,128 98,88 110,48" fill="${cs.color}" stroke="#e0f2fe" stroke-width="3"/>
+        <circle cx="160" cy="88" r="52" fill="${cs.color}" stroke="#38bdf8" stroke-width="1.8"/>
+        <circle cx="160" cy="88" r="44" fill="${face}" stroke="#e0f2fe" stroke-width="2.2"/>
+        ${isBack ? '' : `<polygon points="160,42 156,49 164,49" fill="#a5f3fc"/>`}`;
+    default:
+      return `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+        <circle cx="160" cy="88" r="46" fill="${face}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  }
+}
+
+export function renderWatchShapeThumbSVG(shapeId, caseColor = '#f5c542', dialColor = '#0f172a') {
+  const cs = { color: esc(caseColor), dark: '#0f172a' };
+  return `<svg viewBox="96 20 128 136" class="wl-watch-thumb" aria-hidden="true">${buildWatchCaseSVG(shapeId, cs, esc(dialColor), 'liso', false)}
+    <line x1="160" y1="88" x2="160" y2="66" stroke="#f8fafc" stroke-width="4" stroke-linecap="round"/>
+    <line x1="160" y1="88" x2="178" y2="78" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="160" cy="88" r="4" fill="${cs.color}"/>
+  </svg>`;
+}
+
 export function renderCustomWatchSVG(cfg = {}) {
   if (cfg.scratch) return renderScratchFrameSVG('watch', cfg, 'front');
   const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
   const dial = esc(cfg.dialColor || '#0f172a');
   const dialStyle = cfg.dialStyle || 'cronografo';
   const shape = cfg.shape || 'redondo';
+  const shapeObj = WATCH_SHAPES.find((x) => x.id === shape) || WATCH_SHAPES[0];
   const strapColor = cfg.strapType === 'metal' ? cs.color : esc(cfg.strapColor || '#1e293b');
   const bezel = cfg.bezel || 'diamantes';
   const eng = esc(cleanText(cfg.engraving, 14) || 'CAMPEON');
+  const isDigital = shape === 'futurista_led';
 
-  const marks = Array.from({ length: 12 }, (_, i) => {
+  const marks = isDigital ? '' : Array.from({ length: 12 }, (_, i) => {
     const a = (i * Math.PI) / 6;
-    const x1 = 160 + Math.cos(a) * 34;
-    const y1 = 88 + Math.sin(a) * 34;
-    const x2 = 160 + Math.cos(a) * 40;
-    const y2 = 88 + Math.sin(a) * 40;
-    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${bezel === 'diamantes' ? '#e0f2fe' : cs.color}" stroke-width="${i % 3 === 0 ? 2.4 : 1.3}"/>`;
+    const rx = shape === 'oval_dress' ? 40 : 34;
+    const ry = shape === 'oval_dress' ? 30 : 34;
+    const x1 = 160 + Math.cos(a) * rx;
+    const y1 = 88 + Math.sin(a) * ry;
+    const x2 = 160 + Math.cos(a) * (rx + 6);
+    const y2 = 88 + Math.sin(a) * (ry + 5);
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${bezel === 'diamantes' || shape === 'diamond_crown' ? '#e0f2fe' : cs.color}" stroke-width="${i % 3 === 0 ? 2.4 : 1.3}"/>`;
   }).join('');
 
-  const gemDots = bezel === 'diamantes' ? Array.from({ length: 16 }, (_, i) => {
-    const a = (i * Math.PI) / 8;
-    const gx = 160 + Math.cos(a) * 48;
-    const gy = 88 + Math.sin(a) * 48;
-    return `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="2.5" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.6"/>`;
+  const showGems = bezel === 'diamantes' || shape === 'diamond_crown';
+  const gemDots = showGems ? Array.from({ length: shape === 'diamond_crown' ? 20 : 16 }, (_, i) => {
+    const cnt = shape === 'diamond_crown' ? 20 : 16;
+    const a = (i * Math.PI * 2) / cnt;
+    const rx = shape === 'oval_dress' ? 56 : 48;
+    const ry = shape === 'oval_dress' ? 44 : 48;
+    const gx = 160 + Math.cos(a) * rx;
+    const gy = 88 + Math.sin(a) * ry;
+    return `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="${shape === 'diamond_crown' ? 2.8 : 2.4}" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.6"/>`;
   }).join('') : '';
 
-  let caseSvg = '';
-  if (shape === 'octagonal') {
-    caseSvg = `<polygon points="136,34 184,34 214,64 214,112 184,142 136,142 106,112 106,64" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <polygon points="140,44 180,44 204,68 204,108 180,132 140,132 116,108 116,68" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
-  } else if (shape === 'cuadrado') {
-    caseSvg = `<rect x="108" y="36" width="104" height="104" rx="14" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <rect x="118" y="46" width="84" height="84" rx="10" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
-  } else if (shape === 'tonneau') {
-    caseSvg = `<path d="M126 32 Q160 22 194 32 Q218 88 194 144 Q160 154 126 144 Q102 88 126 32 Z" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <path d="M134 44 Q160 36 186 44 Q204 88 186 132 Q160 140 134 132 Q116 88 134 44 Z" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
-  } else if (shape === 'cojin') {
-    caseSvg = `<rect x="105" y="33" width="110" height="110" rx="34" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <circle cx="160" cy="88" r="44" fill="${dial}" stroke="${cs.dark}" stroke-width="2"/>`;
-  } else if (shape === 'tourbillon') {
-    caseSvg = `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="2.5"/>
-      <circle cx="160" cy="112" r="14" fill="#020617" stroke="#eab308" stroke-width="2"/>
-      <circle cx="160" cy="112" r="9" fill="none" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="3 2"/>
-      <line x1="151" y1="112" x2="169" y2="112" stroke="#eab308" stroke-width="1.5"/>`;
-  } else {
-    caseSvg = `<circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-      <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="${bezel === 'taquimetro' ? 4 : 2}"/>`;
-  }
+  const caseSvg = buildWatchCaseSVG(shape, cs, dial, bezel, false);
 
   return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa reloj">
     <defs>
@@ -1644,16 +1814,20 @@ export function renderCustomWatchSVG(cfg = {}) {
     <rect x="136" y="4" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
     <rect x="136" y="130" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
     ${cfg.strapType === 'metal' ? `<line x1="149" y1="4" x2="149" y2="172" stroke="#0f172a" stroke-opacity="0.35"/><line x1="171" y1="4" x2="171" y2="172" stroke="#0f172a" stroke-opacity="0.35"/>` : ''}
-    <rect x="212" y="80" width="12" height="16" rx="3" fill="${cs.color}" stroke="${cs.dark}"/>
+    ${shape !== 'driver_bullhead' ? `<rect x="212" y="80" width="12" height="16" rx="3" fill="${cs.color}" stroke="${cs.dark}"/>` : ''}
     ${caseSvg}
     ${gemDots}
     ${marks}
-    ${dialStyle === 'cronografo' ? `<circle cx="144" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="176" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="160" cy="112" r="9" fill="none" stroke="${cs.color}" stroke-width="1"/>` : ''}
-    ${dialStyle === 'esqueleto' ? `<circle cx="160" cy="88" r="18" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="4 3"/><circle cx="160" cy="88" r="9" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>` : ''}
-    <line x1="160" y1="88" x2="160" y2="62" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round"/>
-    <line x1="160" y1="88" x2="184" y2="74" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
-    <line x1="160" y1="88" x2="146" y2="112" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round"/>
-    <circle cx="160" cy="88" r="3.5" fill="${cs.color}"/>
+    ${!isDigital && (dialStyle === 'cronografo' || shape === 'sport_chrono' || shape === 'driver_bullhead') ? `<circle cx="144" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="176" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="160" cy="112" r="9" fill="none" stroke="${cs.color}" stroke-width="1"/>` : ''}
+    ${!isDigital && dialStyle === 'esqueleto' ? `<circle cx="160" cy="88" r="18" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="4 3"/><circle cx="160" cy="88" r="9" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>` : ''}
+    ${isDigital ? '' : `
+      <line x1="160" y1="88" x2="160" y2="62" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="160" y1="88" x2="184" y2="74" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="160" y1="88" x2="146" y2="112" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="160" cy="88" r="3.5" fill="${cs.color}"/>
+    `}
+    <rect x="10" y="10" width="126" height="20" rx="5" fill="#020617" opacity="0.78" stroke="${cs.color}" stroke-width="0.9"/>
+    <text x="16" y="23.5" font-size="8.6" font-weight="800" fill="${cs.color}">${esc(shapeObj.name.toUpperCase())}</text>
     <rect x="86" y="156" width="148" height="22" rx="6" fill="#020617" opacity="0.82" stroke="${cs.color}" stroke-width="1"/>
     <text x="160" y="171" text-anchor="middle" font-size="10.5" font-weight="700" fill="${cs.color}">“${eng}”</text>
   </svg>`;
@@ -1662,20 +1836,19 @@ export function renderCustomWatchSVG(cfg = {}) {
 export function renderCustomWatchBackSVG(cfg = {}) {
   if (cfg.scratch) return renderScratchFrameSVG('watch', cfg, 'back');
   const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
+  const shape = cfg.shape || 'redondo';
   const strapColor = cfg.strapType === 'metal' ? cs.color : esc(cfg.strapColor || '#1e293b');
   const eng = esc(cleanText(cfg.engraving, 14) || 'CAMPEON');
+  const backCase = buildWatchCaseSVG(shape, cs, '#1e293b', cfg.bezel || 'liso', true);
   return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Tapa trasera reloj">
     <rect width="320" height="185" fill="#090d16"/>
     <rect x="136" y="4" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
     <rect x="136" y="130" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
-    <circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
-    <circle cx="160" cy="88" r="44" fill="#1e293b" stroke="${cs.dark}" stroke-width="2"/>
-    <circle cx="160" cy="88" r="34" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="5 3"/>
-    <path d="M122 88 A38 38 0 0 1 198 88 L160 88 Z" fill="#eab308" opacity="0.82"/>
-    <circle cx="160" cy="88" r="10" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
-    <circle cx="140" cy="108" r="6" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
-    <circle cx="180" cy="108" r="6" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
-    <text x="160" y="66" text-anchor="middle" font-size="8" font-weight="900" fill="#f8fafc">SAPPHIRE · 300M</text>
+    ${backCase}
+    <circle cx="160" cy="88" r="32" fill="none" stroke="#eab308" stroke-width="1.8" stroke-dasharray="5 3"/>
+    <path d="M128 88 A32 32 0 0 1 192 88 L160 88 Z" fill="#eab308" opacity="0.78"/>
+    <circle cx="160" cy="88" r="9" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+    <text x="160" y="66" text-anchor="middle" font-size="7.5" font-weight="900" fill="#f8fafc">SAPPHIRE · 300M</text>
     <rect x="78" y="156" width="164" height="22" rx="6" fill="#020617" opacity="0.9" stroke="${cs.color}" stroke-width="1"/>
     <text x="160" y="171" text-anchor="middle" font-size="10" font-weight="800" fill="${cs.color}">GRABADO: “${eng}”</text>
   </svg>`;

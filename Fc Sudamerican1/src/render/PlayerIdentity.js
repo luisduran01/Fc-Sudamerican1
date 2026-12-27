@@ -237,6 +237,20 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const faceAccessory = data.faceAccessory || 'none';
   const watch = data.watch || 'none';
   const chain = data.chain || 'none';
+  const customWatch = data.customWatchCfg ? {
+    strap: hexToRgb(data.customWatchCfg.strapColor || data.customWatchCfg.caseColor || '#eab308'),
+    bezel: hexToRgb(data.customWatchCfg.caseColor || '#f5c542'),
+    dial: hexToRgb(data.customWatchCfg.dialColor || '#0f172a'),
+    iced: data.customWatchCfg.bezel === 'diamantes' || data.customWatchCfg.shape === 'diamond_crown',
+    shape: data.customWatchCfg.shape || 'redondo',
+  } : null;
+  const customChain = data.customChainCfg ? {
+    col: hexToRgb(data.customChainCfg.color || '#f5c542'),
+    acc: hexToRgb(data.customChainCfg.hi || '#fff3b0'),
+    thick: data.customChainCfg.thickness === 3 ? 1.55 : data.customChainCfg.thickness === 1 ? 0.92 : 1.25,
+    iced: !!data.customChainCfg.iced,
+    pendant: data.customChainCfg.pendantType || 'initials',
+  } : null;
 
   // --- 4. Personalidad de movimiento y gestos ---
   const runStyleDef = PRESET_DICTIONARY.runStyles[Math.floor(rng() * PRESET_DICTIONARY.runStyles.length)];
@@ -284,6 +298,8 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     longSleeve,
     watch,
     chain,
+    customWatch,
+    customChain,
     personality: {
       runStyle: runStyleDef.id,
       runLabel: runStyleDef.label,

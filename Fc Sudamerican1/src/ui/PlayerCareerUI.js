@@ -52,6 +52,7 @@ import {
 import { getNextWeeklyStop } from '../career/CareerLoop.js';
 import { openTrainingMinigame } from './InteractiveTraining.js';
 import { openKeyMomentsMatch, openInteractiveSimMatch } from './InteractiveMatchDay.js';
+import { renderWealthTabHTML, bindWealthLiveInputs, createWealthActions } from './WealthUI.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -359,38 +360,66 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const wRight = wristAcc === 'right' || wristAcc === 'both' || wristAcc === 'pro_tape';
   const wH = wristAcc === 'pro_tape' ? 14 : wristAcc === 'band' ? 7 : 10;
 
-  // Reloj equipado en muñeca izquierda (visible sobre piel o muñequera)
-  const watchDef = WATCH_OPTIONS.find((x) => x.id === watchId && x.id !== 'none');
+  // Reloj equipado en muñeca izquierda (custom boutique o preset)
+  const cw = ap.customWatchCfg || null;
+  const watchDef = cw
+    ? { strap: cw.strapColor || cw.caseColor || '#eab308', caseCol: cw.caseColor || '#f5c542', dial: cw.dialColor || '#0f172a', shape: cw.shape || 'redondo', iced: cw.bezel === 'diamantes' || cw.shape === 'diamond_crown' }
+    : WATCH_OPTIONS.find((x) => x.id === watchId && x.id !== 'none');
+  const wCx = armX_L + armW / 2;
+  const wCaseRx = cw && ['rectangular', 'oval_dress'].includes(cw.shape) ? 1.8 : cw && ['cuadrado', 'skeleton_hex', 'octagonal'].includes(cw.shape) ? 1.2 : 4.2;
   const watchSVG = watchDef ? `
     <g class="av-watch">
-      <rect x="${armX_L - 1.2}" y="162" width="${armW + 2.4}" height="5.4" rx="1.6" fill="${watchDef.strap}" stroke="rgba(0,0,0,0.45)" stroke-width="0.6"/>
-      <rect x="${armX_L + armW / 2 - 4.6}" y="159.4" width="9.2" height="10.6" rx="2.8" fill="${watchDef.caseCol}" stroke="rgba(0,0,0,0.45)" stroke-width="0.7"/>
-      <circle cx="${armX_L + armW / 2}" cy="164.7" r="3.4" fill="${watchDef.dial}"/>
-      <line x1="${armX_L + armW / 2}" y1="164.7" x2="${armX_L + armW / 2}" y2="162.5" stroke="#f8fafc" stroke-width="0.7" stroke-linecap="round"/>
-      <line x1="${armX_L + armW / 2}" y1="164.7" x2="${armX_L + armW / 2 + 1.8}" y2="164.7" stroke="#f8fafc" stroke-width="0.6" stroke-linecap="round"/>
-      ${watchId === 'diamond' ? `<circle cx="${armX_L + armW / 2 - 3.6}" cy="161" r="1.2" fill="#e0f2fe"/><circle cx="${armX_L + armW / 2 + 3.6}" cy="168.4" r="1.1" fill="#e0f2fe"/>` : ''}
-      <circle cx="${armX_L + armW / 2 - 1.5}" cy="162.8" r="0.9" fill="#ffffff" opacity="0.72"/>
+      <rect x="${armX_L - 1.2}" y="162" width="${armW + 2.4}" height="5.4" rx="1.6" fill="${esc(watchDef.strap)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.6"/>
+      ${cw && cw.shape === 'oval_dress'
+        ? `<ellipse cx="${wCx}" cy="164.7" rx="5.2" ry="4.4" fill="${esc(watchDef.caseCol)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.7"/>`
+        : `<rect x="${wCx - 4.7}" y="${cw && cw.shape === 'rectangular' ? 158.2 : 159.4}" width="9.4" height="${cw && cw.shape === 'rectangular' ? 13.0 : 10.6}" rx="${wCaseRx}" fill="${esc(watchDef.caseCol)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.7"/>`}
+      ${cw && cw.shape === 'futurista_led'
+        ? `<rect x="${wCx - 3.3}" y="161.6" width="6.6" height="6.2" rx="1.4" fill="${esc(watchDef.dial)}" stroke="#22d3ee" stroke-width="0.7"/><line x1="${wCx - 2}" y1="164.7" x2="${wCx + 2}" y2="164.7" stroke="#22d3ee" stroke-width="1.1" stroke-dasharray="1.4 0.8"/>`
+        : `<circle cx="${wCx}" cy="164.7" r="3.4" fill="${esc(watchDef.dial)}"/>
+           <line x1="${wCx}" y1="164.7" x2="${wCx}" y2="162.5" stroke="#f8fafc" stroke-width="0.7" stroke-linecap="round"/>
+           <line x1="${wCx}" y1="164.7" x2="${wCx + 1.8}" y2="164.7" stroke="#f8fafc" stroke-width="0.6" stroke-linecap="round"/>`}
+      ${(watchId === 'diamond' || watchDef.iced) ? `<circle cx="${wCx - 3.6}" cy="161" r="1.2" fill="#e0f2fe"/><circle cx="${wCx + 3.6}" cy="168.4" r="1.1" fill="#e0f2fe"/><circle cx="${wCx + 3.6}" cy="161" r="0.9" fill="#bae6fd"/>` : ''}
+      <circle cx="${wCx - 1.5}" cy="162.8" r="0.9" fill="#ffffff" opacity="0.72"/>
     </g>` : '';
 
-  // Cadena equipada alrededor del cuello y sobre la camiseta
-  const chainDef = CHAIN_OPTIONS.find((x) => x.id === chainId && x.id !== 'none');
-  const chainThick = chainId === 'cuban_gold' ? 4.4 : chainId === 'diamond_chain' ? 3.8 : 2.8;
+  // Cadena equipada alrededor del cuello y sobre la camiseta (custom boutique o preset)
+  const cc = ap.customChainCfg || null;
+  const chainDef = cc
+    ? { color: cc.color || '#f5c542', accent: cc.iced ? '#e0f2fe' : (cc.hi || '#fff3b0'), pendant: cc.pendantType || 'initials', text: cc.pendantText || 'FC', iced: !!cc.iced }
+    : CHAIN_OPTIONS.find((x) => x.id === chainId && x.id !== 'none');
+  const chainThick = cc
+    ? (cc.thickness === 3 ? 4.8 : cc.thickness === 1 ? 2.4 : 3.6)
+    : (chainId === 'cuban_gold' ? 4.4 : chainId === 'diamond_chain' ? 3.8 : 2.8);
+  const chainPendantSVG = chainDef ? (
+    cc ? (
+      chainDef.pendant === 'diamond'
+        ? `<polygon points="110,106.2 115.8,112.5 110,118.8 104.2,112.5" fill="#cffafe" stroke="#22d3ee" stroke-width="0.9"/><circle cx="109" cy="110.5" r="1.2" fill="#ffffff"/>`
+        : chainDef.pendant === 'crown'
+          ? `<polygon points="104.5,114 106,109 108.5,111.5 110,107 111.5,111.5 114,109 115.5,114" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.7"/>`
+          : chainDef.pendant === 'lightning'
+            ? `<polygon points="111,106 106.2,112.8 109.5,112.8 108.5,118.8 113.8,111.6 110.4,111.6" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.6"/>`
+            : chainDef.pendant === 'star'
+              ? `<polygon points="110,106.2 111.7,110.4 116.2,110.7 112.8,113.5 113.8,118 110,115.6 106.2,118 107.2,113.5 103.8,110.7 108.3,110.4" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.6"/>`
+              : chainDef.pendant === 'globe'
+                ? `<circle cx="110" cy="112.5" r="5.2" fill="#0ea5e9" stroke="${esc(chainDef.color)}" stroke-width="1.2"/>`
+                : `<circle cx="110" cy="112.6" r="5.6" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.48)" stroke-width="0.8"/><text x="110" y="114.6" text-anchor="middle" font-size="4.4" font-weight="900" fill="${chainDef.iced ? '#0c4a6e' : '#0f172a'}">${esc(String(chainDef.text || 'FC').slice(0, 4))}</text>`
+    ) : (
+      chainDef.pendant === 'medallion'
+        ? `<circle cx="110" cy="112.5" r="5.1" fill="${chainDef.color}" stroke="rgba(0,0,0,0.42)" stroke-width="0.7"/><circle cx="110" cy="112.5" r="3.1" fill="${chainDef.accent}" opacity="0.82"/>`
+        : chainDef.pendant === 'diamond'
+          ? `<polygon points="110,106.5 115.6,112.5 110,118.5 104.4,112.5" fill="${chainDef.accent}" stroke="#38bdf8" stroke-width="0.9"/><circle cx="109" cy="110.5" r="1.2" fill="#ffffff"/>`
+          : chainDef.pendant === 'cross'
+            ? `<g stroke="rgba(0,0,0,0.38)" stroke-width="0.6"><rect x="108.4" y="106.5" width="3.2" height="12.2" rx="0.8" fill="${chainDef.color}"/><rect x="104.6" y="110" width="10.8" height="3.1" rx="0.8" fill="${chainDef.color}"/></g>`
+            : ''
+    )
+  ) : '';
   const chainSVG = chainDef ? `
     <g class="av-chain">
       <path d="M97 94 Q110 123 123 94" stroke="rgba(0,0,0,0.45)" stroke-width="${chainThick + 1.3}" fill="none" stroke-linecap="round"/>
-      <path d="M97 94 Q110 123 123 94" stroke="${chainDef.color}" stroke-width="${chainThick}" fill="none" stroke-linecap="round"/>
-      <path d="M98 94.5 Q110 122 122 94.5" stroke="${chainDef.accent}" stroke-width="${(chainThick * 0.42).toFixed(2)}" fill="none" stroke-dasharray="2.4 2.4" stroke-linecap="round" opacity="0.92"/>
-      ${chainDef.pendant === 'medallion' ? `
-        <circle cx="110" cy="112.5" r="5.1" fill="${chainDef.color}" stroke="rgba(0,0,0,0.42)" stroke-width="0.7"/>
-        <circle cx="110" cy="112.5" r="3.1" fill="${chainDef.accent}" opacity="0.82"/>`
-        : chainDef.pendant === 'diamond' ? `
-        <polygon points="110,106.5 115.6,112.5 110,118.5 104.4,112.5" fill="${chainDef.accent}" stroke="#38bdf8" stroke-width="0.9"/>
-        <circle cx="109" cy="110.5" r="1.2" fill="#ffffff"/>`
-        : chainDef.pendant === 'cross' ? `
-        <g stroke="rgba(0,0,0,0.38)" stroke-width="0.6">
-          <rect x="108.4" y="106.5" width="3.2" height="12.2" rx="0.8" fill="${chainDef.color}"/>
-          <rect x="104.6" y="110" width="10.8" height="3.1" rx="0.8" fill="${chainDef.color}"/>
-        </g>` : ''}
+      <path d="M97 94 Q110 123 123 94" stroke="${esc(chainDef.color)}" stroke-width="${chainThick}" fill="none" stroke-linecap="round"/>
+      <path d="M98 94.5 Q110 122 122 94.5" stroke="${esc(chainDef.accent)}" stroke-width="${(chainThick * 0.42).toFixed(2)}" fill="none" stroke-dasharray="2.4 2.4" stroke-linecap="round" opacity="0.92"/>
+      ${chainPendantSVG}
+      ${chainDef.iced ? `<g fill="#ffffff"><circle cx="102" cy="104" r="1.0"/><circle cx="118" cy="104" r="1.0"/><circle cx="110" cy="118.5" r="1.1"/></g>` : ''}
     </g>` : '';
 
   return `
@@ -1185,12 +1214,12 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     bodyHtml = `
       <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.55)), url('${PLAYER_CAREER_ASSETS.lockerBanner}')">
         <div class="pc-banner-left">
-          <div class="pc-banner-avatar" title="Ver estilo y joyas" data-act="tab" data-arg="vida">${renderPlayerAvatarSVG(p, club, { zoom: 'bling' })}</div>
+          <div class="pc-banner-avatar" title="Ver boutique y joyas" data-act="tab" data-arg="boutique">${renderPlayerAvatarSVG(p, club, { zoom: 'bling' })}</div>
           <img src="${crestURL(club, 96)}" alt="" class="pc-club-logo">
           <div>
             <h2>${esc(p.name)} <span>#${p.number} · ${p.pos}</span></h2>
             <p>${esc(club.name)} (${esc(club.league || '')}) · Temp. ${career.season} · Calendario <b>${winInfo.windowLabel}</b> · Sem. ${career.week}${career.contract.onLoanFrom ? ` · Cedido (${career.contract.loanWeeksLeft} sem)` : ''}</p>
-            ${(eqWatch || eqChain || eqFace) ? `<div class="pc-eq-badges">${eqWatch ? `<span>⌚ ${esc(WATCH_OPTIONS.find((w) => w.id === p.appearance.watch)?.label || 'Reloj')}</span>` : ''}${eqChain ? `<span>📿 ${esc(CHAIN_OPTIONS.find((c) => c.id === p.appearance.chain)?.label || 'Cadena')}</span>` : ''}${eqFace ? `<span>${p.appearance.faceAccessory === 'sports_glasses' ? '🕶 Gafas' : p.appearance.faceAccessory === 'visor_mask' ? '😷 Máscara' : '✨ Aretes'}</span>` : ''}</div>` : ''}
+            ${(eqWatch || eqChain || eqFace || p.appearance?.customCarCfg) ? `<div class="pc-eq-badges">${eqWatch ? `<span>⌚ ${esc(p.appearance.customWatchCfg?.label || WATCH_OPTIONS.find((w) => w.id === p.appearance.watch)?.label || 'Reloj')}</span>` : ''}${eqChain ? `<span>📿 ${esc(p.appearance.customChainCfg?.label || CHAIN_OPTIONS.find((c) => c.id === p.appearance.chain)?.label || 'Cadena')}</span>` : ''}${p.appearance?.customCarCfg ? `<span>🏎️ ${esc(p.appearance.customCarCfg.label)}</span>` : ''}${eqFace ? `<span>${p.appearance.faceAccessory === 'sports_glasses' ? '🕶 Gafas' : p.appearance.faceAccessory === 'visor_mask' ? '😷 Máscara' : '✨ Aretes'}</span>` : ''}</div>` : ''}
           </div>
         </div>
         <div class="pc-banner-kpis">
@@ -1519,7 +1548,8 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <div class="pc-bling-controls">
               <div><span class="pc-sub">RELOJ (MUÑECA IZQ.)</span>${optionChips(WATCH_OPTIONS, p.appearance?.watch || 'none', 'equipWatch')}</div>
               <div><span class="pc-sub">CADENA (CUELLO)</span>${optionChips(CHAIN_OPTIONS, p.appearance?.chain || 'none', 'equipChain')}</div>
-              <p class="pc-muted" style="font-size:11px;margin:0">Todo lo que equipes aquí aparece en el avatar, cinemáticas, llegada en auto y partidos 3D.</p>
+              <button type="button" class="btn go" data-act="openBoutique">💎 BOUTIQUE (15 RELOJES, AUTOS Y CADENAS)</button>
+              <p class="pc-muted" style="font-size:11px;margin:0">Todo lo que compres y equipes aparece en el avatar, cinemáticas, llegada en auto y partidos 3D.</p>
             </div>
           </div>
           <h4>ESTILO DE VIDA Y MEJORAS</h4>
@@ -1751,6 +1781,10 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         </section>
       </div>
     `;
+  } else if (tab === 'boutique') {
+    bodyHtml = renderWealthTabHTML(ui, career, {
+      renderAvatar: (pl, o) => renderPlayerAvatarSVG(pl, club, o),
+    });
   }
 
   ui.render('player-career', `
@@ -1762,6 +1796,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       <button class="pc-tab${tab === 'resumen' ? ' on' : ''}" data-act="tab" data-arg="resumen">RESUMEN Y CALENDARIO</button>
       <button class="pc-tab${tab === 'entrenamiento' ? ' on' : ''}" data-act="tab" data-arg="entrenamiento">ENTRENAMIENTO (${p.skillPoints})</button>
       <button class="pc-tab${tab === 'habilidades' ? ' on' : ''}" data-act="tab" data-arg="habilidades">HABILIDADES</button>
+      <button class="pc-tab${tab === 'boutique' ? ' on' : ''}" data-act="tab" data-arg="boutique">💎 BOUTIQUE (15 RELOJES)</button>
       <button class="pc-tab${tab === 'vida' ? ' on' : ''}" data-act="tab" data-arg="vida">VIDA Y AGENTE</button>
       <button class="pc-tab${tab === 'liga' ? ' on' : ''}" data-act="tab" data-arg="liga">LIGA Y SELECCIÓN</button>
       <button class="pc-tab${tab === 'historia' ? ' on' : ''}" data-act="tab" data-arg="historia">HISTORIA Y PRENSA</button>
@@ -2032,9 +2067,16 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       g.audio.ui('ok');
       playCarArrivalAnimation(ui, career, () => renderPlayerCareerHub(ui, 'vida', '¡Gran entrada al estadio!', true));
     },
+    openBoutique: () => {
+      ui.state.wlSub = 'estudio';
+      ui.state.wlKind = 'watch';
+      g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'boutique');
+    },
     equipWatch: (val) => {
       career.player.appearance = career.player.appearance || {};
       career.player.appearance.watch = val;
+      career.player.appearance.customWatchCfg = null;
       savePlayerCareer(career);
       g.audio.ui('ok');
       const label = WATCH_OPTIONS.find((w) => w.id === val)?.label || 'Reloj';
@@ -2043,6 +2085,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     equipChain: (val) => {
       career.player.appearance = career.player.appearance || {};
       career.player.appearance.chain = val;
+      career.player.appearance.customChainCfg = null;
       savePlayerCareer(career);
       g.audio.ui('ok');
       const label = CHAIN_OPTIONS.find((c) => c.id === val)?.label || 'Cadena';
@@ -2135,10 +2178,20 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       deletePlayerCareer();
       renderPlayerCreator(ui, null);
     },
+    ...createWealthActions(
+      ui,
+      career,
+      g,
+      (msg) => renderPlayerCareerHub(ui, 'boutique', msg, true),
+      (msg) => playCarArrivalAnimation(ui, career, () => renderPlayerCareerHub(ui, 'boutique', msg, true)),
+    ),
   }, () => {
     stopDrillTimer(ui);
     ui.main();
   });
+  if (tab === 'boutique') {
+    bindWealthLiveInputs(ui, career);
+  }
 }
 
 function stopDrillTimer(ui) {

@@ -388,3 +388,60 @@ export function startNextPlayerSeason(career) {
   }
   savePlayerCareer(career);
 }
+
+/** Estado de sesiones de entrenamiento disponibles en la semana actual (máx. 2 por día/semana). */
+export function getDailyTrainingState(career) {
+  const max = 2;
+  const injured = (career?.player?.injuryWeeks || 0) > 0;
+  const week = career?.week || 1;
+  if (!career._trainState || career._trainState.week !== week) {
+    career._trainState = { week, used: 0 };
+  }
+  const used = Math.max(0, Number(career._trainState.used) || 0);
+  const remaining = Math.max(0, max - used);
+  return {
+    used,
+    max,
+    remaining,
+    injured,
+    canTrain: !injured && remaining > 0,
+  };
+}
+
+/** Consume un cupo de entrenamiento de la semana actual. */
+export function consumeTrainingSlot(career) {
+  const st = getDailyTrainingState(career);
+  if (st.injured) return { ok: false, used: st.used, remaining: 0, msg: 'Estás lesionado y no puedes entrenar hoy.' };
+  if (st.remaining <= 0) {
+    return { ok: false, used: st.used, remaining: 0, msg: `Límite diario alcanzado (${st.used}/${st.max}).` };
+  }
+  career._trainState.used = st.used + 1;
+  const used = career._trainState.used;
+  return { ok: true, used, remaining: Math.max(0, st.max - used), msg: '' };
+}
+
+/** Determina si el jugador es titular o suplente según confianza del DT y forma física. */
+export function getMatchdayStatus(career, _fx) {
+  const trust = career?.narrative?.meters?.coachTrust ?? 64;
+  const fitness = career?.player?.fitness ?? 80;
+  const isSub = trust < 48 || fitness < 48;
+  if (!isSub) {
+    return { code: 'titular', label: 'TITULAR', entryMinute: 0, subObjective: null };
+  }
+  return {
+    code: 'suplente',
+    label: 'SUPLENTE',
+    entryMinute: 62,
+    subObjective: 'Cambia el partido entrando desde el banco',
+  };
+}
+
+/** Marcador inicial realista cuando el jugador entra como suplente en el segundo tiempo. */
+export function buildSubstituteScoreline(career, fx, _entryMinute = 62) {
+  const seed = Math.abs(((career?.week || 1) * 13 + (fx?.week || 1) * 7) % 100);
+  if (seed < 30) return { scoreFor: 0, scoreAgainst: 1 };
+  if (seed < 58) return { scoreFor: 1, scoreAgainst: 1 };
+  if (seed < 80) return { scoreFor: 0, scoreAgainst: 0 };
+  return { scoreFor: 1, scoreAgainst: 0 };
+}
+

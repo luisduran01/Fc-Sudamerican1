@@ -1136,7 +1136,16 @@ export class Figures {
         cross_gold: { col: [0.98, 0.80, 0.14], acc: [1.0, 0.94, 0.56], p: 'cross', thick: 1.05 },
         rosegold_chain: { col: [0.91, 0.64, 0.58], acc: [0.99, 0.88, 0.88], p: 'medallion', thick: 1.15 },
       };
-      const ch = chMap[look.chain];
+      const cc = look.customChain;
+      const ch = cc
+        ? {
+          col: cc.col,
+          acc: cc.iced ? [0.82, 0.96, 1.0] : cc.acc,
+          p: ['diamond', 'crown', 'star'].includes(cc.pendant) ? 'diamond' : cc.pendant === 'anchor' ? 'cross' : 'medallion',
+          thick: cc.thick || 1.25,
+          iced: !!cc.iced,
+        }
+        : chMap[look.chain];
       if (ch) {
         // Collar envolvente con caída frontal en V sobre la camiseta
         for (let ci = -3; ci <= 3; ci++) {
@@ -1146,7 +1155,8 @@ export class Figures {
           const cz = (0.045 + (1 - frac) * 0.082) * h * bw;
           M.translate(T, SP, cx, cy, cz);
           M.scale(T, T, 0.017 * h * ch.thick, 0.014 * h * ch.thick, 0.016 * h * ch.thick);
-          S.push(T, ch.col[0], ch.col[1], ch.col[2]);
+          const linkCol = ch.iced && (ci % 2 === 0) ? [0.95, 0.98, 1.0] : ch.col;
+          S.push(T, linkCol[0], linkCol[1], linkCol[2]);
         }
         // Tramo posterior del cuello
         M.translate(T, SP, 0, 0.565 * h, -0.052 * h);
@@ -1383,19 +1393,21 @@ export class Figures {
           diamond: { strap: [0.82, 0.87, 0.93], bezel: [0.98, 0.99, 1.0], dial: [0.22, 0.75, 0.98] },
           sport: { strap: [0.12, 0.16, 0.21], bezel: [0.24, 0.28, 0.34], dial: [0.16, 0.82, 0.40] },
         };
-        const wt = wtMap[look.watch];
+        const wt = look.customWatch || wtMap[look.watch];
         if (wt) {
+          const boldCase = look.customWatch && ['diamond_crown', 'tourbillon', 'diver_bezel', 'futurista_led', 'driver_bullhead'].includes(look.customWatch.shape);
+          const cSz = boldCase ? 0.046 : 0.040;
           // Correa metálica / deportiva
           M.translate(T, K, 0, -0.232 * h, 0);
           M.scale(T, T, 0.084 * h * bw, 0.026 * h, 0.082 * h * bw);
           this.boxes.push(T, wt.strap[0], wt.strap[1], wt.strap[2]);
           // Caja del reloj en el dorso de la muñeca
           M.translate(T, K, 0.042 * h * bw, -0.232 * h, 0.018 * h);
-          M.scale(T, T, 0.022 * h * bw, 0.040 * h, 0.040 * h);
+          M.scale(T, T, 0.022 * h * bw, cSz * h, cSz * h);
           this.boxes.push(T, wt.bezel[0], wt.bezel[1], wt.bezel[2]);
           // Carátula / esfera brillante
           M.translate(T, K, 0.052 * h * bw, -0.232 * h, 0.018 * h);
-          M.scale(T, T, 0.008 * h * bw, 0.028 * h, 0.028 * h);
+          M.scale(T, T, 0.008 * h * bw, (cSz - 0.012) * h, (cSz - 0.012) * h);
           this.boxes.push(T, wt.dial[0], wt.dial[1], wt.dial[2]);
         }
       }

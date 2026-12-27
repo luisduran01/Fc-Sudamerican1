@@ -26,7 +26,7 @@ import {
   renderCustomHouseSVG, renderCustomHouseBackSVG,
   renderCustomChainSVG, renderCustomChainBackSVG,
   renderCustomCarSVG, renderCustomCarBackSVG,
-  renderCustomWatchSVG, renderCustomWatchBackSVG,
+  renderCustomWatchSVG, renderCustomWatchBackSVG, renderWatchShapeThumbSVG,
   renderBrandBadgeSVG, renderBrandBadgeBackSVG,
 } from '../career/WealthSystem.js';
 import { ensureOffPitchState } from '../career/OffPitchSystem.js';
@@ -62,8 +62,8 @@ function ensureScratchState(st, kind, career) {
 }
 
 function ensureUiState(ui, career) {
-  if (!ui.state.wlSub) ui.state.wlSub = 'vitrina';
-  if (!ui.state.wlKind) ui.state.wlKind = 'house';
+  if (!ui.state.wlSub) ui.state.wlSub = 'estudio';
+  if (!ui.state.wlKind) ui.state.wlKind = 'watch';
   if (!ui.state.wlMode) ui.state.wlMode = { car: 'catalog', chain: 'catalog', watch: 'catalog' };
   if (!ui.state.wlDrafts) {
     ui.state.wlDrafts = {
@@ -110,7 +110,48 @@ function swatchRow(act, field, current) {
   `).join('')}</div>`;
 }
 
-export function renderWealthTabHTML(ui, career) {
+function buildPreviewPlayer(career, kind, effCfg) {
+  const base = career?.player || {};
+  const ap = { ...(base.appearance || {}) };
+  if (kind === 'watch') {
+    const cs = WATCH_CASES.find((x) => x.id === effCfg.caseMaterial) || WATCH_CASES[0];
+    ap.watch = effCfg.bezel === 'diamantes' || effCfg.shape === 'diamond_crown' ? 'diamond' : 'gold';
+    ap.customWatchCfg = {
+      shape: effCfg.shape || 'redondo',
+      caseMaterial: effCfg.caseMaterial || 'oro',
+      caseColor: cs.color,
+      caseDark: cs.dark,
+      dialColor: effCfg.dialColor || '#0f172a',
+      dialStyle: effCfg.dialStyle || 'cronografo',
+      strapType: effCfg.strapType || 'metal',
+      strapColor: effCfg.strapType === 'metal' ? cs.color : (effCfg.strapColor || '#1e293b'),
+      bezel: effCfg.bezel || 'diamantes',
+      engraving: effCfg.engraving || 'CAMPEON',
+      scratch: !!effCfg.scratch,
+      scratchDataUrl: effCfg.scratchDataUrl || '',
+    };
+  } else if (kind === 'chain') {
+    const mat = CHAIN_MATERIALS.find((x) => x.id === effCfg.material) || CHAIN_MATERIALS[0];
+    ap.chain = effCfg.iced ? 'diamond_chain' : 'gold_chain';
+    ap.customChainCfg = {
+      material: effCfg.material || 'oro',
+      color: mat.color,
+      hi: mat.hi,
+      dark: mat.dark,
+      linkType: effCfg.linkType || 'cubana',
+      thickness: Number(effCfg.thickness) || 2,
+      pendantType: effCfg.pendantType || 'initials',
+      pendantText: String(effCfg.pendantText || 'FC').toUpperCase().slice(0, 4),
+      iced: !!effCfg.iced,
+      scratch: !!effCfg.scratch,
+      scratchDataUrl: effCfg.scratchDataUrl || '',
+    };
+  }
+  return { ...base, appearance: ap };
+}
+
+export function renderWealthTabHTML(ui, career, opts = {}) {
+  const renderAvatar = typeof opts.renderAvatar === 'function' ? opts.renderAvatar : null;
   const st = ensureUiState(ui, career);
   const w = ensureWealthState(career);
   const op = ensureOffPitchState(career);
@@ -122,10 +163,11 @@ export function renderWealthTabHTML(ui, career) {
   const banner = `
     <div class="pc-banner wl-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.94), rgba(15,23,42,0.72)), url('${PLAYER_CAREER_ASSETS.lockerBanner}')">
       <div class="pc-banner-left">
+        ${renderAvatar ? `<div class="pc-banner-avatar" title="Tu jugador con todo lo equipado">${renderAvatar(career.player, { zoom: 'bling' })}</div>` : ''}
         <div>
           <span class="wl-rank-badge" style="border-color:${sum.rank.color};color:${sum.rank.color}">★ ${esc(sum.rank.title.toUpperCase())}</span>
-          <h2>IMPERIO, LUJO E INVERSIONES</h2>
-          <p>Gira 360° tus diseños · +20 modelos nuevos · Crea autos, cadenas y relojes desde cero · Bolsa, cripto y bienes raíces.</p>
+          <h2>BOUTIQUE DE LUJO E IMPERIO</h2>
+          <p>Compra y personaliza <b>${WATCH_SHAPES.length} modelos de relojes</b>, <b>${CAR_BODIES.length} autos</b> y cadenas — todo se ve en tu jugador y en la llegada al estadio.</p>
         </div>
       </div>
       <div class="pc-banner-kpis">
@@ -136,8 +178,8 @@ export function renderWealthTabHTML(ui, career) {
       </div>
     </div>
     <div class="wl-subtabs">
-      <button type="button" class="pc-chip${sub === 'vitrina' ? ' on' : ''}" data-act="wlSub" data-arg="vitrina">🏛️ VITRINA Y RESUMEN</button>
-      <button type="button" class="pc-chip${sub === 'estudio' ? ' on' : ''}" data-act="wlSub" data-arg="estudio">💎 ESTUDIO LUJO 360°</button>
+      <button type="button" class="pc-chip${sub === 'estudio' ? ' on' : ''}" data-act="wlSub" data-arg="estudio">💎 BOUTIQUE 360° (${WATCH_SHAPES.length} RELOJES)</button>
+      <button type="button" class="pc-chip${sub === 'vitrina' ? ' on' : ''}" data-act="wlSub" data-arg="vitrina">🏛️ LO COMPRADO (${w.customItems.length})</button>
       <button type="button" class="pc-chip${sub === 'bolsa' ? ' on' : ''}" data-act="wlSub" data-arg="bolsa">📈 BOLSA, CRIPTO Y BANCA</button>
       <button type="button" class="pc-chip${sub === 'inmo' ? ' on' : ''}" data-act="wlSub" data-arg="inmo">🏠 INMOBILIARIA (${w.properties.length})</button>
       <button type="button" class="pc-chip${sub === 'negocios' ? ' on' : ''}" data-act="wlSub" data-arg="negocios">🏢 NEGOCIOS, ARTE Y MARCA</button>
@@ -148,7 +190,7 @@ export function renderWealthTabHTML(ui, career) {
   let content = '';
 
   if (sub === 'vitrina') {
-    const eqCards = ['house', 'chain', 'car', 'watch'].map((k) => {
+    const eqCards = ['watch', 'chain', 'car', 'house'].map((k) => {
       const id = w.equipped[k];
       const item = w.customItems.find((x) => x.id === id);
       const titles = { house: 'RESIDENCIA', chain: 'CADENA', car: 'AUTO', watch: 'RELOJ' };
@@ -157,13 +199,38 @@ export function renderWealthTabHTML(ui, career) {
           <div class="wl-sc-head"><span>${titles[k]}</span>${item ? `<b>$${item.valueK.toFixed(0)}k</b>` : '<b class="pc-muted">—</b>'}</div>
           ${item
             ? wrapTurntableHTML(`sc_${k}`, renderFrontByKind(k, item.cfg), renderBackByKind(k, item.cfg), { compact: true })
-            : `<div class="wl-sc-empty"><p>Sin ${titles[k].toLowerCase()} equipada</p><button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="${k}">DISEÑAR</button></div>`}
-          <div class="wl-sc-foot">${item ? esc(item.label) : 'Personaliza la tuya en el Estudio'}</div>
+            : `<div class="wl-sc-empty"><p>Sin ${titles[k].toLowerCase()} equipada</p><button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="${k}">COMPRAR / DISEÑAR</button></div>`}
+          <div class="wl-sc-foot">
+            <span>${item ? esc(item.label) : 'Personaliza la tuya en la Boutique'}</span>
+            ${item && k === 'car' ? `<button type="button" class="btn go wl-mini-btn" data-act="wlWatchCarArrival">VER LLEGADA 🚗</button>` : ''}
+          </div>
         </div>
       `;
     }).join('');
 
+    const equippedAvatarCard = renderAvatar ? `
+      <section class="pc-card wl-equipped-hero">
+        <div class="wl-eq-avatar-stage">${renderAvatar(career.player, { zoom: 'body' })}</div>
+        <div class="wl-eq-info">
+          <h3>TU JUGADOR CON TODO LO EQUIPADO</h3>
+          <p class="pc-muted">Reloj, cadena y auto comprados aquí se ven en el avatar, los partidos 3D y la animación de llegada al estadio.</p>
+          <div class="pc-eq-badges">
+            <span>⌚ ${esc(career.player?.appearance?.customWatchCfg?.label || (career.player?.appearance?.watch && career.player.appearance.watch !== 'none' ? career.player.appearance.watch : 'Sin reloj'))}</span>
+            <span>📿 ${esc(career.player?.appearance?.customChainCfg?.label || (career.player?.appearance?.chain && career.player.appearance.chain !== 'none' ? career.player.appearance.chain : 'Sin cadena'))}</span>
+            <span>🏎️ ${esc(career.player?.appearance?.customCarCfg?.label || 'Sin auto custom')}</span>
+          </div>
+          <div class="pc-chips" style="margin-top:8px">
+            <button type="button" class="pc-chip on" data-act="wlGoStudio" data-arg="watch">⌚ Relojes (${WATCH_SHAPES.length})</button>
+            <button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="chain">📿 Cadenas</button>
+            <button type="button" class="pc-chip" data-act="wlGoStudio" data-arg="car">🏎️ Autos</button>
+            ${w.equipped.car ? `<button type="button" class="btn go" data-act="wlWatchCarArrival">VER LLEGADA EN AUTO 🚗</button>` : ''}
+          </div>
+        </div>
+      </section>
+    ` : '';
+
     content = `
+      ${equippedAvatarCard}
       <div class="wl-kpi-strip">
         <div><span>ACCIONES</span><b>$${sum.stocksK.toFixed(1)}k</b></div>
         <div><span>CRIPTO</span><b>$${sum.cryptoK.toFixed(1)}k</b></div>
@@ -333,12 +400,19 @@ export function renderWealthTabHTML(ui, career) {
         </div>
       `;
     } else {
+      const selCase = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
       controls = `
         <label class="wl-field"><span>GRABADO EN LA TAPA (máx 14)</span>
           <input type="text" class="wl-input" data-wl-text="watch:engraving" maxlength="14" value="${esc(cfg.engraving)}">
         </label>
-        <div class="wl-field"><span>FORMA / MODELO DE CAJA (${WATCH_SHAPES.length} modelos)</span>
-          <div class="pc-chips">${WATCH_SHAPES.map((x) => `<button type="button" class="pc-chip${(cfg.shape || 'redondo') === x.id ? ' on' : ''}" data-act="wlSet" data-arg="shape:${x.id}">${esc(x.name)}${x.costK ? ` (+$${x.costK}k)` : ''}</button>`).join('')}</div>
+        <div class="wl-field"><span>ELIGE TU MODELO DE RELOJ (${WATCH_SHAPES.length} MODELOS)</span>
+          <div class="wl-watch-grid">${WATCH_SHAPES.map((x, idx) => `
+            <button type="button" class="wl-watch-card${(cfg.shape || 'redondo') === x.id ? ' on' : ''}" data-act="wlSet" data-arg="shape:${x.id}">
+              ${renderWatchShapeThumbSVG(x.id, selCase.color, cfg.dialColor || '#0f172a')}
+              <strong>${idx + 1}. ${esc(x.name)}</strong>
+              <span>${x.costK ? `+$${x.costK}k` : 'Base'}</span>
+            </button>
+          `).join('')}</div>
         </div>
         <div class="wl-field"><span>MATERIAL</span>
           <div class="pc-chips">${WATCH_CASES.map((x) => `<button type="button" class="pc-chip${cfg.caseMaterial === x.id ? ' on' : ''}" data-act="wlSet" data-arg="caseMaterial:${x.id}">${esc(x.name)} ($${x.costK}k)</button>`).join('')}</div>
@@ -357,18 +431,29 @@ export function renderWealthTabHTML(ui, career) {
       `;
     }
 
+    const liveOnPlayerHTML = (renderAvatar && (kind === 'watch' || kind === 'chain')) ? `
+      <div class="wl-player-preview">
+        <div class="wl-pp-stage">${renderAvatar(buildPreviewPlayer(career, kind, effCfg), { zoom: 'bling' })}</div>
+        <div>
+          <strong>VISTA EN TU JUGADOR</strong>
+          <p>Así se verá tu ${kind === 'watch' ? 'reloj en la muñeca izquierda' : 'cadena en el cuello'} en el avatar, cinemáticas y partidos 3D.</p>
+        </div>
+      </div>
+    ` : '';
+
     content = `
       <div class="wl-studio-wrap">
         <section class="pc-card wl-studio-left">
           <div class="wl-kind-tabs">
-            <button type="button" class="pc-chip${kind === 'house' ? ' on' : ''}" data-act="wlKind" data-arg="house">🏠 CASA</button>
-            <button type="button" class="pc-chip${kind === 'chain' ? ' on' : ''}" data-act="wlKind" data-arg="chain">📿 CADENA</button>
-            <button type="button" class="pc-chip${kind === 'car' ? ' on' : ''}" data-act="wlKind" data-arg="car">🏎️ AUTO</button>
-            <button type="button" class="pc-chip${kind === 'watch' ? ' on' : ''}" data-act="wlKind" data-arg="watch">⌚ RELOJ</button>
+            <button type="button" class="pc-chip${kind === 'watch' ? ' on' : ''}" data-act="wlKind" data-arg="watch">⌚ RELOJES (${WATCH_SHAPES.length})</button>
+            <button type="button" class="pc-chip${kind === 'car' ? ' on' : ''}" data-act="wlKind" data-arg="car">🏎️ AUTOS (${CAR_BODIES.length})</button>
+            <button type="button" class="pc-chip${kind === 'chain' ? ' on' : ''}" data-act="wlKind" data-arg="chain">📿 CADENAS</button>
+            <button type="button" class="pc-chip${kind === 'house' ? ' on' : ''}" data-act="wlKind" data-arg="house">🏠 CASAS</button>
           </div>
           <div id="wlStudioPreview" class="wl-preview-stage">
             ${wrapTurntableHTML(`studio_${kind}`, renderFrontByKind(kind, effCfg), renderBackByKind(kind, effCfg))}
           </div>
+          ${liveOnPlayerHTML}
           <div class="wl-buy-bar">
             <div>
               <span>${isScratch ? 'PIEZA ÚNICA 1/1 DESDE 0' : 'PRECIO DEL DISEÑO'}</span>
@@ -376,17 +461,18 @@ export function renderWealthTabHTML(ui, career) {
             </div>
             <button type="button" class="btn${canAfford ? ' go' : ''}" data-act="wlBuyCustom" ${canAfford ? '' : 'disabled'}>${canAfford ? (isScratch ? 'FABRICAR 1/1 Y EQUIPAR' : 'COMPRAR Y EQUIPAR') : 'SALDO INSUFICIENTE'}</button>
           </div>
-          <h4>MIS PIEZAS (${ownedSame.length})</h4>
+          <h4>MIS PIEZAS COMPRADAS (${ownedSame.length})</h4>
           <div class="pc-cal-list lf-list">
             ${ownedSame.length ? ownedSame.map((it) => `
               <div class="lf-row${w.equipped[kind] === it.id ? ' owned' : ''}">
                 <div><strong>${esc(it.label)}</strong><p>Valor est.: $${it.valueK.toFixed(1)}k · Sem. ${it.boughtWeek}</p></div>
                 <div class="wl-btn-row">
+                  ${kind === 'car' && w.equipped[kind] === it.id ? `<button type="button" class="btn go wl-mini-btn" data-act="wlWatchCarArrival">LLEGADA 🚗</button>` : ''}
                   ${w.equipped[kind] === it.id ? `<b class="eco-badge ok">EQUIPADO</b>` : `<button type="button" class="pc-chip" data-act="wlEquip" data-arg="${it.id}">EQUIPAR</button>`}
                   <button type="button" class="pc-chip" data-act="wlSellCustom" data-arg="${it.id}">VENDER</button>
                 </div>
               </div>
-            `).join('') : `<p class="pc-muted">Aún no diseñas piezas en esta categoría.</p>`}
+            `).join('') : `<p class="pc-muted">Aún no compras piezas en esta categoría.</p>`}
           </div>
         </section>
         <section class="pc-card wl-studio-right">
@@ -925,7 +1011,7 @@ export function bindWealthLiveInputs(ui, career) {
   bindAllTurntables(root);
 }
 
-export function createWealthActions(ui, career, g, rerender) {
+export function createWealthActions(ui, career, g, rerender, onPreviewCar = null) {
   const st = ensureUiState(ui, career);
   const done = (r) => {
     savePlayerCareer(career);
@@ -1006,7 +1092,22 @@ export function createWealthActions(ui, career, g, rerender) {
     },
     wlBuyCustom: () => {
       const cfg = buildEffectiveDraft(st, st.wlKind, career);
-      done(buyCustomItem(career, st.wlKind, cfg));
+      const r = buyCustomItem(career, st.wlKind, cfg);
+      savePlayerCareer(career);
+      if (r?.ok) {
+        g.audio.ui('ok');
+        if (st.wlKind === 'car' && typeof onPreviewCar === 'function') {
+          onPreviewCar(r.msg || '¡Nuevo auto estrenado!');
+          return;
+        }
+      }
+      rerender(r?.msg || '');
+    },
+    wlWatchCarArrival: () => {
+      if (typeof onPreviewCar === 'function') {
+        g.audio.ui('ok');
+        onPreviewCar('¡Gran entrada al estadio con tu auto!');
+      }
     },
     wlEquip: (id) => done(equipCustomItem(career, id)),
     wlSellCustom: (id) => done(sellCustomItem(career, id)),

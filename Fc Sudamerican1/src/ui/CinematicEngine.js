@@ -9,6 +9,7 @@ import {
 } from '../career/NarrativeSystem.js';
 import { savePlayerCareer } from '../career/CareerSave.js';
 import { renderPlayerAvatarSVG } from './PlayerCareerUI.js';
+import { getEquippedCustomItem, renderCustomCarSVG } from '../career/WealthSystem.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -444,8 +445,11 @@ function renderSportCarSVG(accent = '#e3263f') {
 function getEquippedGearBadges(player) {
   const ap = player?.appearance || {};
   const list = [];
-  if (ap.watch && ap.watch !== 'none') list.push({ ico: '⌚', label: ap.watch === 'diamond' ? 'Reloj Diamante' : ap.watch === 'gold' ? 'Reloj Oro' : ap.watch === 'rosegold' ? 'Reloj Oro Rosa' : ap.watch === 'silver' ? 'Reloj Plata' : 'Reloj Deportivo' });
-  if (ap.chain && ap.chain !== 'none') list.push({ ico: '📿', label: ap.chain === 'diamond_chain' ? 'Cadena Diamantes' : ap.chain === 'cuban_gold' ? 'Cubana Oro' : ap.chain === 'cross_gold' ? 'Cruz de Oro' : ap.chain === 'rosegold_chain' ? 'Cadena Oro Rosa' : ap.chain === 'silver_chain' ? 'Cadena Plata' : 'Cadena Oro' });
+  if (ap.customWatchCfg?.label) list.push({ ico: '⌚', label: ap.customWatchCfg.label });
+  else if (ap.watch && ap.watch !== 'none') list.push({ ico: '⌚', label: ap.watch === 'diamond' ? 'Reloj Diamante' : ap.watch === 'gold' ? 'Reloj Oro' : ap.watch === 'rosegold' ? 'Reloj Oro Rosa' : ap.watch === 'silver' ? 'Reloj Plata' : 'Reloj Deportivo' });
+  if (ap.customChainCfg?.label) list.push({ ico: '📿', label: ap.customChainCfg.label });
+  else if (ap.chain && ap.chain !== 'none') list.push({ ico: '📿', label: ap.chain === 'diamond_chain' ? 'Cadena Diamantes' : ap.chain === 'cuban_gold' ? 'Cubana Oro' : ap.chain === 'cross_gold' ? 'Cruz de Oro' : ap.chain === 'rosegold_chain' ? 'Cadena Oro Rosa' : ap.chain === 'silver_chain' ? 'Cadena Plata' : 'Cadena Oro' });
+  if (ap.customCarCfg?.label) list.push({ ico: '🏎️', label: ap.customCarCfg.label });
   if (ap.faceAccessory === 'sports_glasses') list.push({ ico: '🕶', label: 'Gafas' });
   if (ap.faceAccessory === 'visor_mask') list.push({ ico: '😷', label: 'Máscara' });
   if (ap.faceAccessory === 'stud_earring') list.push({ ico: '✨', label: 'Aretes' });
@@ -455,17 +459,24 @@ function getEquippedGearBadges(player) {
 }
 
 /**
- * Reproduce la animación cinematográfica del jugador llegando al estadio en su auto deportivo recién comprado.
+ * Reproduce la animación cinematográfica del jugador llegando al estadio en su auto deportivo o personalizado.
  */
 export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
   const g = ui.game;
   const club = getTeam(career.clubId) || TEAMS[0];
-  const accent = club?.home?.accent && club.home.accent !== '#ffffff' && club.home.accent !== '#f8fafc'
+  const eqCar = getEquippedCustomItem(career, 'car');
+  const customCarCfg = eqCar?.cfg || career.player?.appearance?.customCarCfg || null;
+  const carTitle = eqCar?.label || customCarCfg?.label || 'DEPORTIVO DE LUJO';
+  const clubAccent = club?.home?.accent && club.home.accent !== '#ffffff' && club.home.accent !== '#f8fafc'
     ? club.home.accent
     : (club?.home?.shirt || '#e3263f');
+  const accent = customCarCfg?.paintColor || clubAccent;
   const stadiumName = club?.stadium || `Estadio de ${club.name}`;
   const gear = getEquippedGearBadges(career.player);
   const stadiumBg = '/src/assets/images/stadium_hero_bg_1797715628128.jpg';
+  const vehicleHTML = customCarCfg
+    ? `<div class="car-arr-custom-wrap">${renderCustomCarSVG(customCarCfg)}</div>`
+    : renderSportCarSVG(accent);
 
   const drawArrival = () => {
     playCarArrivalSFX(g?.audio);
@@ -509,9 +520,9 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
             ${renderPlayerAvatarSVG(career.player, club, { zoom: 'body' })}
           </div>
 
-          <!-- Auto deportivo llegando -->
+          <!-- Auto llegando -->
           <div class="car-arr-vehicle">
-            ${renderSportCarSVG(accent)}
+            ${vehicleHTML}
           </div>
         </div>
 
@@ -519,7 +530,7 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
           <div class="car-arr-card">
             <div class="car-arr-card-head">
               <div>
-                <span class="car-arr-kicker">🏎️ NUEVA LLEGADA AL ESTADIO · DEPORTIVO DE LUJO</span>
+                <span class="car-arr-kicker">🏎️ NUEVA LLEGADA AL ESTADIO · ${esc(carTitle.toUpperCase())}</span>
                 <h2>${esc(career.player.name)} <span>#${career.player.number} · ${esc(club.name)}</span></h2>
               </div>
               <div class="car-arr-bonus">

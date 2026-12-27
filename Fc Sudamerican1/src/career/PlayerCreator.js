@@ -614,6 +614,8 @@ export function toMatchPlayerData(player) {
     wristColor: ap.wristColor || '#f8fafc',
     watch: ap.watch || 'none',
     chain: ap.chain || 'none',
+    customWatchCfg: ap.customWatchCfg || null,
+    customChainCfg: ap.customChainCfg || null,
     tattoo: ap.tattoo || 'none',
     tattooInk: ap.tattooInk || '#111827',
     tattooZone: ap.tattooZone || 'arm_l',
