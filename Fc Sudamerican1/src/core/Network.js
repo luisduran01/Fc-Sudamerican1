@@ -194,9 +194,9 @@ export class Network {
     this.send({ type: 'rooms:list' });
   }
 
-  async createRoom(roomName, playerName) {
+  async createRoom(roomName, playerName, mode = 'normal') {
     await this.connect();
-    this.send({ type: 'room:create', roomName, playerName });
+    this.send({ type: 'room:create', roomName, playerName, mode });
   }
 
   async joinRoom(roomId, playerName) {
@@ -211,6 +211,14 @@ export class Network {
 
   setGuestTactics(tactics) {
     this.send({ type: 'room:guest_tactics', tactics });
+  }
+
+  setGuestKit(awayKit) {
+    this.send({ type: 'room:guest_kit', awayKit });
+  }
+
+  sendLobbyChat(presetId) {
+    this.send({ type: 'room:chat', presetId });
   }
 
   setReady(ready) {

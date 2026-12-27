@@ -6,7 +6,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 
 import { SIM_DT, STATE } from './Fc Sudamerican1/src/core/Config.js';
 import { TEAMS } from './Fc Sudamerican1/src/data/TeamsData.js';
-import { FORMATIONS } from './Fc Sudamerican1/src/data/Formations.js';
+import { FORMATIONS, FUTSAL_FORMATIONS } from './Fc Sudamerican1/src/data/Formations.js';
 import { tacticsFromStyle } from './Fc Sudamerican1/src/match/Tactics.js';
 import { Match } from './Fc Sudamerican1/src/match/Match.js';
 import { UserControl } from './Fc Sudamerican1/src/match/UserControl.js';
@@ -21,6 +21,9 @@ const app = express();
 app.use(express.static(appDir, { extensions: ['html'] }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/src/assets', express.static(path.join(__dirname, 'src/assets')));
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, rooms: rooms.size, coopRooms: coopCareers.size, uptimeSec: Math.round(process.uptime()) });
+});
 app.get('/', (_req, res) => {
   res.sendFile(path.join(appDir, 'index.html'));
 });
@@ -139,9 +142,39 @@ class ServerInput {
 
 const rooms = new Map();
 
+const MAX_ROOMS = 128;
+const VALID_DIFFS = new Set(['easy', 'normal', 'hard', 'legend']);
+const VALID_KITS = new Set(['home', 'away', 'auto']);
+const VALID_MODES = new Set(['normal', 'futsal']);
+const VALID_TIES = new Set(['none', 'extra', 'penalties', 'extra_penalties']);
+const LOBBY_CHAT_PRESETS = [
+  '¡Hola!',
+  '¡Listo!',
+  '¡Buena suerte!',
+  '¿Fútbol Sala?',
+  '¿11 vs 11?',
+  '¡Vamos a jugar!',
+];
+const VALID_TACTIC_KEYS = new Set([
+  'formation', 'mentality', 'pressing', 'width', 'depth', 'tempo',
+  'passing', 'style', 'marking', 'offsideTrap', 'wingPlay', 'counter',
+]);
+
+function isValidFormationForMode(form, mode) {
+  if (!form) return false;
+  return mode === 'futsal' ? !!FUTSAL_FORMATIONS[form] : !!FORMATIONS[form];
+}
+
+function defaultTacticsForMode(team, mode) {
+  if (mode === 'futsal') {
+    return { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55, line: 0.55, depth: 0.5 };
+  }
+  return tacticsFromStyle(team.style);
+}
+
 function send(ws, msg) {
   if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(msg));
+    try { ws.send(JSON.stringify(msg)); } catch { /* noop */ }
   }
 }
 
@@ -153,6 +186,7 @@ function broadcastRoomsList() {
         id: r.id,
         name: r.name,
         hostName: r.host.name,
+        mode: r.config.mode || 'normal',
         homeId: r.config.homeId,
         awayId: r.config.awayId,
       });
@@ -173,9 +207,11 @@ function genRoomId() {
   return String(Date.now()).slice(-6);
 }
 
-function defaultConfig() {
+function defaultConfig(mode = 'normal') {
+  const m = VALID_MODES.has(mode) ? mode : 'normal';
   const h = TEAMS[0], a = TEAMS[1];
   return {
+    mode: m,
     homeId: h.id,
     awayId: a.id,
     homeKit: 'home',
@@ -183,10 +219,10 @@ function defaultConfig() {
     difficulty: 'normal',
     halfMinutes: 3,
     stadiumWeather: 'noche',
-    turfCondition: 'auto',
-    tiebreaker: 'none',
-    homeTactics: tacticsFromStyle(h.style),
-    awayTactics: tacticsFromStyle(a.style),
+    turfCondition: m === 'futsal' ? 'normal' : 'auto',
+    tiebreaker: m === 'futsal' ? 'penalties' : 'none',
+    homeTactics: defaultTacticsForMode(h, m),
+    awayTactics: defaultTacticsForMode(a, m),
   };
 }
 
@@ -223,8 +259,10 @@ function startMatchInRoom(r) {
   let away = TEAMS.find((t) => t.id === cfg.awayId) || TEAMS[1];
   if (away.id === home.id) away = TEAMS.find((t) => t.id !== home.id) || TEAMS[1];
 
-  const homeTactics = cfg.homeTactics && FORMATIONS[cfg.homeTactics.formation] ? cfg.homeTactics : tacticsFromStyle(home.style);
-  const awayTactics = cfg.awayTactics && FORMATIONS[cfg.awayTactics.formation] ? cfg.awayTactics : tacticsFromStyle(away.style);
+  const mode = cfg.mode === 'futsal' ? 'futsal' : 'normal';
+  const isFutsal = mode === 'futsal';
+  const homeTactics = cfg.homeTactics && isValidFormationForMode(cfg.homeTactics.formation, mode) ? cfg.homeTactics : defaultTacticsForMode(home, mode);
+  const awayTactics = cfg.awayTactics && isValidFormationForMode(cfg.awayTactics.formation, mode) ? cfg.awayTactics : defaultTacticsForMode(away, mode);
 
   r.host.input.reset();
   if (r.guest) r.guest.input.reset();
@@ -238,9 +276,11 @@ function startMatchInRoom(r) {
     awayKit: cfg.awayKit === 'auto' ? undefined : cfg.awayKit,
     difficulty: cfg.difficulty || 'normal',
     halfMinutes: cfg.halfMinutes || 3,
-    stadiumWeather: cfg.stadiumWeather || 'noche',
-    turfCondition: cfg.turfCondition || 'auto',
-    tiebreaker: cfg.tiebreaker || 'none',
+    stadiumWeather: isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'),
+    turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
+    tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
+    isFutsal,
+    arcadeMode: isFutsal ? 'futsal' : 'classic',
     userSide: 0,
     remoteSide: r.guest ? 1 : null,
     external: true,
@@ -317,6 +357,8 @@ function startMatchInRoom(r) {
   m.on('out', (d) => q('out', { kind: d.kind, teamName: d.team.name }));
   m.on('foul', (d) => q('foul', {
     penalty: !!d.penalty,
+    doublePenalty: !!d.doublePenalty,
+    periodFouls: m.isFutsal ? (d.periodFouls || d.offender.team.stats.periodFouls || 0) : 0,
     tactical: !!d.tactical,
     nearBox: !!d.nearBox,
     hard: !!d.hard,
@@ -338,6 +380,7 @@ function startMatchInRoom(r) {
     side: d.team.side,
     direct: !!d.direct,
     indirect: !!d.indirect,
+    doublePenalty: !!d.doublePenalty,
     bx: d.bx,
     bz: d.bz,
   }));
@@ -353,15 +396,17 @@ function startMatchInRoom(r) {
   broadcastRoom(r, {
     type: 'match:started',
     cfg: {
+      mode,
+      isFutsal,
       homeId: home.id,
       awayId: away.id,
       homeKit: cfg.homeKit || 'home',
       awayKit: cfg.awayKit || 'auto',
       difficulty: cfg.difficulty || 'normal',
       halfMinutes: cfg.halfMinutes || 3,
-      stadiumWeather: cfg.stadiumWeather || 'noche',
-      turfCondition: cfg.turfCondition || 'auto',
-      tiebreaker: cfg.tiebreaker || 'none',
+      stadiumWeather: isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'),
+      turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
+      tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
       homeTactics,
       awayTactics,
       seed: m.opts.seed,
@@ -444,7 +489,8 @@ function startMatchInRoom(r) {
         ack1: r.guest ? r.guest.input.lastSeq : 0,
         ch0: m.user && m.user.charge ? { type: m.user.charge.type, power: Math.round(m.user.power * 100) / 100, kind: m.user.lastKind, perfect: !!m.user.inSweetSpot } : null,
         ch1: m.remoteUser && m.remoteUser.charge ? { type: m.remoteUser.charge.type, power: Math.round(m.remoteUser.power * 100) / 100, kind: m.remoteUser.lastKind, perfect: !!m.remoteUser.inSweetSpot } : null,
-        sp: m.setPiece ? { type: m.setPiece.type, side: m.setPiece.team.side, taker: idx(m.setPiece.taker), intro: !!m.setPiece.intro, direct: !!m.setPiece.direct, bx: m.setPiece.bx, bz: m.setPiece.bz } : null,
+        sp: m.setPiece ? { type: m.setPiece.type, side: m.setPiece.team.side, taker: idx(m.setPiece.taker), intro: !!m.setPiece.intro, direct: !!m.setPiece.direct, doublePenalty: !!m.setPiece.doublePenalty, bx: m.setPiece.bx, bz: m.setPiece.bz } : null,
+        pf: m.isFutsal ? [m.teams[0].stats.periodFouls || 0, m.teams[1].stats.periodFouls || 0] : null,
         momentum: Math.round(m.momentum * 1000) / 1000,
         adv: !!m.advantage,
         events: r.eventQueue.splice(0),
@@ -754,6 +800,7 @@ wss.on('connection', (ws, req) => {
             id: r.id,
             name: r.name,
             hostName: r.host.name,
+            mode: r.config.mode || 'normal',
             homeId: r.config.homeId,
             awayId: r.config.awayId,
           });
@@ -764,17 +811,22 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'room:create') {
+      if (rooms.size >= MAX_ROOMS) {
+        send(ws, { type: 'room:error', message: 'El servidor está al máximo de salas. Intenta en un momento.' });
+        return;
+      }
       leaveRoom(ws);
       const id = genRoomId();
       const name = String(msg.roomName || 'Partida amistosa').trim().slice(0, 24) || 'Partida amistosa';
       const hostName = String(msg.playerName || 'Anfitrión').trim().slice(0, 18) || 'Anfitrión';
+      const mode = VALID_MODES.has(msg.mode) ? msg.mode : 'normal';
       const room = {
         id,
         name,
         status: 'lobby',
         host: { ws, name: hostName, input: new ServerInput() },
         guest: null,
-        config: defaultConfig(),
+        config: defaultConfig(mode),
         match: null,
         timer: null,
         eventQueue: [],
@@ -832,19 +884,46 @@ wss.on('connection', (ws, req) => {
 
     if (msg.type === 'room:config' && ws._role === 'host' && room.status === 'lobby') {
       const c = msg.config || {};
+      if (c.mode && VALID_MODES.has(c.mode) && c.mode !== room.config.mode) {
+        room.config.mode = c.mode;
+        const hTeam = TEAMS.find((t) => t.id === (c.homeId || room.config.homeId)) || TEAMS[0];
+        const aTeam = TEAMS.find((t) => t.id === (c.awayId || room.config.awayId)) || TEAMS[1];
+        room.config.homeTactics = defaultTacticsForMode(hTeam, c.mode);
+        room.config.awayTactics = defaultTacticsForMode(aTeam, c.mode);
+        room.config.turfCondition = c.mode === 'futsal' ? 'normal' : 'auto';
+        room.config.tiebreaker = c.mode === 'futsal' ? 'penalties' : 'none';
+        if (c.mode === 'futsal' && ![2, 3, 5].includes(room.config.halfMinutes)) room.config.halfMinutes = 3;
+      }
       if (c.homeId && TEAMS.some((t) => t.id === c.homeId)) room.config.homeId = c.homeId;
       if (c.awayId && TEAMS.some((t) => t.id === c.awayId)) room.config.awayId = c.awayId;
-      if (c.homeKit) room.config.homeKit = c.homeKit;
-      if (c.awayKit) room.config.awayKit = c.awayKit;
-      if (c.difficulty) room.config.difficulty = c.difficulty;
-      if (c.halfMinutes) room.config.halfMinutes = Number(c.halfMinutes) || 3;
-      if (c.stadiumWeather) room.config.stadiumWeather = c.stadiumWeather;
-      if (c.turfCondition) room.config.turfCondition = c.turfCondition;
-      if (c.tiebreaker) room.config.tiebreaker = c.tiebreaker;
-      if (c.homeTactics) room.config.homeTactics = c.homeTactics;
-      if (c.awayTactics) room.config.awayTactics = c.awayTactics;
+      if (c.homeKit && VALID_KITS.has(c.homeKit)) room.config.homeKit = c.homeKit;
+      if (c.awayKit && VALID_KITS.has(c.awayKit)) room.config.awayKit = c.awayKit;
+      if (c.difficulty && VALID_DIFFS.has(c.difficulty)) room.config.difficulty = c.difficulty;
+      if (c.halfMinutes !== undefined) room.config.halfMinutes = Math.round(cleanNum(c.halfMinutes, 3, 1, 15));
+      if (typeof c.stadiumWeather === 'string') room.config.stadiumWeather = cleanStr(c.stadiumWeather, 'noche', 24);
+      if (typeof c.turfCondition === 'string') room.config.turfCondition = cleanStr(c.turfCondition, 'auto', 24);
+      if (c.tiebreaker && VALID_TIES.has(c.tiebreaker)) room.config.tiebreaker = c.tiebreaker;
+      if (c.homeTactics && typeof c.homeTactics === 'object') room.config.homeTactics = c.homeTactics;
+      if (c.awayTactics && typeof c.awayTactics === 'object') room.config.awayTactics = c.awayTactics;
       broadcastRoom(room, { type: 'room:updated', room: roomStatePayload(room) });
       broadcastRoomsList();
+      return;
+    }
+
+    if (msg.type === 'room:guest_kit' && ws._role === 'guest' && room.status === 'lobby') {
+      if (msg.awayKit && VALID_KITS.has(msg.awayKit)) {
+        room.config.awayKit = msg.awayKit;
+        broadcastRoom(room, { type: 'room:updated', room: roomStatePayload(room) });
+      }
+      return;
+    }
+
+    if (msg.type === 'room:chat' && room.status === 'lobby') {
+      const idx = Math.floor(Number(msg.presetId));
+      if (idx >= 0 && idx < LOBBY_CHAT_PRESETS.length) {
+        const sender = ws._role === 'guest' ? (room.guest?.name || 'Invitado') : (room.host?.name || 'Anfitrión');
+        broadcastRoom(room, { type: 'room:chat', role: ws._role, sender, text: LOBBY_CHAT_PRESETS[idx] });
+      }
       return;
     }
 
@@ -902,9 +981,11 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'match:tactics' && room.match) {
       const side = ws._role === 'guest' ? 1 : 0;
       const team = room.match.teams[side];
-      if (team && msg.tactics) {
-        Object.assign(team.tactics, msg.tactics);
-        if (msg.tactics.formation && msg.tactics.formation !== 'PERSONALIZADA') {
+      if (team && msg.tactics && typeof msg.tactics === 'object') {
+        for (const [k, v] of Object.entries(msg.tactics)) {
+          if (VALID_TACTIC_KEYS.has(k)) team.tactics[k] = v;
+        }
+        if (msg.tactics.formation && msg.tactics.formation !== 'PERSONALIZADA' && isValidFormationForMode(msg.tactics.formation, room.config.mode || 'normal')) {
           team.setFormation(msg.tactics.formation);
         }
       }
@@ -913,7 +994,9 @@ wss.on('connection', (ws, req) => {
 
     if (msg.type === 'match:sub' && room.match) {
       const side = ws._role === 'guest' ? 1 : 0;
-      room.match.substitute(side, msg.outId, msg.benchId);
+      if (msg.outId !== undefined && msg.benchId !== undefined) {
+        room.match.substitute(side, msg.outId, msg.benchId);
+      }
       return;
     }
 
@@ -956,3 +1039,14 @@ wsHeartbeat.unref?.();
 server.listen(port, '0.0.0.0', () => {
   console.log(`FC Sudamerican1 server listening on http://0.0.0.0:${port}`);
 });
+
+const shutdown = () => {
+  clearInterval(wsHeartbeat);
+  for (const r of rooms.values()) stopMatchLoop(r);
+  wss.close(() => {
+    server.close(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(0), 2000).unref?.();
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

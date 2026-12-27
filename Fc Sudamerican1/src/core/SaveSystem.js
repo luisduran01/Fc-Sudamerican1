@@ -75,17 +75,21 @@ export class SaveSystem {
       const raw = storage ? storage.getItem(KEY) : null;
       if (raw) {
         const s = JSON.parse(raw);
-        Object.assign(d.settings, s.settings || {});
-        Object.assign(d.last, s.last || {});
-        Object.assign(d.progress, s.progress || {});
-        d.progress.trophies = Array.isArray(d.progress.trophies) ? d.progress.trophies : [];
-        d.progress.achievements = d.progress.achievements && typeof d.progress.achievements === 'object' ? d.progress.achievements : {};
-        d.progress.history = Array.isArray(d.progress.history) ? d.progress.history : [];
-        d.tactics = s.tactics || {};
-        d.tournament = s.tournament || null;
-        d.career = s.career || null;
-        d.meta = s.meta && typeof s.meta === 'object' ? s.meta : null;
-        d.customClub = s.customClub && typeof s.customClub === 'object' ? s.customClub : null;
+        if (s && typeof s === 'object') {
+          if (s.settings && typeof s.settings === 'object' && !Array.isArray(s.settings)) Object.assign(d.settings, s.settings);
+          if (s.last && typeof s.last === 'object' && !Array.isArray(s.last)) Object.assign(d.last, s.last);
+          if (s.progress && typeof s.progress === 'object' && !Array.isArray(s.progress)) Object.assign(d.progress, s.progress);
+          const hm = Number(d.settings.halfMinutes);
+          d.settings.halfMinutes = Number.isFinite(hm) ? Math.max(1, Math.min(15, Math.round(hm))) : 5;
+          d.progress.trophies = Array.isArray(d.progress.trophies) ? d.progress.trophies : [];
+          d.progress.achievements = d.progress.achievements && typeof d.progress.achievements === 'object' ? d.progress.achievements : {};
+          d.progress.history = Array.isArray(d.progress.history) ? d.progress.history : [];
+          d.tactics = s.tactics && typeof s.tactics === 'object' ? s.tactics : {};
+          d.tournament = s.tournament || null;
+          d.career = s.career || null;
+          d.meta = s.meta && typeof s.meta === 'object' ? s.meta : null;
+          d.customClub = s.customClub && typeof s.customClub === 'object' ? s.customClub : null;
+        }
       }
     } catch (e) {
       this.ok = false;

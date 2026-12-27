@@ -527,7 +527,7 @@ export class UI {
   }
 
   // ------------------------------------------------ Fútbol Sala CONMEBOL (5v5)
-  futsalSetup() {
+  futsalSetup(opts) {
     const g = this.game;
     const fs = this.state.futsal || (this.state.futsal = {
       homeId: 'sel-arg',
@@ -538,7 +538,9 @@ export class UI {
       difficulty: g.save.settings.difficulty || 'normal',
       tiebreaker: 'penalties',
       showSkills: false,
+      local2p: false,
     });
+    if (opts && opts.local2p !== undefined) fs.local2p = !!opts.local2p;
     const home = getFutsalTeam(fs.homeId);
     const away = getFutsalTeam(fs.awayId);
     const avgReg = (t) => Math.round(t.squad.reduce((s, p) => s + (p.attr?.regate || 80), 0) / Math.max(1, t.squad.length));
@@ -575,9 +577,9 @@ export class UI {
         <header class="fs-hero">
           <img src="/src/assets/images/futsal_mode_banner_1798244301253.jpg" alt="Cancha de Fútbol Sala Sudamericana">
           <div class="fs-hero-ov">
-            <span class="fs-eyebrow">SOLO SELECCIONES DE SUDAMÉRICA · 5v5 · BABY FÚTBOL</span>
-            <h2>FÚTBOL SALA <em>CONMEBOL</em></h2>
-            <p>Cancha indoor de parquet · Zapatos de baby fútbol · Rebote en vallas · Sin fuera de juego · Mucho regate</p>
+            <span class="fs-eyebrow">${fs.local2p ? '2 JUGADORES LOCAL · MISMO TECLADO · 5v5' : 'SOLO SELECCIONES DE SUDAMÉRICA · 5v5 · BABY FÚTBOL'}</span>
+            <h2>FÚTBOL SALA <em>${fs.local2p ? '1 vs 1 LOCAL' : 'CONMEBOL'}</em></h2>
+            <p>${fs.local2p ? 'J1 (WASD + Espacio/E) vs J2 (Flechas + K/L) · Parquet indoor · Rebote en vallas · 6ª falta = Doble penalti' : 'Cancha indoor de parquet · Zapatos de baby fútbol · Rebote en vallas · Sin fuera de juego · Mucho regate'}</p>
           </div>
         </header>
 
@@ -641,8 +643,9 @@ export class UI {
 
         <div class="row-actions">
           <button class="btn" data-nav data-act="back">Volver</button>
+          <button class="btn" data-nav data-act="toggleFs2p">${fs.local2p ? 'CAMBIAR A 1J vs IA' : '2 JUGADORES LOCAL'}</button>
           <button class="btn" data-nav data-act="tactics">FORMACIÓN Y CAMBIOS</button>
-          <button class="btn go" data-nav data-act="start" data-default>JUGAR FÚTBOL SALA</button>
+          <button class="btn go" data-nav data-act="start" data-default>${fs.local2p ? 'JUGAR SALA 1 vs 1 LOCAL' : 'JUGAR FÚTBOL SALA'}</button>
         </div>
       </div>
       ${this.hint([['Stick/Cruceta', 'Elegir'], ['A / Enter', 'Confirmar'], ['LB/RB', 'Formación'], ['X', 'Táctica y cambios'], ['Y', 'Regates'], ['Start', 'Jugar'], ['B / Esc', 'Volver']])}
@@ -712,6 +715,7 @@ export class UI {
         this.futsalSetup();
       },
       toggleSkills: () => { fs.showSkills = !fs.showSkills; g.audio.ui('ok'); this.futsalSetup(); },
+      toggleFs2p: () => { fs.local2p = !fs.local2p; g.audio.ui('ok'); this.futsalSetup(); },
       fsTie: (arg) => { if (arg) fs.tiebreaker = arg; g.audio.ui('ok'); this.futsalSetup(); },
       start: () => {
         g.audio.ui('ok');
@@ -729,6 +733,7 @@ export class UI {
           tiebreaker: fs.tiebreaker || 'penalties',
           ballStyle: 'clasico',
           userSide: 0,
+          local2p: !!fs.local2p,
           night: true,
           isFutsal: true,
           arcadeMode: 'futsal',
@@ -737,10 +742,12 @@ export class UI {
       back: () => {
         g.audio.ui('back');
         if (fs.showSkills) { fs.showSkills = false; this.futsalSetup(); }
+        else if (fs.local2p) { fs.local2p = false; this.multiplayer(); }
         else this.main();
       },
     }, () => {
       if (fs.showSkills) { fs.showSkills = false; this.futsalSetup(); }
+      else if (fs.local2p) { fs.local2p = false; this.multiplayer(); }
       else this.main();
     }, true);
   }
@@ -1032,18 +1039,35 @@ export class UI {
   multiplayer(errorMsg = '') {
     const g = this.game;
     const net = g.network;
-    const mpState = this.state.mp || (this.state.mp = { playerName: 'Jugador', roomName: 'Copa Sudamericana', code: '' });
+    const mpState = this.state.mp || (this.state.mp = { playerName: 'Jugador', roomName: 'Copa Sudamericana', code: '', mode: 'normal', filter: 'all' });
+    if (!mpState.mode) mpState.mode = 'normal';
+    if (!mpState.filter) mpState.filter = 'all';
 
-    const renderRoomsListHtml = (rooms) => (rooms && rooms.length
-      ? rooms.map((r) => {
-        const h = TEAMS.find((t) => t.id === r.homeId) || TEAMS[0];
-        const a = TEAMS.find((t) => t.id === r.awayId) || TEAMS[1];
-        return `<div class="mp-room-row">
-          <div><b>${esc(r.name)}</b><span>${esc(r.hostName)} · ${esc(h.short)} vs ${esc(a.short)} · Código <em>${esc(r.id)}</em></span></div>
-          <button class="btn go" data-nav data-act="join-id" data-arg="${esc(r.id)}">UNIRSE</button>
-        </div>`;
-      }).join('')
-      : '<p class="mute sm">No hay salas abiertas en este momento. Crea una y comparte el código de 6 dígitos.</p>');
+    const filterRooms = (rooms) => {
+      const list = Array.isArray(rooms) ? rooms : [];
+      if (mpState.filter === 'all') return list;
+      return list.filter((r) => (r.mode || 'normal') === mpState.filter);
+    };
+
+    const pingClass = (ms) => (ms == null ? '' : ms < 55 ? 'good' : ms < 120 ? 'mid' : 'bad');
+
+    const renderRoomsListHtml = (rooms) => {
+      const filtered = filterRooms(rooms);
+      return filtered.length
+        ? filtered.map((r) => {
+          const h = TEAMS.find((t) => t.id === r.homeId) || TEAMS[0];
+          const a = TEAMS.find((t) => t.id === r.awayId) || TEAMS[1];
+          const isFs = r.mode === 'futsal';
+          return `<div class="mp-room-row">
+            <div>
+              <b>${esc(r.name)} <span class="mp-mode-tag${isFs ? ' fs' : ''}">${isFs ? 'FÚTBOL SALA 5v5' : '11 vs 11'}</span></b>
+              <span>${esc(r.hostName)} · ${esc(h.short)} vs ${esc(a.short)} · Código <em>${esc(r.id)}</em></span>
+            </div>
+            <button class="btn go" data-nav data-act="join-id" data-arg="${esc(r.id)}">UNIRSE</button>
+          </div>`;
+        }).join('')
+        : `<p class="mute sm">No hay salas abiertas${mpState.filter === 'all' ? '' : mpState.filter === 'futsal' ? ' de Fútbol Sala' : ' de 11 vs 11'}. Crea una y comparte el código de 6 dígitos.</p>`;
+    };
 
     const rooms = net.rooms || [];
     const statusText = net.connected
@@ -1052,27 +1076,30 @@ export class UI {
 
     this.render('multiplayer', `
       <header class="head">
-        <span class="head-step">1v1</span>
+        <span class="head-step">1v1 · 11v11 · 5v5</span>
         <h1>MULTIJUGADOR</h1>
-        <span class="mp-net-status${net.connected ? ' ok' : ''}">${esc(statusText)}</span>
+        <span class="mp-net-status${net.connected ? ' ok' : ''}"><i class="mp-ping-dot ${pingClass(net.pingMs)}"></i>${esc(statusText)}</span>
       </header>
       <div class="mp-error" data-mp-error${errorMsg ? '' : ' hidden'}>${esc(errorMsg)}</div>
       <div class="mp-grid">
         <section class="mp-card mp-local">
-          <div class="modal-tag">MISMO TECLADO</div>
+          <div class="modal-tag">MISMO TECLADO · SIN LATENCIA</div>
           <h2>2 JUGADORES LOCAL</h2>
-          <p>Enfréntate cara a cara con un amigo en el mismo teclado. El Jugador 1 controla al Local y el Jugador 2 al Visitante.</p>
+          <p>Enfréntate cara a cara en el mismo teclado. Elige entre partido clásico <b>11 vs 11</b> o <b>Fútbol Sala 5v5</b> en parquet indoor.</p>
           <div class="mp-keys-box">
             <div><b>J1 (LOCAL)</b><span><kbd>WASD</kbd> Mover · <kbd>ESPACIO</kbd> Pase · <kbd>E</kbd> Tiro · <kbd>R</kbd> Centro · <kbd>Q</kbd> Cambiar</span></div>
             <div><b>J2 (VISITANTE)</b><span><kbd>FLECHAS</kbd> Mover · <kbd>K</kbd> Pase · <kbd>L</kbd> Tiro · <kbd>I</kbd> Centro · <kbd>U</kbd> Cambiar</span></div>
           </div>
-          <button class="btn go big" data-nav data-default data-act="local2p">JUGAR 1 vs 1 LOCAL ▶</button>
+          <div class="mp-local-btns">
+            <button class="btn go big" data-nav data-default data-act="local2p">⚽ 11 vs 11 LOCAL ▶</button>
+            <button class="btn mp-fs-btn big" data-nav data-act="local2pFutsal">🏟️ FÚTBOL SALA 5v5 LOCAL ▶</button>
+          </div>
         </section>
 
         <section class="mp-card mp-online">
           <div class="modal-tag">TIEMPO REAL · WEBSOCKET</div>
           <h2>MULTIJUGADOR ONLINE</h2>
-          <p>Partidas autoritativas en el servidor: cero desincronización, salas en directo y soporte completo de eventos y repeticiones.</p>
+          <p>Servidor autoritativo con cero desincronización, chat rápido, selección de camiseta y soporte completo para <b>11 vs 11</b> y <b>Fútbol Sala 5v5</b>.</p>
           <div class="mp-fields">
             <label class="sm">TU NOMBRE
               <input data-mp-player data-input="mpPlayer" type="text" maxlength="18" value="${esc(mpState.playerName)}" autocomplete="off">
@@ -1081,16 +1108,28 @@ export class UI {
               <input data-mp-room data-input="mpRoom" type="text" maxlength="24" value="${esc(mpState.roomName)}" autocomplete="off">
             </label>
           </div>
+          <div class="mp-mode-pick">
+            <button type="button" class="mp-mode-btn${mpState.mode === 'normal' ? ' on' : ''}" data-act="mpMode" data-arg="normal">⚽ PARTIDO NORMAL (11v11)</button>
+            <button type="button" class="mp-mode-btn fs${mpState.mode === 'futsal' ? ' on' : ''}" data-act="mpMode" data-arg="futsal">🏟️ FÚTBOL SALA (5v5)</button>
+          </div>
           <div class="mp-actions-row">
-            <button class="btn go" data-nav data-act="host">CREAR SALA ONLINE</button>
-            <button class="btn" data-nav data-act="refresh">ACTUALIZAR SALAS</button>
+            <button class="btn go" data-nav data-act="host">CREAR SALA ${mpState.mode === 'futsal' ? 'DE SALA' : '11v11'}</button>
+            <button class="btn" data-nav data-act="quickJoin">⚡ UNIRSE RÁPIDO</button>
+            <button class="btn" data-nav data-act="refresh">ACTUALIZAR</button>
           </div>
           <div class="mp-join-bar">
             <input data-mp-code data-input="mpCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Código de 6 dígitos (ej. 428731)" value="${esc(mpState.code)}" autocomplete="off" spellcheck="false">
-            <button class="btn go" data-nav data-act="join-code">UNIRSE POR CÓDIGO</button>
+            <button class="btn go" data-nav data-act="join-code">UNIRSE</button>
           </div>
           <div class="mp-rooms-wrap">
-            <div class="mp-rooms-head"><span>SALAS ABIERTAS (${rooms.length})</span></div>
+            <div class="mp-rooms-head">
+              <span>SALAS ABIERTAS (${filterRooms(rooms).length})</span>
+              <div class="mp-filter-chips">
+                <button type="button" class="mp-fchip${mpState.filter === 'all' ? ' on' : ''}" data-act="mpFilter" data-arg="all">TODAS</button>
+                <button type="button" class="mp-fchip${mpState.filter === 'normal' ? ' on' : ''}" data-act="mpFilter" data-arg="normal">11v11</button>
+                <button type="button" class="mp-fchip${mpState.filter === 'futsal' ? ' on' : ''}" data-act="mpFilter" data-arg="futsal">SALA 5v5</button>
+              </div>
+            </div>
             <div class="mp-rooms-list">${renderRoomsListHtml(rooms)}</div>
           </div>
         </section>
@@ -1101,7 +1140,10 @@ export class UI {
       ${this.hint([['ENTER', 'Elegir / Unirse'], ['ESC', 'Volver']])}
     `, {
       back: () => this.main(),
-      local2p: () => { g.audio.ui('ok'); this.teams({ local2p: true }); },
+      local2p: () => { g.audio.ui('ok'); this.teams({ local2p: true, startMode: 'match' }); },
+      local2pFutsal: () => { g.audio.ui('ok'); this.futsalSetup({ local2p: true }); },
+      mpMode: (m) => { mpState.mode = m === 'futsal' ? 'futsal' : 'normal'; g.audio.ui('ok'); this.multiplayer(); },
+      mpFilter: (f) => { mpState.filter = ['all', 'normal', 'futsal'].includes(f) ? f : 'all'; updateRoomsDOM(); this.multiplayer(); },
       mpPlayer: (val) => {
         mpState.playerName = String(val || '').slice(0, 18);
       },
@@ -1124,7 +1166,21 @@ export class UI {
         mpState.playerName = pn; mpState.roomName = rn;
         setMpError('');
         try {
-          await net.createRoom(rn, pn);
+          await net.createRoom(rn, pn, mpState.mode);
+        } catch (e) { setMpError(e.message); }
+      },
+      quickJoin: async () => {
+        const pn = (this.root.querySelector('[data-mp-player]')?.value || mpState.playerName || 'Invitado').trim() || 'Invitado';
+        mpState.playerName = pn;
+        const matchList = (net.rooms || []).filter((r) => (mpState.filter === 'all' ? true : (r.mode || 'normal') === mpState.filter));
+        const preferred = matchList.find((r) => (r.mode || 'normal') === mpState.mode) || matchList[0];
+        if (!preferred) {
+          setMpError('No hay salas disponibles. ¡Crea una tú y comparte el código!');
+          return;
+        }
+        setMpError('');
+        try {
+          await net.joinRoom(preferred.id, pn);
         } catch (e) { setMpError(e.message); }
       },
       'join-code': async () => {
@@ -1167,7 +1223,7 @@ export class UI {
       const list = net.rooms || [];
       const head = this.root.querySelector('.mp-rooms-head span');
       const box = this.root.querySelector('.mp-rooms-list');
-      if (head) head.textContent = `SALAS ABIERTAS (${list.length})`;
+      if (head) head.textContent = `SALAS ABIERTAS (${filterRooms(list).length})`;
       if (box) box.innerHTML = renderRoomsListHtml(list);
     };
 
@@ -1176,9 +1232,10 @@ export class UI {
       const stEl = this.root.querySelector('.mp-net-status');
       if (!stEl) return;
       stEl.classList.toggle('ok', !!net.connected);
-      stEl.textContent = net.connected
+      const txt = net.connected
         ? `SERVIDOR EN LÍNEA${net.pingMs ? ` · ${net.pingMs} ms` : ''}`
         : (net.status || 'DESCONECTADO').toUpperCase();
+      stEl.innerHTML = `<i class="mp-ping-dot ${pingClass(net.pingMs)}"></i>${esc(txt)}`;
     };
 
     this._unsubNet = net.onMessage((msg) => {
@@ -1197,6 +1254,14 @@ export class UI {
     if (!room) { this.multiplayer(); return; }
     const isHost = net.role === 'host';
     const cfg = room.config;
+    const isFutsal = cfg.mode === 'futsal';
+    const chatMsgs = Array.isArray(this.state.lobbyChat) ? this.state.lobbyChat : (this.state.lobbyChat = []);
+    const formList = isFutsal ? FUTSAL_FORMATION_NAMES : FORMATION_NAMES;
+    const durList = isFutsal ? [2, 3, 5] : DURATIONS;
+    const tieList = isFutsal
+      ? [['penalties', 'Penaltis'], ['extra_penalties', 'Prórroga + Pen.']]
+      : TIEBREAKERS;
+    const LOBBY_CHATS = ['¡Hola!', '¡Listo!', '¡Buena suerte!', '¿Fútbol Sala?', '¿11 vs 11?', '¡Vamos a jugar!'];
     const home = TEAMS.find((t) => t.id === cfg.homeId) || TEAMS[0];
     const away = TEAMS.find((t) => t.id === cfg.awayId) || TEAMS[1];
     const cycTeam = (key, d) => {
@@ -1204,15 +1269,18 @@ export class UI {
       let idx = TEAMS.findIndex((t) => t.id === cfg[key]);
       do { idx = (idx + Number(d) + TEAMS.length) % TEAMS.length; } while (TEAMS[idx].id === other);
       const next = { ...cfg, [key]: TEAMS[idx].id };
-      if (key === 'homeId') next.homeTactics = tacticsFromStyle(TEAMS[idx].style);
-      else next.awayTactics = tacticsFromStyle(TEAMS[idx].style);
+      const tac = isFutsal
+        ? { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55 }
+        : tacticsFromStyle(TEAMS[idx].style);
+      if (key === 'homeId') next.homeTactics = tac;
+      else next.awayTactics = tac;
       net.updateConfig(next);
     };
-    const cycArr = (arr, cur, d) => arr[(arr.indexOf(cur) + Number(d) + arr.length) % arr.length];
+    const cycArr = (arr, cur, d) => arr[(Math.max(0, arr.indexOf(cur)) + Number(d) + arr.length) % arr.length];
 
     this.render('lobby', `
       <header class="head">
-        <span class="head-step">${isHost ? 'ANFITRIÓN' : 'INVITADO'}</span>
+        <span class="head-step">${isHost ? 'ANFITRIÓN' : 'INVITADO'} · ${isFutsal ? 'FÚTBOL SALA 5v5' : 'PARTIDO 11 vs 11'}</span>
         <h1>SALA: ${esc(room.name)}</h1>
         <div class="lobby-code-box">
           <span>CÓDIGO</span>
@@ -1220,11 +1288,21 @@ export class UI {
           <button class="btn" data-act="copy">${copied ? 'COPIADO ✓' : 'COPIAR'}</button>
         </div>
       </header>
+
+      <div class="lobby-mode-bar">
+        ${isHost ? `
+          <button type="button" class="mp-mode-btn${!isFutsal ? ' on' : ''}" data-act="setMode" data-arg="normal">⚽ PARTIDO NORMAL (11 vs 11)</button>
+          <button type="button" class="mp-mode-btn fs${isFutsal ? ' on' : ''}" data-act="setMode" data-arg="futsal">🏟️ FÚTBOL SALA (5 vs 5)</button>
+        ` : `
+          <span class="mp-mode-tag${isFutsal ? ' fs' : ''}" style="font-size:0.9em;padding:6px 14px">${isFutsal ? '🏟️ MODO: FÚTBOL SALA 5v5 (PARQUET INDOOR)' : '⚽ MODO: PARTIDO NORMAL 11 vs 11'}</span>
+        `}
+      </div>
+
       <div class="lobby-players">
         <div class="lobby-slot mine">
           <span class="eyebrow">LOCAL · ANFITRIÓN</span>
           <b>${esc(room.hostName)}</b>
-          <small>${isHost ? 'Tú controlas a este equipo' : 'Rival'}</small>
+          <small>${isHost ? `Tú · ${net.pingMs ? `${net.pingMs} ms` : 'Conectado'}` : 'Rival'}</small>
         </div>
         <div class="lobby-vs">VS</div>
         <div class="lobby-slot ${room.guestName ? 'connected' : 'waiting'}">
@@ -1247,7 +1325,7 @@ export class UI {
             ${isHost ? '<button class="arrow" data-act="home" data-arg="1">▶</button>' : ''}
           </div>
           <div class="team-ovr"><b>${home.ovr}</b><span>MEDIA</span></div>
-          <div class="style"><span>${esc(cfg.homeTactics?.formation || home.style.formation)}</span><span>${esc(home.city || 'SUDAMÉRICA')}</span></div>
+          <div class="style"><span>${esc(cfg.homeTactics?.formation || (isFutsal ? '1-2-1' : home.style.formation))}</span><span>${cfg.homeKit === 'away' ? 'SUPLENTE' : 'TITULAR'}</span></div>
         </section>
         <div class="vs">VS</div>
         <section class="team t-away${!isHost ? ' mine' : ''}" style="--tc:${away.home.shirt};--ta:${away.home.accent}">
@@ -1262,7 +1340,7 @@ export class UI {
             ${isHost ? '<button class="arrow" data-act="away" data-arg="1">▶</button>' : ''}
           </div>
           <div class="team-ovr"><b>${away.ovr}</b><span>MEDIA</span></div>
-          <div class="style"><span>${esc(cfg.awayTactics?.formation || away.style.formation)}</span><span>${esc(away.city || 'SUDAMÉRICA')}</span></div>
+          <div class="style"><span>${esc(cfg.awayTactics?.formation || (isFutsal ? '1-2-1' : away.style.formation))}</span><span>${cfg.awayKit === 'home' ? 'TITULAR' : cfg.awayKit === 'away' ? 'SUPLENTE' : 'AUTO'}</span></div>
         </section>
       </div>
 
@@ -1272,37 +1350,54 @@ export class UI {
           <b>${cfg.halfMinutes} MIN</b>
           ${isHost ? '<button class="arrow sm" data-act="dur" data-arg="1">▶</button>' : ''}
         </span></div>
-        <div class="row"><span class="row-l">CLIMA</span><span class="row-v">
-          ${isHost ? '<button class="arrow sm" data-act="weather" data-arg="-1">◀</button>' : ''}
-          <b>${(WEATHER.find((w) => w[0] === cfg.stadiumWeather) || WEATHER[4])[1]}</b>
-          ${isHost ? '<button class="arrow sm" data-act="weather" data-arg="1">▶</button>' : ''}
-        </span></div>
-        <div class="row"><span class="row-l">CÉSPED</span><span class="row-v">
-          ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="-1">◀</button>' : ''}
-          <b>${(TURF_CONDITIONS[cfg.turfCondition || 'auto'] || TURF_CONDITIONS.auto).name}</b>
-          ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="1">▶</button>' : ''}
-        </span></div>
+        ${isFutsal ? `
+          <div class="row"><span class="row-l">ARENA</span><span class="row-v"><b>PARQUET 48×28m · 6ª=DP</b></span></div>
+        ` : `
+          <div class="row"><span class="row-l">CLIMA</span><span class="row-v">
+            ${isHost ? '<button class="arrow sm" data-act="weather" data-arg="-1">◀</button>' : ''}
+            <b>${(WEATHER.find((w) => w[0] === cfg.stadiumWeather) || WEATHER[4])[1]}</b>
+            ${isHost ? '<button class="arrow sm" data-act="weather" data-arg="1">▶</button>' : ''}
+          </span></div>
+          <div class="row"><span class="row-l">CÉSPED</span><span class="row-v">
+            ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="-1">◀</button>' : ''}
+            <b>${(TURF_CONDITIONS[cfg.turfCondition || 'auto'] || TURF_CONDITIONS.auto).name}</b>
+            ${isHost ? '<button class="arrow sm" data-act="turf" data-arg="1">▶</button>' : ''}
+          </span></div>
+        `}
         <div class="row"><span class="row-l">DESEMPATE</span><span class="row-v">
           ${isHost ? '<button class="arrow sm" data-act="tie" data-arg="-1">◀</button>' : ''}
-          <b>${(TIEBREAKERS.find((t) => t[0] === (cfg.tiebreaker || 'none')) || TIEBREAKERS[0])[1]}</b>
+          <b>${(tieList.find((t) => t[0] === (cfg.tiebreaker || tieList[0][0])) || tieList[0])[1]}</b>
           ${isHost ? '<button class="arrow sm" data-act="tie" data-arg="1">▶</button>' : ''}
+        </span></div>
+        <div class="row"><span class="row-l">CAMISETA</span><span class="row-v">
+          <button class="arrow sm" data-act="kit" data-arg="1">↻</button>
+          <b>${isHost ? (cfg.homeKit === 'away' ? 'SUPLENTE' : 'TITULAR') : (cfg.awayKit === 'home' ? 'TITULAR' : cfg.awayKit === 'away' ? 'SUPLENTE' : 'AUTO')}</b>
         </span></div>
         ${!isHost ? `<div class="row"><span class="row-l">TU FORMACIÓN</span><span class="row-v">
           <button class="arrow sm" data-act="g-form" data-arg="-1">◀</button>
-          <b>${esc(cfg.awayTactics?.formation || '4-3-3')}</b>
+          <b>${esc(cfg.awayTactics?.formation || formList[0])}</b>
           <button class="arrow sm" data-act="g-form" data-arg="1">▶</button>
         </span></div>` : `<div class="row"><span class="row-l">TU FORMACIÓN</span><span class="row-v">
           <button class="arrow sm" data-act="h-form" data-arg="-1">◀</button>
-          <b>${esc(cfg.homeTactics?.formation || '4-3-3')}</b>
+          <b>${esc(cfg.homeTactics?.formation || formList[0])}</b>
           <button class="arrow sm" data-act="h-form" data-arg="1">▶</button>
         </span></div>`}
+      </div>
+
+      <div class="lobby-chat-bar">
+        <div class="lobby-chat-btns">
+          ${LOBBY_CHATS.map((txt, i) => `<button type="button" class="mp-fchip" data-act="chat" data-arg="${i}">${esc(txt)}</button>`).join('')}
+        </div>
+        <div class="lobby-chat-feed" data-lobby-chat>
+          ${chatMsgs.slice(-3).map((m) => `<span class="lobby-bubble ${m.role === net.role ? 'me' : ''}"><b>${esc(m.sender)}:</b> ${esc(m.text)}</span>`).join('')}
+        </div>
       </div>
 
       <div class="foot">
         <button class="btn" data-nav data-act="leave">SALIR DE LA SALA</button>
         ${isHost ? '<button class="btn" data-nav data-act="swap">INTERCAMBIAR LADOS</button>' : ''}
         ${isHost
-          ? `<button class="btn go big" data-nav data-default data-act="start">${room.guestName ? '¡INICIAR PARTIDO! ▶' : 'EMPEZAR (O ESPERAR RIVAL) ▶'}</button>`
+          ? `<button class="btn go big" data-nav data-default data-act="start">${room.guestName ? (isFutsal ? '¡INICIAR SALA 5v5! ▶' : '¡INICIAR PARTIDO! ▶') : 'EMPEZAR (O ESPERAR RIVAL) ▶'}</button>`
           : `<button class="btn ${room.guestReady ? 'go' : ''} big" data-nav data-default data-act="ready">${room.guestReady ? 'LISTO ✓ (CANCELAR)' : 'MARCAR LISTO'}</button>`}
       </div>
       ${this.hint([['ESC', 'Salir de la sala']])}
@@ -1329,30 +1424,51 @@ export class UI {
         }
         this.multiplayerLobby(true);
       },
+      setMode: (m) => {
+        g.audio.ui('ok');
+        net.updateConfig({ mode: m === 'futsal' ? 'futsal' : 'normal' });
+      },
       home: (d) => cycTeam('homeId', d),
       away: (d) => cycTeam('awayId', d),
-      dur: (d) => net.updateConfig({ halfMinutes: cycArr(DURATIONS, cfg.halfMinutes, d) }),
+      dur: (d) => net.updateConfig({ halfMinutes: cycArr(durList, cfg.halfMinutes, d) }),
       weather: (d) => net.updateConfig({ stadiumWeather: cycArr(WEATHER.map((w) => w[0]), cfg.stadiumWeather, d) }),
       turf: (d) => net.updateConfig({ turfCondition: cycArr(Object.keys(TURF_CONDITIONS), cfg.turfCondition || 'auto', d) }),
-      tie: (d) => net.updateConfig({ tiebreaker: cycArr(TIEBREAKERS.map((t) => t[0]), cfg.tiebreaker || 'none', d) }),
+      tie: (d) => net.updateConfig({ tiebreaker: cycArr(tieList.map((t) => t[0]), cfg.tiebreaker || tieList[0][0], d) }),
+      kit: () => {
+        g.audio.ui('ok');
+        if (isHost) net.updateConfig({ homeKit: cfg.homeKit === 'away' ? 'home' : 'away' });
+        else {
+          const nextKit = cfg.awayKit === 'auto' ? 'home' : cfg.awayKit === 'home' ? 'away' : 'auto';
+          net.setGuestKit(nextKit);
+        }
+      },
       swap: () => net.swapSides(),
+      chat: (idx) => { g.audio.ui('ok'); net.sendLobbyChat(Number(idx)); },
       'h-form': (d) => {
-        const f = cycArr(FORMATION_NAMES, cfg.homeTactics?.formation || '4-3-3', d);
+        const f = cycArr(formList, cfg.homeTactics?.formation || formList[0], d);
         net.updateConfig({ homeTactics: { ...(cfg.homeTactics || tacticsFromStyle(home.style)), formation: f } });
       },
       'g-form': (d) => {
-        const f = cycArr(FORMATION_NAMES, cfg.awayTactics?.formation || '4-3-3', d);
+        const f = cycArr(formList, cfg.awayTactics?.formation || formList[0], d);
         net.setGuestTactics({ ...(cfg.awayTactics || tacticsFromStyle(away.style)), formation: f });
       },
       ready: () => net.setReady(!room.guestReady),
       start: () => { g.audio.ui('ok'); net.startMatch(); },
-      leave: () => { net.close(); this.multiplayer(); },
-    }, () => { net.close(); this.multiplayer(); });
+      leave: () => { this.state.lobbyChat = []; net.close(); this.multiplayer(); },
+    }, () => { this.state.lobbyChat = []; net.close(); this.multiplayer(); });
 
     this._unsubNet = net.onMessage((msg) => {
       if (['room:peer_joined', 'room:peer_left', 'room:updated'].includes(msg.type) && this.screen === 'lobby') {
         this.multiplayerLobby();
+      } else if (msg.type === 'room:chat' && this.screen === 'lobby') {
+        chatMsgs.push({ role: msg.role, sender: msg.sender, text: msg.text });
+        if (chatMsgs.length > 6) chatMsgs.splice(0, chatMsgs.length - 6);
+        const feed = this.root.querySelector('[data-lobby-chat]');
+        if (feed) {
+          feed.innerHTML = chatMsgs.slice(-3).map((m) => `<span class="lobby-bubble ${m.role === net.role ? 'me' : ''}"><b>${esc(m.sender)}:</b> ${esc(m.text)}</span>`).join('');
+        }
       } else if (msg.type === 'room:closed') {
+        this.state.lobbyChat = [];
         this.multiplayer(msg.reason || 'La sala se ha cerrado.');
       }
     });

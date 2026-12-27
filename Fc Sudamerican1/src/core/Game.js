@@ -477,10 +477,11 @@ export class Game {
     this.onlineMeta = { ch0: null, ch1: null, pt0: -1, pt1: -1 };
     this.renderer.releaseAll();
 
+    const isFutsal = !!cfg.isFutsal || cfg.mode === 'futsal';
     const home = TEAMS.find((t) => t.id === cfg.homeId) || TEAMS[0];
     const away = TEAMS.find((t) => t.id === cfg.awayId) || TEAMS[1];
-    const homeTactics = cfg.homeTactics || tacticsFromStyle(home.style);
-    const awayTactics = cfg.awayTactics || tacticsFromStyle(away.style);
+    const homeTactics = cfg.homeTactics || (isFutsal ? { formation: '1-2-1', mentality: 1, pressing: 0.72, tempo: 0.85, width: 0.55 } : tacticsFromStyle(home.style));
+    const awayTactics = cfg.awayTactics || (isFutsal ? { formation: '1-2-1', mentality: 1, pressing: 0.70, tempo: 0.82, width: 0.55 } : tacticsFromStyle(away.style));
 
     this.lastCfg = {
       home,
@@ -491,9 +492,11 @@ export class Game {
       awayKit: cfg.awayKit,
       difficulty: cfg.difficulty,
       halfMinutes: cfg.halfMinutes,
-      stadiumWeather: cfg.stadiumWeather,
-      turfCondition: cfg.turfCondition || 'auto',
-      tiebreaker: cfg.tiebreaker || 'none',
+      stadiumWeather: isFutsal ? 'noche' : cfg.stadiumWeather,
+      turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
+      tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
+      isFutsal,
+      arcadeMode: isFutsal ? 'futsal' : 'classic',
       userSide: this.networkMode === 'guest' ? 1 : 0,
       networkRole: this.networkMode,
     };
@@ -507,9 +510,11 @@ export class Game {
       awayKit: cfg.awayKit === 'auto' ? undefined : cfg.awayKit,
       difficulty: cfg.difficulty || 'normal',
       halfMinutes: cfg.halfMinutes || 3,
-      stadiumWeather: cfg.stadiumWeather || 'noche',
-      turfCondition: cfg.turfCondition || 'auto',
-      tiebreaker: cfg.tiebreaker || 'none',
+      stadiumWeather: isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'),
+      turfCondition: isFutsal ? 'normal' : (cfg.turfCondition || 'auto'),
+      tiebreaker: cfg.tiebreaker || (isFutsal ? 'penalties' : 'none'),
+      isFutsal,
+      arcadeMode: isFutsal ? 'futsal' : 'classic',
       userSide: 0,
       remoteSide: cfg.hasGuest ? 1 : null,
       seed: cfg.seed,
@@ -519,7 +524,7 @@ export class Game {
     this.match = match;
     this.user = null;
     this.user2 = null;
-    this.view = new MatchView(this.renderer, viewSetup(match, cfg.stadiumWeather || 'noche', this.quality));
+    this.view = new MatchView(this.renderer, viewSetup(match, isFutsal ? 'noche' : (cfg.stadiumWeather || 'noche'), this.quality));
     this.view.director.setStyle(this.save.settings.camera);
     this.view.capture(match);
     this.view.director.setMode('intro');
@@ -546,7 +551,8 @@ export class Game {
     this.updateScoreboard();
     this.cut();
     const roleLabel = this.networkMode === 'host' ? 'LOCAL (ANFITRIÓN)' : 'VISITANTE (INVITADO)';
-    this.hud.banner(`${home.name}  ·  ${away.name}`, `MULTIJUGADOR ONLINE · Juegas como ${roleLabel}`, 5.5, 'intro');
+    const modeLabel = isFutsal ? 'FÚTBOL SALA ONLINE · 5v5' : 'MULTIJUGADOR ONLINE · 11v11';
+    this.hud.banner(`${home.name}  ·  ${away.name}`, `${modeLabel} · Juegas como ${roleLabel}`, 5.5, 'intro');
   }
 
   applyOnlineSnapshot(s) {
@@ -591,12 +597,17 @@ export class Game {
     m.ball.owner = s.bo >= 0 ? m.roster[s.bo] : null;
     m.ball.held = !!s.bh;
     m.celebHero = s.hero >= 0 ? m.roster[s.hero] : null;
+    if (Array.isArray(s.pf) && s.pf.length >= 2) {
+      m.teams[0].stats.periodFouls = s.pf[0];
+      m.teams[1].stats.periodFouls = s.pf[1];
+    }
     m.setPiece = s.sp ? {
       type: s.sp.type,
       team: m.teams[s.sp.side],
       taker: s.sp.taker >= 0 ? m.roster[s.sp.taker] : null,
       intro: !!s.sp.intro,
       direct: !!s.sp.direct,
+      doublePenalty: !!s.sp.doublePenalty,
       bx: s.sp.bx,
       bz: s.sp.bz,
     } : null;
@@ -868,10 +879,14 @@ export class Game {
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
         break;
       case 'foul': {
-        const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
-        hud.banner(title, `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
+        const pf = m.isFutsal ? (d.periodFouls || m.teams[d.offenderSide]?.stats?.periodFouls || 0) : 0;
+        const title = d.doublePenalty ? '¡DOBLE PENALTI! (10m)' : d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+        const sub = m.isFutsal
+          ? `${d.offenderShort} (${m.teams[d.offenderSide].short}) · Acum. ${Math.min(pf, 5)}/5${pf >= 6 ? ' (DP)' : ''}`
+          : `${d.offenderShort} (${m.teams[d.offenderSide].short})`;
+        hud.banner(title, sub, d.doublePenalty ? 3.2 : 2.4, d.doublePenalty || d.penalty || d.nearBox ? 'alert' : '');
         const mySide = this.networkMode === 'guest' ? 1 : 0;
-        if (d.offenderSide !== mySide) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
+        if (d.offenderSide !== mySide) a.boo(d.doublePenalty || d.penalty ? 1 : 0.5); else a.ooh(0.3);
         break;
       }
       case 'card':

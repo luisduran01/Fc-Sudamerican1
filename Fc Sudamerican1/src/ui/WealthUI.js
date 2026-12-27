@@ -456,7 +456,7 @@ export function renderWealthTabHTML(ui, career) {
         <section class="pc-card">
           <h3>MARCA PERSONAL DE ROPA / BOTINES</h3>
           <div class="wl-brand-editor">
-            ${renderBrandBadgeSVG(br.active ? br : { name: `${career.player?.short || 'PRO'}10`, color: '#eab308', accent: '#0f172a', emblem: 'crown' })}
+            <div id="wlBrandPreview">${renderBrandBadgeSVG(br.active ? br : { name: `${career.player?.short || 'PRO'}10`, color: '#eab308', accent: '#0f172a', emblem: 'crown' })}</div>
             <div style="flex:1">
               <input type="text" id="wlBrandName" class="wl-input" maxlength="16" placeholder="Nombre de tu marca" value="${esc(br.name || `${career.player?.short || 'PRO'}10`)}">
               <div class="pc-chips" style="margin-top:6px">
@@ -577,6 +577,19 @@ export function bindWealthLiveInputs(ui, career) {
       }
     });
   });
+  const brandInp = root.querySelector('#wlBrandName');
+  const brandPrev = root.querySelector('#wlBrandPreview');
+  if (brandInp && brandPrev) {
+    brandInp.addEventListener('input', () => {
+      const w = ensureWealthState(career);
+      brandPrev.innerHTML = renderBrandBadgeSVG({
+        name: brandInp.value || `${career.player?.short || 'PRO'}10`,
+        color: w.personalBrand?.color || '#eab308',
+        accent: w.personalBrand?.accent || '#0f172a',
+        emblem: w.personalBrand?.emblem || 'crown',
+      });
+    });
+  }
 }
 
 export function createWealthActions(ui, career, g, rerender) {
