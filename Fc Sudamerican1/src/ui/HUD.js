@@ -1,7 +1,7 @@
 // Interfaz durante el partido: marcador, reloj, jugador seleccionado, barra de
 // potencia (con zona dorada), impulsos, radar, repetición, penaltis y táctil.
 
-import { PITCH } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { crestURL } from '../render/Crests.js';
 import { POS_LABEL } from '../data/TeamsData.js';
 import { SCOREBOARD_CREST_SVG, EVENT_ICON_SVGS, HUD_BROADCAST_SVGS } from '../render/FreeAssets.js';
@@ -35,6 +35,7 @@ export class HUD {
         <div class="sb-team a"><span class="sb-name"></span><img class="sb-crest" alt=""><i class="sb-accent"></i></div>
         <div class="sb-clock"><span class="sb-time">00:00</span><em class="sb-added" hidden></em><em class="sb-half">1ª</em></div>
       </div>
+      <div class="fs-fouls" hidden><span class="fs-f-h">0/5</span><i>FALTAS</i><span class="fs-f-a">0/5</span></div>
       <div class="epic-badge" hidden></div>
       <div class="event-pill" hidden></div>
       <div class="slowmo-pill" hidden></div>
@@ -118,15 +119,18 @@ export class HUD {
       <canvas class="radar" width="260" height="170" hidden></canvas>
       <div class="cards"></div>
       <div class="touch-pad" hidden>
-        <div class="touch-stick"><div class="touch-knob"></div></div>
+        <button type="button" class="tb-pau-top" data-act="pause" aria-label="Pausa">❚❚</button>
+        <div class="touch-stick-zone">
+          <div class="touch-stick"><div class="touch-knob"></div></div>
+        </div>
         <div class="touch-btns">
+          <button type="button" class="tb-skill" data-act="skill">REGATE</button>
+          <button type="button" class="tb-thru" data-act="through">HUECO</button>
+          <button type="button" class="tb-lob" data-act="lob">CENTRO</button>
+          <button type="button" class="tb-sw" data-act="switch">CAMBIAR</button>
+          <button type="button" class="tb-spr" data-act="sprint">SPRINT</button>
           <button type="button" class="tb-pass" data-act="pass">PASAR</button>
           <button type="button" class="tb-shoot" data-act="shoot">TIRAR</button>
-          <button type="button" class="tb-lob" data-act="lob">CENTRO</button>
-          <button type="button" class="tb-thru" data-act="through">HUECO</button>
-          <button type="button" class="tb-spr" data-act="sprint">SPRINT</button>
-          <button type="button" class="tb-sw" data-act="switch">CAMBIAR</button>
-          <button type="button" class="tb-pau" data-act="pause">PAUSA</button>
         </div>
       </div>
     `;
@@ -135,6 +139,8 @@ export class HUD {
       crestH: q('.sb-team.h .sb-crest'), crestA: q('.sb-team.a .sb-crest'),
       nameH: q('.sb-team.h .sb-name'), nameA: q('.sb-team.a .sb-name'),
       scoreH: q('.sb-h'), scoreA: q('.sb-a'), time: q('.sb-time'), added: q('.sb-added'), half: q('.sb-half'),
+      sbBrandTxt: q('.sb-brand span'),
+      fsFouls: q('.fs-fouls'), fsFH: q('.fs-f-h'), fsFA: q('.fs-f-a'),
       momBar: q('.mom-bar'), momFill: q('.mom-fill'),
       netPill: q('.net-pill'), netText: q('.net-pill span'),
       tacPill: q('.tac-pill'), shotPill: q('.shot-pill'),
@@ -161,7 +167,13 @@ export class HUD {
       power2: q('.power-p2'), power2B: q('.power-p2 .power-b i'), power2L: q('.power-p2 .power-l'), power2Sweet: q('.power-p2 .power-sweet'),
       emotes: q('.emotes'), emotePops: q('.emote-pops'),
       help: q('.help'), radar: q('.radar'), cards: q('.cards'), sb: q('.sb'),
-      touchPad: q('.touch-pad'), touchStick: q('.touch-stick'), touchKnob: q('.touch-knob'),
+      touchPad: q('.touch-pad'),
+      touchStickZone: q('.touch-stick-zone'),
+      touchStick: q('.touch-stick'),
+      touchKnob: q('.touch-knob'),
+      tbPass: q('.tb-pass'), tbShoot: q('.tb-shoot'),
+      tbLob: q('.tb-lob'), tbThru: q('.tb-thru'),
+      tbSw: q('.tb-sw'), tbSpr: q('.tb-spr'), tbSkill: q('.tb-skill'),
     };
     this.rctx = this.el.radar.getContext('2d');
     this.radarBg = null;
@@ -282,55 +294,115 @@ export class HUD {
       }
     });
 
-    // Controles táctiles
+    // Controles táctiles mejorados (stick flotante, zona muerta, háptica y limpieza segura)
+    const haptic = (ms = 8) => {
+      try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(ms); } catch {}
+    };
     let stickPtr = null;
+    let stickOriginX = 0;
+    let stickOriginY = 0;
+    const stickZone = this.el.touchStickZone;
     const stick = this.el.touchStick;
     const knob = this.el.touchKnob;
+    const btnMap = new Map();
+
     const updateStick = (e) => {
       const rect = stick.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-      const maxR = rect.width * 0.42;
-      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const maxR = Math.max(30, rect.width * 0.44);
+      let dx = e.clientX - stickOriginX;
+      let dy = e.clientY - stickOriginY;
       const dist = Math.hypot(dx, dy);
-      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      if (this._handlers.input) this._handlers.input.setTouchMove(dx / maxR, dy / maxR);
+      const norm = Math.min(1, dist / maxR);
+      const deadzone = 0.12;
+      if (norm <= deadzone) {
+        stick.classList.remove('is-sprint');
+        if (this._handlers.input) this._handlers.input.setTouchMove(0, 0);
+      } else {
+        const scaled = (norm - deadzone) / (1 - deadzone);
+        const ux = dist > 0 ? dx / dist : 0;
+        const uy = dist > 0 ? dy / dist : 0;
+        stick.classList.toggle('is-sprint', norm > 0.88);
+        if (this._handlers.input) this._handlers.input.setTouchMove(ux * scaled, uy * scaled);
+      }
     };
     const resetStick = () => {
       stickPtr = null;
+      stick.classList.remove('active', 'is-sprint');
+      stick.style.left = '';
+      stick.style.top = '';
+      stick.style.bottom = '';
       knob.style.transform = 'translate(0px, 0px)';
       if (this._handlers.input) this._handlers.input.setTouchMove(0, 0);
     };
-    stick.addEventListener('pointerdown', (e) => {
+    const resetAllTouch = () => {
+      resetStick();
+      for (const info of btnMap.values()) {
+        if (info.el) info.el.classList.remove('on');
+        if (this._handlers.input && info.act) this._handlers.input.setTouchAction(info.act, false);
+      }
+      btnMap.clear();
+    };
+    this._resetTouch = resetAllTouch;
+
+    stickZone.addEventListener('pointerdown', (e) => {
+      if (stickPtr !== null) return;
       e.preventDefault();
       stickPtr = e.pointerId;
-      if (stick.setPointerCapture) stick.setPointerCapture(e.pointerId);
+      if (stickZone.setPointerCapture) {
+        try { stickZone.setPointerCapture(e.pointerId); } catch {}
+      }
+      const zRect = stickZone.getBoundingClientRect();
+      const sRect = stick.getBoundingClientRect();
+      const half = sRect.width / 2 || 48;
+      const cx = Math.max(half + 6, Math.min(zRect.width - half - 6, e.clientX - zRect.left));
+      const cy = Math.max(half + 6, Math.min(zRect.height - half - 6, e.clientY - zRect.top));
+      stick.style.left = `${cx - half}px`;
+      stick.style.top = `${cy - half}px`;
+      stick.style.bottom = 'auto';
+      stick.classList.add('active');
+      stickOriginX = zRect.left + cx;
+      stickOriginY = zRect.top + cy;
+      haptic(6);
       updateStick(e);
     });
-    stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickPtr) updateStick(e); });
-    stick.addEventListener('pointerup', (e) => { if (e.pointerId === stickPtr) resetStick(); });
-    stick.addEventListener('pointercancel', (e) => { if (e.pointerId === stickPtr) resetStick(); });
+    stickZone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPtr) updateStick(e); });
+    const endStick = (e) => { if (e.pointerId === stickPtr) resetStick(); };
+    stickZone.addEventListener('pointerup', endStick);
+    stickZone.addEventListener('pointercancel', endStick);
+    stickZone.addEventListener('lostpointercapture', endStick);
 
-    const btnMap = new Map();
     this.el.touchPad.addEventListener('pointerdown', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b || !this._handlers.input) return;
       e.preventDefault();
-      if (b.setPointerCapture) b.setPointerCapture(e.pointerId);
-      btnMap.set(e.pointerId, b.dataset.act);
+      if (b.setPointerCapture) {
+        try { b.setPointerCapture(e.pointerId); } catch {}
+      }
+      const act = b.dataset.act;
+      btnMap.set(e.pointerId, { el: b, act });
       b.classList.add('on');
-      this._handlers.input.setTouchAction(b.dataset.act, true);
+      haptic(act === 'shoot' ? 14 : act === 'pause' ? 10 : 8);
+      this._handlers.input.setTouchAction(act, true);
     });
     const relBtn = (e) => {
-      const act = btnMap.get(e.pointerId);
-      if (!act || !this._handlers.input) return;
+      const info = btnMap.get(e.pointerId);
+      if (!info) return;
       btnMap.delete(e.pointerId);
-      const b = this.el.touchPad.querySelector(`[data-act="${act}"]`);
-      if (b) b.classList.remove('on');
-      this._handlers.input.setTouchAction(act, false);
+      if (info.el) info.el.classList.remove('on');
+      if (this._handlers.input) this._handlers.input.setTouchAction(info.act, false);
     };
     this.el.touchPad.addEventListener('pointerup', relBtn);
     this.el.touchPad.addEventListener('pointercancel', relBtn);
+    this.el.touchPad.addEventListener('lostpointercapture', relBtn);
+    if (typeof window !== 'undefined') window.addEventListener('blur', resetAllTouch);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetAllTouch();
+    });
   }
 
   setMatch(m) {
@@ -473,6 +545,22 @@ export class HUD {
       const am = m.addedMinutes ? m.addedMinutes() : (m.addedMin || 1);
       const aTxt = `+${am}'`;
       if (L.addedTxt !== aTxt) { L.addedTxt = aTxt; e.added.textContent = aTxt; }
+    }
+    const brandTxt = m.isFutsal ? 'FUTSAL 5v5' : 'EN VIVO';
+    if (e.sbBrandTxt && L.brandTxt !== brandTxt) { L.brandTxt = brandTxt; e.sbBrandTxt.textContent = brandTxt; }
+    const showFsFouls = !!m.isFutsal && !inReplay && m.state !== 'INTRO' && m.state !== 'SHOOTOUT';
+    if (e.fsFouls.hidden === showFsFouls) e.fsFouls.hidden = !showFsFouls;
+    if (showFsFouls) {
+      const pfH = h.stats.periodFouls || 0;
+      const pfA = a.stats.periodFouls || 0;
+      const fKey = `${pfH}-${pfA}`;
+      if (L.fsF !== fKey) {
+        L.fsF = fKey;
+        e.fsFH.textContent = pfH >= 5 ? `${pfH}⚠` : `${pfH}/5`;
+        e.fsFA.textContent = pfA >= 5 ? `${pfA}⚠` : `${pfA}/5`;
+        e.fsFH.className = `fs-f-h${pfH >= 5 ? ' danger' : pfH === 4 ? ' warn' : ''}`;
+        e.fsFA.className = `fs-f-a${pfA >= 5 ? ' danger' : pfA === 4 ? ' warn' : ''}`;
+      }
     }
 
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) e.banner.hidden = true;
@@ -723,8 +811,9 @@ export class HUD {
       help = 'WASD apuntar · E tiro (suave = por abajo) · Q+E rosca · G folha seca · B trivela · ¡Apunta a las escuadras!';
     } else if (m.gkChallengeMode && !inReplay && m.state !== 'INTRO') {
       help = 'W / S moverte en la línea · E / ESPACIO estirarte hacia el lado elegido';
-    } else if (m.state === 'INTRO' && (m.userTeam || onlineRole)) help = isLocal2P ? QUICK_HELP_2P : QUICK_HELP;
-    else if (!help && mainPlayer && mainPlayer.isGK && m.ball.owner === mainPlayer && m.ball.held && !inReplay) {
+    } else if (m.state === 'INTRO' && (m.userTeam || onlineRole)) {
+      help = isLocal2P ? QUICK_HELP_2P : (m.isFutsal ? 'WASD mover · ESPACIO pase · E tiro · Q / Z / X 40 regates · 5 táctica · Rebote en vallas · Sin offside' : QUICK_HELP);
+    } else if (!help && mainPlayer && mainPlayer.isGK && m.ball.owner === mainPlayer && m.ball.held && !inReplay) {
       help = 'ESPACIO: saque rápido con la mano · R / E: despeje de volea · WASD: apuntar';
     }
     if (L.help !== help) { L.help = help; e.help.textContent = help || ''; e.help.hidden = !help; }
@@ -733,9 +822,35 @@ export class HUD {
     // La jugabilidad moderna corre integrada de forma transparente sin letreros de otros juegos
     if (e.ngBar && !e.ngBar.hidden) e.ngBar.hidden = true;
 
-    // Controles táctiles
-    const showTouch = !!extraState.touchOn && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
-    if (e.touchPad.hidden === showTouch) e.touchPad.hidden = !showTouch;
+    // Controles táctiles + modo compacto en móvil
+    const touchMode = !!extraState.touchOn;
+    if (L.touchMode !== touchMode) {
+      L.touchMode = touchMode;
+      this.root.classList.toggle('is-touch', touchMode);
+    }
+    const showTouch = touchMode && !inReplay && m.state !== 'GOAL' && m.state !== 'HALF_TIME' && m.state !== 'FULL_TIME' && m.state !== 'INTRO';
+    if (e.touchPad.hidden === showTouch) {
+      e.touchPad.hidden = !showTouch;
+      if (!showTouch && this._resetTouch) this._resetTouch();
+    }
+    if (showTouch) {
+      const teamHasBall = !!(m.ball?.owner && m.userTeam && m.ball.owner.team === m.userTeam);
+      const isCareerLocked = !!m.playerCareerMode || !!(m.playerLock && m.playerLock[uSide]);
+      const userHasBall = !!(m.ball?.owner && m.ball.owner === mainPlayer);
+      const tKey = `${teamHasBall ? 1 : 0}-${isCareerLocked ? 1 : 0}-${userHasBall ? 1 : 0}`;
+      if (L.tLbl !== tKey) {
+        L.tLbl = tKey;
+        if (e.tbPass) e.tbPass.textContent = teamHasBall ? (isCareerLocked && !userHasBall ? 'PEDIR' : 'PASAR') : 'ROBAR';
+        if (e.tbShoot) e.tbShoot.textContent = teamHasBall ? 'TIRAR' : 'BARRER';
+        if (e.tbLob) e.tbLob.textContent = teamHasBall ? 'CENTRO' : 'DESPEJE';
+        if (e.tbThru) e.tbThru.textContent = teamHasBall ? (isCareerLocked && !userHasBall ? 'PEDIR' : 'HUECO') : 'PRESIÓN';
+        if (e.tbSw) {
+          e.tbSw.textContent = isCareerLocked ? 'DESMARQ.' : 'CAMBIAR';
+          e.tbSw.dataset.act = isCareerLocked ? 'callRun' : 'switch';
+        }
+      }
+      e.touchPad.classList.toggle('is-def', !teamHasBall);
+    }
 
     // Radar
     const showRadar = this.showRadar && !isSpecialChallenge && !inReplay && m.state !== 'GOAL' && m.state !== 'INTRO' && m.state !== 'SHOOTOUT';
@@ -745,21 +860,42 @@ export class HUD {
 
   drawRadar(m, onlineRole, isLocal2P) {
     const c = this.rctx, W = 260, H = 170;
-    const X = (x) => 10 + ((x + HL) / (HL * 2)) * (W - 20), Y = (z) => 8 + ((z + HW) / (HW * 2)) * (H - 16);
-    if (!this.radarBg) {
+    const isF = !!m.isFutsal;
+    const F = isF ? FUTSAL_PITCH : PITCH;
+    const X = (x) => 10 + ((x + F.HL) / (F.HL * 2)) * (W - 20), Y = (z) => 8 + ((z + F.HW) / (F.HW * 2)) * (H - 16);
+    if (!this.radarBg || this._radarIsFutsal !== isF) {
+      this._radarIsFutsal = isF;
       const bg = document.createElement('canvas');
       bg.width = W; bg.height = H;
       const gx = bg.getContext('2d');
-      gx.fillStyle = 'rgba(8,14,24,0.55)';
+      gx.fillStyle = isF ? 'rgba(22,30,42,0.72)' : 'rgba(8,14,24,0.55)';
       gx.fillRect(0, 0, W, H);
-      gx.strokeStyle = 'rgba(255,255,255,0.45)';
-      gx.lineWidth = 1;
-      gx.strokeRect(X(-HL), Y(-HW), X(HL) - X(-HL), Y(HW) - Y(-HW));
-      gx.beginPath(); gx.moveTo(X(0), Y(-HW)); gx.lineTo(X(0), Y(HW)); gx.stroke();
-      gx.beginPath(); gx.arc(X(0), Y(0), 14, 0, Math.PI * 2); gx.stroke();
-      for (const k of [-1, 1]) {
-        const bw = (16.5 / (HL * 2)) * (W - 20);
-        gx.strokeRect(k > 0 ? X(HL) - bw : X(-HL), Y(-20.16), bw, Y(20.16) - Y(-20.16));
+      if (isF) {
+        gx.fillStyle = 'rgba(196,144,78,0.22)';
+        gx.fillRect(X(-F.HL), Y(-F.HW), X(F.HL) - X(-F.HL), Y(F.HW) - Y(-F.HW));
+      }
+      gx.strokeStyle = 'rgba(255,255,255,0.52)';
+      gx.lineWidth = isF ? 1.4 : 1;
+      gx.strokeRect(X(-F.HL), Y(-F.HW), X(F.HL) - X(-F.HL), Y(F.HW) - Y(-F.HW));
+      gx.beginPath(); gx.moveTo(X(0), Y(-F.HW)); gx.lineTo(X(0), Y(F.HW)); gx.stroke();
+      const cr = (F.CIRCLE_R / (F.HL * 2)) * (W - 20);
+      gx.beginPath(); gx.arc(X(0), Y(0), isF ? cr : 14, 0, Math.PI * 2); gx.stroke();
+      if (isF) {
+        const br = (F.BOX_R / (F.HL * 2)) * (W - 20);
+        for (const k of [-1, 1]) {
+          gx.beginPath();
+          gx.arc(X(k * F.HL), Y(0), br, k > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, k > 0 ? Math.PI * 1.5 : Math.PI * 0.5);
+          gx.stroke();
+          // Puntos de penalti (6.2m) y doble penalti (10m)
+          gx.fillStyle = 'rgba(255,255,255,0.7)';
+          gx.beginPath(); gx.arc(X(k * (F.HL - F.PEN_SPOT)), Y(0), 1.8, 0, Math.PI * 2); gx.fill();
+          gx.beginPath(); gx.arc(X(k * (F.HL - F.PEN2_SPOT)), Y(0), 1.8, 0, Math.PI * 2); gx.fill();
+        }
+      } else {
+        for (const k of [-1, 1]) {
+          const bw = (16.5 / (HL * 2)) * (W - 20);
+          gx.strokeRect(k > 0 ? X(HL) - bw : X(-HL), Y(-20.16), bw, Y(20.16) - Y(-20.16));
+        }
       }
       this.radarBg = bg;
     }

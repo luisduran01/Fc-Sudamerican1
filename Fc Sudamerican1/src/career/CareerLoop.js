@@ -92,10 +92,21 @@ export function commitInteractiveMatchResult(career, fx, payload) {
   const callup = getMatchdayStatus(career, fx);
 
   const perf = evaluateMatchPerformance(career, {
+    rating: typeof payload.rating === 'number' ? payload.rating : undefined,
     goals: Math.max(0, payload.goals || 0),
     assists: Math.max(0, payload.assists || 0),
     passes: Math.max(0, payload.passes || 0),
+    passAttempts: Math.max(0, payload.passAttempts ?? (payload.passes || 0)),
     dribbles: Math.max(0, payload.dribbles || 0),
+    shots: Math.max(0, payload.shots || 0),
+    tackles: Math.max(0, payload.tackles || 0),
+    saves: Math.max(0, payload.saves || 0),
+    turnovers: Math.max(0, payload.turnovers || 0),
+    yellows: Math.max(0, payload.yellows || 0),
+    reds: Math.max(0, payload.reds || 0),
+    cleanSheet: scoreAgainst === 0,
+    motm: !!payload.motm,
+    minutes: Math.max(0, payload.minutes ?? (payload.matchStatus === 'suplente' ? 90 - (payload.entryMinute || 65) : 90)),
     result,
     simulated: !!payload.simulated,
   });
@@ -113,6 +124,13 @@ export function commitInteractiveMatchResult(career, fx, payload) {
   fx.goals = perf.goals;
   fx.assists = perf.assists;
   fx.rating = perf.rating;
+  fx.shots = perf.shots || 0;
+  fx.tackles = perf.tackles || 0;
+  fx.saves = perf.saves || 0;
+  fx.yellow = perf.yellows || 0;
+  fx.red = perf.reds || 0;
+  fx.motm = !!perf.motm;
+  fx.minutes = perf.minutes || 0;
   fx.playerGoals = perf.goals;
   fx.playerAssists = perf.assists;
   fx.playerRating = perf.rating;

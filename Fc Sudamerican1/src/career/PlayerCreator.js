@@ -62,6 +62,26 @@ export const HAIR_STYLES = [
   { id: 7, label: 'Moño Samurái' },
   { id: 8, label: 'Undercut Raya' },
   { id: 9, label: 'Dibujado por ti' },
+  { id: 10, label: 'Cresta Media Alta' },
+  { id: 11, label: 'Rizos Textura Fade' },
+  { id: 12, label: 'Buzz Cut Naval' },
+  { id: 13, label: 'Afro Redondo Clásico' },
+  { id: 14, label: 'Locs Cortos Caídos' },
+  { id: 15, label: 'Coleta Alta Nórdica' },
+  { id: 16, label: 'Raya Media Cortina' },
+  { id: 17, label: 'Mullet Deportivo' },
+  { id: 18, label: 'Corte Retro Clásico' },
+  { id: 19, label: 'Largo con Cinta' },
+  { id: 20, label: 'Fade Alto Perfilado' },
+  { id: 21, label: 'Trenzas Pegadas' },
+  { id: 22, label: 'Peinado Hacia Atrás' },
+  { id: 23, label: 'Copete Lateral Clásico' },
+  { id: 24, label: 'Flequillo Texturizado' },
+  { id: 25, label: 'Dreads Largos Caídos' },
+  { id: 26, label: 'Rapado Frontal Triángulo' },
+  { id: 27, label: 'Rizos con Flequillo' },
+  { id: 28, label: 'Militar Degradado' },
+  { id: 29, label: 'Melena Ondulada' },
 ];
 
 export const HAIR_COLORS = [
@@ -556,10 +576,15 @@ export function createPlayerProfile(draft) {
     injuryWeeks: 0,
     injuryName: '',
     seasonStats: {
-      apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, ratingSum: 0, avgRating: 0,
+      apps: 0, goals: 0, assists: 0, passes: 0, passAttempts: 0, dribbles: 0,
+      shots: 0, tackles: 0, saves: 0, turnovers: 0,
+      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
+      ratingSum: 0, avgRating: 0,
     },
     careerStats: {
       apps: 0, goals: 0, assists: 0, trophies: 0, bestRating: 0,
+      shots: 0, tackles: 0, saves: 0, turnovers: 0,
+      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
     },
   };
 }

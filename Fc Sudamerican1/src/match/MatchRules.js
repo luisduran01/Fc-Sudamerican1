@@ -333,7 +333,14 @@ export class MatchRules {
 
   applyFoulStop(offender, victim, card, penalty, x, z, team, tactical = false, hard = false) {
     const m = this.m;
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
     team.stats.fouls++;
+    team.stats.periodFouls = (team.stats.periodFouls || 0) + 1;
+    let doublePenalty = false;
+    if (m.isFutsal && !penalty && team.stats.periodFouls >= 6) {
+      penalty = true;
+      doublePenalty = true;
+    }
     const tw = computeTimeWastingBehavior(m, team);
     if (tw.active && m.addStoppage) m.addStoppage(tw.delaySec);
     const hitAng = Math.atan2(offender.z - victim.z, offender.x - victim.x);
@@ -387,21 +394,23 @@ export class MatchRules {
     b.lastKickSetPiece = null;
     b.vx *= 0.25; b.vz *= 0.25;
     m.advantage = null;
-    const rx = clamp(x + (dir > 0 ? 2.4 : -2.4), -HL + 3, HL - 3);
-    const rz = clamp(z + (z > 0 ? -2.2 : 2.2), -HW + 3, HW - 3);
+    const rx = clamp(x + (dir > 0 ? 2.4 : -2.4), -F.HL + 2.2, F.HL - 2.2);
+    const rz = clamp(z + (z > 0 ? -2.0 : 2.0), -F.HW + 2.0, F.HW - 2.0);
     m.refSpot = { x: rx, z: rz, lookX: offender.x, lookZ: offender.z };
     const atkDir = victim.team.dir;
-    const dGoal = Math.hypot(HL * atkDir - x, z);
-    const nearBox = !penalty && dGoal < 25 && Math.abs(z) < 20 && dGoal > 13;
-    m.foulInfo = { offender, victim, card, penalty, tactical, hard, nearBox, x, z };
+    const dGoal = Math.hypot(F.HL * atkDir - x, z);
+    const nearBox = !penalty && (m.isFutsal
+      ? (dGoal < 14 && Math.abs(z) < 10 && dGoal > 7.4)
+      : (dGoal < 25 && Math.abs(z) < 20 && dGoal > 13));
+    m.foulInfo = { offender, victim, card, penalty, doublePenalty, periodFouls: team.stats.periodFouls, tactical, hard, nearBox, x, z };
     const next = penalty
-      ? { type: 'PENALTY', team: victim.team }
+      ? { type: 'PENALTY', team: victim.team, doublePenalty }
       : { type: 'FREE_KICK', team: victim.team, x, z };
     m.deadBall(STATE.FOUL, card ? 2.6 : (hard ? 1.6 : 1.25), next);
     m.addStoppage(card ? 1.25 : 0.65);
-    if (Math.abs(z) > HW - 6) m.referee.flag(x);
+    if (Math.abs(z) > F.HW - (m.isFutsal ? 3 : 6)) m.referee.flag(x);
     m.emit('whistle', { kind: 'long' });
-    m.emit('foul', { offender, victim, card, penalty, tactical: tactical && !penalty, nearBox, hard, team });
+    m.emit('foul', { offender, victim, card, penalty, doublePenalty, periodFouls: team.stats.periodFouls, tactical: tactical && !penalty, nearBox, hard, team });
   }
 
   /** A mitad de la pausa por falta: el árbitro enseña la tarjeta. */
@@ -466,10 +475,11 @@ export class MatchRules {
         ai.anchor(p);
         let u = p.ai.au, v = p.ai.av;
         if (m.isFutsal) {
-          u = clamp(u * (FUTSAL_PITCH.HL / HL), -FUTSAL_PITCH.HL + 3, FUTSAL_PITCH.HL - 3);
-          v = clamp(v * (FUTSAL_PITCH.HW / HW), -FUTSAL_PITCH.HW + 2, FUTSAL_PITCH.HW - 2);
+          // ai.anchor() ya devuelve coordenadas nativas de FUTSAL_PITCH
+          u = clamp(u, -FUTSAL_PITCH.HL + 2.8, FUTSAL_PITCH.HL - 2.8);
+          v = clamp(v, -FUTSAL_PITCH.HW + 2.4, FUTSAL_PITCH.HW - 2.4);
         }
-        if (T === team) u = Math.min(u, m.isFutsal ? FUTSAL_PITCH.HL - 2.5 : ai.offsideU - 0.8);
+        if (T === team) u = Math.min(u, m.isFutsal ? FUTSAL_PITCH.HL - 2.8 : ai.offsideU - 0.8);
         if (opts.ownHalf) u = Math.min(u, -1);
         let x = u * dir, z = v * dir;
         const dx = x - bx, dz = z - bz;
@@ -589,7 +599,9 @@ export class MatchRules {
       sp.delay = 0.45 + rng.next() * 0.15;
     } else if (type === 'PENALTY') {
       const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
-      bx = (m.isFutsal ? F.HL - F.PEN2_SPOT : HL - PEN_SPOT) * dir; bz = 0;
+      const penSpotDist = m.isFutsal ? (next.doublePenalty ? F.PEN2_SPOT : F.PEN_SPOT) : PEN_SPOT;
+      bx = (F.HL - penSpotDist) * dir; bz = 0;
+      sp.doublePenalty = !!next.doublePenalty;
       this.placePenalty(team, bx, sp);
       taker = sp.taker;
       const sideSign = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
@@ -609,16 +621,21 @@ export class MatchRules {
       sp.penSideSign = sideSign;
     } else {
       // FREE_KICK
-      const dGoal = Math.hypot(HL * dir - bx, bz);
-      const wideCross = !next.indirect && dGoal >= 26 && dGoal < 40 && Math.abs(bz) > 11 && bx * dir > 8;
-      const direct = !next.indirect && dGoal < 31 && Math.abs(bz) < 22 && dGoal > 13;
-      this.placeGeneric(team, bx, bz, CIRCLE_R + 0.2, { attack: bx * dir > 0 ? 0.88 : 0.6, defend: 0.1 });
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+      const wallDist = m.isFutsal ? 5.0 : CIRCLE_R;
+      minDist = m.isFutsal ? 5.0 : CIRCLE_R + 0.2;
+      const dGoal = Math.hypot(F.HL * dir - bx, bz);
+      const wideCross = !m.isFutsal && !next.indirect && dGoal >= 26 && dGoal < 40 && Math.abs(bz) > 11 && bx * dir > 8;
+      const direct = !next.indirect && (m.isFutsal
+        ? (dGoal < 19 && Math.abs(bz) < 11 && dGoal > 6.5)
+        : (dGoal < 31 && Math.abs(bz) < 22 && dGoal > 13));
+      this.placeGeneric(team, bx, bz, minDist, { attack: bx * dir > 0 ? 0.88 : 0.6, defend: 0.1 });
       sp.direct = direct;
       if (direct) {
         const desig = team.tactics.fkTakerId && team.players.find((p) => !p.isGK && !p.sentOff && p.data.id === team.tactics.fkTakerId);
         taker = desig || team.best((p) => p.a.tiro * 0.6 + p.a.pase * 0.4);
-        evalGkWallCoordArr(bx, bz, HL * dir, dGoal, 2, clamp(1 - dGoal / 38, 0.25, 0.95), _wallOut);
-        const wallCount = clamp(_wallOut[0] | 0, 2, 5);
+        evalGkWallCoordArr(bx, bz, F.HL * dir, dGoal, 2, clamp(1 - dGoal / (m.isFutsal ? 22 : 38), 0.25, 0.95), _wallOut);
+        const wallCount = m.isFutsal ? clamp(_wallOut[0] | 0, 1, 2) : clamp(_wallOut[0] | 0, 2, 5);
         const wallInfo = this.buildWall(team.opponent, bx, bz, wallCount);
         sp.wall = wallInfo.players;
         m.sprayInfo = {
@@ -629,39 +646,39 @@ export class MatchRules {
         };
         // Segundo lanzador / amago al lado opuesto para descolocar al portero o tocar en corto
         const decoy = this.nearestOutfield(team, bx, bz, (p) => p !== taker && p.role !== 'CB');
-        face = Math.atan2(-bz * 0.88, HL * dir - bx);
+        face = Math.atan2(-bz * 0.88, F.HL * dir - bx);
         if (decoy) {
           const perpSide = bz >= 0 ? -1 : 1;
-          const dx = clamp(bx - Math.cos(face) * 1.15 - Math.sin(face) * 1.25 * perpSide, -HL + 1.5, HL - 1.5);
-          const dz = clamp(bz - Math.sin(face) * 1.15 + Math.cos(face) * 1.25 * perpSide, -HW + 1.5, HW - 1.5);
+          const dx = clamp(bx - Math.cos(face) * 1.15 - Math.sin(face) * 1.25 * perpSide, -F.HL + 1.5, F.HL - 1.5);
+          const dz = clamp(bz - Math.sin(face) * 1.15 + Math.cos(face) * 1.25 * perpSide, -F.HW + 1.5, F.HW - 1.5);
           decoy.place(dx, dz, face);
           sp.decoy = decoy;
         }
         // Atacantes al borde del área listos para atacar el rechace
-        const rushSpots = [
-          [HL - BOX_D - 0.9, -4.8], [HL - BOX_D - 0.8, 0.4], [HL - BOX_D - 1.1, 4.9], [HL - BOX_D - 2.6, -8.5],
-        ];
+        const rushSpots = m.isFutsal
+          ? [[F.HL - F.BOX_R - 1.4, -3.2], [F.HL - F.BOX_R - 1.2, 3.2]]
+          : [[HL - BOX_D - 0.9, -4.8], [HL - BOX_D - 0.8, 0.4], [HL - BOX_D - 1.1, 4.9], [HL - BOX_D - 2.6, -8.5]];
         let rs = 0;
         for (const p of team.players) {
-          if (p.isGK || p === taker || p === decoy || LINE_OF[p.role] === 'DEF') continue;
+          if (p.isGK || p === taker || p === decoy || (!m.isFutsal && LINE_OF[p.role] === 'DEF')) continue;
           if (rs >= rushSpots.length) break;
           const spSpot = rushSpots[rs++];
           const rx = spSpot[0] * dir, rz = spSpot[1] * dir;
-          if (Math.hypot(rx - bx, rz - bz) > 4.2) {
-            p.place(rx, rz, Math.atan2(-rz, HL * dir - rx));
-            p.ai.setRun = { tx: (HL - 6.5) * dir, tz: clamp(rz * 0.72, -5.5, 5.5) };
+          if (Math.hypot(rx - bx, rz - bz) > (m.isFutsal ? 2.8 : 4.2)) {
+            p.place(rx, rz, Math.atan2(-rz, F.HL * dir - rx));
+            p.ai.setRun = { tx: (F.HL - (m.isFutsal ? 4.5 : 6.5)) * dir, tz: clamp(rz * 0.72, -F.GOAL_HW - 1.2, F.GOAL_HW + 1.2) };
             sp.runners.push(p);
           }
         }
         // Portero rival perfilado hacia el palo largo según coordinación con la barrera
         const defDir = team.opponent.dir;
-        const farZ = _wallOut[3];
-        team.opponent.gk.place((-HL + 1.1) * defDir, farZ, Math.atan2(bz - farZ, bx - (-HL * defDir)));
+        const farZ = clamp(_wallOut[3], -F.GOAL_HW + 0.55, F.GOAL_HW - 0.55);
+        team.opponent.gk.place((-F.HL + (m.isFutsal ? 0.85 : 1.1)) * defDir, farZ, Math.atan2(bz - farZ, bx - (-F.HL * defDir)));
         // Árbitro vigilando la barrera en diagonal sin estorbar la línea de tiro
         const sideSign = bz >= 0 ? -1 : 1;
         m.refSpot = {
-          x: clamp(bx + Math.cos(face) * 4.5 - Math.sin(face) * 6.8 * sideSign, -HL + 3, HL - 3),
-          z: clamp(bz + Math.sin(face) * 4.5 + Math.cos(face) * 6.8 * sideSign, -HW + 3, HW - 3),
+          x: clamp(bx + Math.cos(face) * (m.isFutsal ? 3.2 : 4.5) - Math.sin(face) * (m.isFutsal ? 4.2 : 6.8) * sideSign, -F.HL + 2.2, F.HL - 2.2),
+          z: clamp(bz + Math.sin(face) * (m.isFutsal ? 3.2 : 4.5) + Math.cos(face) * (m.isFutsal ? 4.2 : 6.8) * sideSign, -F.HW + 2.2, F.HW - 2.2),
           lookX: wallInfo.cx,
           lookZ: wallInfo.cz,
         };
@@ -688,17 +705,17 @@ export class MatchRules {
             p.ai.setRun = { tx: ux + dir * 3.5, tz: vz * 0.85 };
             sp.runners.push(p);
           }
-        } else if (bx * dir < -HL + 30) {
+        } else if (bx * dir < -F.HL + (m.isFutsal ? 12 : 30)) {
           taker = this.nearestOutfield(team, bx, bz, (p) => LINE_OF[p.role] === 'DEF') || this.nearestOutfield(team, bx, bz);
         } else {
-          taker = bx * dir > 10 ? team.best((p) => p.a.pase) : this.nearestOutfield(team, bx, bz);
+          taker = bx * dir > (m.isFutsal ? 4 : 10) ? team.best((p) => p.a.pase) : this.nearestOutfield(team, bx, bz);
         }
         if (!wideCross) m.sprayInfo = null;
-        face = Math.atan2(-bz * 0.25, HL * dir - bx);
+        face = Math.atan2(-bz * 0.25, F.HL * dir - bx);
       }
-      const runBack = direct ? 0.96 : 0.6;
+      const runBack = direct ? (m.isFutsal ? 0.82 : 0.96) : 0.55;
       taker.place(bx - Math.cos(face) * runBack, bz - Math.sin(face) * runBack, face);
-      sp.delay = direct ? 0.55 + rng.next() * 0.2 : 0.35 + rng.next() * 0.15;
+      sp.delay = direct ? (m.isFutsal ? 0.45 : 0.55) + rng.next() * 0.15 : (m.isFutsal ? 0.25 : 0.35) + rng.next() * 0.15;
     }
 
     sp.taker = taker;
@@ -712,42 +729,46 @@ export class MatchRules {
       ball.held = true;
       taker.holdHigh = true;
     } else if (type !== 'PENALTY') {
-      const standDist = (type === 'CORNER' || sp.direct) ? 0.92 : 0.45;
-      taker.x = clamp(bx - Math.cos(face) * standDist, -HL - 1.2, HL + 1.2);
-      taker.z = clamp(bz - Math.sin(face) * standDist, -HW - 1.2, HW + 1.2);
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+      const standDist = (type === 'CORNER' || sp.direct) ? (m.isFutsal ? 0.78 : 0.92) : 0.45;
+      taker.x = clamp(bx - Math.cos(face) * standDist, -F.HL - (m.isFutsal ? -0.5 : 1.2), F.HL + (m.isFutsal ? -0.5 : 1.2));
+      taker.z = clamp(bz - Math.sin(face) * standDist, -F.HW - (m.isFutsal ? -0.5 : 1.2), F.HW + (m.isFutsal ? -0.5 : 1.2));
       // En tiros libres directos, ligera angulación lateral estilo lanzador profesional
       if (sp.direct && type === 'FREE_KICK') {
         const lefty = (taker.data.number || 0) % 2 === 1 ? 1 : -1;
-        taker.x = clamp(taker.x - Math.sin(face) * 0.28 * lefty, -HL + 0.5, HL - 0.5);
-        taker.z = clamp(taker.z + Math.cos(face) * 0.28 * lefty, -HW + 0.5, HW - 0.5);
+        taker.x = clamp(taker.x - Math.sin(face) * 0.28 * lefty, -F.HL + 0.6, F.HL - 0.6);
+        taker.z = clamp(taker.z + Math.cos(face) * 0.28 * lefty, -F.HW + 0.6, F.HW - 0.6);
       }
     }
     return sp;
   }
 
   buildWall(defTeam, bx, bz, n) {
-    const dir = defTeam.dir; // su portería está en -HL*dir
-    const gx = -HL * dir;
+    const m = this.m;
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+    const wallDist = m.isFutsal ? 5.0 : CIRCLE_R;
+    const dir = defTeam.dir; // su portería está en -F.HL*dir
+    const gx = -F.HL * dir;
     // La barrera tapa el palo corto con precisión angular
-    const nearZ = Math.sign(bz || 1) * (GOAL_HW - 0.95);
+    const nearZ = Math.sign(bz || 1) * (F.GOAL_HW - (m.isFutsal ? 0.55 : 0.95));
     let wx = gx - bx, wz = nearZ - bz;
     const l = Math.hypot(wx, wz) || 1;
     wx /= l; wz /= l;
-    const cx = bx + wx * CIRCLE_R, cz = bz + wz * CIRCLE_R;
+    const cx = bx + wx * wallDist, cz = bz + wz * wallDist;
     const px = -wz, pz = wx;
     const cands = defTeam.players.filter((p) => !p.isGK)
       .sort((a, b) => (Math.hypot(a.x - cx, a.z - cz) - (a.role === 'ST' ? 2.5 : 0)) - (Math.hypot(b.x - cx, b.z - cz) - (b.role === 'ST' ? 2.5 : 0)))
       .slice(0, n);
     cands.forEach((p, i) => {
       const o = (i - (n - 1) / 2) * 0.58;
-      p.place(clamp(cx + px * o, -HL + 0.8, HL - 0.8), clamp(cz + pz * o, -HW + 0.8, HW - 0.8), Math.atan2(-wz, -wx));
+      p.place(clamp(cx + px * o, -F.HL + 0.9, F.HL - 0.9), clamp(cz + pz * o, -F.HW + 0.9, F.HW - 0.9), Math.atan2(-wz, -wx));
       p.ai.wall = true;
     });
     return {
       players: cands,
       cx, cz,
       ang: Math.atan2(wz, wx),
-      len: Math.max(1.4, (cands.length - 1) * 0.58 + 0.75),
+      len: Math.max(1.2, (cands.length - 1) * 0.58 + 0.75),
     };
   }
 
@@ -939,6 +960,9 @@ export class MatchRules {
       }
       case 'PENALTY': {
         if (sp.penRunup) break;
+        const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+        const maxPenZ = F.GOAL_HW - (m.isFutsal ? 0.30 : 0.51);
+        const maxPenY = F.GOAL_H - (m.isFutsal ? 0.25 : 0.39);
         const oppGk = team.opponent.gk;
         const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
         const pressure = clamp(m.time / Math.max(1, hl), 0.3, 1);
@@ -951,8 +975,8 @@ export class MatchRules {
         );
         m.startPenaltyRunup(p, {
           power: clamp(_penAtkOut[2] * 0.78, 0.35, 0.88),
-          aimZ: clamp(_penAtkOut[0], -3.15, 3.15),
-          aimY: clamp(_penAtkOut[1], 0.22, 2.05),
+          aimZ: clamp(_penAtkOut[0], -maxPenZ, maxPenZ),
+          aimY: clamp(_penAtkOut[1], 0.20, maxPenY),
           sigmaMul: 0.72,
           isAI: true,
         });
@@ -960,14 +984,16 @@ export class MatchRules {
       }
       default: {
         // FREE_KICK
+        const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
         const b = m.ball;
         if (sp.direct) {
           const gk = team.opponent.gk;
-          if (sp.decoy && rng.chance(0.12)) {
+          if (sp.decoy && rng.chance(0.18)) {
             Act.pass(m, p, { target: sp.decoy, power: 0.22 });
           } else {
-            const z = (gk.z > 0 ? -1 : 1) * (2.35 + rng.next() * 0.85);
-            const wallX = m.sprayInfo?.wallX ?? (b.x + Math.sign(HL * dir - b.x) * CIRCLE_R);
+            const zSpan = m.isFutsal ? (1.2 + rng.next() * 0.75) : (2.35 + rng.next() * 0.85);
+            const z = (gk.z > 0 ? -1 : 1) * Math.min(F.GOAL_HW - 0.25, zSpan);
+            const wallX = m.sprayInfo?.wallX ?? (b.x + Math.sign(F.HL * dir - b.x) * (m.isFutsal ? 5.0 : CIRCLE_R));
             const wallZ = m.sprayInfo?.wallZ ?? b.z * 0.7;
             solveFreeKickWallArr(b.x, b.z, z, dir, p.a.tiro, wallX, wallZ, _fkOut);
             const strat = _fkOut[0] | 0;
@@ -975,13 +1001,13 @@ export class MatchRules {
               Act.shoot(m, p, { power: 0.44, aimZ: z * 0.85, aimY: _fkOut[3], underWall: true, sigmaMul: 0.8 });
               this.wallJump(team.opponent, true);
             } else if (strat === 1 || (p.a.tiro >= 82 && rng.chance(0.32))) {
-              Act.shoot(m, p, { power: 0.82, aimZ: z, aimY: _fkOut[3] + rng.next() * 0.25, style: 'power', lift: _fkOut[2], overWall: true, sigmaMul: 0.84 });
+              Act.shoot(m, p, { power: 0.82, aimZ: z, aimY: Math.min(F.GOAL_H - 0.22, _fkOut[3] + rng.next() * 0.25), style: 'power', lift: _fkOut[2], overWall: true, sigmaMul: 0.84 });
               this.wallJump(team.opponent, true);
             } else {
               Act.shoot(m, p, {
                 power: 0.46 + rng.next() * 0.16,
-                aimZ: z + _fkOut[4],
-                aimY: _fkOut[3] + rng.next() * 0.22,
+                aimZ: clamp(z + _fkOut[4], -F.GOAL_HW + 0.22, F.GOAL_HW - 0.22),
+                aimY: Math.min(F.GOAL_H - 0.22, _fkOut[3] + rng.next() * 0.22),
                 curl: _fkOut[1],
                 lift: _fkOut[2],
                 overWall: true,
@@ -990,7 +1016,7 @@ export class MatchRules {
               this.wallJump(team.opponent, true);
             }
           }
-        } else if (b.x * dir > HL - 36 && Math.abs(b.z) > 10) {
+        } else if (!m.isFutsal && b.x * dir > HL - 36 && Math.abs(b.z) > 10) {
           Act.cross(m, p, { zone: rng.pick(['near', 'spot', 'far']) });
         } else {
           const act = decide(m, p, m.ais[team.side], 0);

@@ -226,6 +226,20 @@ export class TeamAI {
     this.offsideTrapSuggested = _offOut[1] > 0.5;
     const zonal = computeZonalTacticalOverlay(this);
     this.zonal = zonal;
+    if (this.m.isFutsal) {
+      const F = FUTSAL_PITCH;
+      this.offsideU = F.HL;
+      this.offsideTrapSuggested = false;
+      const defA = clamp(this.ballU - 12 + m * 2.2 + lineVal * 3.5, -F.HL + 7.5, 4.5);
+      const defD = clamp(this.ballU - 5.5 - (1 - lineVal) * 3.5 + m * 1.2 + lineReact * 0.35, -F.HL + 5.2, 2.5);
+      this.defLine = lerp(defD, defA, A);
+      this.len = lerp(11 + tac.depth * 3.5, 15 + tac.depth * 4.5, A);
+      this.wide = lerp(0.46 + tac.width * 0.14, 0.56 + tac.width * 0.16, A);
+      this.vShift = this.ballV * lerp(0.36, 0.16, A);
+      this.engage = counterpress || this.teamPressT > 0 || this.ballU < -4 + pressVal * 22;
+      this.counterpress = counterpress;
+      return;
+    }
     const defA = clamp(this.ballU - 30 + m * 3 + lineVal * 8 + zonal.lineDelta * 0.65, -38, 12 + lineVal * 12);
     const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5 + zonal.lineDelta * 0.45, -46.5, 7 + lineVal * 10);
     this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
@@ -241,9 +255,53 @@ export class TeamAI {
   anchor(p) {
     const s = p.slot, tac = this.team.tactics, ai = p.ai;
     const A = this.attackness, m = tac.mentality;
+    const line = LINE_OF[p.role];
+    if (this.m.isFutsal) {
+      const F = FUTSAL_PITCH;
+      // En fútbol sala se trabaja en coordenadas nativas de la cancha 48x28,
+      // manteniendo forma compacta por carriles interiores lejos de las esquinas.
+      let u = this.defLine + s.d * this.len;
+      let v = s.w * F.HW * this.wide + this.vShift * (1 - Math.abs(s.w) * 0.25);
+      if (A > 0.5) {
+        const k = (A - 0.5) * 2;
+        if (line === 'ATT') u = Math.max(u, clamp(this.ballU + 5.5, -F.HL + 10, F.HL - 6.0));
+        if (line === 'MID') u = Math.max(u, this.ballU - 4.5 + s.d * 3.5);
+        if (line === 'DEF') u = clamp(u + k * 2.5, -F.HL + 7.5, Math.min(3.5, this.ballU - 4.5));
+        // Alas se mantienen abiertas a una distancia segura de las vallas
+        if (Math.abs(s.w) > 0.35) v = lerp(v, Math.sign(s.w) * Math.min(F.HW - 3.6, 8.2), k * 0.35);
+      } else {
+        // Bloque defensivo compacto protegiendo el carril central frente al arco
+        v *= 0.78;
+        if (this.ballU < -F.HL + 12) {
+          u = clamp(u, -F.HL + 5.0, -F.HL + 14.5);
+          v = clamp(v, -6.2, 6.2);
+        }
+      }
+      const noise = this.team.profile.anchorNoise * 0.35;
+      if (noise > 0.05) {
+        if (ai.nx === undefined) { ai.nx = 0; ai.nz = 0; ai.nT = 0; ai.ntx = 0; ai.ntz = 0; }
+        ai.nT -= 1 / 60;
+        if (ai.nT <= 0) {
+          ai.nT = 2 + this.m.rng.next() * 2.5;
+          ai.ntx = this.m.rng.gauss() * noise;
+          ai.ntz = this.m.rng.gauss() * noise;
+        }
+        ai.nx += (ai.ntx - ai.nx) * 0.015;
+        ai.nz += (ai.ntz - ai.nz) * 0.015;
+        u += ai.nx; v += ai.nz;
+      }
+      ai.microTag = '';
+      // Repulsión suave de las cuatro esquinas en la posición base
+      if (Math.abs(u) > F.HL - 5.5 && Math.abs(v) > F.HW - 4.8) {
+        u = Math.sign(u) * (F.HL - 5.5);
+        v *= 0.68;
+      }
+      ai.au = clamp(u, -F.HL + 3.2, F.HL - 4.2);
+      ai.av = clamp(v, -F.HW + 2.8, F.HW - 2.8);
+      return;
+    }
     let u = this.defLine + s.d * this.len;
     let v = s.w * HW * this.wide + this.vShift * (1 - Math.abs(s.w) * 0.3);
-    const line = LINE_OF[p.role];
     if (A > 0.5) {
       const k = (A - 0.5) * 2;
       if (FULLBACKS.has(p.role)) {
@@ -295,13 +353,8 @@ export class TeamAI {
       }
     }
     ai.microTag = micro.tag;
-    if (this.m.isFutsal) {
-      ai.au = clamp(u * (FUTSAL_PITCH.HL / HL), -FUTSAL_PITCH.HL + 2.4, FUTSAL_PITCH.HL - 2.4);
-      ai.av = clamp(v * (FUTSAL_PITCH.HW / HW), -FUTSAL_PITCH.HW + 1.4, FUTSAL_PITCH.HW - 1.4);
-    } else {
-      ai.au = clamp(u, -HL + 4, HL - 3);
-      ai.av = clamp(v, -HW + 1.5, HW - 1.5);
-    }
+    ai.au = clamp(u, -HL + 4, HL - 3);
+    ai.av = clamp(v, -HW + 1.5, HW - 1.5);
   }
 
   assignRoles(dt) {
@@ -378,7 +431,8 @@ export class TeamAI {
         if (this.ballU < 0 && n === 0 && userHere.ai.eta > 0.45) n = 1;
         if ((this.ballU < -28 && this.teammatePress) || this.teamPressT > 0) n = 2;
       }
-      const gx = -HL * team.dir;
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+      const gx = -F.HL * team.dir;
       // Preferencia por quien ya está entre el balón y la portería
       const cand = sorted.slice(0, 5).map((p) => {
         const goalSide = Math.hypot(p.x - gx, p.z) < Math.hypot(owner.x - gx, owner.z) + 1;
@@ -393,26 +447,28 @@ export class TeamAI {
     const A = this.attackness;
     // Marcajes en defensa
     if (A < 0.55) {
+      const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
       const dir = team.dir;
       const opp = team.opponent.players;
       const threats = [];
+      const markLim = m.isFutsal ? 8 : 14;
       for (let i = 0; i < opp.length; i++) {
         const o = opp[i];
         if (o.isGK || o === owner) continue;
         const uo = o.x * dir;
-        if (uo < 14) threats.push(o);
+        if (uo < markLim) threats.push(o);
       }
       threats.sort((a, b) => a.x * dir - b.x * dir);
       for (let k = 0; k < threats.length; k++) {
         const o = threats[k];
-        let best = null, bd = 16;
+        let best = null, bd = m.isFutsal ? 12 : 16;
         for (let i = 0; i < ps.length; i++) {
           const p = ps[i];
           if (p.isGK || p.ai.mark || this.pressers.includes(p) || p === this.chaser || p === userHere) continue;
           const line = LINE_OF[p.role];
           if (line === 'ATT') continue;
           let d = Math.hypot(p.ai.au * dir - o.x, p.ai.av * dir - o.z);
-          if (line === 'MID' && o.x * dir < -HL + 22) d += 3;
+          if (line === 'MID' && o.x * dir < -F.HL + (m.isFutsal ? 10 : 22)) d += m.isFutsal ? 2 : 3;
           if (d < bd) { bd = d; best = p; }
         }
         if (best) best.ai.mark = o;
@@ -424,31 +480,54 @@ export class TeamAI {
       const carrier = owner && owner.team === team ? owner : (ball.passTarget && ball.passTarget.team === team ? ball.passTarget : null);
       this.carrier = carrier;
       const cu = carrier ? carrier.u : this.ballU, cv = carrier ? carrier.v : this.ballV;
-      this.boxMode = Math.abs(cv) > 14 && cu > HL - 26;
-      if (this.boxMode) {
-        const side = cv > 0 ? 1 : -1;
-        const spots = [
-          [HL - 5.5, side * 3.2], [HL - 10.5, -side * 0.5], [HL - 6.5, -side * 5], [HL - 19, side * 2],
-        ];
-        const cands = [];
-        for (let i = 0; i < ps.length; i++) {
-          const p = ps[i];
-          if (p.isGK || p === carrier) continue;
-          const line = LINE_OF[p.role];
-          if (line === 'DEF' || p.role === 'CDM') continue;
-          if (Math.hypot(p.x - (carrier ? carrier.x : ball.x), p.z - (carrier ? carrier.z : ball.z)) < 9 && Math.abs(p.v) > 12) continue;
-          cands.push(p);
-        }
-        cands.sort((a, b) => b.u - a.u);
-        const use = cands.slice(0, 4);
-        for (let k = 0; k < spots.length && use.length; k++) {
-          let bi = 0, bd = 1e9;
-          for (let i = 0; i < use.length; i++) {
-            const d = Math.hypot(use[i].u - spots[k][0], use[i].v - spots[k][1]);
-            if (d < bd) { bd = d; bi = i; }
+      if (m.isFutsal) {
+        const F = FUTSAL_PITCH;
+        this.boxMode = Math.abs(cv) > 6.2 && cu > F.HL - 11.5;
+        if (this.boxMode) {
+          const side = cv > 0 ? 1 : -1;
+          const spots = [
+            [F.HL - 4.4, side * 2.1], [F.HL - 7.8, -side * 0.6], [F.HL - 5.2, -side * 3.0],
+          ];
+          const cands = ps.filter((p) => !p.isGK && p !== carrier && LINE_OF[p.role] !== 'DEF');
+          cands.sort((a, b) => b.u - a.u);
+          const use = cands.slice(0, 3);
+          for (let k = 0; k < spots.length && use.length; k++) {
+            let bi = 0, bd = 1e9;
+            for (let i = 0; i < use.length; i++) {
+              const d = Math.hypot(use[i].u - spots[k][0], use[i].v - spots[k][1]);
+              if (d < bd) { bd = d; bi = i; }
+            }
+            use[bi].ai.boxSpot = spots[k];
+            use.splice(bi, 1);
           }
-          use[bi].ai.boxSpot = spots[k];
-          use.splice(bi, 1);
+        }
+      } else {
+        this.boxMode = Math.abs(cv) > 14 && cu > HL - 26;
+        if (this.boxMode) {
+          const side = cv > 0 ? 1 : -1;
+          const spots = [
+            [HL - 5.5, side * 3.2], [HL - 10.5, -side * 0.5], [HL - 6.5, -side * 5], [HL - 19, side * 2],
+          ];
+          const cands = [];
+          for (let i = 0; i < ps.length; i++) {
+            const p = ps[i];
+            if (p.isGK || p === carrier) continue;
+            const line = LINE_OF[p.role];
+            if (line === 'DEF' || p.role === 'CDM') continue;
+            if (Math.hypot(p.x - (carrier ? carrier.x : ball.x), p.z - (carrier ? carrier.z : ball.z)) < 9 && Math.abs(p.v) > 12) continue;
+            cands.push(p);
+          }
+          cands.sort((a, b) => b.u - a.u);
+          const use = cands.slice(0, 4);
+          for (let k = 0; k < spots.length && use.length; k++) {
+            let bi = 0, bd = 1e9;
+            for (let i = 0; i < use.length; i++) {
+              const d = Math.hypot(use[i].u - spots[k][0], use[i].v - spots[k][1]);
+              if (d < bd) { bd = d; bi = i; }
+            }
+            use[bi].ai.boxSpot = spots[k];
+            use.splice(bi, 1);
+          }
         }
       }
       if (carrier) {
@@ -566,98 +645,150 @@ export class TeamAI {
     const A = this.attackness;
     const line = LINE_OF[p.role];
 
+    const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
     if (A < 0.55) {
       // --- FC IQ Roles++ defensivo (Holding++ / Stopper++) + repliegue rápido ---
-      const defIq = evaluateFCIQRoleBias(p, false, this.ballU, this.ballV);
-      const transitionDrop = (this.lostT < 3.5 && (line === 'DEF' || p.role === 'CDM' || p.role === 'CM')) ? -3.2 : 0;
-      tu = clamp(tu + defIq.du + transitionDrop, -HL + 3, HL - 3);
-      tv = clamp(tv + defIq.dv * 0.35, -HW + 2, HW - 2);
+      if (!m.isFutsal) {
+        const defIq = evaluateFCIQRoleBias(p, false, this.ballU, this.ballV);
+        const transitionDrop = (this.lostT < 3.5 && (line === 'DEF' || p.role === 'CDM' || p.role === 'CM')) ? -3.2 : 0;
+        tu = clamp(tu + defIq.du + transitionDrop, -HL + 3, HL - 3);
+        tv = clamp(tv + defIq.dv * 0.35, -HW + 2, HW - 2);
+      } else {
+        const transitionDrop = (this.lostT < 2.4 && (line === 'DEF' || line === 'MID')) ? -1.8 : 0;
+        tu = clamp(tu + transitionDrop, -F.HL + 3.2, F.HL - 4.2);
+        tv = clamp(tv, -F.HW + 2.8, F.HW - 2.8);
+      }
       // --- Defensa: sombra de pase + compacidad (C++20 #35) ---
       const o = ai.mark;
       if (o) {
-        const gx = -HL * dir;
-        evalManMarkingShadowArr(p.x, p.z, ball.x, ball.z, o.x, o.z, gx, p.a.defensa || 72, prof.marking || 0.7, _markOut);
-        const mx = _markOut[0] * dir;
-        const mv = _markOut[1] * dir;
-        const w = (line === 'DEF' ? 0.82 : 0.58) * prof.marking * smoothstep(16, -22, o.x * dir);
-        tu = lerp(tu, mx, w);
-        tv = lerp(tv, mv, w);
-        // Seguir al que rompe a la espalda
-        const ou = o.x * dir;
-        if (ou < tu) tu = lerp(tu, ou - 1.2, prof.trackRunners);
-        if (o.speed > 6 && Math.hypot(o.x - p.x, o.z - p.z) < 9) sprint = true;
+        const gx = -F.HL * dir;
+        if (m.isFutsal) {
+          // Marca futsal compacta: siempre entre el rival y el arco propio, sin irse a las esquinas
+          const dxG = gx - o.x, dzG = -o.z;
+          const gl = Math.hypot(dxG, dzG) || 1;
+          const gap = line === 'DEF' ? 1.8 : 2.3;
+          const mx = (o.x + (dxG / gl) * gap) * dir;
+          const mv = (o.z + (dzG / gl) * gap) * dir;
+          const w = (line === 'DEF' ? 0.72 : 0.48) * prof.marking * smoothstep(8, -10, o.x * dir);
+          tu = lerp(tu, mx, w);
+          tv = lerp(tv, mv, w);
+          if (o.speed > 5 && Math.hypot(o.x - p.x, o.z - p.z) < 6) sprint = true;
+        } else {
+          evalManMarkingShadowArr(p.x, p.z, ball.x, ball.z, o.x, o.z, gx, p.a.defensa || 72, prof.marking || 0.7, _markOut);
+          const mx = _markOut[0] * dir;
+          const mv = _markOut[1] * dir;
+          const w = (line === 'DEF' ? 0.82 : 0.58) * prof.marking * smoothstep(16, -22, o.x * dir);
+          tu = lerp(tu, mx, w);
+          tv = lerp(tv, mv, w);
+          // Seguir al que rompe a la espalda
+          const ou = o.x * dir;
+          if (ou < tu) tu = lerp(tu, ou - 1.2, prof.trackRunners);
+          if (o.speed > 6 && Math.hypot(o.x - p.x, o.z - p.z) < 9) sprint = true;
+        }
       }
       // Cobertura: si un defensa ha salido a presionar, el vecino cierra el hueco
       if (prof.cover && line === 'DEF' && this.pressers.length) {
         const pr = this.pressers[0];
         if (pr !== p && LINE_OF[pr.role] === 'DEF') {
           const gap = pr.ai.av - tv;
-          if (Math.abs(gap) < 22) tv += gap * 0.45;
+          if (Math.abs(gap) < (m.isFutsal ? 10 : 22)) tv += gap * 0.45;
         }
       }
       // Contraataque: el punta más adelantado aguanta arriba
-      if (line === 'ATT' && this.lostT > 4 && team.tactics.mentality <= 0) tu = Math.max(tu, this.ballU + 14);
+      if (line === 'ATT' && this.lostT > 4 && team.tactics.mentality <= 0) tu = Math.max(tu, this.ballU + (m.isFutsal ? 6 : 14));
     } else {
       // --- Ataque ---
       const carrier = this.carrier;
       const cu = carrier ? carrier.u : this.ballU, cv = carrier ? carrier.v : this.ballV;
-      const atkIq = evaluateFCIQRoleBias(p, true, cu, cv);
-      const triOff = carrier && carrier !== p ? computeSupportTriangleOffset(p, carrier, team.opponent.players) : { du: 0, dv: 0 };
-      tu = clamp(tu + atkIq.du * 0.55 + triOff.du, -HL + 3, HL - 3);
-      tv = clamp(tv + atkIq.dv * 0.55 + triOff.dv, -HW + 2, HW - 2);
-      if (atkIq.runBoost && (m.tick % 90 === 0)) ensureNextGenStats(m).fciqRuns++;
       const tac = team.tactics;
-      let limitOff = true;
-      if (ai.boxSpot) {
-        tu = ai.boxSpot[0]; tv = ai.boxSpot[1];
-        sprint = Math.hypot(tu - p.u, tv - p.v) > 5;
-      } else if (FULLBACKS.has(p.role) && carrier && carrier !== p && p.stamina > 0.26 &&
-        Math.sign(p.slot.w) === Math.sign(cv) && Math.abs(cv) > 12 && cu > -5 &&
-        (tac.mentality >= 0 || (tac.mentality === -1 && cu > 20)) && cu - p.u < 22) {
-        // Desdoblamiento por banda según mentalidad y energía restante
-        tu = Math.min(cu + 9, HL - 8);
-        tv = Math.sign(p.slot.w) * (HW - 3);
-        sprint = tu - p.u > 5;
-      } else if (line === 'ATT' || p.role === 'CAM') {
-        // Desmarques de ruptura y transición vertical (C++20 #33)
-        ai.runT -= dt;
-        if (this.wonT < 4.5 && carrier) {
-          evalCounterAttackTriggerArr(carrier.x, carrier.z, dir, 3, 2, carrier.speed, 10, this.dynTempo ?? tac.tempo, _caTeamOut);
-          this.counterBoost = _caTeamOut[2];
-        } else {
-          this.counterBoost = 0;
+      let limitOff = !m.isFutsal;
+      if (m.isFutsal) {
+        // En fútbol sala se apoya cerca del balón en triángulos cortos y diagonales interiores
+        if (ai.boxSpot) {
+          tu = ai.boxSpot[0]; tv = ai.boxSpot[1];
+          sprint = Math.hypot(tu - p.u, tv - p.v) > 3.5;
+        } else if (ai.support && carrier && carrier !== p) {
+          const sideSign = p.slot.w !== 0 ? Math.sign(p.slot.w) : (p.v >= cv ? 1 : -1);
+          tu = clamp(cu + (line === 'ATT' ? 4.8 : (line === 'DEF' ? -4.2 : 1.5)), -F.HL + 5, F.HL - 5.2);
+          tv = clamp(cv * 0.3 + sideSign * 5.2, -F.HW + 3.2, F.HW - 3.2);
+        } else if (line === 'ATT' || p.role === 'CAM') {
+          ai.runT -= dt;
+          if (ai.runMode === 'run') {
+            tu = clamp(Math.min(F.HL - 5.5, cu + 7.5), -F.HL + 8, F.HL - 5.5);
+            tv = ai.runV;
+            sprint = p.stamina > 0.22;
+            if (ai.runT <= 0 || p.stamina < 0.14) { ai.runMode = 'rest'; ai.runT = (1.6 + m.rng.next() * 2.0) / Math.max(0.4, prof.runs); }
+          } else if (ai.runT <= 0) {
+            if (carrier && carrier !== p && p.stamina > 0.24 && cu > -F.HL + 8) {
+              ai.runMode = 'run';
+              ai.runT = 1.2 + m.rng.next() * 0.8;
+              // Desmarque al carril central/interior, nunca hacia la esquina
+              ai.runV = clamp(p.v * 0.45 + m.rng.gauss() * 2.6, -F.HW + 4.4, F.HW - 4.4);
+            } else ai.runT = 0.45;
+          }
         }
-        if (ai.runMode === 'run') {
-          tu = Math.min(HL - 8, this.offsideU + 10);
-          tv = ai.runV;
-          sprint = p.stamina > 0.22;
-          if (ai.runT <= 0 || p.stamina < 0.12) { ai.runMode = 'rest'; ai.runT = (2 + m.rng.next() * 2.5) / prof.runs; }
-        } else if (ai.runT <= 0) {
-          const gap = p.u - cu;
-          if (carrier && carrier !== p && p.stamina > 0.24 && cu > -25 && gap > 3 && gap < 38) {
-            ai.runMode = 'run';
-            ai.runT = 1.6 + m.rng.next();
-            ai.runV = clamp(p.v * 0.75 + m.rng.gauss() * 5, -HW + 6, HW - 6);
-            ai.runOff = m.rng.chance(1 - prof.offsideDiscipline) ? 1.3 : -0.3;
-          } else ai.runT = 0.5;
+      } else {
+        const atkIq = evaluateFCIQRoleBias(p, true, cu, cv);
+        const triOff = carrier && carrier !== p ? computeSupportTriangleOffset(p, carrier, team.opponent.players) : { du: 0, dv: 0 };
+        tu = clamp(tu + atkIq.du * 0.55 + triOff.du, -HL + 3, HL - 3);
+        tv = clamp(tv + atkIq.dv * 0.55 + triOff.dv, -HW + 2, HW - 2);
+        if (atkIq.runBoost && (m.tick % 90 === 0)) ensureNextGenStats(m).fciqRuns++;
+        if (ai.boxSpot) {
+          tu = ai.boxSpot[0]; tv = ai.boxSpot[1];
+          sprint = Math.hypot(tu - p.u, tv - p.v) > 5;
+        } else if (FULLBACKS.has(p.role) && carrier && carrier !== p && p.stamina > 0.26 &&
+          Math.sign(p.slot.w) === Math.sign(cv) && Math.abs(cv) > 12 && cu > -5 &&
+          (tac.mentality >= 0 || (tac.mentality === -1 && cu > 20)) && cu - p.u < 22) {
+          // Desdoblamiento por banda según mentalidad y energía restante
+          tu = Math.min(cu + 9, HL - 8);
+          tv = Math.sign(p.slot.w) * (HW - 3);
+          sprint = tu - p.u > 5;
+        } else if (line === 'ATT' || p.role === 'CAM') {
+          // Desmarques de ruptura y transición vertical (C++20 #33)
+          ai.runT -= dt;
+          if (this.wonT < 4.5 && carrier) {
+            evalCounterAttackTriggerArr(carrier.x, carrier.z, dir, 3, 2, carrier.speed, 10, this.dynTempo ?? tac.tempo, _caTeamOut);
+            this.counterBoost = _caTeamOut[2];
+          } else {
+            this.counterBoost = 0;
+          }
+          if (ai.runMode === 'run') {
+            tu = Math.min(HL - 8, this.offsideU + 10);
+            tv = ai.runV;
+            sprint = p.stamina > 0.22;
+            if (ai.runT <= 0 || p.stamina < 0.12) { ai.runMode = 'rest'; ai.runT = (2 + m.rng.next() * 2.5) / prof.runs; }
+          } else if (ai.runT <= 0) {
+            const gap = p.u - cu;
+            if (carrier && carrier !== p && p.stamina > 0.24 && cu > -25 && gap > 3 && gap < 38) {
+              ai.runMode = 'run';
+              ai.runT = 1.6 + m.rng.next();
+              ai.runV = clamp(p.v * 0.75 + m.rng.gauss() * 5, -HW + 6, HW - 6);
+              ai.runOff = m.rng.chance(1 - prof.offsideDiscipline) ? 1.3 : -0.3;
+            } else ai.runT = 0.5;
+          }
+          if (ai.runMode !== 'run' && this.wonT < 5 && ((this.dynTempo ?? tac.tempo) > 0.6 || (this.counterBoost || 0) > 1.05)) sprint = tu - p.u > 5;
+        } else if (ai.support && carrier && carrier !== p) {
+          ai.supT -= dt;
+          if (ai.supT <= 0 || !ai.sp) {
+            ai.supT = 0.35;
+            ai.sp = prof.support > m.rng.next() * 0.9 ? this.supportSpot(p, carrier) : null;
+          }
+          if (ai.sp) { tu = ai.sp.x * dir; tv = ai.sp.z * dir; }
         }
-        if (ai.runMode !== 'run' && this.wonT < 5 && ((this.dynTempo ?? tac.tempo) > 0.6 || (this.counterBoost || 0) > 1.05)) sprint = tu - p.u > 5;
-      } else if (ai.support && carrier && carrier !== p) {
-        ai.supT -= dt;
-        if (ai.supT <= 0 || !ai.sp) {
-          ai.supT = 0.35;
-          ai.sp = prof.support > m.rng.next() * 0.9 ? this.supportSpot(p, carrier) : null;
+        // No caer en fuera de juego
+        if (limitOff && tu > this.offsideU + (ai.runOff ?? -0.3) && this.ballU < tu) {
+          tu = Math.min(tu, this.offsideU + (ai.runMode === 'run' ? (ai.runOff ?? -0.3) : -0.6));
         }
-        if (ai.sp) { tu = ai.sp.x * dir; tv = ai.sp.z * dir; }
-      }
-      // No caer en fuera de juego
-      if (limitOff && tu > this.offsideU + (ai.runOff ?? -0.3) && this.ballU < tu) {
-        tu = Math.min(tu, this.offsideU + (ai.runMode === 'run' ? (ai.runOff ?? -0.3) : -0.6));
       }
     }
     if (m.isFutsal) {
-      tu = clamp(tu, -FUTSAL_PITCH.HL + 1.4, FUTSAL_PITCH.HL - 1.4);
-      tv = clamp(tv, -FUTSAL_PITCH.HW + 1.0, FUTSAL_PITCH.HW - 1.0);
+      // Repulsión activa de las esquinas: nadie corre ni defiende pegado al rincón
+      if (Math.abs(tu) > F.HL - 5.2 && Math.abs(tv) > F.HW - 4.6) {
+        tu = Math.sign(tu) * (F.HL - 5.4);
+        tv = Math.sign(tv) * (F.HW - 4.8);
+      }
+      tu = clamp(tu, -F.HL + 2.4, F.HL - 2.4);
+      tv = clamp(tv, -F.HW + 2.2, F.HW - 2.2);
     } else {
       tu = clamp(tu, -HL + 2, HL - 2);
       tv = clamp(tv, -HW + 1, HW - 1);

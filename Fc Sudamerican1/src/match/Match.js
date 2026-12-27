@@ -1598,6 +1598,7 @@ export class Match {
     const isET = this.half >= 3;
     for (const t of this.teams) {
       t.dir = -t.dir;
+      t.stats.periodFouls = 0;
       for (const p of t.players) {
         p.stamina = Math.min(1, p.stamina + (isET ? 0.32 : 0.5));
         p.fatigue *= isET ? 0.88 : 0.8;
@@ -2916,23 +2917,41 @@ export class Match {
     const scores = new Map();
     const add = (p, pts) => { if (p) scores.set(p, (scores.get(p) || 0) + pts); };
     for (const s of this.scorers) {
-      if (!s.own && s.scorer) add(s.scorer, 12);
+      if (!s.own && s.scorer) add(s.scorer, 6);
+      if (!s.own && s.assister) add(s.assister, 3.5);
     }
     const [h, a] = this.teams;
     const winSide = h.score > a.score ? 0 : a.score > h.score ? 1 : -1;
     for (const p of this.roster) {
       if (p.sentOff) continue;
-      let pts = (p.data.ovr - 70) * 0.25 + p.dist * 0.002;
-      if (p.team.side === winSide) pts += 3;
-      if (p.isGK && p.team.opponent.score === 0) pts += 6 + p.team.stats.saves * 1.4;
+      const ms = p.matchStats || {};
+      const rating = Number.isFinite(p.matchRating) ? p.matchRating : 6.0;
+      let pts = (rating - 5.5) * 4.2 + (p.data.ovr - 70) * 0.08 + (p.dist || 0) * 0.001;
+      pts += (ms.tackles || 0) * 0.8 + (ms.saves || 0) * 1.15 + (ms.passesOk || 0) * 0.08;
+      if (p.team.side === winSide) pts += 2.2;
+      if (p.isGK && p.team.opponent.score === 0) pts += 4 + (ms.saves || 0) * 0.9;
       add(p, pts);
     }
     let best = this.roster[0], bs = -1e9;
     for (const [p, sc] of scores.entries()) {
       if (sc > bs) { bs = sc; best = p; }
     }
+    if (!best) return null;
     const goals = this.scorers.filter((s) => !s.own && s.scorer === best).length;
-    return best ? { name: best.data.name, short: best.data.short, number: best.data.number, team: best.team.short, ovr: best.data.ovr, goals } : null;
+    const assists = this.scorers.filter((s) => !s.own && s.assister === best).length;
+    const ms = best.matchStats || {};
+    return {
+      name: best.data.name,
+      short: best.data.short,
+      number: best.data.number,
+      team: best.team.short,
+      ovr: best.data.ovr,
+      rating: Number.isFinite(best.matchRating) ? Number(best.matchRating.toFixed(1)) : 6.0,
+      goals,
+      assists,
+      saves: ms.saves || 0,
+      tackles: ms.tackles || 0,
+    };
   }
 
   /** Premios locos pospartido calculados desde las estadísticas reales de cancha. */
@@ -3027,6 +3046,24 @@ export class Match {
           b.vx = -b.vx * 0.76;
           b.vz *= 0.93;
           if (imp > 2.4) this.emit('bounce', { v: imp * 0.7, x: b.x, z: b.z });
+        }
+      }
+    }
+    // Chaflán suave en las cuatro esquinas para que el balón salga jugable hacia el centro
+    const cornerZoneX = F.HL - 1.35, cornerZoneZ = F.HW - 1.35;
+    if (Math.abs(b.x) > cornerZoneX && Math.abs(b.z) > cornerZoneZ) {
+      const sx = Math.sign(b.x), sz = Math.sign(b.z);
+      const excess = (Math.abs(b.x) - cornerZoneX) + (Math.abs(b.z) - cornerZoneZ);
+      if (excess > 0.65) {
+        b.x -= sx * (excess - 0.65) * 0.5;
+        b.z -= sz * (excess - 0.65) * 0.5;
+        const vn = b.vx * sx + b.vz * sz;
+        if (vn > 0) {
+          b.vx -= sx * vn * 1.15;
+          b.vz -= sz * vn * 1.15;
+        } else if (b.speed < 1.6) {
+          b.vx -= sx * 1.2;
+          b.vz -= sz * 1.2;
         }
       }
     }

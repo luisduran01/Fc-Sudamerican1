@@ -5,7 +5,7 @@ import { Player } from './Player.js';
 
 export function emptyStats() {
   return {
-    shots: 0, onTarget: 0, passes: 0, passesOk: 0, fouls: 0, corners: 0, offsides: 0,
+    shots: 0, onTarget: 0, passes: 0, passesOk: 0, fouls: 0, periodFouls: 0, corners: 0, offsides: 0,
     yellow: 0, red: 0, saves: 0, tackles: 0, possT: 0,
   };
 }
@@ -117,6 +117,7 @@ export class Team {
       minutesPlayed: out.minutesPlayed || 0,
       yellow: out.yellow || 0,
       sentOff: !!out.sentOff,
+      matchRating: Number.isFinite(out.matchRating) ? out.matchRating : 6.0,
       matchStats: { ...(out.matchStats || {}) },
     });
     this.subsUsed++;

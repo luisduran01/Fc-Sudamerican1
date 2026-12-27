@@ -471,10 +471,29 @@ export function migrateCareerSave(data) {
     p.scoutProgress = p.potentialRevealed ? 100 : clamp(12 + (p.careerStats?.apps || 0) * 4, 12, 95);
   }
   if (!p.seasonStats) {
-    p.seasonStats = { apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, ratingSum: 0, avgRating: 0 };
+    p.seasonStats = {
+      apps: 0, goals: 0, assists: 0, passes: 0, passAttempts: 0, dribbles: 0,
+      shots: 0, tackles: 0, saves: 0, turnovers: 0,
+      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
+      ratingSum: 0, avgRating: 0,
+    };
+  } else {
+    const ss = p.seasonStats;
+    for (const k of ['apps', 'goals', 'assists', 'passes', 'passAttempts', 'dribbles', 'shots', 'tackles', 'saves', 'turnovers', 'yellows', 'reds', 'cleanSheets', 'motm', 'minutes', 'ratingSum', 'avgRating']) {
+      if (typeof ss[k] !== 'number' || !Number.isFinite(ss[k])) ss[k] = k === 'passAttempts' ? (ss.passes || 0) : 0;
+    }
   }
   if (!p.careerStats) {
-    p.careerStats = { apps: 0, goals: 0, assists: 0, trophies: 0, bestRating: 0 };
+    p.careerStats = {
+      apps: 0, goals: 0, assists: 0, trophies: 0, bestRating: 0,
+      shots: 0, tackles: 0, saves: 0, turnovers: 0,
+      yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
+    };
+  } else {
+    const cs = p.careerStats;
+    for (const k of ['apps', 'goals', 'assists', 'trophies', 'bestRating', 'shots', 'tackles', 'saves', 'turnovers', 'yellows', 'reds', 'cleanSheets', 'motm', 'minutes']) {
+      if (typeof cs[k] !== 'number' || !Number.isFinite(cs[k])) cs[k] = 0;
+    }
   }
   if (typeof data.lastSeasonSummary === 'undefined') data.lastSeasonSummary = null;
   if (typeof data.coachMode === 'undefined') data.coachMode = null;
@@ -611,16 +630,37 @@ export function simulateNextFixture(career) {
   } else {
     const isSub = callup.code === 'suplente';
     const isAtt = ['ST', 'LW', 'RW', 'CAM'].includes(p.pos);
-    const goalProb = (isAtt ? 0.58 : 0.22) * (isSub ? 0.55 : 1.0);
+    const isDef = ['CB', 'LB', 'RB', 'CDM'].includes(p.pos);
+    const isGk = p.pos === 'GK';
+    const minutes = isSub ? Math.max(15, 90 - (callup.entryMinute || 65)) : 90;
+    const goalProb = (isAtt ? 0.58 : isGk ? 0 : 0.22) * (isSub ? 0.55 : 1.0);
     const goals = scoreFor > 0 && Math.random() < goalProb ? 1 + (!isSub && Math.random() < 0.22 && scoreFor >= 2 ? 1 : 0) : 0;
-    const assists = scoreFor - goals > 0 && Math.random() < (isSub ? 0.25 : 0.42) ? 1 : 0;
-    const passes = Math.round((14 + p.attrs.pase * 0.24 + (chem.avgBond - 55) * 0.08 + (Math.random() * 10 - 4)) * (isSub ? 0.52 : 1.0));
-    const dribbles = Math.round((1 + (p.attrs.regate / 28) + Math.random() * 3.5) * (isSub ? 0.55 : 1.0));
+    const assists = !isGk && scoreFor - goals > 0 && Math.random() < (isSub ? 0.25 : 0.42) ? 1 : 0;
+    const passes = Math.max(4, Math.round((14 + p.attrs.pase * 0.24 + (chem.avgBond - 55) * 0.08 + (Math.random() * 10 - 4)) * (isSub ? 0.52 : 1.0)));
+    const passAttempts = passes + Math.max(1, Math.round(passes * (0.14 + Math.random() * 0.16)));
+    const dribbles = isGk ? 0 : Math.max(0, Math.round((1 + (p.attrs.regate / 28) + Math.random() * 3.5) * (isSub ? 0.55 : 1.0)));
+    const shots = isGk ? 0 : Math.max(goals, Math.round((isAtt ? 2.4 : 0.9) * (isSub ? 0.55 : 1.0) + Math.random() * 1.8));
+    const tackles = isGk ? 0 : Math.max(0, Math.round((isDef ? 3.2 : 1.1) * (isSub ? 0.55 : 1.0) + Math.random() * 1.8));
+    const saves = isGk ? Math.max(0, Math.round(2.5 + Math.random() * 4)) : 0;
+    const turnovers = Math.max(0, passAttempts - passes);
+    const yellows = !isGk && Math.random() < 0.13 ? 1 : 0;
+    const cleanSheet = scoreAgainst === 0;
+    const motm = result === 'win' && (goals >= 2 || (goals >= 1 && assists >= 1) || (isGk && cleanSheet && saves >= 4));
     perf = evaluateMatchPerformance(career, {
       goals: Math.min(goals, scoreFor),
       assists: Math.min(assists, Math.max(0, scoreFor - goals)),
       passes,
+      passAttempts,
       dribbles,
+      shots,
+      tackles,
+      saves,
+      turnovers,
+      yellows,
+      reds: 0,
+      cleanSheet,
+      motm,
+      minutes,
       result,
       simulated: true,
     });
@@ -640,6 +680,13 @@ export function simulateNextFixture(career) {
   fx.goals = perf.goals;
   fx.assists = perf.assists;
   fx.rating = perf.rating || null;
+  fx.shots = perf.shots || 0;
+  fx.tackles = perf.tackles || 0;
+  fx.saves = perf.saves || 0;
+  fx.yellow = perf.yellows || 0;
+  fx.red = perf.reds || 0;
+  fx.motm = !!perf.motm;
+  fx.minutes = perf.minutes || 0;
   fx.playerGoals = perf.goals;
   fx.playerAssists = perf.assists;
   fx.playerRating = perf.rating || null;
@@ -672,7 +719,8 @@ export function advanceCareerWeek(career, perf = null) {
   p.fitness = clamp(p.fitness + 9, 15, 100);
   tickOffPitchWeek(career, perf);
   if (p.injuryWeeks > 0) {
-    p.injuryWeeks = Math.max(0, p.injuryWeeks - 1);
+    const recStep = 1 + ((career.wealth?.staff?.includes('physio') && p.injuryWeeks >= 2) ? 1 : 0);
+    p.injuryWeeks = Math.max(0, p.injuryWeeks - recStep);
     if (p.injuryWeeks === 0) {
       career.news.unshift({ week: career.week, text: '¡Alta médica! Estás listo para volver a competir.' });
       p.injuryName = '';
@@ -716,6 +764,8 @@ export function startNextPlayerSeason(career) {
   if (bestMatch) highlights.push(`Mejor partido: ★${bestMatch.rating || '—'} vs ${bestMatch.opponentShort} (${bestMatch.scoreFor}-${bestMatch.scoreAgainst})`);
   if (p.seasonStats.goals >= 10) highlights.push(`Temporada goleadora: ${p.seasonStats.goals} tantos oficiales`);
   if (p.seasonStats.assists >= 6) highlights.push(`Cerebro del equipo: ${p.seasonStats.assists} asistencias`);
+  if ((p.seasonStats.motm || 0) >= 2) highlights.push(`Estrella del equipo: ${p.seasonStats.motm} premios MVP`);
+  if ((p.seasonStats.cleanSheets || 0) >= 4 && ['GK', 'CB', 'LB', 'RB'].includes(p.pos)) highlights.push(`Solidez defensiva: ${p.seasonStats.cleanSheets} vallas invictas`);
   if (wins >= Math.ceil((playedFx.length || 16) * 0.62)) highlights.push('Campaña de título / ascenso con el club');
   if (!highlights.length) highlights.push(`${wins}G ${draws}E ${losses}P en ${playedFx.length} partidos disputados`);
 
@@ -725,6 +775,11 @@ export function startNextPlayerSeason(career) {
     apps: p.seasonStats.apps,
     goals: p.seasonStats.goals,
     assists: p.seasonStats.assists,
+    motm: p.seasonStats.motm || 0,
+    cleanSheets: p.seasonStats.cleanSheets || 0,
+    yellows: p.seasonStats.yellows || 0,
+    reds: p.seasonStats.reds || 0,
+    minutes: p.seasonStats.minutes || 0,
     avgRating: p.seasonStats.avgRating,
     ovrEnd: p.ovr,
     wins,
@@ -756,7 +811,12 @@ export function startNextPlayerSeason(career) {
   p.fitness = 100;
   p.injuryWeeks = 0;
   p.injuryName = '';
-  p.seasonStats = { apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, ratingSum: 0, avgRating: 0 };
+  p.seasonStats = {
+    apps: 0, goals: 0, assists: 0, passes: 0, passAttempts: 0, dribbles: 0,
+    shots: 0, tackles: 0, saves: 0, turnovers: 0,
+    yellows: 0, reds: 0, cleanSheets: 0, motm: 0, minutes: 0,
+    ratingSum: 0, avgRating: 0,
+  };
   career.contract.yearsLeft = Math.max(1, (career.contract.yearsLeft || 1) - 1);
   career.objectives = generateSeasonObjectives(p);
   career.fixtures = buildSeasonCalendar(career.clubId, career.season, 1, null, newStartIso);

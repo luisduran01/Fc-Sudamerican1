@@ -61,6 +61,7 @@ import { coopCareerClient } from '../career/CoopCareerClient.js';
 import { getNextWeeklyStop } from '../career/CareerLoop.js';
 import { openTrainingMinigame } from './InteractiveTraining.js';
 import { openKeyMomentsMatch, openInteractiveSimMatch } from './InteractiveMatchDay.js';
+import { renderWealthTabHTML, bindWealthLiveInputs, createWealthActions } from './WealthUI.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -284,6 +285,164 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
       <path d="M95 45 L103 32" stroke="${skinLit}" stroke-width="2" stroke-linecap="round" opacity="0.88"/>
       <path d="M104 32 Q122 25 135 45 Q122 41 102 45 Z" fill="${hairBase}"/>
       ${hairStrands(hairSheen, 0.56)}${hiStreaks}`;
+  } else if (hairStyle === 10) {
+    // Cresta Media Alta (Mohawk con laterales degradados)
+    hairSVG = `${fadeSides}
+      <path d="M85 60 Q84 38 110 36 Q136 38 135 60 Q130 49 110 48 Q90 49 85 60 Z" fill="url(#fade_${gid})" opacity="0.62"/>
+      <path d="M98 46 Q99 21 106 16 Q110 25 113 13 Q118 24 123 19 Q124 34 122 46 Z" fill="url(#${gid})"/>
+      <path d="M104 42 Q108 24 114 20 M113 42 Q117 27 121 24" stroke="${hairSheen}" stroke-width="1.6" fill="none" stroke-linecap="round" opacity="0.58"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 11) {
+    // Rizos Textura Fade
+    hairSVG = `${fadeSides}
+      <path d="M85 60 Q85 38 110 36 Q135 38 135 60 Q130 49 110 47 Q90 49 85 60 Z" fill="url(#fade_${gid})" opacity="0.55"/>
+      <g fill="${hairBase}">
+        <circle cx="94" cy="36" r="7"/><circle cx="103" cy="29" r="7.5"/><circle cx="113" cy="28" r="8"/>
+        <circle cx="123" cy="32" r="7.2"/><circle cx="128" cy="40" r="6"/><circle cx="90" cy="42" r="5.5"/>
+        <circle cx="108" cy="37" r="6.8"/><circle cx="119" cy="39" r="6.4"/>
+      </g>
+      <g fill="${hasHi ? hairHi : hairSheen}" opacity="${hasHi ? '0.68' : '0.26'}">
+        <circle cx="102" cy="28" r="3.4"/><circle cx="114" cy="26" r="3.8"/><circle cx="123" cy="31" r="3.2"/>
+      </g>`;
+  } else if (hairStyle === 12) {
+    // Buzz Cut Naval (al ras con línea frontal cuadrada)
+    hairSVG = `<path d="M86 58 Q85 36 110 35 Q135 36 134 58 L131 46 L89 46 Z" fill="url(#fade_${gid})" opacity="0.72"/>
+      <path d="M88 46 L132 46" stroke="${hairBase}" stroke-width="1.6" opacity="0.55"/>
+      <path d="M90 52 Q110 44 130 52" stroke="${hairSheen}" stroke-width="0.9" fill="none" stroke-dasharray="1.2 2" opacity="0.28"/>`;
+  } else if (hairStyle === 13) {
+    // Afro Redondo Clásico
+    hairSVG = `<circle cx="110" cy="43" r="34" fill="${hairBase}"/>
+      <g fill="${hairBase}">
+        <circle cx="80" cy="48" r="10"/><circle cx="86" cy="29" r="10"/><circle cx="102" cy="19" r="10.5"/>
+        <circle cx="119" cy="19" r="10.5"/><circle cx="134" cy="29" r="10"/><circle cx="140" cy="48" r="10"/>
+      </g>
+      <g fill="${hairSheen}" opacity="0.2">
+        <circle cx="96" cy="24" r="5"/><circle cx="111" cy="20" r="5.8"/><circle cx="126" cy="25" r="4.8"/>
+      </g>${hiStreaks}`;
+  } else if (hairStyle === 14) {
+    // Locs Cortos Caídos
+    hairSVG = `${fadeSides}
+      <path d="M85 56 Q85 32 110 30 Q135 32 135 56 Q128 46 110 46 Q92 46 85 56 Z" fill="${hairBase}"/>
+      <g stroke="${hairBase}" stroke-width="5" stroke-linecap="round">
+        <path d="M89 42 Q84 52 84 61"/><path d="M96 36 Q93 48 93 58"/><path d="M104 34 Q103 45 103 55"/>
+        <path d="M111 33 Q111 45 110 56"/><path d="M118 34 Q119 46 119 56"/><path d="M125 36 Q128 48 128 58"/><path d="M131 42 Q136 52 136 61"/>
+      </g>
+      <g stroke="${hasHi ? hairHi : hairSheen}" stroke-width="1.4" stroke-dasharray="2 4" opacity="0.62">
+        <path d="M96 38 L94 55"/><path d="M111 36 L110 54"/><path d="M125 38 L127 55"/>
+      </g>`;
+  } else if (hairStyle === 15) {
+    // Coleta Alta Nórdica
+    hairSVG = `<path d="M112 29 Q138 24 147 52 Q149 70 142 82 Q138 66 135 50 Q129 36 110 33 Z" fill="url(#${gid})"/>
+      <rect x="106" y="29" width="12" height="4.5" rx="2" fill="${kit.accent || '#eab308'}"/>
+      <path d="M84 60 Q83 32 110 30 Q137 32 136 60 Q130 47 110 46 Q90 47 84 60 Z" fill="url(#${gid})"/>
+      <path d="M90 46 Q104 31 112 31 M130 46 Q116 31 112 31 M100 45 Q107 34 112 31 M120 45 Q113 34 112 31" stroke="${hairSheen}" stroke-width="1.4" fill="none" opacity="0.52"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 16) {
+    // Raya Media Cortina (Curtains 90s)
+    hairSVG = `<path d="M84 62 Q82 32 110 29 Q138 32 136 62 Q131 49 110 48 Q89 49 84 62 Z" fill="url(#${gid})"/>
+      <path d="M110 29 Q94 27 83 54 Q93 47 109 49 Z" fill="${hairBase}"/>
+      <path d="M110 29 Q126 27 137 54 Q127 47 111 49 Z" fill="${hairBase}"/>
+      <path d="M110 30 L110 48" stroke="${skinLit}" stroke-width="1.8" stroke-linecap="round" opacity="0.82"/>
+      <path d="M105 33 Q92 36 86 50 M115 33 Q128 36 134 50" stroke="${hairSheen}" stroke-width="1.6" fill="none" opacity="0.5"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 17) {
+    // Mullet Deportivo
+    hairSVG = `<path d="M80 62 L75 88 Q82 91 88 80 L88 58 Z M140 62 L145 88 Q138 91 132 80 L132 58 Z" fill="url(#${gid})"/>
+      ${fadeSides}
+      <path d="M86 52 Q84 28 110 26 Q136 28 134 52 Q122 44 110 44 Q98 44 86 52 Z" fill="${hairBase}"/>
+      <path d="M92 39 Q104 26 118 33 Q126 30 132 42" stroke="${hairSheen}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity="0.52"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 18) {
+    // Corte Retro Clásico (redondeado con flequillo parejo)
+    hairSVG = `<path d="M81 60 Q79 26 110 25 Q141 26 139 60 L136 53 Q110 48 84 53 Z" fill="url(#${gid})"/>
+      <path d="M85 45 Q110 38 135 45" stroke="${hairSheen}" stroke-width="2" fill="none" opacity="0.36"/>
+      <path d="M85 52 L135 52" stroke="${hairBase}" stroke-width="1.2" opacity="0.45"/>
+      ${hairStrands(hairSheen, 0.42)}`;
+  } else if (hairStyle === 19) {
+    // Largo con Cinta
+    hairSVG = `<path d="M77 68 Q73 28 110 26 Q147 28 143 68 L149 98 Q138 99 133 88 L134 56 Q110 46 86 56 L87 88 Q82 99 71 98 Z" fill="url(#${gid})"/>
+      <path d="M82 54 Q77 80 76 95 M138 54 Q143 80 144 95" stroke="${hairSheen}" stroke-width="1.7" fill="none" opacity="0.46"/>
+      <path d="M83 47 Q110 41 137 47 L137 52.5 Q110 46.5 83 52.5 Z" fill="${hbColor || kit.accent || '#f8fafc'}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 20) {
+    // Fade Alto Perfilado
+    hairSVG = `<path d="M86 58 Q85 40 110 38 Q135 40 134 58 Q129 48 110 47 Q91 48 86 58 Z" fill="url(#fade_${gid})" opacity="0.34"/>
+      <path d="M89 45 L91 27 Q110 21 129 27 L131 45 Q110 41 89 45 Z" fill="${hairBase}"/>
+      <path d="M90 45 L130 45" stroke="${skinLit}" stroke-width="1.2" opacity="0.42"/>
+      <path d="M95 34 Q110 26 125 34" stroke="${hairSheen}" stroke-width="1.8" fill="none" opacity="0.44"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 21) {
+    // Trenzas Pegadas (Cornrows)
+    hairSVG = `<path d="M84 58 Q83 32 110 30 Q137 32 136 58 Q130 46 110 46 Q90 46 84 58 Z" fill="${skinShade}" opacity="0.42"/>
+      <g stroke="${hairBase}" stroke-width="4.2" stroke-linecap="round">
+        <path d="M89 51 Q90 36 96 31"/><path d="M96 47 Q98 33 102 29"/><path d="M103 46 Q104 32 106 29"/>
+        <path d="M110 46 Q110 32 110 28"/><path d="M117 46 Q116 32 114 29"/><path d="M124 47 Q122 33 118 29"/><path d="M131 51 Q130 36 124 31"/>
+      </g>
+      <g stroke="${hasHi ? hairHi : hairSheen}" stroke-width="1.15" stroke-dasharray="2 2.5" opacity="0.65">
+        <path d="M96 46 Q98 33 102 29"/><path d="M110 46 L110 28"/><path d="M124 47 Q122 33 118 29"/>
+      </g>`;
+  } else if (hairStyle === 22) {
+    // Peinado Hacia Atrás (Slick back)
+    hairSVG = `${fadeSides}
+      <path d="M84 60 Q82 32 110 25 Q138 32 136 60 Q130 47 110 45 Q90 47 84 60 Z" fill="url(#${gid})"/>
+      <path d="M90 44 Q110 22 130 44" stroke="${hairSheen}" stroke-width="2.4" fill="none" stroke-linecap="round" opacity="0.45"/>
+      <path d="M96 42 Q105 29 112 28 M124 42 Q115 29 112 28 M103 43 Q108 32 112 31 M117 43 Q112 32 112 31" stroke="${hairSheen}" stroke-width="1.25" fill="none" opacity="0.42"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 23) {
+    // Copete Lateral Clásico
+    hairSVG = `${fadeSides}
+      <path d="M85 60 Q83 34 110 32 Q137 34 135 60 Q130 48 110 46 Q90 48 85 60 Z" fill="url(#${gid})"/>
+      <path d="M88 47 Q94 21 124 22 Q135 28 134 45 Q116 39 88 47 Z" fill="${hairBase}"/>
+      <path d="M92 38 Q106 23 128 31 M98 42 Q112 29 130 37" stroke="${hairSheen}" stroke-width="1.65" fill="none" stroke-linecap="round" opacity="0.52"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 24) {
+    // Flequillo Texturizado (French Crop)
+    hairSVG = `${fadeSides}
+      <path d="M85 58 Q85 33 110 31 Q135 33 135 58 Q131 48 110 46 Q89 48 85 58 Z" fill="url(#fade_${gid})" opacity="0.55"/>
+      <path d="M87 48 L91 31 Q110 26 129 31 L133 48 L127 52 L122 47 L116 53 L110 48 L104 53 L98 47 L93 52 Z" fill="${hairBase}"/>
+      <path d="M94 35 Q109 30 126 35 M98 41 Q110 37 122 41" stroke="${hairSheen}" stroke-width="1.4" fill="none" opacity="0.48"/>
+      ${hiStreaks}`;
+  } else if (hairStyle === 25) {
+    // Dreads Largos Caídos
+    hairSVG = `<path d="M83 58 Q82 28 110 26 Q138 28 137 58 Z" fill="${hairBase}"/>
+      <g stroke="${hairBase}" stroke-width="5.2" stroke-linecap="round">
+        <path d="M84 44 Q74 68 74 96"/><path d="M91 36 Q81 62 82 94"/><path d="M98 32 Q90 54 89 72"/>
+        <path d="M136 44 Q146 68 146 96"/><path d="M129 36 Q139 62 138 94"/><path d="M122 32 Q130 54 131 72"/>
+      </g>
+      <g stroke="${hasHi ? hairHi : hairSheen}" stroke-width="1.35" stroke-dasharray="3 3.5" opacity="0.6">
+        <path d="M84 46 Q74 70 74 94"/><path d="M136 46 Q146 70 146 94"/>
+      </g>
+      <rect x="72" y="84" width="5.5" height="3.2" rx="1" fill="#eab308"/>
+      <rect x="142.5" y="84" width="5.5" height="3.2" rx="1" fill="#eab308"/>`;
+  } else if (hairStyle === 26) {
+    // Rapado Frontal Triángulo (icónico 2002)
+    hairSVG = `<path d="M86 56 Q87 38 110 38 Q133 38 134 56 Q123 48 110 48 Q97 48 86 56 Z" fill="url(#fade_${gid})" opacity="0.18"/>
+      <path d="M97 50 Q110 37 123 50 Z" fill="${hairBase}"/>
+      <path d="M100 48 Q110 41 120 48" stroke="${hairSheen}" stroke-width="1.3" fill="none" opacity="0.34"/>`;
+  } else if (hairStyle === 27) {
+    // Rizos con Flequillo
+    hairSVG = `${fadeSides}
+      <path d="M84 58 Q84 36 110 34 Q136 36 136 58 Q130 48 110 47 Q90 48 84 58 Z" fill="url(#fade_${gid})" opacity="0.48"/>
+      <g fill="${hairBase}">
+        <circle cx="91" cy="48" r="5.5"/><circle cx="99" cy="46" r="6"/><circle cx="109" cy="47" r="6.2"/>
+        <circle cx="119" cy="46" r="6"/><circle cx="128" cy="48" r="5.5"/>
+        <circle cx="95" cy="36" r="7"/><circle cx="106" cy="31" r="8"/><circle cx="118" cy="33" r="7.5"/><circle cx="127" cy="39" r="6.2"/>
+      </g>
+      <g fill="${hasHi ? hairHi : hairSheen}" opacity="${hasHi ? '0.72' : '0.26'}">
+        <circle cx="99" cy="45" r="2.8"/><circle cx="110" cy="46" r="3"/><circle cx="118" cy="33" r="3.4"/>
+      </g>`;
+  } else if (hairStyle === 28) {
+    // Militar Degradado (High & Tight)
+    hairSVG = `<path d="M86 58 Q86 38 110 36 Q134 38 134 58 Q130 48 110 47 Q90 48 86 58 Z" fill="url(#fade_${gid})" opacity="0.28"/>
+      <rect x="93" y="30" width="34" height="16" rx="4" fill="${hairBase}"/>
+      <path d="M95 34 L125 34" stroke="${hairSheen}" stroke-width="1.6" opacity="0.32"/>
+      <path d="M93 45 L127 45" stroke="${skinLit}" stroke-width="1.1" opacity="0.35"/>`;
+  } else if (hairStyle === 29) {
+    // Melena Ondulada
+    hairSVG = `<path d="M77 66 Q72 24 110 22 Q148 24 143 66 Q149 78 143 90 Q147 97 137 98 Q133 88 135 76 Q137 62 132 52 Q110 45 88 52 Q83 62 85 76 Q87 88 83 98 Q73 97 77 90 Q71 78 77 66 Z" fill="url(#${gid})"/>
+      <path d="M82 54 Q76 68 81 80 Q76 89 80 95 M138 54 Q144 68 139 80 Q144 89 140 95" stroke="${hairSheen}" stroke-width="1.6" fill="none" opacity="0.48"/>
+      <path d="M88 38 Q99 27 110 31 Q121 27 132 38" stroke="${hairSheen}" stroke-width="1.5" fill="none" opacity="0.44"/>
+      ${hiStreaks}`;
   } else {
     // Peinado dibujado a mano por el usuario
     hairSVG = customHair
@@ -1239,11 +1398,17 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           `}
           <div class="pc-mini-stats">
             <span>PJ <b>${p.seasonStats.apps}</b></span>
+            <span>MIN <b>${p.seasonStats.minutes || 0}'</b></span>
             <span>GOLES <b>${p.seasonStats.goals}</b></span>
             <span>ASIST. <b>${p.seasonStats.assists}</b></span>
-            <span>PASES <b>${p.seasonStats.passes}</b></span>
+            <span>TIROS <b>${p.seasonStats.shots || 0}</b></span>
+            <span>PASES <b>${p.seasonStats.passes}${p.seasonStats.passAttempts ? ` (${Math.round((p.seasonStats.passes / Math.max(1, p.seasonStats.passAttempts)) * 100)}%)` : ''}</b></span>
             <span>REGATES <b>${p.seasonStats.dribbles}</b></span>
-            <span>MEDIA <b>${p.seasonStats.avgRating || '—'}</b></span>
+            <span>${p.pos === 'GK' ? `ATAJ. <b>${p.seasonStats.saves || 0}</b>` : `ROBOS <b>${p.seasonStats.tackles || 0}</b>`}</span>
+            <span>PÉRD. <b>${p.seasonStats.turnovers || 0}</b></span>
+            <span>MVP <b>${p.seasonStats.motm || 0}</b></span>
+            <span>${['GK', 'CB', 'LB', 'RB'].includes(p.pos) ? `VALLAS <b>${p.seasonStats.cleanSheets || 0}</b>` : `TARJ. <b>${p.seasonStats.yellows || 0}/${p.seasonStats.reds || 0}</b>`}</span>
+            <span>MEDIA <b>${p.seasonStats.avgRating ? Number(p.seasonStats.avgRating).toFixed(2) : '—'}</b></span>
           </div>
           <h4>OBJETIVOS DE TEMPORADA</h4>
           <div class="pc-objs">
@@ -1276,8 +1441,8 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
               const tag = f.played ? callupTagShort(f.matchStatus) : (nextFx === f ? callupTagShort(callup.code) : '');
               return `
                 <div class="pc-cal-row${f.played ? ' played' : nextFx === f ? ' next' : ''}">
-                  <span><b>${esc(dt)}</b> · ${f.home ? 'L' : 'V'} vs <b>${esc(f.opponentShort)}</b>${f.rivalryName ? ' 🔥' : ''}${tag ? ` <em style="font-style:normal;opacity:0.85">[${tag}]</em>` : ''}</span>
-                  <b>${f.played ? `${f.scoreFor}-${f.scoreAgainst}${f.rating ? ` · ★${f.rating}` : ' · NC'}` : (nextFx === f ? callup.label : 'Pendiente')}</b>
+                  <span><b>${esc(dt)}</b> · ${f.home ? 'L' : 'V'} vs <b>${esc(f.opponentShort)}</b>${f.rivalryName ? ' 🔥' : ''}${f.motm ? ' 🏆' : ''}${f.red ? ' 🟥' : f.yellow ? ' 🟨' : ''}${tag ? ` <em style="font-style:normal;opacity:0.85">[${tag}]</em>` : ''}</span>
+                  <b>${f.played ? `${f.scoreFor}-${f.scoreAgainst}${f.rating ? ` · ★${Number(f.rating).toFixed(1)}` : ' · NC'}${f.goals || f.assists ? ` · ${f.goals || 0}G${f.assists || 0}A` : ''}` : (nextFx === f ? callup.label : 'Pendiente')}</b>
                 </div>
               `;
             }).join('')}
@@ -1670,6 +1835,8 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         </section>
       </div>
     `;
+  } else if (tab === 'imperio') {
+    bodyHtml = renderWealthTabHTML(ui, career);
   } else if (tab === 'habilidades') {
     const st = ensureSkillTreeState(career);
     const roles = ROLE_STYLE_MAP[p.pos] || ROLE_STYLE_MAP.CAM;
@@ -1979,6 +2146,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       <button class="pc-tab${tab === 'entrenamiento' ? ' on' : ''}" data-act="tab" data-arg="entrenamiento">ENTRENAMIENTO (${dailyTrain.used}/${dailyTrain.max})</button>
       <button class="pc-tab${tab === 'habilidades' ? ' on' : ''}" data-act="tab" data-arg="habilidades">HABILIDADES</button>
       <button class="pc-tab${tab === 'vida' ? ' on' : ''}" data-act="tab" data-arg="vida">VIDA Y AGENTE</button>
+      <button class="pc-tab${tab === 'imperio' ? ' on' : ''}" data-act="tab" data-arg="imperio">💎 IMPERIO</button>
       <button class="pc-tab${tab === 'liga' ? ' on' : ''}" data-act="tab" data-arg="liga">LIGA Y SELECCIÓN</button>
       <button class="pc-tab${tab === 'historia' ? ' on' : ''}" data-act="tab" data-arg="historia">HISTORIA</button>
       <button class="pc-tab${tab === 'mercado' ? ' on' : ''}" data-act="tab" data-arg="mercado">MERCADO (${career.offers.length})</button>
@@ -2528,6 +2696,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       };
       input.click();
     },
+    ...createWealthActions(ui, career, g, (msg) => renderPlayerCareerHub(ui, 'imperio', msg, true)),
     resetCareer: () => {
       stopDrillTimer(ui);
       deletePlayerCareer();
@@ -2537,6 +2706,10 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     stopDrillTimer(ui);
     ui.main();
   });
+
+  if (tab === 'imperio') {
+    bindWealthLiveInputs(ui, career);
+  }
 
   if (seasonDone && tab === 'resumen') {
     // Nothing extra needed; nextSeason button is visible.

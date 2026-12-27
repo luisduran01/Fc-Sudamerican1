@@ -1,0 +1,1397 @@
+// Sistema de Riqueza, Lujo Personalizado (SVG), Bolsa, Bienes Raíces y 20 sistemas VIP
+// para el Modo Carrera de Jugador. Se integra con career.offPitch.balanceK (en $k USD).
+
+import { clamp } from '../core/MathUtils.js';
+import { ensureNarrativeState } from './NarrativeSystem.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const cleanText = (s, max = 18) => String(s ?? '').replace(/[\r\n\t<>"]/g, '').trim().slice(0, max);
+
+// ---------- Catálogos de Personalización de Lujo (estilo tatuajes) ----------
+
+export const HOUSE_STYLES = [
+  { id: 'moderna', name: 'Moderna Minimalista', baseK: 140 },
+  { id: 'mediterranea', name: 'Villa Mediterránea', baseK: 185 },
+  { id: 'penthouse', name: 'Penthouse Panorámico', baseK: 220 },
+  { id: 'hacienda', name: 'Hacienda Privada', baseK: 260 },
+  { id: 'mansion', name: 'Mansión Élite', baseK: 390 },
+];
+export const HOUSE_CITIES = ['Buenos Aires', 'Madrid', 'Miami', 'Río de Janeiro', 'Lisboa', 'Milán', 'Dubái', 'Londres'];
+export const HOUSE_AMENITIES = [
+  { id: 'pool', name: 'Piscina infinita', costK: 35, morale: 1, fame: 1 },
+  { id: 'pitch', name: 'Cancha privada', costK: 55, fitness: 2, xp: 4 },
+  { id: 'gym', name: 'Gimnasio pro', costK: 40, fitness: 2, xp: 3 },
+  { id: 'cinema', name: 'Cine privado', costK: 25, morale: 1, fame: 1 },
+  { id: 'security', name: 'Portón & CCTV', costK: 30, secBonus: 12 },
+  { id: 'helipad', name: 'Helipuerto', costK: 95, fame: 5, morale: 1 },
+];
+
+export const CHAIN_MATERIALS = [
+  { id: 'oro', name: 'Oro 18k', color: '#f5c542', hi: '#fff3b0', dark: '#a97914', costK: 18 },
+  { id: 'oro_rosa', name: 'Oro Rosa', color: '#e5988b', hi: '#ffd6cc', dark: '#9e5449', costK: 20 },
+  { id: 'oro_blanco', name: 'Oro Blanco', color: '#dbe4f0', hi: '#ffffff', dark: '#7c8ba1', costK: 24 },
+  { id: 'platino', name: 'Platino', color: '#c4cdd9', hi: '#f8fafc', dark: '#5e6b7c', costK: 32 },
+  { id: 'diamante', name: 'Full Diamantes', color: '#a5f3fc', hi: '#ffffff', dark: '#22d3ee', costK: 55 },
+];
+export const CHAIN_LINKS = [
+  { id: 'cubana', name: 'Cubana', costK: 8 },
+  { id: 'figaro', name: 'Figaro', costK: 6 },
+  { id: 'soga', name: 'Soga', costK: 9 },
+  { id: 'tennis', name: 'Tennis', costK: 18 },
+];
+export const CHAIN_PENDANTS = [
+  { id: 'initials', name: 'Iniciales', costK: 7 },
+  { id: 'number', name: 'Dorsal', costK: 6 },
+  { id: 'crown', name: 'Corona', costK: 11 },
+  { id: 'trophy', name: 'Trofeo', costK: 14 },
+  { id: 'lightning', name: 'Rayo', costK: 9 },
+  { id: 'star', name: 'Estrella', costK: 10 },
+  { id: 'ball', name: 'Balón Oro', costK: 15 },
+];
+
+export const CAR_BODIES = [
+  { id: 'supercar', name: 'Superdeportivo', baseK: 120 },
+  { id: 'suv', name: 'SUV de Lujo', baseK: 95 },
+  { id: 'sedan', name: 'Sedán Ejecutivo', baseK: 75 },
+  { id: 'classic', name: 'Clásico Colección', baseK: 110 },
+  { id: 'electric', name: 'GT Eléctrico', baseK: 105 },
+  { id: 'hypercar', name: 'Hiperdeportivo', baseK: 260 },
+];
+export const CAR_FINISHES = [
+  { id: 'metalico', name: 'Metálico', costK: 0 },
+  { id: 'mate', name: 'Mate', costK: 8 },
+  { id: 'perlado', name: 'Perlado', costK: 12 },
+  { id: 'cromo', name: 'Cromo', costK: 20 },
+];
+export const CAR_RIMS = [
+  { id: 'clasica', name: 'Clásicas', color: '#cbd5e1', costK: 0 },
+  { id: 'deportiva', name: 'Deportivas', color: '#64748b', costK: 6 },
+  { id: 'dorada', name: 'Doradas', color: '#eab308', costK: 10 },
+  { id: 'negra', name: 'Fibra Negra', color: '#1e293b', costK: 8 },
+];
+
+export const WATCH_CASES = [
+  { id: 'acero', name: 'Acero 904L', color: '#cbd5e1', dark: '#475569', costK: 16 },
+  { id: 'oro', name: 'Oro Amarillo', color: '#f5c542', dark: '#a16207', costK: 34 },
+  { id: 'oro_rosa', name: 'Oro Rosa', color: '#e5988b', dark: '#9a3412', costK: 38 },
+  { id: 'titanio', name: 'Titanio', color: '#94a3b8', dark: '#334155', costK: 28 },
+  { id: 'ceramica', name: 'Cerámica Negra', color: '#1e293b', dark: '#020617', costK: 32 },
+];
+export const WATCH_DIALS = [
+  { id: 'clasico', name: 'Clásico', costK: 0 },
+  { id: 'cronografo', name: 'Cronógrafo', costK: 10 },
+  { id: 'esqueleto', name: 'Esqueleto', costK: 18 },
+  { id: 'diver', name: 'Diver', costK: 8 },
+];
+export const WATCH_STRAPS = [
+  { id: 'cuero', name: 'Cuero', costK: 2 },
+  { id: 'metal', name: 'Metal', costK: 6 },
+  { id: 'caucho', name: 'Caucho Sport', costK: 3 },
+];
+export const WATCH_BEZELS = [
+  { id: 'liso', name: 'Liso', costK: 0 },
+  { id: 'taquimetro', name: 'Taquímetro', costK: 6 },
+  { id: 'ceramica', name: 'Cerámica', costK: 8 },
+  { id: 'diamantes', name: 'Bisel Diamantes', costK: 26 },
+];
+
+export const LUXURY_SWATCHES = [
+  '#f8fafc', '#0f172a', '#dc2626', '#ef4444', '#f97316',
+  '#eab308', '#22c55e', '#0ea5e9', '#1d4ed8', '#7c3aed',
+  '#ec4899', '#e2d9c5', '#8b5e3c', '#0f766e', '#64748b',
+];
+
+// ---------- Bolsa de Acciones ----------
+
+export const STOCK_CATALOG = [
+  { sym: 'FCSA', name: 'FC Sudamérica SA', sector: 'Fútbol', basePrice: 14.5, vol: 0.085, divPct: 0.9 },
+  { sym: 'NRGT', name: 'Norte Sportswear', sector: 'Deporte', basePrice: 28.0, vol: 0.065, divPct: 1.1 },
+  { sym: 'VRTX', name: 'Vortex Tech', sector: 'Tecnología', basePrice: 42.0, vol: 0.11, divPct: 0.4 },
+  { sym: 'SOLX', name: 'Sol Energía Verde', sector: 'Energía', basePrice: 19.5, vol: 0.075, divPct: 1.3 },
+  { sym: 'BANC', name: 'Banco Pacífico', sector: 'Finanzas', basePrice: 24.0, vol: 0.045, divPct: 1.7 },
+  { sym: 'AURA', name: 'Aura Luxury Group', sector: 'Lujo', basePrice: 54.0, vol: 0.08, divPct: 0.8 },
+  { sym: 'INMO', name: 'InmoLatam REIT', sector: 'Inmobiliaria', basePrice: 16.0, vol: 0.04, divPct: 2.1 },
+  { sym: 'MDBA', name: 'MediaGol Stream', sector: 'Media', basePrice: 31.5, vol: 0.095, divPct: 0.5 },
+];
+
+// ---------- Criptomonedas (feature #3) ----------
+
+export const CRYPTO_CATALOG = [
+  { sym: 'BTC', name: 'BitGol (BTC)', basePrice: 62.0, vol: 0.16 },
+  { sym: 'ETH', name: 'EtherLiga (ETH)', basePrice: 18.0, vol: 0.21 },
+  { sym: 'GOLC', name: 'GolCoin (GOLC)', basePrice: 3.2, vol: 0.32 },
+  { sym: 'SOL', name: 'Solana FC (SOL)', basePrice: 8.5, vol: 0.26 },
+];
+
+// ---------- Bienes Raíces para Arrendar ----------
+
+export const PROPERTY_CATALOG = [
+  { id: 'studio', name: 'Estudio Urbano', city: 'Montevideo', costK: 65, baseRentK: 2.2, maintK: 0.35, occBase: 0.92, icon: '🏢' },
+  { id: 'depto', name: 'Depto. Céntrico', city: 'Buenos Aires', costK: 120, baseRentK: 4.3, maintK: 0.6, occBase: 0.89, icon: '🏬' },
+  { id: 'casa', name: 'Casa Suburbana', city: 'Bogotá', costK: 195, baseRentK: 7.1, maintK: 0.95, occBase: 0.86, icon: '🏡' },
+  { id: 'duplex', name: 'Dúplex Frente al Mar', city: 'Río de Janeiro', costK: 310, baseRentK: 11.8, maintK: 1.5, occBase: 0.84, icon: '🏖️' },
+  { id: 'local', name: 'Local Comercial', city: 'Madrid', costK: 430, baseRentK: 17.5, maintK: 2.0, occBase: 0.88, icon: '🏪' },
+  { id: 'torre', name: 'Edificio Boutique', city: 'Miami', costK: 760, baseRentK: 33.0, maintK: 3.8, occBase: 0.85, icon: '🏙️' },
+];
+
+// ---------- 20 Nuevas Categorías VIP ----------
+
+export const JET_MODELS = [
+  { id: 'light_jet', name: 'Citation Light Jet', costK: 520, fame: 10, fitness: 2, upkeepK: 2.8 },
+  { id: 'mid_jet', name: 'Gulfstream Executive', costK: 980, fame: 16, fitness: 4, upkeepK: 4.8 },
+  { id: 'ultra_jet', name: 'Global Ultra-Long', costK: 1850, fame: 24, fitness: 5, upkeepK: 7.5 },
+];
+
+export const YACHT_MODELS = [
+  { id: 'cruiser', name: 'Yate Sport 18m', costK: 360, fame: 8, morale: 2, upkeepK: 1.9 },
+  { id: 'superyacht', name: 'Superyate 34m', costK: 820, fame: 15, morale: 4, upkeepK: 4.2 },
+  { id: 'megayacht', name: 'Megayate 60m', costK: 1650, fame: 24, morale: 5, upkeepK: 7.8 },
+];
+
+export const ART_CATALOG = [
+  { id: 'art_mural', name: 'Óleo "La Diez"', artist: 'R. Montoya', costK: 35, apprMin: 0.01, apprMax: 0.06, fame: 2 },
+  { id: 'art_sculpt', name: 'Escultura Bronce Balón', artist: 'M. Valdés', costK: 68, apprMin: 0.01, apprMax: 0.07, fame: 3 },
+  { id: 'art_pop', name: 'Lienzo Pop Continental', artist: 'L. Prado', costK: 125, apprMin: 0.005, apprMax: 0.085, fame: 5 },
+  { id: 'art_master', name: 'Obra Maestra Histórica', artist: 'Colección Museo', costK: 280, apprMin: 0.015, apprMax: 0.075, fame: 9 },
+];
+
+export const COLLECTIBLE_CATALOG = [
+  { id: 'col_dunk', name: 'Sneakers Edición Dorada', costK: 12, apprMin: 0.005, apprMax: 0.055, fame: 1 },
+  { id: 'col_jersey', name: 'Camiseta Final 1986 Firmada', costK: 42, apprMin: 0.01, apprMax: 0.065, fame: 3 },
+  { id: 'col_boots', name: 'Botines de Leyenda #10', costK: 78, apprMin: 0.012, apprMax: 0.075, fame: 4 },
+  { id: 'col_watch_v', name: 'Reloj Subasta 1968', costK: 145, apprMin: 0.01, apprMax: 0.06, fame: 6 },
+];
+
+export const BUSINESS_CATALOG = [
+  { id: 'cafe', name: 'Cafetería Especialidad', costK: 55, weeklyK: 2.6, maxLvl: 4, icon: '☕' },
+  { id: 'barber', name: 'Barbería VIP', costK: 75, weeklyK: 3.6, maxLvl: 4, icon: '💈' },
+  { id: 'gym', name: 'Gimnasio Élite', costK: 140, weeklyK: 6.8, maxLvl: 4, icon: '🏋️' },
+  { id: 'restaurant', name: 'Restaurante de Autor', costK: 210, weeklyK: 10.5, maxLvl: 4, icon: '🍽️' },
+  { id: 'club', name: 'Club Nocturno Exclusivo', costK: 340, weeklyK: 18.2, maxLvl: 4, icon: '🎧' },
+  { id: 'hotel', name: 'Hotel Boutique', costK: 580, weeklyK: 32.0, maxLvl: 4, icon: '🏨' },
+];
+
+export const VIP_DEALS = [
+  { id: 'vip_watch', brand: 'Chrono Élite', category: 'Relojes', minFame: 35, weeklyK: 6.5, bonusK: 18, icon: '⌚' },
+  { id: 'vip_perfume', brand: 'Noir 10 Fragrance', category: 'Perfumes', minFame: 50, weeklyK: 10.0, bonusK: 28, icon: '✨' },
+  { id: 'vip_auto', brand: 'Veloce Motors', category: 'Autos', minFame: 68, weeklyK: 16.0, bonusK: 48, icon: '🏎️' },
+  { id: 'vip_game', brand: 'ProBall Studio', category: 'Videojuegos', minFame: 80, weeklyK: 22.0, bonusK: 70, icon: '🎮' },
+];
+
+export const STAFF_CATALOG = [
+  { id: 'chef', name: 'Chef & Nutricionista', hireK: 18, weeklyK: 1.4, desc: '+4 energía/sem y +2 moral/sem.', icon: '👨‍🍳' },
+  { id: 'physio', name: 'Fisioterapeuta Privado', hireK: 24, weeklyK: 1.9, desc: '+10% XP y acelera recuperación de lesiones.', icon: '🩺' },
+  { id: 'security', name: 'Guardia de Seguridad', hireK: 20, weeklyK: 1.6, desc: 'Protege patrimonio contra robos y escándalos.', icon: '🛡️' },
+  { id: 'advisor', name: 'Asesor Financiero', hireK: 28, weeklyK: 2.2, desc: '-45% impuesto patrimonial y +25% dividendos.', icon: '📊' },
+  { id: 'lawyer', name: 'Abogado Deportivo', hireK: 32, weeklyK: 2.4, desc: '+25% regalías de marca y blindaje legal.', icon: '⚖️' },
+];
+
+export const PET_CATALOG = [
+  { id: 'dog_cane', name: 'Cane Corso Campeón', kind: 'Perro Élite', costK: 14, upkeepK: 0.3, morale: 2, fame: 1, prizeK: 0, icon: '🐕' },
+  { id: 'dog_pomer', name: 'Pomerania Viral', kind: 'Perro VIP', costK: 18, upkeepK: 0.3, morale: 2, fame: 3, prizeK: 0, icon: '🐶' },
+  { id: 'horse_std', name: 'Caballo Purasangre', kind: 'Cuadra Hípica', costK: 110, upkeepK: 1.4, morale: 2, fame: 4, prizeK: 8.5, icon: '🐎' },
+  { id: 'horse_champ', name: 'Purasangre Derbi', kind: 'Cuadra Élite', costK: 260, upkeepK: 2.8, morale: 3, fame: 7, prizeK: 21.0, icon: '🏆' },
+];
+
+export const VACATION_CATALOG = [
+  { id: 'vac_pata', name: 'Patagonia Lodge', costK: 12, fitness: 14, morale: 10, followers: 2500, fame: 1, icon: '🏔️' },
+  { id: 'vac_tokio', name: 'Tokio Neon VIP', costK: 28, fitness: 12, morale: 14, followers: 8500, fame: 3, icon: '🗼' },
+  { id: 'vac_monaco', name: 'Mónaco Grand Prix', costK: 55, fitness: 10, morale: 18, followers: 18000, fame: 5, icon: '🏎️' },
+  { id: 'vac_maldivas', name: 'Maldivas Atolón Privado', costK: 85, fitness: 24, morale: 22, followers: 26000, fame: 6, icon: '🏝️' },
+];
+
+export const FOUNDATION_TIERS = [
+  { id: 'f_small', name: 'Becas Escolares', costK: 25, karma: 10, fame: 3, morale: 5, followers: 6000 },
+  { id: 'f_pitch', name: 'Cancha Comunitaria', costK: 75, karma: 22, fame: 6, morale: 9, followers: 18000 },
+  { id: 'f_acad', name: 'Academia Juvenil Propia', costK: 190, karma: 40, fame: 12, morale: 14, followers: 48000 },
+];
+
+export const TYCOON_RANKS = [
+  { min: 0, title: 'Promesa Ahorrador', color: '#94a3b8' },
+  { min: 250, title: 'Inversor Inteligente', color: '#38bdf8' },
+  { min: 750, title: 'Empresario del Deporte', color: '#22c55e' },
+  { min: 1800, title: 'Magnate Sudamericano', color: '#f59e0b' },
+  { min: 4000, title: 'Ícono Multimillonario', color: '#e879f9' },
+];
+
+// ---------- Inicialización & Migración Segura ----------
+
+function ensureOffPitchBalance(career) {
+  if (!career.offPitch) {
+    career.offPitch = {
+      balanceK: 60, ownedLifestyle: [], activeSponsors: [], sponsorLog: [],
+      agentTier: 'standard', goalBonusK: 2.5, totalEarnedK: 60, signingBonusPaidK: 0,
+    };
+  }
+  if (typeof career.offPitch.balanceK !== 'number' || Number.isNaN(career.offPitch.balanceK)) {
+    career.offPitch.balanceK = 60;
+  }
+  return career.offPitch;
+}
+
+export function ensureWealthState(career) {
+  if (!career) return null;
+  if (!career.wealth) {
+    const stockMarket = {};
+    for (const s of STOCK_CATALOG) {
+      stockMarket[s.sym] = { price: s.basePrice, history: [s.basePrice, round2(s.basePrice * 1.01), s.basePrice] };
+    }
+    const cryptoMarket = {};
+    for (const c of CRYPTO_CATALOG) {
+      cryptoMarket[c.sym] = { price: c.basePrice, history: [c.basePrice, round2(c.basePrice * 0.96), c.basePrice] };
+    }
+    career.wealth = {
+      customItems: [],
+      equipped: { house: null, chain: null, car: null, watch: null },
+      stockMarket,
+      stocks: {}, // { sym: { shares, avgPrice } }
+      cryptoMarket,
+      crypto: {}, // { sym: { units, avgPrice } }
+      properties: [],
+      bondsK: 0,
+      bondInterestEarnedK: 0,
+      loanK: 0,
+      loanRatePct: 2.2,
+      artOwned: [],
+      collectiblesOwned: [],
+      businesses: [],
+      personalBrand: { active: false, name: '', color: '#eab308', accent: '#0f172a', emblem: 'crown', level: 1, totalRoyaltiesK: 0 },
+      vipSponsors: [],
+      foundation: { totalDonatedK: 0, karma: 0, academies: 0 },
+      esports: { owned: false, level: 1, name: '', totalPrizeK: 0 },
+      staff: [],
+      pets: [],
+      jet: null,
+      yacht: null,
+      insurance: false,
+      vacationsTaken: 0,
+      netWorthHistory: [],
+      eventsLog: [],
+      taxPaidTotalK: 0,
+      rentCollectedTotalK: 0,
+      dividendsTotalK: 0,
+      seq: 1,
+    };
+  }
+  const w = career.wealth;
+  if (!Array.isArray(w.customItems)) w.customItems = [];
+  if (!w.equipped) w.equipped = { house: null, chain: null, car: null, watch: null };
+  if (!w.stockMarket) w.stockMarket = {};
+  for (const s of STOCK_CATALOG) {
+    if (!w.stockMarket[s.sym]) w.stockMarket[s.sym] = { price: s.basePrice, history: [s.basePrice] };
+  }
+  if (!w.stocks) w.stocks = {};
+  if (!w.cryptoMarket) w.cryptoMarket = {};
+  for (const c of CRYPTO_CATALOG) {
+    if (!w.cryptoMarket[c.sym]) w.cryptoMarket[c.sym] = { price: c.basePrice, history: [c.basePrice] };
+  }
+  if (!w.crypto) w.crypto = {};
+  if (!Array.isArray(w.properties)) w.properties = [];
+  if (typeof w.bondsK !== 'number') w.bondsK = 0;
+  if (typeof w.loanK !== 'number') w.loanK = 0;
+  if (!Array.isArray(w.artOwned)) w.artOwned = [];
+  if (!Array.isArray(w.collectiblesOwned)) w.collectiblesOwned = [];
+  if (!Array.isArray(w.businesses)) w.businesses = [];
+  if (!w.personalBrand) w.personalBrand = { active: false, name: '', color: '#eab308', accent: '#0f172a', emblem: 'crown', level: 1, totalRoyaltiesK: 0 };
+  if (!Array.isArray(w.vipSponsors)) w.vipSponsors = [];
+  if (!w.foundation) w.foundation = { totalDonatedK: 0, karma: 0, academies: 0 };
+  if (!w.esports) w.esports = { owned: false, level: 1, name: '', totalPrizeK: 0 };
+  if (!Array.isArray(w.staff)) w.staff = [];
+  if (!Array.isArray(w.pets)) w.pets = [];
+  if (!Array.isArray(w.netWorthHistory)) w.netWorthHistory = [];
+  if (!Array.isArray(w.eventsLog)) w.eventsLog = [];
+  if (typeof w.seq !== 'number') w.seq = 1;
+  return w;
+}
+
+function logWealthEvent(career, text) {
+  const w = ensureWealthState(career);
+  w.eventsLog.unshift({ week: career.week || 1, text: String(text) });
+  if (w.eventsLog.length > 24) w.eventsLog.length = 24;
+}
+
+// ---------- Borradores & Precios del Estudio de Lujo ----------
+
+export function defaultStudioDraft(kind, career = null) {
+  const p = career?.player;
+  const initials = (p?.name || 'FC').split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase() || 'FC';
+  const num = String(p?.shirtNumber || 10);
+  if (kind === 'house') {
+    return {
+      style: 'moderna',
+      city: 'Miami',
+      facadeColor: '#f8fafc',
+      roofColor: '#1e293b',
+      accentColor: '#eab308',
+      size: 2,
+      amenities: ['pool', 'gym'],
+      customName: `Villa ${p?.short || 'Elite'}`.slice(0, 20),
+    };
+  }
+  if (kind === 'chain') {
+    return {
+      material: 'oro',
+      linkType: 'cubana',
+      thickness: 2,
+      pendantType: 'initials',
+      pendantText: initials,
+      iced: false,
+    };
+  }
+  if (kind === 'car') {
+    return {
+      bodyType: 'supercar',
+      paintColor: '#dc2626',
+      finish: 'metalico',
+      rims: 'dorada',
+      spoiler: true,
+      interiorColor: '#0f172a',
+      plate: `${initials}-${num}PRO`.slice(0, 9),
+    };
+  }
+  return {
+    caseMaterial: 'oro',
+    dialColor: '#0f172a',
+    dialStyle: 'cronografo',
+    strapType: 'metal',
+    strapColor: '#1e293b',
+    bezel: 'diamantes',
+    engraving: `${initials} #${num}`.slice(0, 14),
+  };
+}
+
+export function calcCustomPriceK(kind, cfg = {}) {
+  if (kind === 'house') {
+    const st = HOUSE_STYLES.find((x) => x.id === cfg.style) || HOUSE_STYLES[0];
+    const szMul = cfg.size === 3 ? 1.45 : cfg.size === 1 ? 0.78 : 1;
+    const amCost = (cfg.amenities || []).reduce((acc, id) => {
+      const a = HOUSE_AMENITIES.find((x) => x.id === id);
+      return acc + (a ? a.costK : 0);
+    }, 0);
+    return round1(st.baseK * szMul + amCost);
+  }
+  if (kind === 'chain') {
+    const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
+    const lk = CHAIN_LINKS.find((x) => x.id === cfg.linkType) || CHAIN_LINKS[0];
+    const pd = CHAIN_PENDANTS.find((x) => x.id === cfg.pendantType) || CHAIN_PENDANTS[0];
+    const thickMul = cfg.thickness === 3 ? 1.55 : cfg.thickness === 1 ? 0.75 : 1;
+    return round1((mat.costK + lk.costK) * thickMul + pd.costK + (cfg.iced ? 22 : 0));
+  }
+  if (kind === 'car') {
+    const bd = CAR_BODIES.find((x) => x.id === cfg.bodyType) || CAR_BODIES[0];
+    const fn = CAR_FINISHES.find((x) => x.id === cfg.finish) || CAR_FINISHES[0];
+    const rm = CAR_RIMS.find((x) => x.id === cfg.rims) || CAR_RIMS[0];
+    return round1(bd.baseK + fn.costK + rm.costK + (cfg.spoiler ? 5 : 0));
+  }
+  const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
+  const dl = WATCH_DIALS.find((x) => x.id === cfg.dialStyle) || WATCH_DIALS[0];
+  const sr = WATCH_STRAPS.find((x) => x.id === cfg.strapType) || WATCH_STRAPS[0];
+  const bz = WATCH_BEZELS.find((x) => x.id === cfg.bezel) || WATCH_BEZELS[0];
+  return round1(cs.costK + dl.costK + sr.costK + bz.costK);
+}
+
+export function buyCustomItem(career, kind, rawCfg) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  if (!['house', 'chain', 'car', 'watch'].includes(kind)) return { ok: false, msg: 'Categoría inválida.' };
+  const cfg = { ...defaultStudioDraft(kind, career), ...rawCfg };
+  if (kind === 'house') {
+    cfg.customName = cleanText(cfg.customName, 20) || 'Casa Custom';
+    cfg.amenities = Array.isArray(cfg.amenities) ? cfg.amenities.filter((id) => HOUSE_AMENITIES.some((a) => a.id === id)) : [];
+  } else if (kind === 'chain') {
+    cfg.pendantText = cleanText(cfg.pendantText, 4).toUpperCase() || 'FC';
+  } else if (kind === 'car') {
+    cfg.plate = cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10';
+  } else if (kind === 'watch') {
+    cfg.engraving = cleanText(cfg.engraving, 14) || 'CAMPEON';
+  }
+  const priceK = calcCustomPriceK(kind, cfg);
+  if (op.balanceK < priceK) return { ok: false, msg: `Saldo insuficiente ($${priceK}k requeridos, tienes $${op.balanceK.toFixed(1)}k).` };
+
+  op.balanceK = round1(op.balanceK - priceK);
+  const id = `cx_${w.seq++}`;
+  const labelMap = {
+    house: cfg.customName,
+    chain: `Cadena ${(CHAIN_LINKS.find((x) => x.id === cfg.linkType)?.name || '')} ${cfg.pendantText}`,
+    car: `${(CAR_BODIES.find((x) => x.id === cfg.bodyType)?.name || 'Auto')} [${cfg.plate}]`,
+    watch: `Reloj ${(WATCH_CASES.find((x) => x.id === cfg.caseMaterial)?.name || '')} "${cfg.engraving}"`,
+  };
+  const item = { id, kind, label: labelMap[kind], cfg, paidK: priceK, valueK: priceK, boughtWeek: career.week || 1 };
+  w.customItems.unshift(item);
+  w.equipped[kind] = id;
+
+  const fameGain = Math.min(10, Math.max(2, Math.round(priceK / 35)));
+  nar.meters.fame = clamp((nar.meters.fame || 0) + fameGain, 0, 100);
+  career.player.morale = clamp((career.player.morale || 70) + 4, 0, 100);
+  logWealthEvent(career, `Diseño propio adquirido: ${item.label} (-$${priceK}k, +${fameGain} Fama).`);
+  career.news.unshift({ week: career.week, text: `Estrenaste ${item.label} personalizado (-$${priceK}k).` });
+  return { ok: true, item, msg: `¡${item.label} creado y equipado! (+${fameGain} Fama)` };
+}
+
+export function equipCustomItem(career, itemId) {
+  const w = ensureWealthState(career);
+  const it = w.customItems.find((x) => x.id === itemId);
+  if (!it) return { ok: false, msg: 'Artículo no encontrado.' };
+  w.equipped[it.kind] = it.id;
+  return { ok: true, msg: `${it.label} equipado en tu vitrina.` };
+}
+
+export function sellCustomItem(career, itemId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const idx = w.customItems.findIndex((x) => x.id === itemId);
+  if (idx < 0) return { ok: false, msg: 'Artículo no encontrado.' };
+  const it = w.customItems[idx];
+  const saleK = round1(it.valueK * (it.kind === 'house' ? 0.96 : 0.78));
+  op.balanceK = round1(op.balanceK + saleK);
+  w.customItems.splice(idx, 1);
+  if (w.equipped[it.kind] === it.id) {
+    const next = w.customItems.find((x) => x.kind === it.kind);
+    w.equipped[it.kind] = next ? next.id : null;
+  }
+  logWealthEvent(career, `Vendiste ${it.label} por $${saleK}k.`);
+  return { ok: true, msg: `Vendiste ${it.label} (+$${saleK}k).` };
+}
+
+// ---------- Bolsa de Acciones ----------
+
+export function buyStock(career, sym, shares = 1) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const meta = STOCK_CATALOG.find((s) => s.sym === sym);
+  const mkt = w.stockMarket[sym];
+  const qty = Math.max(1, Math.floor(Number(shares) || 1));
+  if (!meta || !mkt) return { ok: false, msg: 'Acción inválida.' };
+  const costK = round1(mkt.price * qty);
+  if (op.balanceK < costK) return { ok: false, msg: `Necesitas $${costK}k para ${qty} acc. de ${sym}.` };
+  op.balanceK = round1(op.balanceK - costK);
+  const pos = w.stocks[sym] || { shares: 0, avgPrice: 0 };
+  const totalCost = pos.shares * pos.avgPrice + costK;
+  pos.shares += qty;
+  pos.avgPrice = round2(totalCost / pos.shares);
+  w.stocks[sym] = pos;
+  logWealthEvent(career, `Bolsa: compraste ${qty} ${sym} a $${mkt.price.toFixed(2)}k (-$${costK}k).`);
+  return { ok: true, msg: `Compraste ${qty} acción(es) de ${sym} (-$${costK}k).` };
+}
+
+export function sellStock(career, sym, shares = 1) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const pos = w.stocks[sym];
+  const mkt = w.stockMarket[sym];
+  if (!pos || pos.shares <= 0 || !mkt) return { ok: false, msg: `No tienes acciones de ${sym}.` };
+  const qty = Math.min(pos.shares, Math.max(1, Math.floor(Number(shares) || 1)));
+  const procK = round1(mkt.price * qty);
+  const pnlK = round1((mkt.price - pos.avgPrice) * qty);
+  op.balanceK = round1(op.balanceK + procK);
+  pos.shares -= qty;
+  if (pos.shares <= 0) delete w.stocks[sym];
+  logWealthEvent(career, `Bolsa: vendiste ${qty} ${sym} (+$${procK}k, G/P ${pnlK >= 0 ? '+' : ''}$${pnlK}k).`);
+  return { ok: true, msg: `Vendiste ${qty} ${sym} (+$${procK}k, ${pnlK >= 0 ? '+' : ''}$${pnlK}k).` };
+}
+
+// ---------- Criptomonedas ----------
+
+export function buyCrypto(career, sym, units = 1) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const meta = CRYPTO_CATALOG.find((c) => c.sym === sym);
+  const mkt = w.cryptoMarket[sym];
+  const qty = Math.max(0.5, Number(units) || 1);
+  if (!meta || !mkt) return { ok: false, msg: 'Cripto inválida.' };
+  const costK = round1(mkt.price * qty);
+  if (op.balanceK < costK) return { ok: false, msg: `Necesitas $${costK}k para ${qty} ${sym}.` };
+  op.balanceK = round1(op.balanceK - costK);
+  const pos = w.crypto[sym] || { units: 0, avgPrice: 0 };
+  const totalCost = pos.units * pos.avgPrice + costK;
+  pos.units = round2(pos.units + qty);
+  pos.avgPrice = round2(totalCost / pos.units);
+  w.crypto[sym] = pos;
+  logWealthEvent(career, `Cripto: compraste ${qty} ${sym} (-$${costK}k).`);
+  return { ok: true, msg: `Compraste ${qty} ${sym} (-$${costK}k).` };
+}
+
+export function sellCrypto(career, sym, units = 1) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const pos = w.crypto[sym];
+  const mkt = w.cryptoMarket[sym];
+  if (!pos || pos.units <= 0 || !mkt) return { ok: false, msg: `No posees ${sym}.` };
+  const qty = Math.min(pos.units, Math.max(0.5, Number(units) || 1));
+  const procK = round1(mkt.price * qty);
+  op.balanceK = round1(op.balanceK + procK);
+  pos.units = round2(pos.units - qty);
+  if (pos.units <= 0.01) delete w.crypto[sym];
+  logWealthEvent(career, `Cripto: vendiste ${qty} ${sym} (+$${procK}k).`);
+  return { ok: true, msg: `Vendiste ${qty} ${sym} (+$${procK}k).` };
+}
+
+// ---------- Bienes Raíces para Arrendar ----------
+
+export function getPropertyOccupancy(prop) {
+  const mult = Number(prop.rentMult) || 1;
+  const base = Number(prop.occBase) || 0.88;
+  const lvlBoost = ((prop.level || 1) - 1) * 0.03;
+  // Subir el alquiler reduce la ocupación; bajarlo garantiza ocupación plena
+  const penalty = mult > 1 ? (mult - 1) * 0.72 : (mult - 1) * 0.35;
+  return clamp(base + lvlBoost - penalty, 0.25, 1);
+}
+
+export function buyProperty(career, typeId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const tpl = PROPERTY_CATALOG.find((x) => x.id === typeId);
+  if (!tpl) return { ok: false, msg: 'Inmueble no encontrado.' };
+  if (op.balanceK < tpl.costK) return { ok: false, msg: `Necesitas $${tpl.costK}k (puedes pedir un préstamo en Banca).` };
+  op.balanceK = round1(op.balanceK - tpl.costK);
+  const prop = {
+    id: `pr_${w.seq++}`,
+    typeId: tpl.id,
+    name: `${tpl.name} #${w.properties.length + 1}`,
+    city: tpl.city,
+    icon: tpl.icon,
+    level: 1,
+    valueK: tpl.costK,
+    baseRentK: tpl.baseRentK,
+    maintK: tpl.maintK,
+    occBase: tpl.occBase,
+    rentMult: 1.0,
+    totalCollectedK: 0,
+  };
+  w.properties.unshift(prop);
+  logWealthEvent(career, `Inmobiliaria: compraste ${prop.name} en ${prop.city} (-$${tpl.costK}k).`);
+  career.news.unshift({ week: career.week, text: `Compraste ${prop.name} para arrendar (-$${tpl.costK}k).` });
+  return { ok: true, prop, msg: `¡${prop.name} comprado! Alquiler base $${tpl.baseRentK}k/sem.` };
+}
+
+export function setPropertyRent(career, propId, mult) {
+  const w = ensureWealthState(career);
+  const prop = w.properties.find((x) => x.id === propId);
+  if (!prop) return { ok: false, msg: 'Propiedad no encontrada.' };
+  prop.rentMult = round2(clamp(Number(mult) || 1, 0.7, 1.5));
+  const occ = Math.round(getPropertyOccupancy(prop) * 100);
+  const rent = round1(prop.baseRentK * prop.rentMult);
+  return { ok: true, msg: `${prop.name}: alquiler fijado en $${rent}k/sem (ocupación est. ${occ}%).` };
+}
+
+export function upgradeProperty(career, propId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const prop = w.properties.find((x) => x.id === propId);
+  if (!prop) return { ok: false, msg: 'Propiedad no encontrada.' };
+  if (prop.level >= 5) return { ok: false, msg: 'Esta propiedad ya está renovada al máximo (Nv. 5).' };
+  const costK = round1(prop.valueK * 0.22);
+  if (op.balanceK < costK) return { ok: false, msg: `Renovación requiere $${costK}k.` };
+  op.balanceK = round1(op.balanceK - costK);
+  prop.level += 1;
+  prop.valueK = round1(prop.valueK * 1.18);
+  prop.baseRentK = round1(prop.baseRentK * 1.24);
+  logWealthEvent(career, `Renovaste ${prop.name} a Nv.${prop.level} (-$${costK}k).`);
+  return { ok: true, msg: `${prop.name} renovado a Nv.${prop.level}! Nuevo alquiler $${round1(prop.baseRentK * prop.rentMult)}k/sem.` };
+}
+
+export function sellProperty(career, propId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const idx = w.properties.findIndex((x) => x.id === propId);
+  if (idx < 0) return { ok: false, msg: 'Propiedad no encontrada.' };
+  const prop = w.properties[idx];
+  const saleK = round1(prop.valueK * 0.96);
+  op.balanceK = round1(op.balanceK + saleK);
+  w.properties.splice(idx, 1);
+  logWealthEvent(career, `Vendiste ${prop.name} por $${saleK}k.`);
+  return { ok: true, msg: `Vendiste ${prop.name} (+$${saleK}k).` };
+}
+
+// ---------- Bonos y Préstamos Bancarios (#4 & #20) ----------
+
+export function depositBond(career, amountK) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const amt = round1(Math.max(10, Number(amountK) || 0));
+  if (op.balanceK < amt) return { ok: false, msg: `Saldo insuficiente ($${amt}k requeridos).` };
+  op.balanceK = round1(op.balanceK - amt);
+  w.bondsK = round1(w.bondsK + amt);
+  logWealthEvent(career, `Plazo fijo: depositaste $${amt}k (rinde +1.6% semanal).`);
+  return { ok: true, msg: `Depositaste $${amt}k en bonos seguros.` };
+}
+
+export function withdrawBond(career, amountK) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  if (w.bondsK <= 0) return { ok: false, msg: 'No tienes capital en bonos.' };
+  const amt = round1(Math.min(w.bondsK, Math.max(10, Number(amountK) || w.bondsK)));
+  w.bondsK = round1(w.bondsK - amt);
+  op.balanceK = round1(op.balanceK + amt);
+  return { ok: true, msg: `Retiraste $${amt}k de tus bonos.` };
+}
+
+export function takeLoan(career, amountK) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const amt = round1(Math.max(25, Number(amountK) || 50));
+  const summary = getWealthSummary(career);
+  const maxCredit = Math.max(150, round1(summary.grossAssetsK * 0.65 + (career.player?.ovr || 65) * 4));
+  if (w.loanK + amt > maxCredit) return { ok: false, msg: `Límite de crédito excedido (máx $${maxCredit}k).` };
+  w.loanK = round1(w.loanK + amt);
+  op.balanceK = round1(op.balanceK + amt);
+  logWealthEvent(career, `Préstamo bancario aprobado: +$${amt}k (interés ${w.loanRatePct}%/sem).`);
+  return { ok: true, msg: `Préstamo de $${amt}k acreditado. Deuda total: $${w.loanK}k.` };
+}
+
+export function repayLoan(career, amountK) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  if (w.loanK <= 0) return { ok: false, msg: 'No tienes deudas pendientes.' };
+  const amt = round1(Math.min(w.loanK, op.balanceK, Math.max(10, Number(amountK) || w.loanK)));
+  if (amt <= 0) return { ok: false, msg: 'Saldo insuficiente para amortizar.' };
+  op.balanceK = round1(op.balanceK - amt);
+  w.loanK = round1(w.loanK - amt);
+  logWealthEvent(career, `Amortizaste $${amt}k de préstamo (resta $${w.loanK}k).`);
+  return { ok: true, msg: `Pagaste $${amt}k de tu deuda. Resta: $${w.loanK}k.` };
+}
+
+// ---------- Jet, Yate, Arte, Coleccionables, Mascotas (#1, #2, #5, #16, #17) ----------
+
+export function buyJet(career, modelId, tailName = '', liveryColor = '#f8fafc') {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const m = JET_MODELS.find((x) => x.id === modelId);
+  if (!m) return { ok: false, msg: 'Modelo de jet inválido.' };
+  if (op.balanceK < m.costK) return { ok: false, msg: `Necesitas $${m.costK}k para ${m.name}.` };
+  op.balanceK = round1(op.balanceK - m.costK);
+  const cleanName = cleanText(tailName, 14) || `${career.player?.short || 'PRO'}-JET`;
+  w.jet = { modelId: m.id, name: m.name, tailName: cleanName, color: liveryColor || '#f8fafc', valueK: m.costK, upkeepK: m.upkeepK, fitness: m.fitness };
+  nar.meters.fame = clamp((nar.meters.fame || 0) + m.fame, 0, 100);
+  logWealthEvent(career, `Compraste jet privado ${m.name} "${cleanName}" (-$${m.costK}k).`);
+  return { ok: true, msg: `¡${m.name} "${cleanName}" listo en pista! (+${m.fame} Fama)` };
+}
+
+export function buyYacht(career, modelId, yachtName = '', hullColor = '#0f172a') {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const m = YACHT_MODELS.find((x) => x.id === modelId);
+  if (!m) return { ok: false, msg: 'Modelo de yate inválido.' };
+  if (op.balanceK < m.costK) return { ok: false, msg: `Necesitas $${m.costK}k para ${m.name}.` };
+  op.balanceK = round1(op.balanceK - m.costK);
+  const cleanName = cleanText(yachtName, 16) || `Don ${career.player?.short || '10'}`;
+  w.yacht = { modelId: m.id, name: m.name, customName: cleanName, color: hullColor || '#0f172a', valueK: m.costK, upkeepK: m.upkeepK, morale: m.morale };
+  nar.meters.fame = clamp((nar.meters.fame || 0) + m.fame, 0, 100);
+  logWealthEvent(career, `Compraste ${m.name} "${cleanName}" (-$${m.costK}k).`);
+  return { ok: true, msg: `¡${m.name} "${cleanName}" zarpando! (+${m.fame} Fama)` };
+}
+
+export function buyArt(career, artId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const a = ART_CATALOG.find((x) => x.id === artId);
+  if (!a) return { ok: false, msg: 'Obra inválida.' };
+  if (w.artOwned.some((x) => x.artId === artId)) return { ok: false, msg: 'Ya posees esta obra.' };
+  if (op.balanceK < a.costK) return { ok: false, msg: `Necesitas $${a.costK}k.` };
+  op.balanceK = round1(op.balanceK - a.costK);
+  w.artOwned.push({ id: `art_${w.seq++}`, artId: a.id, name: a.name, artist: a.artist, paidK: a.costK, valueK: a.costK, apprMin: a.apprMin, apprMax: a.apprMax });
+  nar.meters.fame = clamp((nar.meters.fame || 0) + a.fame, 0, 100);
+  logWealthEvent(career, `Subasta de arte: adquiriste "${a.name}" (-$${a.costK}k).`);
+  return { ok: true, msg: `¡"${a.name}" se suma a tu galería!` };
+}
+
+export function sellArt(career, id) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const idx = w.artOwned.findIndex((x) => x.id === id);
+  if (idx < 0) return { ok: false, msg: 'Obra no encontrada.' };
+  const a = w.artOwned.splice(idx, 1)[0];
+  op.balanceK = round1(op.balanceK + a.valueK);
+  return { ok: true, msg: `Subastaste "${a.name}" (+$${a.valueK}k).` };
+}
+
+export function buyCollectible(career, colId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const c = COLLECTIBLE_CATALOG.find((x) => x.id === colId);
+  if (!c) return { ok: false, msg: 'Coleccionable inválido.' };
+  if (w.collectiblesOwned.some((x) => x.colId === colId)) return { ok: false, msg: 'Ya está en tu colección.' };
+  if (op.balanceK < c.costK) return { ok: false, msg: `Necesitas $${c.costK}k.` };
+  op.balanceK = round1(op.balanceK - c.costK);
+  w.collectiblesOwned.push({ id: `col_${w.seq++}`, colId: c.id, name: c.name, paidK: c.costK, valueK: c.costK, apprMin: c.apprMin, apprMax: c.apprMax });
+  nar.meters.fame = clamp((nar.meters.fame || 0) + c.fame, 0, 100);
+  logWealthEvent(career, `Colección: adquiriste ${c.name} (-$${c.costK}k).`);
+  return { ok: true, msg: `¡${c.name} añadido a tu vitrina!` };
+}
+
+export function sellCollectible(career, id) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const idx = w.collectiblesOwned.findIndex((x) => x.id === id);
+  if (idx < 0) return { ok: false, msg: 'Artículo no encontrado.' };
+  const c = w.collectiblesOwned.splice(idx, 1)[0];
+  op.balanceK = round1(op.balanceK + c.valueK);
+  return { ok: true, msg: `Vendiste ${c.name} (+$${c.valueK}k).` };
+}
+
+export function buyPet(career, petId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const p = PET_CATALOG.find((x) => x.id === petId);
+  if (!p) return { ok: false, msg: 'Opción inválida.' };
+  if (op.balanceK < p.costK) return { ok: false, msg: `Necesitas $${p.costK}k.` };
+  op.balanceK = round1(op.balanceK - p.costK);
+  w.pets.push({ id: `pet_${w.seq++}`, petId: p.id, name: p.name, kind: p.kind, icon: p.icon, valueK: p.costK, upkeepK: p.upkeepK, morale: p.morale, prizeK: p.prizeK });
+  nar.meters.fame = clamp((nar.meters.fame || 0) + p.fame, 0, 100);
+  career.player.morale = clamp((career.player.morale || 70) + p.morale * 2, 0, 100);
+  logWealthEvent(career, `Sumaste a tu familia/cuadra: ${p.name} (-$${p.costK}k).`);
+  return { ok: true, msg: `¡${p.name} ya está contigo!` };
+}
+
+// ---------- Negocios, Marca Personal, E-Sports, Fundación, Patrocinios VIP (#6-#10) ----------
+
+export function buyBusiness(career, bizId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const b = BUSINESS_CATALOG.find((x) => x.id === bizId);
+  if (!b) return { ok: false, msg: 'Negocio inválido.' };
+  if (op.balanceK < b.costK) return { ok: false, msg: `Necesitas $${b.costK}k para abrir ${b.name}.` };
+  op.balanceK = round1(op.balanceK - b.costK);
+  const inst = { id: `bz_${w.seq++}`, bizId: b.id, name: b.name, icon: b.icon, level: 1, maxLvl: b.maxLvl, valueK: b.costK, weeklyK: b.weeklyK };
+  w.businesses.push(inst);
+  logWealthEvent(career, `Abriste negocio: ${b.name} (+$${b.weeklyK}k/sem).`);
+  return { ok: true, msg: `¡${b.name} inaugurado! Genera $${b.weeklyK}k/sem.` };
+}
+
+export function upgradeBusiness(career, id) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const b = w.businesses.find((x) => x.id === id);
+  if (!b) return { ok: false, msg: 'Negocio no encontrado.' };
+  if (b.level >= b.maxLvl) return { ok: false, msg: 'Negocio al nivel máximo.' };
+  const costK = round1(b.valueK * 0.45);
+  if (op.balanceK < costK) return { ok: false, msg: `Expansión requiere $${costK}k.` };
+  op.balanceK = round1(op.balanceK - costK);
+  b.level += 1;
+  b.valueK = round1(b.valueK * 1.35);
+  b.weeklyK = round1(b.weeklyK * 1.4);
+  return { ok: true, msg: `${b.name} ampliado a Nv.${b.level} (+$${b.weeklyK}k/sem).` };
+}
+
+export function sellBusiness(career, id) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const idx = w.businesses.findIndex((x) => x.id === id);
+  if (idx < 0) return { ok: false, msg: 'Negocio no encontrado.' };
+  const b = w.businesses.splice(idx, 1)[0];
+  const saleK = round1(b.valueK * 0.85);
+  op.balanceK = round1(op.balanceK + saleK);
+  return { ok: true, msg: `Vendiste ${b.name} (+$${saleK}k).` };
+}
+
+export function savePersonalBrand(career, name, color = '#eab308', accent = '#0f172a', emblem = 'crown') {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const clean = cleanText(name, 16) || `${career.player?.short || 'PRO'}10`;
+  if (!w.personalBrand.active) {
+    const launchK = 90;
+    if (op.balanceK < launchK) return { ok: false, msg: `Lanzar tu marca personal cuesta $${launchK}k.` };
+    op.balanceK = round1(op.balanceK - launchK);
+    w.personalBrand = { active: true, name: clean, color, accent, emblem, level: 1, totalRoyaltiesK: 0 };
+    nar.meters.fame = clamp((nar.meters.fame || 0) + 8, 0, 100);
+    logWealthEvent(career, `Lanzaste tu marca "${clean}" (-$${launchK}k, +8 Fama).`);
+    return { ok: true, msg: `¡Marca "${clean}" lanzada! Recibirás regalías semanales.` };
+  }
+  w.personalBrand.name = clean;
+  w.personalBrand.color = color;
+  w.personalBrand.accent = accent;
+  w.personalBrand.emblem = emblem;
+  return { ok: true, msg: `Identidad de marca "${clean}" actualizada.` };
+}
+
+export function upgradePersonalBrand(career) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  if (!w.personalBrand.active) return { ok: false, msg: 'Primero lanza tu marca personal.' };
+  if (w.personalBrand.level >= 5) return { ok: false, msg: 'Tu marca ya es un gigante mundial.' };
+  const costK = round1(80 * w.personalBrand.level);
+  if (op.balanceK < costK) return { ok: false, msg: `Necesitas $${costK}k para expandir.` };
+  op.balanceK = round1(op.balanceK - costK);
+  w.personalBrand.level += 1;
+  return { ok: true, msg: `¡"${w.personalBrand.name}" subió a Nv.${w.personalBrand.level}!` };
+}
+
+export function signVipSponsor(career, dealId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const d = VIP_DEALS.find((x) => x.id === dealId);
+  if (!d) return { ok: false, msg: 'Acuerdo inválido.' };
+  if (w.vipSponsors.includes(dealId)) return { ok: false, msg: 'Acuerdo VIP ya firmado.' };
+  if ((nar.meters.fame || 0) < d.minFame) return { ok: false, msg: `Necesitas ${d.minFame} de Fama.` };
+  w.vipSponsors.push(dealId);
+  op.balanceK = round1(op.balanceK + d.bonusK);
+  nar.meters.fame = clamp((nar.meters.fame || 0) + 3, 0, 100);
+  logWealthEvent(career, `Patrocinio VIP: ${d.brand} (+$${d.bonusK}k prima, +$${d.weeklyK}k/sem).`);
+  return { ok: true, msg: `¡Firmaste con ${d.brand}! +$${d.bonusK}k prima.` };
+}
+
+export function investEsports(career, teamName = '') {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  if (!w.esports.owned) {
+    const costK = 85;
+    if (op.balanceK < costK) return { ok: false, msg: `Fundar equipo e-sports cuesta $${costK}k.` };
+    op.balanceK = round1(op.balanceK - costK);
+    w.esports = { owned: true, level: 1, name: cleanText(teamName, 16) || `${career.player?.short || 'PRO'} Gaming`, totalPrizeK: 0 };
+    logWealthEvent(career, `Fundaste tu equipo e-sports "${w.esports.name}" (-$${costK}k).`);
+    return { ok: true, msg: `¡Equipo "${w.esports.name}" inscrito en torneos!` };
+  }
+  if (w.esports.level >= 5) return { ok: false, msg: 'Equipo e-sports al máximo nivel.' };
+  const upK = round1(55 * w.esports.level);
+  if (op.balanceK < upK) return { ok: false, msg: `Mejorar roster cuesta $${upK}k.` };
+  op.balanceK = round1(op.balanceK - upK);
+  w.esports.level += 1;
+  return { ok: true, msg: `¡"${w.esports.name}" subió a Nv.${w.esports.level}! Mayores premios.` };
+}
+
+export function donateFoundation(career, tierId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const t = FOUNDATION_TIERS.find((x) => x.id === tierId);
+  if (!t) return { ok: false, msg: 'Programa inválido.' };
+  if (op.balanceK < t.costK) return { ok: false, msg: `Necesitas $${t.costK}k.` };
+  op.balanceK = round1(op.balanceK - t.costK);
+  w.foundation.totalDonatedK = round1(w.foundation.totalDonatedK + t.costK);
+  w.foundation.karma = clamp((w.foundation.karma || 0) + t.karma, 0, 100);
+  if (t.id === 'f_acad') w.foundation.academies = (w.foundation.academies || 0) + 1;
+  nar.meters.fame = clamp((nar.meters.fame || 0) + t.fame, 0, 100);
+  career.player.morale = clamp((career.player.morale || 70) + t.morale, 0, 100);
+  if (career.ecosystem) {
+    career.ecosystem.followers = (career.ecosystem.followers || 12000) + t.followers;
+    career.ecosystem.socialSentiment = clamp((career.ecosystem.socialSentiment || 0) + 8, -100, 100);
+  }
+  logWealthEvent(career, `Fundación: ${t.name} (-$${t.costK}k, +${t.karma} Karma, +${t.fame} Fama).`);
+  return { ok: true, msg: `¡Gracias por apoyar "${t.name}"! (+${t.karma} Karma, +${t.fame} Fama)` };
+}
+
+// ---------- Staff de Élite, Vacaciones y Seguro (#11-#15, #18, #19) ----------
+
+export function toggleStaff(career, staffId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const s = STAFF_CATALOG.find((x) => x.id === staffId);
+  if (!s) return { ok: false, msg: 'Profesional inválido.' };
+  const idx = w.staff.indexOf(staffId);
+  if (idx >= 0) {
+    w.staff.splice(idx, 1);
+    return { ok: true, msg: `Despediste a tu ${s.name}.` };
+  }
+  if (op.balanceK < s.hireK) return { ok: false, msg: `Contratar requiere $${s.hireK}k.` };
+  op.balanceK = round1(op.balanceK - s.hireK);
+  w.staff.push(staffId);
+  logWealthEvent(career, `Contrataste a: ${s.name} (-$${s.hireK}k, $${s.weeklyK}k/sem).`);
+  return { ok: true, msg: `¡${s.name} contratado! Beneficios activos.` };
+}
+
+export function takeVacation(career, vacId) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const v = VACATION_CATALOG.find((x) => x.id === vacId);
+  if (!v) return { ok: false, msg: 'Destino inválido.' };
+  if (op.balanceK < v.costK) return { ok: false, msg: `Necesitas $${v.costK}k.` };
+  op.balanceK = round1(op.balanceK - v.costK);
+  w.vacationsTaken = (w.vacationsTaken || 0) + 1;
+  career.player.fitness = clamp((career.player.fitness || 75) + v.fitness, 15, 100);
+  career.player.morale = clamp((career.player.morale || 70) + v.morale, 15, 100);
+  nar.meters.fame = clamp((nar.meters.fame || 0) + v.fame, 0, 100);
+  if (career.ecosystem) career.ecosystem.followers = (career.ecosystem.followers || 12000) + v.followers;
+  logWealthEvent(career, `Viaje VIP a ${v.name} (+${v.fitness} energía, +${v.morale} moral).`);
+  return { ok: true, msg: `¡Escapada a ${v.name}! Energía y moral recargadas.` };
+}
+
+export function toggleInsurance(career) {
+  const w = ensureWealthState(career);
+  w.insurance = !w.insurance;
+  return {
+    ok: true,
+    msg: w.insurance
+      ? 'Seguro Patrimonial Total activado ($2.5k/sem). Bienes protegidos.'
+      : 'Seguro Patrimonial desactivado.',
+  };
+}
+
+// ---------- Bonos de Rendimiento & Resumen Patrimonial ----------
+
+export function getWealthTrainingBonuses(career) {
+  const w = ensureWealthState(career);
+  let fitnessPerWeek = 0;
+  let moralePerWeek = 0;
+  let xpBonusPct = 0;
+  let injuryRecoveryBonus = 0;
+
+  if (w.staff.includes('chef')) { fitnessPerWeek += 4; moralePerWeek += 2; }
+  if (w.staff.includes('physio')) { xpBonusPct += 10; injuryRecoveryBonus += 1; }
+  if (w.jet) fitnessPerWeek += w.jet.fitness || 2;
+  if (w.yacht) moralePerWeek += w.yacht.morale || 2;
+  for (const pet of w.pets) moralePerWeek += pet.morale || 1;
+  for (const item of w.customItems) {
+    if (item.kind !== 'house') continue;
+    for (const amId of (item.cfg?.amenities || [])) {
+      const am = HOUSE_AMENITIES.find((a) => a.id === amId);
+      if (!am) continue;
+      fitnessPerWeek += am.fitness || 0;
+      moralePerWeek += am.morale || 0;
+      xpBonusPct += am.xp || 0;
+    }
+  }
+  return { fitnessPerWeek, moralePerWeek, xpBonusPct, injuryRecoveryBonus };
+}
+
+export function getWealthSummary(career) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const cashK = round1(op.balanceK);
+  const stocksK = round1(Object.entries(w.stocks).reduce((acc, [sym, pos]) => {
+    const px = w.stockMarket[sym]?.price || 0;
+    return acc + pos.shares * px;
+  }, 0));
+  const cryptoK = round1(Object.entries(w.crypto).reduce((acc, [sym, pos]) => {
+    const px = w.cryptoMarket[sym]?.price || 0;
+    return acc + pos.units * px;
+  }, 0));
+  const bondsK = round1(w.bondsK);
+  const propertiesK = round1(w.properties.reduce((acc, pr) => acc + (pr.valueK || 0), 0));
+  const businessesK = round1(w.businesses.reduce((acc, b) => acc + (b.valueK || 0), 0));
+  const customK = round1(w.customItems.reduce((acc, c) => acc + (c.valueK || 0), 0));
+  const artColK = round1(
+    w.artOwned.reduce((a, x) => a + x.valueK, 0) +
+    w.collectiblesOwned.reduce((a, x) => a + x.valueK, 0) +
+    w.pets.reduce((a, x) => a + x.valueK, 0)
+  );
+  const fleetK = round1((w.jet?.valueK || 0) + (w.yacht?.valueK || 0));
+  const grossAssetsK = round1(cashK + stocksK + cryptoK + bondsK + propertiesK + businessesK + customK + artColK + fleetK);
+  const debtK = round1(w.loanK || 0);
+  const netWorthK = round1(grossAssetsK - debtK);
+
+  const weeklyRentEstK = round1(w.properties.reduce((acc, pr) => {
+    const occ = getPropertyOccupancy(pr);
+    return acc + pr.baseRentK * pr.rentMult * occ - pr.maintK;
+  }, 0));
+  const weeklyBizK = round1(w.businesses.reduce((acc, b) => acc + b.weeklyK, 0));
+  const weeklyVipK = round1(w.vipSponsors.reduce((acc, id) => acc + (VIP_DEALS.find((d) => d.id === id)?.weeklyK || 0), 0));
+  const weeklyBrandEstK = w.personalBrand?.active
+    ? round1((w.personalBrand.level * 2.2 + (career.narrative?.meters?.fame || 20) * 0.08) * (w.staff.includes('lawyer') ? 1.25 : 1))
+    : 0;
+  const weeklyBondK = round1(w.bondsK * 0.016);
+  const weeklyPassiveK = round1(weeklyRentEstK + weeklyBizK + weeklyVipK + weeklyBrandEstK + weeklyBondK);
+
+  const staffCostK = round1(w.staff.reduce((acc, id) => acc + (STAFF_CATALOG.find((s) => s.id === id)?.weeklyK || 0), 0));
+  const upkeepK = round1(
+    staffCostK +
+    (w.jet?.upkeepK || 0) +
+    (w.yacht?.upkeepK || 0) +
+    w.pets.reduce((acc, p) => acc + (p.upkeepK || 0), 0) +
+    (w.insurance ? 2.5 : 0) +
+    (w.loanK > 0 ? Math.max(0.5, w.loanK * (w.loanRatePct / 100)) : 0)
+  );
+
+  let rank = TYCOON_RANKS[0];
+  for (const r of TYCOON_RANKS) {
+    if (netWorthK >= r.min) rank = r;
+  }
+  return {
+    cashK, stocksK, cryptoK, bondsK, propertiesK, businessesK,
+    customK, artColK, fleetK, grossAssetsK, debtK, netWorthK,
+    weeklyPassiveK, upkeepK, weeklyRentEstK, weeklyBizK, weeklyBrandEstK,
+    rank,
+  };
+}
+
+// ---------- Ciclo Económico Semanal ----------
+
+export function tickWealthWeek(career, perf = null) {
+  const op = ensureOffPitchBalance(career);
+  const w = ensureWealthState(career);
+  const nar = ensureNarrativeState(career);
+  const fame = nar.meters?.fame || 20;
+  const notes = [];
+
+  // 1) Fluctuación Bolsa + Dividendos
+  let divIncome = 0;
+  const advMul = w.staff.includes('advisor') ? 1.25 : 1.0;
+  for (const s of STOCK_CATALOG) {
+    const mkt = w.stockMarket[s.sym];
+    const shock = (Math.random() - 0.48) * 2 * s.vol;
+    mkt.price = Math.max(2.5, round2(mkt.price * (1 + shock)));
+    mkt.history.push(mkt.price);
+    if (mkt.history.length > 20) mkt.history.shift();
+    const pos = w.stocks[s.sym];
+    if (pos && pos.shares > 0) {
+      divIncome += pos.shares * mkt.price * (s.divPct / 100) * advMul;
+    }
+  }
+  divIncome = round1(divIncome);
+  w.dividendsTotalK = round1((w.dividendsTotalK || 0) + divIncome);
+
+  // 2) Fluctuación Cripto (alta volatilidad)
+  for (const c of CRYPTO_CATALOG) {
+    const mkt = w.cryptoMarket[c.sym];
+    const shock = (Math.random() - 0.49) * 2 * c.vol;
+    mkt.price = Math.max(0.25, round2(mkt.price * (1 + shock)));
+    mkt.history.push(mkt.price);
+    if (mkt.history.length > 20) mkt.history.shift();
+  }
+
+  // 3) Alquileres de viviendas & mantenimiento
+  let rentNet = 0;
+  for (const pr of w.properties) {
+    const occ = getPropertyOccupancy(pr);
+    const gross = pr.baseRentK * pr.rentMult * occ * (0.94 + Math.random() * 0.12);
+    const net = round1(gross - pr.maintK);
+    rentNet += net;
+    pr.totalCollectedK = round1((pr.totalCollectedK || 0) + Math.max(0, net));
+    pr.valueK = round1(pr.valueK * (1 + 0.004 + Math.random() * 0.006));
+  }
+  rentNet = round1(rentNet);
+  w.rentCollectedTotalK = round1((w.rentCollectedTotalK || 0) + Math.max(0, rentNet));
+
+  // 4) Interés compuesto en bonos / plazos fijos
+  let bondGain = 0;
+  if (w.bondsK > 0) {
+    bondGain = round1(w.bondsK * 0.016 * advMul);
+    w.bondsK = round1(w.bondsK + bondGain);
+    w.bondInterestEarnedK = round1((w.bondInterestEarnedK || 0) + bondGain);
+  }
+
+  // 5) Negocios, Patrocinios VIP, Marca Personal, E-Sports & Premios hípicos
+  const bizIn = round1(w.businesses.reduce((a, b) => a + b.weeklyK * (0.9 + Math.random() * 0.2), 0));
+  const vipIn = round1(w.vipSponsors.reduce((a, id) => a + (VIP_DEALS.find((d) => d.id === id)?.weeklyK || 0), 0));
+  let brandIn = 0;
+  if (w.personalBrand?.active) {
+    const goalsBonus = (perf?.goals || 0) * 1.4;
+    brandIn = round1((w.personalBrand.level * 2.2 + fame * 0.08 + goalsBonus) * (w.staff.includes('lawyer') ? 1.25 : 1));
+    w.personalBrand.totalRoyaltiesK = round1((w.personalBrand.totalRoyaltiesK || 0) + brandIn);
+  }
+  let esportsIn = 0;
+  if (w.esports?.owned && Math.random() < 0.45) {
+    esportsIn = round1((4 + Math.random() * 9) * w.esports.level);
+    w.esports.totalPrizeK = round1((w.esports.totalPrizeK || 0) + esportsIn);
+    notes.push(`🏆 ${w.esports.name} ganó +$${esportsIn}k en torneo`);
+  }
+  let raceIn = 0;
+  for (const pet of w.pets) {
+    if (pet.prizeK > 0 && Math.random() < 0.28) {
+      const won = round1(pet.prizeK * (0.7 + Math.random() * 0.8));
+      raceIn += won;
+      notes.push(`🐎 ${pet.name} ganó carrera (+$${won}k)`);
+    }
+  }
+
+  // 6) Apreciación de casas custom, arte y coleccionables
+  for (const c of w.customItems) {
+    if (c.kind === 'house') c.valueK = round1(c.valueK * (1 + 0.004 + Math.random() * 0.006));
+  }
+  for (const a of w.artOwned) {
+    a.valueK = round1(a.valueK * (1 + a.apprMin + Math.random() * (a.apprMax - a.apprMin)));
+  }
+  for (const col of w.collectiblesOwned) {
+    const fameLift = fame >= 75 ? 0.01 : 0;
+    col.valueK = round1(col.valueK * (1 + col.apprMin + fameLift + Math.random() * (col.apprMax - col.apprMin)));
+  }
+
+  // 7) Gastos: staff, jet, yate, mascotas, seguro, intereses deuda & impuesto patrimonial
+  const staffCost = w.staff.reduce((a, id) => a + (STAFF_CATALOG.find((s) => s.id === id)?.weeklyK || 0), 0);
+  const fleetCost = (w.jet?.upkeepK || 0) + (w.yacht?.upkeepK || 0);
+  const petCost = w.pets.reduce((a, p) => a + (p.upkeepK || 0), 0);
+  const insCost = w.insurance ? 2.5 : 0;
+  let loanPay = 0;
+  if (w.loanK > 0) {
+    const interest = w.loanK * (w.loanRatePct / 100);
+    const amort = Math.min(w.loanK, Math.max(2, w.loanK * 0.04));
+    loanPay = round1(interest + amort);
+    w.loanK = Math.max(0, round1(w.loanK - amort));
+  }
+  const summaryBeforeTax = getWealthSummary(career);
+  const rawTax = summaryBeforeTax.netWorthK > 450 ? (summaryBeforeTax.netWorthK - 450) * 0.0045 : 0;
+  const taxK = round1(w.staff.includes('advisor') ? rawTax * 0.55 : rawTax);
+  w.taxPaidTotalK = round1((w.taxPaidTotalK || 0) + taxK);
+
+  const totalIn = round1(divIncome + rentNet + bizIn + vipIn + brandIn + esportsIn + raceIn);
+  const totalOut = round1(staffCost + fleetCost + petCost + insCost + loanPay + taxK);
+  const netDelta = round1(totalIn - totalOut);
+  op.balanceK = Math.max(0, round1(op.balanceK + netDelta));
+
+  // 8) Evento aleatorio semanal (protección con Seguridad & Seguro Patrimonial)
+  if (summaryBeforeTax.grossAssetsK > 180 && Math.random() < 0.22) {
+    const roll = Math.random();
+    if (roll < 0.48) {
+      const windfall = round1(4 + Math.random() * 14 + fame * 0.12);
+      op.balanceK = round1(op.balanceK + windfall);
+      notes.push(`Evento VIP: invitación privada / bono comercial +$${windfall}k`);
+    } else if (w.staff.includes('security') || w.insurance) {
+      notes.push(`🛡️ Intento de incidente patrimonial evitado por tu ${w.staff.includes('security') ? 'Seguridad' : 'Seguro Total'}.`);
+    } else {
+      const loss = round1(Math.min(op.balanceK, 5 + Math.random() * 14));
+      op.balanceK = Math.max(0, round1(op.balanceK - loss));
+      notes.push(`⚠️ Gasto imprevisto de mantenimiento/robo: -$${loss}k (considera Seguridad o Seguro).`);
+    }
+  }
+
+  if (totalIn > 0 || totalOut > 0) {
+    logWealthEvent(career, `Sem ${career.week}: Ingresos +$${totalIn}k · Gastos -$${totalOut}k (Neto ${netDelta >= 0 ? '+' : ''}$${netDelta}k).`);
+  }
+  for (const n of notes) logWealthEvent(career, n);
+
+  const finalSum = getWealthSummary(career);
+  w.netWorthHistory.push(finalSum.netWorthK);
+  if (w.netWorthHistory.length > 20) w.netWorthHistory.shift();
+  return { totalIn, totalOut, netDelta, notes };
+}
+
+// ---------- Vistas Previas SVG en Vivo (Estilo Tatuajes) ----------
+
+export function renderSparklineSVG(values = [], color = '#22c55e', w = 110, h = 28) {
+  const arr = values.length > 1 ? values : [1, 1];
+  const min = Math.min(...arr);
+  const max = Math.max(...arr);
+  const span = Math.max(0.001, max - min);
+  const pts = arr.map((v, i) => {
+    const x = (i / (arr.length - 1)) * (w - 4) + 2;
+    const y = h - 3 - ((v - min) / span) * (h - 6);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const fillPts = `2,${h - 1} ${pts} ${w - 2},${h - 1}`;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="wl-spark"><polygon points="${fillPts}" fill="${esc(color)}" opacity="0.16"/><polyline points="${pts}" fill="none" stroke="${esc(color)}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+export function renderCustomHouseSVG(cfg = {}) {
+  const style = cfg.style || 'moderna';
+  const facade = esc(cfg.facadeColor || '#f8fafc');
+  const roof = esc(cfg.roofColor || '#1e293b');
+  const accent = esc(cfg.accentColor || '#eab308');
+  const ams = Array.isArray(cfg.amenities) ? cfg.amenities : [];
+  const sizeScale = cfg.size === 3 ? 1.12 : cfg.size === 1 ? 0.88 : 1.0;
+  const label = esc(cleanText(cfg.customName, 20) || 'MI RESIDENCIA');
+
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa casa">
+    <defs>
+      <linearGradient id="hSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0f172a"/><stop offset="65%" stop-color="#1e3a5f"/><stop offset="100%" stop-color="#38bdf8"/>
+      </linearGradient>
+      <linearGradient id="hPool" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0284c7"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#hSky)"/>
+    <circle cx="272" cy="36" r="18" fill="#fef08a" opacity="0.88"/>
+    <rect x="0" y="132" width="320" height="53" fill="#14532d"/>
+    <rect x="0" y="132" width="320" height="4" fill="#166534"/>
+    ${ams.includes('pitch') ? `<g><rect x="14" y="142" width="66" height="32" rx="2" fill="#15803d" stroke="#f8fafc" stroke-width="1.2"/><line x1="47" y1="142" x2="47" y2="174" stroke="#f8fafc" stroke-width="1"/><circle cx="47" cy="158" r="6" fill="none" stroke="#f8fafc" stroke-width="1"/></g>` : ''}
+    ${ams.includes('pool') ? `<g><rect x="94" y="148" width="132" height="22" rx="5" fill="url(#hPool)" stroke="#e2e8f0" stroke-width="1.8"/><line x1="108" y1="156" x2="155" y2="156" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/><line x1="170" y1="162" x2="210" y2="162" stroke="#bae6fd" stroke-width="1.2" opacity="0.7"/></g>` : ''}
+    <g transform="translate(160 132) scale(${sizeScale}) translate(-160 -132)">
+      ${style === 'penthouse'
+        ? `<rect x="108" y="34" width="104" height="98" rx="4" fill="${facade}" stroke="${roof}" stroke-width="2"/>
+           <rect x="102" y="28" width="116" height="9" rx="2" fill="${roof}"/>
+           <rect x="118" y="46" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.65"/>
+           <rect x="118" y="72" width="84" height="18" rx="2" fill="#0ea5e9" opacity="0.55"/>
+           <rect x="118" y="98" width="84" height="22" rx="2" fill="#facc15" opacity="0.4"/>`
+        : style === 'mediterranea' || style === 'hacienda'
+        ? `<rect x="82" y="78" width="156" height="54" rx="2" fill="${facade}" stroke="#0f172a" stroke-opacity="0.25"/>
+           <polygon points="72,80 160,40 248,80" fill="${roof}"/>
+           <rect x="116" y="64" width="88" height="16" fill="${facade}"/>
+           <rect x="96" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
+           <rect x="200" y="92" width="24" height="22" rx="10" fill="#1e293b"/>
+           <rect x="148" y="96" width="24" height="36" rx="12" fill="${accent}"/>`
+        : style === 'mansion'
+        ? `<rect x="58" y="82" width="204" height="50" fill="${facade}"/>
+           <rect x="92" y="54" width="136" height="32" fill="${facade}"/>
+           <rect x="86" y="48" width="148" height="8" fill="${roof}"/>
+           <rect x="52" y="78" width="216" height="6" fill="${roof}"/>
+           <rect x="102" y="62" width="116" height="18" fill="#38bdf8" opacity="0.55"/>
+           <rect x="70" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
+           <rect x="212" y="94" width="38" height="26" fill="#0284c7" opacity="0.6"/>
+           <rect x="142" y="96" width="36" height="36" fill="${accent}"/>`
+        : `<rect x="84" y="74" width="152" height="58" fill="${facade}"/>
+           <rect x="130" y="48" width="106" height="28" fill="${facade}"/>
+           <rect x="76" y="70" width="168" height="7" fill="${roof}"/>
+           <rect x="124" y="44" width="118" height="7" fill="${roof}"/>
+           <rect x="98" y="88" width="54" height="28" fill="#38bdf8" opacity="0.65"/>
+           <rect x="166" y="92" width="26" height="40" fill="${accent}"/>
+           <rect x="142" y="54" width="82" height="16" fill="#facc15" opacity="0.45"/>`}
+      ${ams.includes('gym') ? `<rect x="238" y="102" width="34" height="30" fill="${facade}" stroke="${accent}" stroke-width="1.5"/><rect x="243" y="108" width="24" height="12" fill="#38bdf8" opacity="0.5"/>` : ''}
+      ${ams.includes('helipad') ? `<g><ellipse cx="272" cy="154" rx="28" ry="12" fill="#334155" stroke="#eab308" stroke-width="1.8"/><text x="272" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#eab308">H</text></g>` : ''}
+    </g>
+    ${ams.includes('security') ? `<g><rect x="6" y="122" width="308" height="10" fill="none" stroke="${accent}" stroke-width="1.5" stroke-dasharray="6 4"/></g>` : ''}
+    <rect x="10" y="10" width="142" height="24" rx="6" fill="#020617" opacity="0.72" stroke="${accent}" stroke-width="1"/>
+    <text x="18" y="26" font-size="11" font-weight="700" fill="#f8fafc">${label}</text>
+  </svg>`;
+}
+
+export function renderCustomChainSVG(cfg = {}) {
+  const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
+  const linkType = cfg.linkType || 'cubana';
+  const sw = cfg.thickness === 3 ? 13 : cfg.thickness === 1 ? 7 : 10;
+  const iced = !!cfg.iced;
+  const pType = cfg.pendantType || 'initials';
+  const pText = esc(cleanText(cfg.pendantText, 4).toUpperCase() || 'FC');
+  const dash = linkType === 'figaro' ? '14 4 6 4' : linkType === 'soga' ? '5 3' : linkType === 'tennis' ? '2 3' : '12 3';
+
+  let pendantSvg = '';
+  if (pType === 'crown') {
+    pendantSvg = `<polygon points="134,116 142,100 154,110 160,94 166,110 178,100 186,116 182,134 138,134" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/>`;
+  } else if (pType === 'trophy') {
+    pendantSvg = `<path d="M142,96 h36 v16 a18,18 0 0 1 -36,0 z M154,130 h12 v14 h-12 z M144,144 h32 v8 h-32 z" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/>`;
+  } else if (pType === 'lightning') {
+    pendantSvg = `<polygon points="164,92 142,126 158,126 152,154 178,116 162,116" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/>`;
+  } else if (pType === 'star') {
+    pendantSvg = `<polygon points="160,92 169,112 190,114 174,129 178,150 160,139 142,150 146,129 130,114 151,112" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/>`;
+  } else if (pType === 'ball') {
+    pendantSvg = `<circle cx="160" cy="122" r="24" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2"/><polygon points="160,108 170,116 166,128 154,128 150,116" fill="${mat.dark}"/>`;
+  } else {
+    pendantSvg = `<circle cx="160" cy="124" r="27" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2.5"/>
+      <circle cx="160" cy="124" r="21" fill="#0f172a" opacity="0.28"/>
+      <text x="160" y="132" text-anchor="middle" font-size="22" font-weight="900" fill="${iced ? '#e0f2fe' : '#0f172a'}" font-family="Oswald, sans-serif">${pText}</text>`;
+  }
+
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa cadena">
+    <defs>
+      <radialGradient id="chBg" cx="50%" cy="45%" r="65%">
+        <stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+      </radialGradient>
+      <linearGradient id="chGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${mat.hi}"/><stop offset="45%" stop-color="${mat.color}"/><stop offset="100%" stop-color="${mat.dark}"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#chBg)"/>
+    <path d="M 78 6 C 76 74, 118 102, 160 102 C 202 102, 244 74, 242 6" fill="none" stroke="${mat.dark}" stroke-width="${sw + 3}" stroke-linecap="round"/>
+    <path d="M 78 6 C 76 74, 118 102, 160 102 C 202 102, 244 74, 242 6" fill="none" stroke="url(#chGrad)" stroke-width="${sw}" stroke-dasharray="${dash}" stroke-linecap="round"/>
+    ${iced ? `<path d="M 78 6 C 76 74, 118 102, 160 102 C 202 102, 244 74, 242 6" fill="none" stroke="#ffffff" stroke-width="${Math.max(2, sw * 0.35)}" stroke-dasharray="2 9" opacity="0.95"/>` : ''}
+    <rect x="155" y="92" width="10" height="14" rx="3" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="1"/>
+    ${pendantSvg}
+    ${iced ? `<g fill="#ffffff"><circle cx="136" cy="108" r="2.6"/><circle cx="184" cy="112" r="2.2"/><circle cx="160" cy="154" r="2.5"/><circle cx="110" cy="64" r="2"/><circle cx="212" cy="64" r="2.3"/></g>` : ''}
+    <text x="160" y="176" text-anchor="middle" font-size="11" font-weight="700" fill="${mat.hi}" opacity="0.85">${esc(mat.name.toUpperCase())} · ${esc(linkType.toUpperCase())}${iced ? ' · ICED' : ''}</text>
+  </svg>`;
+}
+
+export function renderCustomCarSVG(cfg = {}) {
+  const body = cfg.bodyType || 'supercar';
+  const paint = esc(cfg.paintColor || '#dc2626');
+  const interior = esc(cfg.interiorColor || '#0f172a');
+  const rimObj = CAR_RIMS.find((r) => r.id === cfg.rims) || CAR_RIMS[0];
+  const plate = esc(cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10');
+  const isMatte = cfg.finish === 'mate';
+  const isChrome = cfg.finish === 'cromo';
+
+  const bodyPath = body === 'suv'
+    ? 'M 42 118 L 48 82 L 92 78 L 116 52 L 234 52 L 266 78 L 284 88 L 284 118 Z'
+    : body === 'sedan'
+    ? 'M 38 118 L 44 92 L 96 86 L 128 60 L 210 60 L 246 86 L 286 94 L 286 118 Z'
+    : body === 'classic'
+    ? 'M 42 118 L 46 96 L 112 90 L 140 62 L 204 62 L 228 90 L 282 94 L 282 118 Z'
+    : body === 'hypercar'
+    ? 'M 30 118 L 44 96 L 104 82 L 152 58 L 228 62 L 264 84 L 292 98 L 292 118 Z'
+    : 'M 34 118 L 48 92 L 108 82 L 146 62 L 218 62 L 258 84 L 288 94 L 288 118 Z';
+
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa auto">
+    <defs>
+      <linearGradient id="cBg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0b1220"/><stop offset="72%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+      </linearGradient>
+      <linearGradient id="cPaint" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${isChrome ? '#ffffff' : paint}" stop-opacity="1"/>
+        <stop offset="55%" stop-color="${paint}" stop-opacity="1"/>
+        <stop offset="100%" stop-color="#020617" stop-opacity="${isMatte ? '0.88' : '0.96'}"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#cBg)"/>
+    <ellipse cx="160" cy="132" rx="134" ry="14" fill="#000000" opacity="0.55"/>
+    <rect x="0" y="132" width="320" height="53" fill="#0f172a"/>
+    <line x1="0" y1="132" x2="320" y2="132" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
+    ${cfg.spoiler ? `<g><path d="M 42 84 L 28 70 L 58 70 L 52 84 Z" fill="${interior}" stroke="#94a3b8" stroke-width="1"/></g>` : ''}
+    <path d="${bodyPath}" fill="url(#cPaint)" stroke="#ffffff" stroke-opacity="${isMatte ? '0.08' : '0.28'}" stroke-width="1.4"/>
+    <path d="${body === 'suv' ? 'M 118 58 L 228 58 L 254 80 L 106 80 Z' : 'M 142 66 L 210 66 L 242 84 L 118 84 Z'}" fill="${interior}" stroke="#94a3b8" stroke-opacity="0.4"/>
+    ${!isMatte ? `<path d="M 96 92 L 242 90" stroke="#ffffff" stroke-width="2" opacity="0.35"/>` : ''}
+    <ellipse cx="282" cy="99" rx="7" ry="4" fill="#fef08a"/>
+    <rect x="38" y="96" width="12" height="5" rx="2" fill="#ef4444"/>
+    <g>
+      <circle cx="94" cy="120" r="22" fill="#090d16" stroke="#334155" stroke-width="2"/>
+      <circle cx="94" cy="120" r="14" fill="${rimObj.color}"/>
+      <circle cx="94" cy="120" r="5" fill="#0f172a"/>
+      <circle cx="232" cy="120" r="22" fill="#090d16" stroke="#334155" stroke-width="2"/>
+      <circle cx="232" cy="120" r="14" fill="${rimObj.color}"/>
+      <circle cx="232" cy="120" r="5" fill="#0f172a"/>
+    </g>
+    <rect x="114" y="150" width="92" height="22" rx="4" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+    <rect x="114" y="150" width="92" height="6" rx="2" fill="#1d4ed8"/>
+    <text x="160" y="168" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a" font-family="monospace">${plate}</text>
+  </svg>`;
+}
+
+export function renderCustomWatchSVG(cfg = {}) {
+  const cs = WATCH_CASES.find((x) => x.id === cfg.caseMaterial) || WATCH_CASES[0];
+  const dial = esc(cfg.dialColor || '#0f172a');
+  const dialStyle = cfg.dialStyle || 'cronografo';
+  const strapColor = cfg.strapType === 'metal' ? cs.color : esc(cfg.strapColor || '#1e293b');
+  const bezel = cfg.bezel || 'diamantes';
+  const eng = esc(cleanText(cfg.engraving, 14) || 'CAMPEON');
+
+  const marks = Array.from({ length: 12 }, (_, i) => {
+    const a = (i * Math.PI) / 6;
+    const x1 = 160 + Math.cos(a) * 37;
+    const y1 = 88 + Math.sin(a) * 37;
+    const x2 = 160 + Math.cos(a) * 43;
+    const y2 = 88 + Math.sin(a) * 43;
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${bezel === 'diamantes' ? '#e0f2fe' : cs.color}" stroke-width="${i % 3 === 0 ? 2.4 : 1.3}"/>`;
+  }).join('');
+
+  const gemDots = bezel === 'diamantes' ? Array.from({ length: 16 }, (_, i) => {
+    const a = (i * Math.PI) / 8;
+    const gx = 160 + Math.cos(a) * 51;
+    const gy = 88 + Math.sin(a) * 51;
+    return `<circle cx="${gx.toFixed(1)}" cy="${gy.toFixed(1)}" r="2.7" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.6"/>`;
+  }).join('') : '';
+
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa reloj">
+    <defs>
+      <radialGradient id="wBg" cx="50%" cy="48%" r="60%">
+        <stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+      </radialGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#wBg)"/>
+    <rect x="136" y="4" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
+    <rect x="136" y="130" width="48" height="42" rx="4" fill="${strapColor}" stroke="#0f172a"/>
+    ${cfg.strapType === 'metal' ? `<line x1="149" y1="4" x2="149" y2="172" stroke="#0f172a" stroke-opacity="0.35"/><line x1="171" y1="4" x2="171" y2="172" stroke="#0f172a" stroke-opacity="0.35"/>` : ''}
+    <rect x="212" y="80" width="12" height="16" rx="3" fill="${cs.color}" stroke="${cs.dark}"/>
+    <circle cx="160" cy="88" r="56" fill="${cs.color}" stroke="${cs.dark}" stroke-width="3"/>
+    <circle cx="160" cy="88" r="46" fill="${dial}" stroke="${bezel === 'ceramica' ? '#020617' : cs.dark}" stroke-width="${bezel === 'taquimetro' ? 4 : 2}"/>
+    ${gemDots}
+    ${marks}
+    ${dialStyle === 'cronografo' ? `<circle cx="144" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="176" cy="96" r="10" fill="none" stroke="${cs.color}" stroke-width="1"/><circle cx="160" cy="112" r="9" fill="none" stroke="${cs.color}" stroke-width="1"/>` : ''}
+    ${dialStyle === 'esqueleto' ? `<circle cx="160" cy="88" r="18" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="4 3"/><circle cx="160" cy="88" r="9" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>` : ''}
+    <line x1="160" y1="88" x2="160" y2="62" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round"/>
+    <line x1="160" y1="88" x2="184" y2="74" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="160" y1="88" x2="146" y2="112" stroke="#ef4444" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="160" cy="88" r="3.5" fill="${cs.color}"/>
+    <rect x="86" y="156" width="148" height="22" rx="6" fill="#020617" opacity="0.82" stroke="${cs.color}" stroke-width="1"/>
+    <text x="160" y="171" text-anchor="middle" font-size="10.5" font-weight="700" fill="${cs.color}">“${eng}”</text>
+  </svg>`;
+}
+
+export function renderBrandBadgeSVG(brand = {}) {
+  const c = esc(brand.color || '#eab308');
+  const a = esc(brand.accent || '#0f172a');
+  const nm = esc(cleanText(brand.name, 14) || 'MI MARCA');
+  const sym = brand.emblem === 'star' ? '★' : brand.emblem === 'bolt' ? '⚡' : brand.emblem === 'shield' ? '◆' : '♛';
+  return `<svg viewBox="0 0 120 120" class="wl-brand-svg">
+    <rect x="6" y="6" width="108" height="108" rx="22" fill="${a}" stroke="${c}" stroke-width="5"/>
+    <text x="60" y="62" text-anchor="middle" font-size="42" fill="${c}">${sym}</text>
+    <text x="60" y="96" text-anchor="middle" font-size="12" font-weight="900" fill="#f8fafc" font-family="Barlow Condensed, sans-serif">${nm}</text>
+  </svg>`;
+}

@@ -23,8 +23,10 @@ import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
 import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
 import { evaluateMatchPerformance, resolveMatchObjective } from '../career/ProgressionSystem.js';
+import { advanceScoutingReveal } from '../career/PlayerCreator.js';
 import { recordMatchNarrative } from '../career/NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
+import { updateLongTermGoals } from '../career/CareerGoals.js';
 import {
   ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
@@ -1484,10 +1486,16 @@ export class Game {
       hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
     });
     m.on('foul', (d) => {
-      const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
-      hud.banner(title, `${d.offender.data.short} (${d.offender.team.short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
+      const pf = m.isFutsal ? (d.periodFouls || d.offender.team.stats.periodFouls || 0) : 0;
+      const title = d.doublePenalty ? '¡DOBLE PENALTI! (10m)' : d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
+      const sub = m.isFutsal
+        ? `${d.offender.data.short} (${d.offender.team.short}) · Falta ${pf}${pf >= 5 ? ' ⚠' : '/5'}`
+        : `${d.offender.data.short} (${d.offender.team.short})`;
+      hud.banner(title, sub, 2.5, d.penalty || d.nearBox || pf >= 5 ? 'alert' : '');
       if (!homeIs(d.offender.team)) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
-      if (d.penalty) this.speakCommentary(`¡Penal sancionado contra ${d.offender.team.short}! Momento de máxima tensión.`, 'hot', true);
+      if (d.doublePenalty) this.speakCommentary(`¡Sexta falta acumulada! Doble penalti desde 10 metros contra ${d.offender.team.short}, sin barrera.`, 'hot', true);
+      else if (d.penalty) this.speakCommentary(`¡Penal sancionado contra ${d.offender.team.short}! Momento de máxima tensión.`, 'hot', true);
+      else if (m.isFutsal && pf === 5) this.speakCommentary(`Quinta falta acumulada de ${d.offender.team.short}. ¡La próxima será doble penalti desde 10 metros!`, 'warn', true);
       else if (d.nearBox) { a.crowdSwell(0.65, 1.5); this.speakCommentary(`Falta peligrosa al borde del área de ${d.offender.data.short}.`, 'tac'); }
       else if (d.hard) this.speakCommentary(`Dura entrada de ${d.offender.data.short}. El árbitro detiene el juego.`, 'warn');
     });
@@ -1696,23 +1704,54 @@ export class Game {
           const pc = loadPlayerCareer();
           if (pc) {
             const ref = this.activePlayerCareer;
-            const pro = u.players.find((pl) => pl.data && pl.data.isCareerPro);
-            const proGoals = pro
-              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.scorer === pro).length
-              : 0;
-            const proAssists = pro
-              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.assister === pro).length
-              : 0;
-            const proPasses = pro
-              ? Math.max(pro?.matchStats?.passesOk || 0, Math.round((u.stats?.passesOk || 0) / (ref.callupCode === 'suplente' ? 14 : 8)))
-              : Math.round((u.stats?.passesOk || 0) / 8);
-            const proDribbles = pro?.matchStats?.skills || 0;
+            const proLive = (u.players || []).find((pl) => pl.data && pl.data.isCareerPro)
+              || (u.dismissed || []).find((pl) => pl.data && pl.data.isCareerPro)
+              || null;
+            const proSub = !proLive
+              ? (u.subbedOut || []).find((d) => d && d.isCareerPro) || null
+              : null;
+            const proRef = proLive || proSub;
+            const proMs = proRef?.matchStats || {};
+            const proGoals = proLive
+              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.scorer === proLive).length
+              : (proMs.goals || 0);
+            const proAssists = proLive
+              ? m.scorers.filter((sc) => !sc.own && !sc.simulatedPrior && sc.assister === proLive).length
+              : (proMs.assists || 0);
+            const proPasses = proRef ? (proMs.passesOk || 0) : Math.round((u.stats?.passesOk || 0) / 8);
+            const proPassAttempts = proRef ? Math.max(proPasses, proMs.passes || proPasses) : proPasses;
+            const proDribbles = proMs.skills || 0;
+            const proShots = proMs.shots || 0;
+            const proTackles = proMs.tackles || 0;
+            const proSaves = proMs.saves || 0;
+            const proTurnovers = proMs.turnovers || 0;
+            const proYellows = proRef?.yellow || 0;
+            const proReds = proRef?.sentOff ? 1 : 0;
+            const proMinutes = Math.round(proRef?.minutesPlayed || (ref.callupCode === 'suplente' ? Math.max(15, 90 - (ref.entryMinute || 65)) : 90));
+            const cleanSheet = o.score === 0;
+            const mvpInfo = m.manOfTheMatch ? m.manOfTheMatch() : null;
+            const proMotm = !!(mvpInfo && (
+              (proLive && mvpInfo.name === proLive.data?.name && mvpInfo.team === u.short) ||
+              (proSub && mvpInfo.name === proSub.name && mvpInfo.team === u.short)
+            ));
+            const liveRating = proRef && Number.isFinite(proRef.matchRating) ? proRef.matchRating : undefined;
             const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
             const perf = evaluateMatchPerformance(pc, {
+              rating: liveRating,
               goals: proGoals,
               assists: proAssists,
               passes: proPasses,
+              passAttempts: proPassAttempts,
               dribbles: proDribbles,
+              shots: proShots,
+              tackles: proTackles,
+              saves: proSaves,
+              turnovers: proTurnovers,
+              yellows: proYellows,
+              reds: proReds,
+              cleanSheet,
+              motm: proMotm,
+              minutes: proMinutes,
               result,
               simulated: false,
             });
@@ -1732,11 +1771,37 @@ export class Game {
               fx.goals = perf.goals;
               fx.assists = perf.assists;
               fx.rating = perf.rating;
+              fx.shots = perf.shots || 0;
+              fx.tackles = perf.tackles || 0;
+              fx.saves = perf.saves || 0;
+              fx.turnovers = perf.turnovers || 0;
+              fx.yellow = perf.yellows || 0;
+              fx.red = perf.reds || 0;
+              fx.motm = !!perf.motm;
+              fx.minutes = perf.minutes || 0;
+              fx.playerGoals = perf.goals;
+              fx.playerAssists = perf.assists;
+              fx.playerRating = perf.rating;
+            }
+            const justRevealed = advanceScoutingReveal(pc.player, perf.rating >= 7.5 ? 12 : 8);
+            if (justRevealed) {
+              pc.news.unshift({ week: pc.week, text: `🔍 ¡Scouting completo! Potencial real revelado: ${pc.player.potentialTrue}.` });
             }
             if (perf.leveled) a.levelUpFanfare();
             const valSign = perf.valDelta >= 0 ? '+' : '';
             const roleTag = ref.callupCode === 'suplente' ? `Suplente (${ref.entryMinute || 65}') · ` : '';
-            this.lastPlayerCareerNote = `${roleTag}★${perf.rating} · ${perf.goals}G ${perf.assists}A · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+            const passAcc = proPassAttempts > 0 ? Math.round((proPasses / proPassAttempts) * 100) : 0;
+            this.lastPlayerCareerStats = {
+              ...perf,
+              passAcc,
+              role: ref.callupCode || 'titular',
+              entryMinute: ref.entryMinute || 0,
+              objectiveLabel: objective?.label || '',
+              objectiveCompleted: !!objective?.completed,
+              scoutRevealed: justRevealed,
+              playerName: pc.player?.name || '',
+            };
+            this.lastPlayerCareerNote = `${roleTag}${perf.motm ? '🏆 MVP · ' : ''}★${perf.rating.toFixed(1)} · ${perf.goals}G ${perf.assists}A · ${proPasses}/${proPassAttempts} pases (${passAcc}%) · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.autoUp?.length ? ` · +1 ${perf.autoUp[0]}` : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
             const realismRep = m.getRealismReport ? m.getRealismReport() : null;
             if (realismRep) {
               pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
@@ -1744,10 +1809,14 @@ export class Game {
             }
             recordMatchNarrative(pc, fx, perf, result);
             updateEcosystemAfterMatch(pc, fx, perf, result);
+            updateLongTermGoals(pc);
             advanceCareerWeek(pc, perf);
             savePlayerCareer(pc);
           }
           this.activePlayerCareer = null;
+        } else {
+          this.lastPlayerCareerStats = null;
+          this.lastPlayerCareerNote = '';
         }
       }
       this.later(isSpecial ? 1.8 : 3, () => {

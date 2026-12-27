@@ -536,6 +536,7 @@ export class UI {
       awayKit: 'auto',
       halfMinutes: 3,
       difficulty: g.save.settings.difficulty || 'normal',
+      tiebreaker: 'penalties',
       showSkills: false,
     });
     const home = getFutsalTeam(fs.homeId);
@@ -621,7 +622,19 @@ export class UI {
             <span>Formación</span>
             ${FUTSAL_FORMATION_NAMES.map((f) => `<button class="btn sm${(fs.homeTactics?.formation || '1-2-1') === f ? ' on' : ''}" data-nav data-act="fsForm" data-arg="${f}">${f}</button>`).join('')}
           </div>
+          <div class="fs-opt-group">
+            <span>Desempate</span>
+            <button class="btn sm${(fs.tiebreaker || 'penalties') === 'penalties' ? ' on' : ''}" data-nav data-act="fsTie" data-arg="penalties">Penaltis</button>
+            <button class="btn sm${fs.tiebreaker === 'extra_penalties' ? ' on' : ''}" data-nav data-act="fsTie" data-arg="extra_penalties">Prórroga + Pen.</button>
+          </div>
           <button class="btn sm" data-nav data-act="toggleSkills">${fs.showSkills ? 'Ocultar regates' : 'Ver regates (40)'}</button>
+        </div>
+
+        <div class="fs-rules-strip">
+          <span><b>5v5</b> Parquet indoor</span>
+          <span><b>Vallas</b> Rebote vivo</span>
+          <span><b>Sin offside</b> Juego directo</span>
+          <span><b>6ª falta</b> Doble penalti 10m</span>
         </div>
 
         ${skillsDrawer}
@@ -699,6 +712,7 @@ export class UI {
         this.futsalSetup();
       },
       toggleSkills: () => { fs.showSkills = !fs.showSkills; g.audio.ui('ok'); this.futsalSetup(); },
+      fsTie: (arg) => { if (arg) fs.tiebreaker = arg; g.audio.ui('ok'); this.futsalSetup(); },
       start: () => {
         g.audio.ui('ok');
         g.startMatch({
@@ -712,7 +726,7 @@ export class UI {
           halfMinutes: fs.halfMinutes,
           stadiumWeather: 'noche',
           turfCondition: 'normal',
-          tiebreaker: 'penalties',
+          tiebreaker: fs.tiebreaker || 'penalties',
           ballStyle: 'clasico',
           userSide: 0,
           night: true,
@@ -2386,9 +2400,21 @@ export class UI {
     const mySide = g.networkMode === 'guest' ? 1 : 0;
     const myTeam = g.networkMode ? m.teams[mySide] : m.userTeam;
     const subsLeft = myTeam ? Math.max(0, (myTeam.maxSubs || 5) - (myTeam.subsUsed || 0)) : 0;
+    const poss = m.possessionPct ? m.possessionPct() : [50, 50];
+    const [ht, at] = m.teams;
+    const showLiveMini = !m.training && !m.targetMode && !m.freekickMode && !m.gkChallengeMode;
+    const liveMiniHtml = showLiveMini ? `
+      <div class="pause-mini-stats">
+        <span><b>${poss[0]}%-${poss[1]}%</b> POS.</span>
+        <span><b>${ht.stats.shots}-${at.stats.shots}</b> TIROS</span>
+        <span><b>${ht.stats.onTarget}-${at.stats.onTarget}</b> PUERTA</span>
+        <span><b>${ht.stats.passesOk}-${at.stats.passesOk}</b> PASES</span>
+        <span><b>${ht.stats.fouls}-${at.stats.fouls}</b> FALTAS</span>
+      </div>` : '';
     this.render('pause', `
       <div class="pause">
         <div class="pause-score">${this.scoreLine(m)}</div>
+        ${liveMiniHtml}
         <h1>PAUSA</h1>
         ${isOnline ? '<p class="mute sm">En modo online el partido continúa en directo mientras ajustas opciones.</p>' : ''}
         <nav class="menu compact">
@@ -2527,6 +2553,7 @@ export class UI {
   }
 
   playerStatsTable(m) {
+    const rateTier = (r) => (r >= 8.0 ? 'r-gold' : r >= 7.0 ? 'r-good' : r >= 6.0 ? 'r-mid' : r >= 5.0 ? 'r-warn' : 'r-bad');
     const buildRows = (team) => {
       const list = [
         ...(team.players || []).map((p) => ({
@@ -2534,6 +2561,7 @@ export class UI {
           name: p.data?.short || p.data?.name || '',
           role: p.role || p.data?.pos || '-',
           min: Math.round(p.minutesPlayed || 0),
+          rating: Number.isFinite(p.matchRating) ? p.matchRating : 6.0,
           goals: p.matchStats?.goals || 0,
           assists: p.matchStats?.assists || 0,
           passesOk: p.matchStats?.passesOk || 0,
@@ -2548,6 +2576,7 @@ export class UI {
           name: p.data?.short || p.data?.name || '',
           role: p.role || p.data?.pos || '-',
           min: Math.round(p.minutesPlayed || 0),
+          rating: Number.isFinite(p.matchRating) ? p.matchRating : 5.0,
           goals: p.matchStats?.goals || 0,
           assists: p.matchStats?.assists || 0,
           passesOk: p.matchStats?.passesOk || 0,
@@ -2562,6 +2591,7 @@ export class UI {
           name: d.short || d.name || '',
           role: d.role || d.pos || '-',
           min: Math.round(d.minutesPlayed || 0),
+          rating: Number.isFinite(d.matchRating) ? d.matchRating : 6.0,
           goals: d.matchStats?.goals || 0,
           assists: d.matchStats?.assists || 0,
           passesOk: d.matchStats?.passesOk || 0,
@@ -2572,31 +2602,34 @@ export class UI {
           subbed: true,
         })),
       ];
-      list.sort((a, b) => (b.goals - a.goals) || (b.assists - a.assists) || (b.passesOk - a.passesOk) || (b.min - a.min));
+      list.sort((a, b) => (b.rating - a.rating) || (b.goals - a.goals) || (b.assists - a.assists) || (b.passesOk - a.passesOk) || (b.min - a.min));
       return `
-        <div class="cr-subblock" style="margin-top:10px">
-          <div class="hm-head"><span>${esc(team.name)}</span><b>G / A / Pases</b></div>
-          <table class="cr-table" style="width:100%;font-size:12px">
-            <thead><tr><th>#</th><th>JUGADOR</th><th>POS</th><th>MIN</th><th>G</th><th>A</th><th>PASES</th><th>TIROS</th><th>TARJ</th></tr></thead>
-            <tbody>
-              ${list.map((r) => `<tr>
-                <td>${r.num}</td>
-                <td style="text-align:left">${esc(r.name)}${r.subbed ? ' ▾' : ''}</td>
-                <td>${esc(POS_LABEL[r.role] || r.role)}</td>
-                <td>${r.min}'</td>
-                <td><b>${r.goals}</b></td>
-                <td>${r.assists}</td>
-                <td>${r.passesOk}/${r.passes}</td>
-                <td>${r.shots}</td>
-                <td>${r.red ? '🟥' : r.yellow > 0 ? '🟨'.repeat(Math.min(2, r.yellow)) : '—'}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
+        <div class="cr-subblock pstat-wrap">
+          <div class="hm-head"><span>${esc(team.name)}</span><b>Nota · G / A / Pases</b></div>
+          <div class="pstat-scroll">
+            <table class="cr-table pstat-tbl">
+              <thead><tr><th>#</th><th>JUGADOR</th><th>POS</th><th>MIN</th><th>NOTA</th><th>G</th><th>A</th><th>PASES</th><th>TIROS</th><th>TARJ</th></tr></thead>
+              <tbody>
+                ${list.map((r) => `<tr>
+                  <td>${r.num}</td>
+                  <td class="pstat-name">${esc(r.name)}${r.subbed ? ' ▾' : ''}</td>
+                  <td>${esc(POS_LABEL[r.role] || r.role)}</td>
+                  <td>${r.min}'</td>
+                  <td><span class="pstat-rate ${rateTier(r.rating)}">${r.rating.toFixed(1)}</span></td>
+                  <td><b>${r.goals}</b></td>
+                  <td>${r.assists}</td>
+                  <td>${r.passesOk}/${r.passes}</td>
+                  <td>${r.shots}</td>
+                  <td>${r.red ? '🟥' : r.yellow > 0 ? '🟨'.repeat(Math.min(2, r.yellow)) : '—'}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>`;
     };
-    return `<div class="realism-box" style="margin-top:12px">
-      <div class="hm-head"><span>📊 ESTADÍSTICAS POR JUGADOR</span><b>Goles · Asistencias · Pases Completados</b></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px">
+    return `<div class="realism-box pstat-box">
+      <div class="hm-head"><span>📊 ESTADÍSTICAS POR JUGADOR</span><b>Calificación · Goles · Asistencias · Pases</b></div>
+      <div class="pstat-grid">
         ${buildRows(m.teams[0])}
         ${buildRows(m.teams[1])}
       </div>
@@ -2693,8 +2726,15 @@ export class UI {
       </div>` : '';
 
     const mvp = (!isSpecial && (isOnline ? g.onlineMvp : (m.manOfTheMatch ? m.manOfTheMatch() : null))) || null;
+    const mvpMeta = mvp ? [
+      `${esc(mvp.team)} · ${mvp.ovr} MED`,
+      mvp.rating ? `★${Number(mvp.rating).toFixed(1)}` : '',
+      mvp.goals ? `${mvp.goals} ${mvp.goals === 1 ? 'GOL' : 'GOLES'}` : '',
+      mvp.assists ? `${mvp.assists} ASIST.` : '',
+      mvp.saves ? `${mvp.saves} ATAJ.` : '',
+    ].filter(Boolean).join(' · ') : '';
     const mvpHtml = mvp
-      ? `<div class="mvp-card"><span>FIGURA DEL PARTIDO</span><b>#${mvp.number} ${esc(mvp.name)}</b><em>${esc(mvp.team)} · ${mvp.ovr} MED${mvp.goals ? ` · ${mvp.goals} ${mvp.goals === 1 ? 'GOL' : 'GOLES'}` : ''}</em></div>`
+      ? `<div class="mvp-card"><span>FIGURA DEL PARTIDO</span><b>#${mvp.number} ${esc(mvp.name)}</b><em>${mvpMeta}</em></div>`
       : '';
     const awards = (!isSpecial && !isOnline && m.computeMatchAwards) ? m.computeMatchAwards() : [];
     const awardsHtml = awards.length ? `
@@ -2794,12 +2834,35 @@ export class UI {
         </div>
       </div>` : '';
 
+    const pcStats = isPlayerCareer ? g.lastPlayerCareerStats : null;
+    const pcCardHtml = pcStats ? `
+      <div class="pc-match-card">
+        <div class="pc-mc-rate ${pcStats.rating >= 8 ? 'r-gold' : pcStats.rating >= 7 ? 'r-good' : pcStats.rating >= 6 ? 'r-mid' : pcStats.rating >= 5 ? 'r-warn' : 'r-bad'}">
+          <b>${Number(pcStats.rating).toFixed(1)}</b>
+          <span>NOTA${pcStats.motm ? ' · MVP' : ''}</span>
+        </div>
+        <div class="pc-mc-body">
+          <div class="pc-mc-head"><strong>${esc(pcStats.playerName || 'TU JUGADOR PRO')}</strong><span>${pcStats.role === 'suplente' ? `Suplente (${pcStats.entryMinute}')` : 'Titular'} · ${pcStats.minutes}' min</span></div>
+          <div class="pc-mc-grid">
+            <span><b>${pcStats.goals}</b> G</span>
+            <span><b>${pcStats.assists}</b> A</span>
+            <span><b>${pcStats.passes}/${pcStats.passAttempts}</b> Pases (${pcStats.passAcc}%)</span>
+            <span><b>${pcStats.shots}</b> Tiros</span>
+            <span><b>${pcStats.dribbles}</b> Regates</span>
+            <span><b>${pcStats.tackles}</b> Robos</span>
+            <span><b>${pcStats.turnovers}</b> Pérd.</span>
+            <span><b>+${pcStats.xpGain}</b> XP</span>
+          </div>
+          ${pcStats.objectiveLabel ? `<div class="pc-mc-obj ${pcStats.objectiveCompleted ? 'ok' : ''}">${pcStats.objectiveCompleted ? '✓' : '○'} ${esc(pcStats.objectiveLabel)}</div>` : ''}
+        </div>
+      </div>` : '';
+
     this.render('full', `
       <div class="report">
         <div class="report-tag">${modeTag}</div>
         <h1 class="verdict">${esc(verdict)}</h1>
         ${!isSpecial ? `<div class="pause-score big">${this.scoreLine(m)}</div>` : ''}
-        ${pcNote ? `<div class="mp-notice">${esc(pcNote)}</div>` : ''}
+        ${pcCardHtml || (pcNote ? `<div class="mp-notice">${esc(pcNote)}</div>` : '')}
         ${summaryHtml}
         ${soHtml}
         ${targetStatsHtml}

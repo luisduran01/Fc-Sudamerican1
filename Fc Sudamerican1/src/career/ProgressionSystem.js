@@ -246,51 +246,101 @@ export function spendSkillPoint(player, attrKey) {
 /** Evalúa el rendimiento de un partido (real 3D o simulado) y actualiza XP, atributos, fatiga y valor. */
 export function evaluateMatchPerformance(career, perf) {
   const p = career.player;
-  const goals = Math.max(0, perf.goals || 0);
-  const assists = Math.max(0, perf.assists || 0);
-  const passes = Math.max(0, perf.passes || 0);
-  const dribbles = Math.max(0, perf.dribbles || 0);
+  const goals = Math.max(0, Math.round(perf.goals || 0));
+  const assists = Math.max(0, Math.round(perf.assists || 0));
+  const passes = Math.max(0, Math.round(perf.passes || 0));
+  const passAttempts = Math.max(passes, Math.round(perf.passAttempts ?? passes));
+  const dribbles = Math.max(0, Math.round(perf.dribbles || 0));
+  const shots = Math.max(0, Math.round(perf.shots || 0));
+  const tackles = Math.max(0, Math.round(perf.tackles || 0));
+  const saves = Math.max(0, Math.round(perf.saves || 0));
+  const turnovers = Math.max(0, Math.round(perf.turnovers || 0));
+  const yellows = Math.max(0, Math.round(perf.yellows || 0));
+  const reds = Math.max(0, Math.round(perf.reds || 0));
+  const cleanSheet = !!perf.cleanSheet;
+  const motm = !!perf.motm;
+  const minutes = Math.max(0, Math.round(perf.minutes ?? (perf.simulated ? 90 : 0)));
   const result = perf.result || 'draw'; // 'win' | 'draw' | 'loss'
 
-  const rawRating = 6.0
-    + (result === 'win' ? 0.55 : result === 'draw' ? 0.15 : -0.3)
-    + goals * 0.95
-    + assists * 0.65
-    + Math.min(1.1, passes * 0.04)
-    + Math.min(0.95, dribbles * 0.14)
-    + (Math.random() - 0.5) * 0.3;
-  const rating = Math.round(clamp(rawRating, 4.8, 10.0) * 10) / 10;
+  let rating;
+  if (typeof perf.rating === 'number' && Number.isFinite(perf.rating) && !perf.simulated) {
+    rating = Math.round(clamp(perf.rating, 3.0, 10.0) * 10) / 10;
+  } else {
+    const rawRating = 6.0
+      + (result === 'win' ? 0.55 : result === 'draw' ? 0.15 : -0.3)
+      + goals * 0.95
+      + assists * 0.65
+      + Math.min(1.1, passes * 0.04)
+      + Math.min(0.95, dribbles * 0.14)
+      + Math.min(0.45, tackles * 0.12)
+      + Math.min(0.8, saves * 0.22)
+      + (cleanSheet && ['GK', 'CB', 'LB', 'RB'].includes(p.pos) ? 0.35 : 0)
+      - Math.min(0.7, turnovers * 0.08)
+      - yellows * 0.2
+      - reds * 0.9
+      + (Math.random() - 0.5) * 0.3;
+    rating = Math.round(clamp(rawRating, 4.2, 10.0) * 10) / 10;
+  }
 
-  const xpGain = Math.round(
+  const xpGain = Math.max(20, Math.round(
     55
     + (result === 'win' ? 40 : result === 'draw' ? 18 : 8)
     + goals * 65
     + assists * 45
     + passes * 3
     + dribbles * 14
-    + Math.max(0, (rating - 6.0) * 28),
-  );
+    + tackles * 16
+    + saves * 22
+    + (cleanSheet && ['GK', 'CB', 'LB', 'RB'].includes(p.pos) ? 28 : 0)
+    + (motm ? 45 : 0)
+    + Math.max(0, (rating - 6.0) * 28)
+    - reds * 35,
+  ));
 
-  // Actualizar estadísticas acumuladas
+  // Actualizar estadísticas acumuladas (compatibles con guardados antiguos)
   const st = p.seasonStats;
-  st.apps += 1;
-  st.goals += goals;
-  st.assists += assists;
-  st.passes += passes;
-  st.dribbles += dribbles;
-  st.ratingSum += rating;
+  st.apps = (st.apps || 0) + 1;
+  st.goals = (st.goals || 0) + goals;
+  st.assists = (st.assists || 0) + assists;
+  st.passes = (st.passes || 0) + passes;
+  st.passAttempts = (st.passAttempts || 0) + passAttempts;
+  st.dribbles = (st.dribbles || 0) + dribbles;
+  st.shots = (st.shots || 0) + shots;
+  st.tackles = (st.tackles || 0) + tackles;
+  st.saves = (st.saves || 0) + saves;
+  st.turnovers = (st.turnovers || 0) + turnovers;
+  st.yellows = (st.yellows || 0) + yellows;
+  st.reds = (st.reds || 0) + reds;
+  if (cleanSheet) st.cleanSheets = (st.cleanSheets || 0) + 1;
+  if (motm) st.motm = (st.motm || 0) + 1;
+  st.minutes = (st.minutes || 0) + minutes;
+  st.ratingSum = (st.ratingSum || 0) + rating;
   st.avgRating = Math.round((st.ratingSum / st.apps) * 100) / 100;
 
-  p.careerStats.apps += 1;
-  p.careerStats.goals += goals;
-  p.careerStats.assists += assists;
-  p.careerStats.bestRating = Math.max(p.careerStats.bestRating, rating);
+  const cs = p.careerStats;
+  cs.apps = (cs.apps || 0) + 1;
+  cs.goals = (cs.goals || 0) + goals;
+  cs.assists = (cs.assists || 0) + assists;
+  cs.shots = (cs.shots || 0) + shots;
+  cs.tackles = (cs.tackles || 0) + tackles;
+  cs.saves = (cs.saves || 0) + saves;
+  cs.turnovers = (cs.turnovers || 0) + turnovers;
+  cs.yellows = (cs.yellows || 0) + yellows;
+  cs.reds = (cs.reds || 0) + reds;
+  if (cleanSheet) cs.cleanSheets = (cs.cleanSheets || 0) + 1;
+  if (motm) cs.motm = (cs.motm || 0) + 1;
+  cs.minutes = (cs.minutes || 0) + minutes;
+  cs.bestRating = Math.max(cs.bestRating || 0, rating);
 
   // Forma física, moral y riesgo de lesión
-  const fatigueHit = perf.simulated ? 10 : 14;
+  const fatigueHit = perf.simulated ? 10 : (minutes >= 60 ? 14 : Math.max(6, Math.round(minutes * 0.2)));
   p.fitness = clamp(p.fitness - fatigueHit, 12, 100);
   p.form = Math.round(clamp(p.form * 0.72 + rating * 10 * 0.28, 35, 99));
-  p.morale = clamp(p.morale + (result === 'win' ? 4 : result === 'loss' ? -4 : 1) + (rating >= 7.8 ? 4 : 0), 15, 100);
+  const moraleDelta = (result === 'win' ? 4 : result === 'loss' ? -4 : 1)
+    + (rating >= 7.8 ? 4 : rating < 5.2 ? -4 : 0)
+    + (motm ? 3 : 0)
+    - reds * 6;
+  p.morale = clamp(p.morale + moraleDelta, 15, 100);
 
   let injury = null;
   if (p.fitness < 38 && Math.random() < 0.24) {
@@ -305,11 +355,16 @@ export function evaluateMatchPerformance(career, perf) {
     injury = { name, weeks };
   }
 
-  // Subida orgánica de un atributo si tuvo gran partido
+  // Subida orgánica de un atributo si tuvo gran partido (respeta el techo de potencial)
   const autoUp = [];
   if (rating >= 8.2 && Math.random() < 0.65) {
-    const focus = goals >= 1 ? 'tiro' : assists >= 1 ? 'pase' : dribbles >= 3 ? 'regate' : 'control';
-    if (p.attrs[focus] < 99) {
+    const focus = goals >= 1 ? 'tiro'
+      : assists >= 1 ? 'pase'
+        : tackles >= 3 ? 'defensa'
+          : dribbles >= 3 ? 'regate'
+            : 'control';
+    const cap = getEffectiveAttrCap(p, focus);
+    if (p.attrs[focus] !== undefined && p.attrs[focus] < cap) {
       p.attrs[focus] += 1;
       autoUp.push(focus);
     }
@@ -324,7 +379,8 @@ export function evaluateMatchPerformance(career, perf) {
   updateSeasonObjectives(career);
 
   return {
-    rating, goals, assists, passes, dribbles,
+    rating, goals, assists, passes, passAttempts, dribbles,
+    shots, tackles, saves, turnovers, yellows, reds, cleanSheet, motm, minutes,
     xpGain, leveled, autoUp, valDelta, injury,
   };
 }

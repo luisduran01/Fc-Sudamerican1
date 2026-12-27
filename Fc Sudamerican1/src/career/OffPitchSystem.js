@@ -3,6 +3,7 @@
 
 import { clamp } from '../core/MathUtils.js';
 import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
+import { getWealthTrainingBonuses, tickWealthWeek } from './WealthSystem.js';
 
 export const LIFESTYLE_ITEMS = [
   {
@@ -184,7 +185,13 @@ export function getOffPitchBonuses(career) {
     moralePerWeek += it.moralePerWeek;
     xpBonusPct += it.xpBonusPct;
   }
-  return { fitnessPerWeek, moralePerWeek, xpBonusPct };
+  const wb = getWealthTrainingBonuses(career);
+  return {
+    fitnessPerWeek: fitnessPerWeek + (wb.fitnessPerWeek || 0),
+    moralePerWeek: moralePerWeek + (wb.moralePerWeek || 0),
+    xpBonusPct: xpBonusPct + (wb.xpBonusPct || 0),
+    injuryRecoveryBonus: wb.injuryRecoveryBonus || 0,
+  };
 }
 
 export function buyLifestyleItem(career, itemId) {
@@ -323,5 +330,6 @@ export function tickOffPitchWeek(career, perf = null) {
   if (op.activeSponsors.length > 0 && Math.random() < 0.35) {
     nar.meters.fame = clamp(nar.meters.fame + 1, 0, 100);
   }
-  return { totalIn, goalBonus, sponsorIncome, clauseNetK: clauseRes.netK, clauseEvents: clauseRes.events };
+  const wealthRes = tickWealthWeek(career, perf);
+  return { totalIn, goalBonus, sponsorIncome, clauseNetK: clauseRes.netK, clauseEvents: clauseRes.events, wealthRes };
 }

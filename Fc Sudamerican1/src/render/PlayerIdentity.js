@@ -197,8 +197,16 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const hairHighlightRgb = data.hairHighlight
     ? hexToRgb(data.hairHighlight)
     : (data.hairGradient ? hexToRgb(data.hairGradient) : hexToRgb(pick(PRESET_DICTIONARY.hairHighlights, rng)));
-  const rawHairStyle = data.hairStyle !== undefined ? clamp(Number(data.hairStyle), 0, 9) : Math.floor(rng() * 5);
-  let hairStyle = rawHairStyle === 5 ? 1 : rawHairStyle === 6 ? 2 : rawHairStyle === 7 ? 3 : rawHairStyle === 8 || rawHairStyle === 9 ? 0 : clamp(rawHairStyle, 0, 4);
+  const rawHairStyle = data.hairStyle !== undefined ? clamp(Number(data.hairStyle), 0, 29) : Math.floor(rng() * 5);
+  const HAIR_3D_MAP = {
+    0: 0, 1: 1, 2: 2, 3: 3, 4: 4,
+    5: 1, 6: 2, 7: 3, 8: 0, 9: 0,
+    10: 1, 11: 2, 12: 4, 13: 2, 14: 2,
+    15: 3, 16: 1, 17: 1, 18: 0, 19: 3,
+    20: 1, 21: 2, 22: 0, 23: 0, 24: 0,
+    25: 3, 26: 4, 27: 2, 28: 4, 29: 3,
+  };
+  let hairStyle = HAIR_3D_MAP[rawHairStyle] ?? 0;
   if (!isCustom && data.hairStyle === 1 && rng() < 0.2) hairStyle = 4;
   const hair = hasHighlights ? mixRgb(hairBaseRgb, hairHighlightRgb, 0.20) : hairBaseRgb;
   const beardCol = mixRgb(hairBaseRgb, skin, facialHair === 'profiled' ? 0.24 : 0.34);

@@ -117,10 +117,10 @@ export class GoalkeeperAI {
     if (!ball.owner && !ball.frozen) {
       this.scanT -= dt;
       const toward = -ball.vx * dir; // velocidad hacia nuestra portería
-      if (toward > 5 && this.scanT <= 0) {
-        this.scanT = 0.05;
+      if (toward > 3.5 && this.scanT <= 0) {
+        this.scanT = 0.04;
         const g = predictGoalCross(ball, gx, 2.2);
-        if (g && Math.abs(g.z) < F.GOAL_HW + 0.8 && g.y < F.GOAL_H + 0.6) {
+        if (g && Math.abs(g.z) < F.GOAL_HW + 0.85 && g.y < F.GOAL_H + 0.6) {
           const at = predictGoalCross(ball, p.x, 2.2) || g;
           this.threat = { z: at.z, y: at.y, t: at.t, kick: ball.kickId, onTarget: Math.abs(g.z) < F.GOAL_HW && g.y < F.GOAL_H };
           if (this.handled !== ball.kickId) {
@@ -141,10 +141,11 @@ export class GoalkeeperAI {
               at.y,
               _gkSaveOut,
             );
-            this.reactT = _gkSaveOut[0] + m.rng.next() * 0.05;
+            const lowShotCap = at.y < 0.72 ? (this.m.isFutsal ? 0.14 : 0.22) : 0.45;
+            this.reactT = Math.min(_gkSaveOut[0] + m.rng.next() * 0.04, lowShotCap);
           }
         } else this.threat = null;
-      } else if (toward <= 5) this.threat = null;
+      } else if (toward <= 3.5) this.threat = null;
       if (this.threat) {
         const th = this.threat;
         th.t -= dt;
@@ -206,7 +207,9 @@ export class GoalkeeperAI {
     if (oppCarrier) {
       // Mano a mano: achicar espacios y salida a los pies
       const cu = c.x * dir;
-      if (cu < -HL + 24 && Math.abs(c.z) < 16) {
+      const rushU = m.isFutsal ? -F.HL + 11 : -HL + 24;
+      const rushW = m.isFutsal ? 9 : 16;
+      if (cu < rushU && Math.abs(c.z) < rushW) {
         const db = Math.hypot(ball.x - p.x, ball.z - p.z);
         if (db < 1.35 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1) {
           this.smotherCd = 0.9;
@@ -240,7 +243,9 @@ export class GoalkeeperAI {
         _sweepOut,
       );
       const sweeperGo = _sweepOut[1] > 0.5 && ball.kickType !== 'throw'
-        && ((_sweepOut[2] * dir) < -HL + BOX_D + 11) && Math.abs(_sweepOut[3]) < BOX_HW + 7;
+        && (m.isFutsal
+          ? ((_sweepOut[2] * dir) < -F.HL + F.BOX_R + 4.5 && Math.abs(_sweepOut[3]) < F.BOX_R + 2.5)
+          : ((_sweepOut[2] * dir) < -HL + BOX_D + 11 && Math.abs(_sweepOut[3]) < BOX_HW + 7));
       if (sweeperGo || (this.inBox(ic.x, ic.z) && ball.kickType !== 'throw')) {
         const mine = ball.passTarget === p;
         const winRace = mine || sweeperGo || (p.ai.eta < oppEta - 0.15 && (p.ai.eta < mateEta + 0.3 || oppEta < mateEta + 0.5));
@@ -340,57 +345,64 @@ export class GoalkeeperAI {
     const side = lat >= 0 ? 1 : -1;
     // Orienta ligeramente hacia el ángulo del disparo manteniendo sideSign consistente
     p.facing = Math.atan2((ball.z - p.z) * 0.35, dir * Math.max(4, Math.abs(ball.x - p.x)));
-    if (Math.abs(lat) < 0.6) {
+    if (Math.abs(lat) < 0.62) {
       if (cy > 1.72) {
         p.jumpH = clamp(cy - 1.36, 0.34, 0.72);
         p.setState('jump', 0.54, 1);
         return;
       }
-      if (cy <= 1.25) {
-        const tc = clamp(ct, 0.14, 0.44);
-        const dur = tc + 0.22;
+      if (cy <= 1.05) {
+        // Remate raso/bajo centrado: quedarse firme y bajar el cuerpo al suelo sin despegarse
+        const tc = clamp(ct, 0.10, 0.42);
+        const dur = tc + 0.24;
         p.dive = {
-          vx: dir * 1.15,
-          vz: lat * 1.35,
-          h: 0.08,
+          vx: dir * 0.85,
+          vz: clamp(lat * 2.1, -2.4, 2.4),
+          h: 0,
           side,
           y: cy,
           pc: tc / dur,
+          armReach: 1.85 * prof.gkReach,
+          lowDive: true,
         };
-        p.setState('dive', dur, 0);
-        this.m.emit('dive', { gk: p });
+        p.setState('dive', dur, 0, cy < 0.68 ? 1 : 0);
+        this.m.emit('dive', { gk: p, kind: cy < 0.68 ? 'split' : 'lowblock', side });
       }
       return;
     }
-    const footSplit = cy < 0.62 && ct < 0.32 && Math.abs(lat) >= 0.45 && Math.abs(lat) < 1.75;
+    const footSplit = cy < 0.74 && ct < 0.42 && Math.abs(lat) >= 0.42 && Math.abs(lat) < 1.98;
     if (footSplit) {
-      const tc = clamp(ct, 0.10, 0.32);
-      const dur = tc + 0.24;
-      const vFoot = Math.min(Math.max(0, Math.abs(lat) - 0.35) / tc, 5.2 * prof.gkReach);
+      const tc = clamp(ct, 0.10, 0.38);
+      const dur = tc + 0.26;
+      const vFoot = Math.min(Math.max(0, Math.abs(lat) - 0.32) / tc, 6.4 * prof.gkReach);
       p.dive = {
-        vx: dir * 0.9,
+        vx: dir * 0.8,
         vz: side * vFoot,
-        h: 0.04,
+        h: 0,
         side,
         y: cy,
         pc: tc / dur,
+        armReach: 2.05 * prof.gkReach,
+        lowDive: true,
       };
       p.setState('dive', dur, side, 1);
       this.m.emit('dive', { gk: p, kind: 'split', side });
       return;
     }
     // Bloqueo en abanico / K-Block 1v1 en remates muy cercanos a media altura
-    const kBlock = Math.abs(lat) < 1.25 && cy < 1.38 && ct < 0.24 && Math.abs(ball.x - p.x) < 9.5;
+    const kBlock = Math.abs(lat) < 1.3 && cy < 1.38 && ct < 0.26 && Math.abs(ball.x - p.x) < 9.5;
     if (kBlock) {
       const tc = clamp(ct, 0.10, 0.26);
       const dur = tc + 0.28;
       p.dive = {
-        vx: dir * 1.35,
-        vz: clamp(lat * 1.6, -2.6, 2.6),
-        h: 0.08,
+        vx: dir * 1.25,
+        vz: clamp(lat * 2.0, -3.2, 3.2),
+        h: cy < 0.75 ? 0 : 0.04,
         side,
         y: cy,
         pc: tc / dur,
+        armReach: 1.95 * prof.gkReach,
+        lowDive: cy < 0.85,
       };
       p.setState('dive', dur, side, 3);
       this.m.emit('dive', { gk: p, kind: 'kblock', side });
@@ -402,19 +414,20 @@ export class GoalkeeperAI {
     const gNorm = clamp(gStat / 100, 0.45, 0.99);
     const shotDist = Math.hypot(ball.x - p.x, ball.z - p.z);
     const shotAng = Math.atan2(ball.z - p.z, dir * Math.max(1.5, Math.abs(ball.x - p.x)));
-    const armReach = (1.92 + gNorm * 0.28) * prof.gkReach;
-    const maxV = (4.5 + gStat * 0.032) * prof.gkReach * (shotDist > 16 ? 1.04 : 0.98);
-    const need = Math.max(0, Math.abs(lat) - 0.76) / tc;
+    const isLow = cy < 0.82;
+    const armReach = (2.02 + gNorm * 0.30) * prof.gkReach;
+    const maxV = (4.85 + gStat * 0.035) * prof.gkReach * (shotDist > 16 ? 1.05 : (isLow ? 1.08 : 0.98));
+    const need = Math.max(0, Math.abs(lat) - 0.68) / tc;
     const v = Math.min(need, maxV);
     const armAngle = Math.atan2(clamp(cy - 1.1, -0.8, 1.35), Math.max(0.35, Math.abs(lat)));
-    const cutVx = dir * clamp(1.75 - Math.abs(lat) * 0.30 + Math.cos(shotAng) * 0.25, 0.35, 1.95);
+    const cutVx = dir * clamp(1.65 - Math.abs(lat) * 0.28 + Math.cos(shotAng) * 0.25, 0.35, 1.9);
     const diveAux = (Math.abs(lat) < 0.95 && cy < 0.78) ? 0 : (cy > 1.30 ? side * 2 : side);
     let animVar = 0;
     let kind = 'dive';
     if (cy > 1.38 && Math.abs(lat) >= 0.85) {
       animVar = 2; // Estirada a la escuadra con mano cambiada
       kind = 'topcorner';
-    } else if (cy < 0.88 && Math.abs(lat) >= 1.1) {
+    } else if (cy < 0.88 && Math.abs(lat) >= 0.95) {
       animVar = 4; // Parada baja rastrera a una mano
       kind = 'lowsweep';
     } else if (cy >= 0.88 && Math.abs(lat) < 1.1 && ball.speed < 19) {
@@ -424,7 +437,7 @@ export class GoalkeeperAI {
     p.dive = {
       vx: cutVx,
       vz: side * v,
-      h: clamp(cy - 0.42, 0.04, 1.95),
+      h: isLow ? 0 : clamp(cy - 0.48, 0.04, 1.95),
       side,
       y: cy,
       pc: tc / dur,
@@ -432,6 +445,7 @@ export class GoalkeeperAI {
       armAngle,
       shotDist,
       shotAng,
+      lowDive: isLow,
     };
     p.setState('dive', dur, diveAux, animVar);
     this.m.emit('dive', { gk: p, kind, side, armReach, armAngle });
@@ -456,24 +470,29 @@ export class GoalkeeperAI {
       const k = d0 / (d0 - d1);
       cz = pz + (ball.z - pz) * k;
       cy = py + (ball.y - py) * k;
-    } else if (Math.abs(d1) < 0.45) {
+    } else if (Math.abs(d1) < (ball.y < 0.72 && sp > 12 ? 0.62 : 0.48)) {
       cz = ball.z; cy = ball.y;
     } else return false;
 
     let dist, stretch;
     if (p.state === 'dive') {
       const s = p.dive.side;
-      const r = pointSeg(cz, cy, p.z - s * 0.7, p.y + 0.25, p.z + s * 1.1, p.y + 0.5);
+      const isLowDive = !!(p.dive.lowDive || (p.dive.h <= 0.1) || p.animVar === 1 || p.animVar === 4);
+      const backExt = p.aux === 0 ? 0.92 : 0.78;
+      const fwdExt = clamp((p.dive.armReach || 1.95) * (isLowDive ? 0.76 : 0.68), 1.28, 1.72);
+      const lowY = isLowDive ? Math.max(0, p.y - 0.18) : Math.max(0, p.y + 0.04);
+      const highY = isLowDive ? (p.y + (p.animVar === 3 ? 1.15 : 0.76)) : (p.y + 0.62);
+      const r = pointSeg(cz, cy, p.z - s * backExt, lowY, p.z + s * fwdExt, highY);
       dist = r.d;
       stretch = r.t;
-      const reachTol = (p.animVar === 1 && cy < 0.7) ? 0.42 : (Math.abs(p.aux) >= 2 ? 0.38 : 0.36);
+      const reachTol = (isLowDive && cy < 0.78) ? 0.50 : (Math.abs(p.aux) >= 2 ? 0.42 : 0.40);
       if (dist > reachTol) return false;
     } else {
       const top = (p.state === 'jump' ? 2.45 + p.y : 2.05);
       const r = pointSeg(cz, cy, p.z, 0, p.z, top);
       dist = r.d;
       stretch = Math.abs(cz - p.z) / 0.6;
-      if (dist > 0.52) return false;
+      if (dist > (cy < 0.65 ? 0.58 : 0.52)) return false;
     }
     this.resolveSave(p, sp, clamp(stretch, 0, 1), cy);
     return true;
@@ -486,12 +505,12 @@ export class GoalkeeperAI {
     const distShot = shooter ? Math.hypot(shooter.x - p.x, shooter.z - p.z) : 14;
     const kSkill = clamp((p.a.porteria || 70) / 100, 0.5, 0.99);
     const ngGk = getGameplayTuning(m.gameplayMode);
-    const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? ngGk.gkLowDrivenVuln : 0;
-    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.36 - (distShot < 10.5 ? 0.2 : 0) - lowDrivenPen + ngGk.gkReactionBoost + (kSkill - 0.75) * 0.9, 0.04, 0.94);
-    this.saveCd = 0.4;
+    const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? ngGk.gkLowDrivenVuln * 0.45 : 0;
+    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.32 - (distShot < (m.isFutsal ? 6.5 : 10.5) ? 0.16 : 0) - lowDrivenPen + ngGk.gkReactionBoost + (kSkill - 0.75) * 0.9, 0.06, 0.94);
+    this.saveCd = 0.38;
     this.threat = null;
-    // Mano blanda: llega muy forzado a un balón fuerte y no logra desviarlo del todo
-    const weak = clamp((stretch - 0.58) * 1.25, 0, 0.5) * clamp((sp - 16.5) / 12, 0, 1) * (1.6 - kSkill);
+    // Mano blanda: solo en tiros muy potentes y muy estirados (nunca en bloqueos bajos limpios)
+    const weak = impactY < 0.58 ? 0 : clamp((stretch - 0.64) * 1.15, 0, 0.42) * clamp((sp - 17.5) / 12, 0, 1) * (1.55 - kSkill);
     if (rng.chance(weak)) {
       ball.vx *= 0.72; ball.vz = ball.vz * 0.7 + rng.gauss() * 1.2; ball.vy = ball.vy * 0.6 + 0.8;
       ball.lastTouch = p;
@@ -500,7 +519,8 @@ export class GoalkeeperAI {
       m.emit('touch', { player: p, block: true, speed: sp, gk: true });
       return;
     }
-    const onLine = !!(shot && shot.team !== this.team && shot.onTarget && Math.abs(p.x) > HL - 1.65);
+    const lineHL = m.isFutsal ? FUTSAL_PITCH.HL : HL;
+    const onLine = !!(shot && shot.team !== this.team && shot.onTarget && Math.abs(p.x) > lineHL - 1.65);
     if (shot && shot.team !== this.team) this.team.stats.saves++;
     if (rng.chance(pc)) {
       m.giveBall(p, false);
