@@ -1,39 +1,61 @@
-// Controlador reutilizable de vista girable 360° (turntable 3D con ratón, táctil, slider y auto-giro)
-// para todas las vistas personalizables del Modo Carrera de Jugador.
+// Motor de vista girable 360° ultra-fluido (60/120Hz) con inercia, fricción realista,
+// interpolación exponencial independiente de FPS, subpíxel GPU y soporte táctil/ratón/rueda.
 
-const angleStore = new Map();
-const autoRafMap = new Map();
+const stateStore = new Map();
+const rafMap = new Map();
 
-function normDeg(deg) {
-  const v = ((Number(deg) || 0) % 360 + 360) % 360;
-  return Math.round(v);
+function wrap360(deg) {
+  return ((Number(deg) || 0) % 360 + 360) % 360;
+}
+
+function shortestDelta(from, to) {
+  return ((to - from + 540) % 360) - 180;
 }
 
 function viewLabel(deg) {
-  const d = normDeg(deg);
+  const d = Math.round(wrap360(deg)) % 360;
   if (d <= 28 || d >= 332) return 'FRENTE';
   if (d >= 152 && d <= 208) return 'ESPALDA';
   if (d > 28 && d < 152) return 'PERFIL DER.';
   return 'PERFIL IZQ.';
 }
 
-/**
- * Envuelve un HTML frontal y uno trasero en un escenario 3D girable.
- */
+function getOrCreateState(id) {
+  let st = stateStore.get(id);
+  if (!st) {
+    st = {
+      yaw: 0,
+      targetYaw: 0,
+      velYaw: 0,
+      pitch: 0,
+      targetPitch: 0,
+      velPitch: 0,
+      auto: false,
+      autoSpeed: 0,
+      dragging: false,
+      hasTarget: false,
+      lastLabel: '',
+      lastSliderInt: -1,
+    };
+    stateStore.set(id, st);
+  }
+  return st;
+}
+
 export function wrapTurntableHTML(id, frontHTML, backHTML, opts = {}) {
   const compact = !!opts.compact;
-  const saved = angleStore.get(id) || { yaw: 0, pitch: 0, auto: false };
-  const yaw = normDeg(saved.yaw);
-  const pitch = Math.max(-18, Math.min(18, Number(saved.pitch) || 0));
-  const auto = !!saved.auto;
-  const badge = `${yaw}° · ${viewLabel(yaw)}`;
-
-  const innerStyle = `transform: rotateX(${pitch.toFixed(1)}deg) rotateY(${yaw}deg);`;
-  const shinePct = ((yaw / 360) * 100).toFixed(1);
+  const st = getOrCreateState(id);
+  const yaw = wrap360(st.yaw);
+  const yawInt = Math.round(yaw) % 360;
+  const pitch = Math.max(-18, Math.min(18, st.pitch));
+  const badge = `${yawInt}° · ${viewLabel(yawInt)}`;
+  const innerStyle = `transform: translateZ(0) rotateX(${pitch.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg);`;
+  const shinePct = ((yaw / 360) * 100).toFixed(2);
+  const shadowX = (Math.sin((yaw * Math.PI) / 180) * -12).toFixed(2);
 
   return `
     <div class="tt-wrap${compact ? ' tt-compact' : ''}" data-tt-id="${id}">
-      <div class="tt-stage" data-tt-stage="${id}" style="--tt-shine:${shinePct}%" title="Arrastra para girar 360°">
+      <div class="tt-stage" data-tt-stage="${id}" style="--tt-shine:${shinePct}%;--tt-shadow-x:${shadowX}px" title="Arrastra o desliza para girar 360°">
         <div class="tt-card" data-tt-card="${id}" style="${innerStyle}">
           <div class="tt-face tt-front">${frontHTML}</div>
           <div class="tt-face tt-back">${backHTML}</div>
@@ -43,59 +65,135 @@ export function wrapTurntableHTML(id, frontHTML, backHTML, opts = {}) {
       </div>
       <div class="tt-controls">
         <button type="button" class="tt-btn" data-tt-step="-45" title="Girar -45°" aria-label="Girar izquierda">⟲</button>
-        <input type="range" class="tt-slider" data-tt-slider="${id}" min="0" max="360" step="1" value="${yaw}" aria-label="Ángulo de rotación">
+        <input type="range" class="tt-slider" data-tt-slider="${id}" min="0" max="360" step="0.5" value="${yaw.toFixed(1)}" aria-label="Ángulo de rotación">
         <button type="button" class="tt-btn" data-tt-step="45" title="Girar +45°" aria-label="Girar derecha">⟳</button>
-        <button type="button" class="tt-btn tt-auto${auto ? ' on' : ''}" data-tt-auto="${id}" title="Auto-girar 360°" aria-label="Auto-girar">AUTO</button>
+        <button type="button" class="tt-btn tt-auto${st.auto ? ' on' : ''}" data-tt-auto="${id}" title="Auto-girar 360°" aria-label="Auto-girar">AUTO</button>
         <button type="button" class="tt-btn" data-tt-reset="${id}" title="Volver al frente" aria-label="Restablecer vista">0°</button>
       </div>
     </div>
   `;
 }
 
-function applyTransform(root, id, state) {
-  const card = root.querySelector(`[data-tt-card="${id}"]`);
-  const stage = root.querySelector(`[data-tt-stage="${id}"]`);
-  const label = root.querySelector(`[data-tt-label="${id}"]`);
-  const slider = root.querySelector(`[data-tt-slider="${id}"]`);
-  const yaw = normDeg(state.yaw);
-  const pitch = Math.max(-18, Math.min(18, Number(state.pitch) || 0));
-  if (card) card.style.transform = `rotateX(${pitch.toFixed(1)}deg) rotateY(${yaw}deg)`;
-  if (stage) stage.style.setProperty('--tt-shine', `${((yaw / 360) * 100).toFixed(1)}%`);
-  if (label) label.textContent = `↻ ${yaw}° · ${viewLabel(yaw)}`;
-  if (slider && document.activeElement !== slider) slider.value = String(yaw);
+function getNodes(wrap, id) {
+  return {
+    card: wrap.querySelector(`[data-tt-card="${id}"]`),
+    stage: wrap.querySelector(`[data-tt-stage="${id}"]`),
+    label: wrap.querySelector(`[data-tt-label="${id}"]`),
+    slider: wrap.querySelector(`[data-tt-slider="${id}"]`),
+    autoBtn: wrap.querySelector(`[data-tt-auto="${id}"]`),
+  };
 }
 
-function stopAuto(id) {
-  const raf = autoRafMap.get(id);
-  if (raf) {
-    cancelAnimationFrame(raf);
-    autoRafMap.delete(id);
+function applyFrame(nodes, st) {
+  const yaw = wrap360(st.yaw);
+  const pitch = Math.max(-18, Math.min(18, st.pitch));
+  const yawRad = (yaw * Math.PI) / 180;
+  // Micro-inclinación y escala sutil de perspectiva para sensación real 3D
+  const depthScale = (1 - Math.abs(Math.sin(yawRad)) * 0.045).toFixed(4);
+  if (nodes.card) {
+    nodes.card.style.transform = `translateZ(0) scale(${depthScale}) rotateX(${pitch.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg)`;
+  }
+  if (nodes.stage) {
+    const shine = 50 + Math.sin(yawRad) * 44;
+    const shadowX = Math.sin(yawRad) * -12;
+    nodes.stage.style.setProperty('--tt-shine', `${shine.toFixed(2)}%`);
+    nodes.stage.style.setProperty('--tt-shadow-x', `${shadowX.toFixed(2)}px`);
+  }
+  const yawInt = Math.round(yaw) % 360;
+  const nextLabel = `↻ ${yawInt}° · ${viewLabel(yawInt)}`;
+  if (nodes.label && nextLabel !== st.lastLabel) {
+    st.lastLabel = nextLabel;
+    nodes.label.textContent = nextLabel;
+  }
+  if (nodes.slider && document.activeElement !== nodes.slider && yawInt !== st.lastSliderInt) {
+    st.lastSliderInt = yawInt;
+    nodes.slider.value = yaw.toFixed(1);
   }
 }
 
-function startAuto(root, id) {
-  stopAuto(id);
+function ensureLoop(root, id) {
+  if (rafMap.has(id)) return;
   let last = performance.now();
+
   const tick = (now) => {
     const wrap = root.querySelector(`[data-tt-id="${id}"]`);
-    const st = angleStore.get(id);
-    if (!wrap || !st || !st.auto) {
-      autoRafMap.delete(id);
+    const st = stateStore.get(id);
+    if (!wrap || !st || !wrap.isConnected) {
+      rafMap.delete(id);
       return;
     }
-    const dt = Math.min(0.08, (now - last) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
-    st.yaw = (st.yaw + dt * 52) % 360;
-    applyTransform(root, id, st);
-    autoRafMap.set(id, requestAnimationFrame(tick));
+    const nodes = getNodes(wrap, id);
+    let keepAlive = false;
+
+    if (st.dragging) {
+      // Seguimiento sedoso del puntero sin lag ni temblores
+      const k = 1 - Math.exp(-26 * dt);
+      st.yaw += (st.targetYaw - st.yaw) * k;
+      st.pitch += (st.targetPitch - st.pitch) * k;
+      keepAlive = true;
+    } else if (st.hasTarget) {
+      // Deslizamiento suave por camino más corto hacia el ángulo objetivo (botones / rueda)
+      const dYaw = shortestDelta(st.yaw, st.targetYaw);
+      const dPitch = st.targetPitch - st.pitch;
+      const k = 1 - Math.exp(-10.5 * dt);
+      st.yaw += dYaw * k;
+      st.pitch += dPitch * k;
+      if (Math.abs(dYaw) < 0.08 && Math.abs(dPitch) < 0.08) {
+        st.yaw = st.targetYaw;
+        st.pitch = st.targetPitch;
+        st.hasTarget = false;
+      } else {
+        keepAlive = true;
+      }
+    } else {
+      // Inercia física real tras soltar el arrastre (frenado exponencial)
+      if (Math.abs(st.velYaw) > 0.4) {
+        st.yaw += st.velYaw * dt;
+        const friction = Math.exp(-3.6 * dt);
+        st.velYaw *= friction;
+        keepAlive = true;
+      } else {
+        st.velYaw = 0;
+      }
+      // Retorno suave del cabeceo (tilt vertical) al soltar, como pedestal de vitrina
+      if (Math.abs(st.pitch) > 0.06 || Math.abs(st.velPitch) > 0.1) {
+        st.pitch += st.velPitch * dt;
+        st.velPitch *= Math.exp(-7 * dt);
+        const kPitch = 1 - Math.exp(-5.2 * dt);
+        st.pitch *= (1 - kPitch);
+        keepAlive = true;
+      } else {
+        st.pitch = 0;
+        st.velPitch = 0;
+      }
+    }
+
+    // Auto-giro con aceleración y desaceleración gradual
+    const desiredAutoSpeed = st.auto && !st.dragging ? 46 : 0;
+    if (desiredAutoSpeed > 0 || Math.abs(st.autoSpeed) > 0.25) {
+      const kAuto = 1 - Math.exp(-5.5 * dt);
+      st.autoSpeed += (desiredAutoSpeed - st.autoSpeed) * kAuto;
+      st.yaw += st.autoSpeed * dt;
+      keepAlive = true;
+    } else {
+      st.autoSpeed = 0;
+    }
+
+    st.yaw = wrap360(st.yaw);
+    applyFrame(nodes, st);
+
+    if (keepAlive) {
+      rafMap.set(id, requestAnimationFrame(tick));
+    } else {
+      rafMap.delete(id);
+    }
   };
-  autoRafMap.set(id, requestAnimationFrame(tick));
+
+  rafMap.set(id, requestAnimationFrame(tick));
 }
 
-/**
- * Conecta eventos de arrastre (ratón/táctil), slider, botones y auto-giro
- * para todos los turntables dentro del contenedor `root`.
- */
 export function bindAllTurntables(root) {
   if (!root) return;
   root.querySelectorAll('.tt-wrap[data-tt-id]').forEach((wrap) => {
@@ -103,65 +201,100 @@ export function bindAllTurntables(root) {
     if (!id || wrap.dataset.ttBound === '1') return;
     wrap.dataset.ttBound = '1';
 
-    let st = angleStore.get(id);
-    if (!st) {
-      st = { yaw: 0, pitch: 0, auto: false };
-      angleStore.set(id, st);
-    }
+    const st = getOrCreateState(id);
+    const nodes = getNodes(wrap, id);
 
-    const stage = wrap.querySelector(`[data-tt-stage="${id}"]`);
-    const slider = wrap.querySelector(`[data-tt-slider="${id}"]`);
-    const autoBtn = wrap.querySelector(`[data-tt-auto="${id}"]`);
-    const resetBtn = wrap.querySelector(`[data-tt-reset="${id}"]`);
-
-    // Drag con Pointer Events (desktop + móvil)
-    if (stage) {
-      let dragging = false;
-      let startX = 0;
-      let startY = 0;
-      let baseYaw = 0;
-      let basePitch = 0;
+    // Drag con Pointer Events + estimación suave de velocidad para inercia al soltar
+    if (nodes.stage) {
+      let lastX = 0;
+      let lastY = 0;
+      let lastTime = 0;
 
       const onDown = (e) => {
         if (e.button !== undefined && e.button !== 0) return;
-        dragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        baseYaw = st.yaw;
-        basePitch = st.pitch;
+        st.dragging = true;
+        st.hasTarget = false;
         st.auto = false;
-        stopAuto(id);
-        if (autoBtn) autoBtn.classList.remove('on');
-        stage.classList.add('dragging');
-        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        st.velYaw = 0;
+        st.velPitch = 0;
+        st.targetYaw = st.yaw;
+        st.targetPitch = st.pitch;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastTime = performance.now();
+        if (nodes.autoBtn) nodes.autoBtn.classList.remove('on');
+        nodes.stage.classList.add('dragging');
+        try { nodes.stage.setPointerCapture(e.pointerId); } catch (_) {}
+        ensureLoop(root, id);
       };
+
       const onMove = (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        st.yaw = normDeg(baseYaw + dx * 0.9);
-        st.pitch = Math.max(-18, Math.min(18, basePitch - dy * 0.25));
-        applyTransform(root, id, st);
+        if (!st.dragging) return;
+        const now = performance.now();
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        const dt = Math.max(0.006, (now - lastTime) / 1000);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastTime = now;
+
+        const dYaw = dx * 0.85;
+        const dPitch = -dy * 0.28;
+        st.targetYaw += dYaw;
+        st.targetPitch = Math.max(-18, Math.min(18, st.targetPitch + dPitch));
+
+        // Velocidad suavizada (media exponencial) limitada para un giro natural
+        const instVy = Math.max(-680, Math.min(680, dYaw / dt));
+        const instVp = Math.max(-120, Math.min(120, dPitch / dt));
+        st.velYaw = st.velYaw * 0.45 + instVy * 0.55;
+        st.velPitch = st.velPitch * 0.5 + instVp * 0.5;
+        ensureLoop(root, id);
       };
+
       const onUp = (e) => {
-        if (!dragging) return;
-        dragging = false;
-        stage.classList.remove('dragging');
-        try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (!st.dragging) return;
+        st.dragging = false;
+        // Si el dedo estuvo quieto un instante antes de soltar, frena la inercia
+        if (performance.now() - lastTime > 90) {
+          st.velYaw *= 0.2;
+          st.velPitch = 0;
+        }
+        nodes.stage.classList.remove('dragging');
+        try { nodes.stage.releasePointerCapture(e.pointerId); } catch (_) {}
+        ensureLoop(root, id);
       };
-      stage.addEventListener('pointerdown', onDown);
-      stage.addEventListener('pointermove', onMove);
-      stage.addEventListener('pointerup', onUp);
-      stage.addEventListener('pointercancel', onUp);
+
+      nodes.stage.addEventListener('pointerdown', onDown);
+      nodes.stage.addEventListener('pointermove', onMove);
+      nodes.stage.addEventListener('pointerup', onUp);
+      nodes.stage.addEventListener('pointercancel', onUp);
+
+      // Rueda horizontal del trackpad / Shift+rueda para girar suavemente
+      nodes.stage.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
+          e.preventDefault();
+          const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+          st.auto = false;
+          if (nodes.autoBtn) nodes.autoBtn.classList.remove('on');
+          st.velYaw = 0;
+          st.targetYaw = wrap360((st.hasTarget ? st.targetYaw : st.yaw) + delta * 0.42);
+          st.targetPitch = st.pitch;
+          st.hasTarget = true;
+          ensureLoop(root, id);
+        }
+      }, { passive: false });
     }
 
-    if (slider) {
-      slider.addEventListener('input', () => {
+    if (nodes.slider) {
+      nodes.slider.addEventListener('input', () => {
         st.auto = false;
-        stopAuto(id);
-        if (autoBtn) autoBtn.classList.remove('on');
-        st.yaw = normDeg(slider.value);
-        applyTransform(root, id, st);
+        st.dragging = false;
+        st.velYaw = 0;
+        if (nodes.autoBtn) nodes.autoBtn.classList.remove('on');
+        st.targetYaw = wrap360(nodes.slider.value);
+        st.targetPitch = 0;
+        st.hasTarget = true;
+        ensureLoop(root, id);
       });
     }
 
@@ -169,53 +302,61 @@ export function bindAllTurntables(root) {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         st.auto = false;
-        stopAuto(id);
-        if (autoBtn) autoBtn.classList.remove('on');
-        st.yaw = normDeg(st.yaw + Number(btn.getAttribute('data-tt-step') || 0));
-        applyTransform(root, id, st);
+        st.velYaw = 0;
+        if (nodes.autoBtn) nodes.autoBtn.classList.remove('on');
+        const step = Number(btn.getAttribute('data-tt-step') || 0);
+        const base = st.hasTarget ? st.targetYaw : st.yaw;
+        st.targetYaw = wrap360(base + step);
+        st.targetPitch = 0;
+        st.hasTarget = true;
+        ensureLoop(root, id);
       });
     });
 
-    if (autoBtn) {
-      autoBtn.addEventListener('click', (e) => {
+    if (nodes.autoBtn) {
+      nodes.autoBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         st.auto = !st.auto;
-        autoBtn.classList.toggle('on', st.auto);
-        if (st.auto) startAuto(root, id);
-        else stopAuto(id);
+        st.hasTarget = false;
+        st.velYaw = 0;
+        nodes.autoBtn.classList.toggle('on', st.auto);
+        ensureLoop(root, id);
       });
     }
 
-    if (resetBtn) {
-      resetBtn.addEventListener('click', (e) => {
+    if (nodes.stage && wrap.querySelector(`[data-tt-reset="${id}"]`)) {
+      wrap.querySelector(`[data-tt-reset="${id}"]`).addEventListener('click', (e) => {
         e.stopPropagation();
         st.auto = false;
-        st.yaw = 0;
-        st.pitch = 0;
-        stopAuto(id);
-        if (autoBtn) autoBtn.classList.remove('on');
-        applyTransform(root, id, st);
+        st.velYaw = 0;
+        st.velPitch = 0;
+        if (nodes.autoBtn) nodes.autoBtn.classList.remove('on');
+        st.targetYaw = 0;
+        st.targetPitch = 0;
+        st.hasTarget = true;
+        ensureLoop(root, id);
       });
     }
 
-    if (st.auto) startAuto(root, id);
+    applyFrame(nodes, st);
+    if (st.auto || Math.abs(st.velYaw) > 0.4 || st.hasTarget) ensureLoop(root, id);
   });
 }
 
 export function setTurntableAngle(root, id, yaw, pitch = 0) {
-  const st = { yaw: normDeg(yaw), pitch: Math.max(-18, Math.min(18, pitch)), auto: false };
-  angleStore.set(id, st);
-  stopAuto(id);
-  if (root) applyTransform(root, id, st);
+  const st = getOrCreateState(id);
+  st.auto = false;
+  st.velYaw = 0;
+  st.targetYaw = wrap360(yaw);
+  st.targetPitch = Math.max(-18, Math.min(18, pitch));
+  st.hasTarget = true;
+  if (root) ensureLoop(root, id);
 }
 
 export function getTurntableState(id) {
-  return angleStore.get(id) || { yaw: 0, pitch: 0, auto: false };
+  return getOrCreateState(id);
 }
 
-/**
- * Actualiza solo el contenido frontal/trasero sin perder el ángulo ni el estado de auto-giro.
- */
 export function updateTurntableFaces(root, id, frontHTML, backHTML) {
   if (!root) return;
   const wrap = root.querySelector(`[data-tt-id="${id}"]`);
