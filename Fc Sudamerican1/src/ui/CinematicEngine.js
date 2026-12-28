@@ -10,6 +10,8 @@ import {
 import { savePlayerCareer } from '../career/CareerSave.js';
 import { renderPlayerAvatarSVG } from './PlayerCareerUI.js';
 import { getEquippedCustomItem, renderCustomCarSVG } from '../career/WealthSystem.js';
+import { SPECIAL_CINEMATICS, NEW_SPECIAL_CINEMATICS, playSpecialCinematic } from './LuxuryCinematics.js';
+export { SPECIAL_CINEMATICS, NEW_SPECIAL_CINEMATICS };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -545,6 +547,7 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
             ` : ''}
             <div class="cin-actions">
               <button type="button" class="btn" data-act="replayArrival">REPETIR ↻</button>
+              <button type="button" class="btn" data-act="nextFromCar">SIGUIENTE: ✈️ Jet Privado</button>
               <button type="button" class="btn go big" data-act="closeArrival">CONTINUAR ▶</button>
             </div>
           </div>
@@ -555,6 +558,10 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
         g?.audio?.ui?.('ok');
         drawArrival();
       },
+      nextFromCar: () => {
+        g?.audio?.ui?.('ok');
+        playAnySpecialCinematic(ui, career, 'jet_arrival', onDone);
+      },
       closeArrival: () => {
         g?.audio?.ui?.('ok');
         onDone();
@@ -563,4 +570,17 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
   };
 
   drawArrival();
+}
+
+/** Reproduce cualquiera de las 11 cinemáticas especiales (auto + 10 nuevas). */
+export function playAnySpecialCinematic(ui, career, cinemaId, onDone = () => {}) {
+  if (cinemaId === 'car_arrival') {
+    playCarArrivalAnimation(ui, career, onDone);
+    return;
+  }
+  playSpecialCinematic(ui, career, cinemaId, {
+    renderAvatar: renderPlayerAvatarSVG,
+    onDone,
+    onSwitchCar: () => playCarArrivalAnimation(ui, career, onDone),
+  });
 }

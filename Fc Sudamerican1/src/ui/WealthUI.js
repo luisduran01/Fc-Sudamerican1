@@ -1096,8 +1096,10 @@ export function createWealthActions(ui, career, g, rerender, onPreviewCar = null
       savePlayerCareer(career);
       if (r?.ok) {
         g.audio.ui('ok');
-        if (st.wlKind === 'car' && typeof onPreviewCar === 'function') {
-          onPreviewCar(r.msg || '¡Nuevo auto estrenado!');
+        const cinMap = { car: 'car_arrival', house: 'house_reveal', watch: 'bling_showcase', chain: 'bling_showcase' };
+        const cinId = cinMap[st.wlKind];
+        if (cinId && typeof onPreviewCar === 'function') {
+          onPreviewCar(r.msg || '¡Nueva pieza estrenada!', cinId);
           return;
         }
       }
@@ -1106,7 +1108,7 @@ export function createWealthActions(ui, career, g, rerender, onPreviewCar = null
     wlWatchCarArrival: () => {
       if (typeof onPreviewCar === 'function') {
         g.audio.ui('ok');
-        onPreviewCar('¡Gran entrada al estadio con tu auto!');
+        onPreviewCar('¡Gran entrada al estadio con tu auto!', 'car_arrival');
       }
     },
     wlEquip: (id) => done(equipCustomItem(career, id)),
@@ -1137,7 +1139,16 @@ export function createWealthActions(ui, career, g, rerender, onPreviewCar = null
       const w = ensureWealthState(career);
       const inp = document.getElementById('wlBrandName');
       const name = inp ? inp.value : w.personalBrand.name;
-      done(savePersonalBrand(career, name, w.personalBrand.color || '#eab308', w.personalBrand.accent || '#0f172a', w.personalBrand.emblem || 'crown'));
+      const r = savePersonalBrand(career, name, w.personalBrand.color || '#eab308', w.personalBrand.accent || '#0f172a', w.personalBrand.emblem || 'crown');
+      savePlayerCareer(career);
+      if (r?.ok) {
+        g.audio.ui('ok');
+        if (typeof onPreviewCar === 'function') {
+          onPreviewCar(r.msg || '¡Marca lanzada!', 'brand_shoot');
+          return;
+        }
+      }
+      rerender(r?.msg || '');
     },
     wlUpBrand: () => done(upgradePersonalBrand(career)),
     wlDonate: (id) => done(donateFoundation(career, id)),
@@ -1148,8 +1159,30 @@ export function createWealthActions(ui, career, g, rerender, onPreviewCar = null
     wlStaff: (id) => done(toggleStaff(career, id)),
     wlIns: () => done(toggleInsurance(career)),
     wlVip: (id) => done(signVipSponsor(career, id)),
-    wlJet: (id) => done(buyJet(career, id)),
-    wlYacht: (id) => done(buyYacht(career, id)),
+    wlJet: (id) => {
+      const r = buyJet(career, id);
+      savePlayerCareer(career);
+      if (r?.ok) {
+        g.audio.ui('ok');
+        if (typeof onPreviewCar === 'function') {
+          onPreviewCar(r.msg || '¡Jet privado listo!', 'jet_arrival');
+          return;
+        }
+      }
+      rerender(r?.msg || '');
+    },
+    wlYacht: (id) => {
+      const r = buyYacht(career, id);
+      savePlayerCareer(career);
+      if (r?.ok) {
+        g.audio.ui('ok');
+        if (typeof onPreviewCar === 'function') {
+          onPreviewCar(r.msg || '¡Superyate VIP listo!', 'yacht_party');
+          return;
+        }
+      }
+      rerender(r?.msg || '');
+    },
     wlPet: (id) => done(buyPet(career, id)),
     wlVac: (id) => done(takeVacation(career, id)),
   };

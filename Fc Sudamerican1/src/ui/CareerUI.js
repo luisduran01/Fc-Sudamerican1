@@ -13,7 +13,7 @@ import {
   computeTacticalFit, calcSquadChemistry, getAvailableJobs, runYouthTournament,
   setLiveInstruction, makeLiveSub,
   normalizeCareer, createCareer, getCurrentDateInfo, sortedStandings, getRoundFixtures,
-  getMatchPreview, getScorersLeaderboard, getSeasonBestXI, careerTeamData, selectSponsor,
+  getMatchPreview, getScorersLeaderboard, getSeasonBestXI, computeClubCareerSeasonAwards, careerTeamData, selectSponsor,
   runTraining, setPlayerPlan, setClubCaptain, cycleLineupPref, togglePlayerListed,
   sellListedPlayerNow, sendPlayerOnLoan, setPlayerNumber, renewContract, upgradeFacility,
   hireStaff, runYouthScout, trainYouthPlayer, promoteYouthPlayer, releaseYouthPlayer,
@@ -22,6 +22,7 @@ import {
   simulateUserMatch, createLiveSimSession, stepLiveSimMinute, commitLiveSimResult,
   advanceNonUserDate, startNextSeason, isTransferWindowOpen,
 } from '../core/Career.js';
+import { playSeasonAwardsCeremony } from './SeasonAwardsCinematic.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURATIONS = [2, 3, 5, 8, 10];
@@ -403,8 +404,10 @@ export function renderCareerHub(ui) {
             <div><span>CAMPEÓN COPA</span><b>${esc(sum.champCupName)}</b></div>
             <div><span>PREMIO</span><b>+$${sum.prize.toFixed(1)}M</b></div>
           </div>
-          <p class="mute sm">Objetivo (${esc(career.expectation.label)}): <b>${sum.metGoal ? 'CUMPLIDO ✓' : 'NO CUMPLIDO'}</b> · Bota de Oro: ${esc(sum.goldenBoot)}</p>
+          <p class="mute sm">Objetivo (${esc(career.expectation.label)}): <b>${sum.metGoal ? 'CUMPLIDO ✓' : 'NO CUMPLIDO'}</b></p>
+          <p class="mute sm">⚽ <b>Balón de Oro:</b> ${esc(sum.ballonDor || '—')} · 👟 <b>Bota de Oro:</b> ${esc(sum.goldenBoot || '—')} · 🧤 <b>Mejor Arquero:</b> ${esc(sum.bestKeeper || '—')}</p>
           <div class="cr-actions-row">
+            <button class="btn" data-nav data-act="openAwardsGala">🏆 VER GALA DE PREMIOS</button>
             <button class="btn go big" data-nav data-default data-act="nextSeason">COMENZAR TEMPORADA ${career.season + 1} EN ${esc(myClub.short)} ▶</button>
           </div>
           ${sum.jobOffers?.length ? `
@@ -423,6 +426,26 @@ export function renderCareerHub(ui) {
           ` : ''}
         </div>
       `;
+      acts.openAwardsGala = () => {
+        const bundle = sum.awards || computeClubCareerSeasonAwards(career);
+        sum.awardsShown = true;
+        g.save.save();
+        g.audio.ui('ok');
+        playSeasonAwardsCeremony(ui, bundle, {
+          onDone: () => renderCareerHub(ui),
+        });
+      };
+      if (!sum.awardsShown && sum.awards) {
+        sum.awardsShown = true;
+        g.save.save();
+        setTimeout(() => {
+          if (career.seasonDone && career.seasonSummary === sum) {
+            playSeasonAwardsCeremony(ui, sum.awards, {
+              onDone: () => renderCareerHub(ui),
+            });
+          }
+        }, 60);
+      }
       acts.nextSeason = () => {
         startNextSeason(career, null);
         saveAndRedraw(`¡Temporada ${career.season} iniciada con ${career.clubs[career.clubId].name}!`);
@@ -1180,8 +1203,12 @@ export function renderCareerHub(ui) {
             ${leaders.assists.length ? leaders.assists.map((x, i) => `<div class="hist-row"><b>${i + 1}. ${esc(x.player.name)} (${esc(x.club.short)})</b><span>${x.player.stats.assists} ASIST.</span></div>`).join('') : '<p class="mute sm">Sin asistencias registradas todavía.</p>'}
           </div>
           <div>
-            <h4>ARCO EN CERO (PORTEROS)</h4>
-            ${leaders.keepers.map((x, i) => `<div class="hist-row"><b>${i + 1}. ${esc(x.player.name)} (${esc(x.club.short)})</b><span>${x.player.stats.cleanSheets} VALLAS</span></div>`).join('')}
+            <h4>PARTICIPACIONES (G+A)</h4>
+            ${(leaders.contributions || []).length ? leaders.contributions.map((x, i) => `<div class="hist-row"><b>${i + 1}. ${esc(x.player.name)} (${esc(x.club.short)})</b><span>${(x.player.stats.goals || 0) + (x.player.stats.assists || 0)} (${x.player.stats.goals || 0}G+${x.player.stats.assists || 0}A)</span></div>`).join('') : '<p class="mute sm">Sin participaciones todavía.</p>'}
+          </div>
+          <div>
+            <h4>ARCO EN CERO + ATAJADAS (PORTEROS)</h4>
+            ${leaders.keepers.map((x, i) => `<div class="hist-row"><b>${i + 1}. ${esc(x.player.name)} (${esc(x.club.short)})</b><span>${x.player.stats.cleanSheets || 0} V0 · ${x.player.stats.saves || 0} AT</span></div>`).join('')}
           </div>
         </div>
         <div class="cr-subblock">

@@ -189,7 +189,7 @@ function enrichPlayer(raw, clubId, rng) {
     lineupPref: 'auto', // 'auto' | 'starter' | 'bench'
     roleFocus: defaultRoleForPos(raw.pos),
     devPlan: raw.pos === 'GK' ? 'defense' : (LINE_OF[raw.pos] === 'ATT' ? 'attack' : LINE_OF[raw.pos] === 'DEF' ? 'defense' : 'balanced'),
-    stats: { apps: 0, goals: 0, assists: 0, cleanSheets: 0, yellow: 0, red: 0, mvp: 0 },
+    stats: { apps: 0, goals: 0, assists: 0, cleanSheets: 0, saves: 0, yellow: 0, red: 0, mvp: 0 },
   };
 }
 
@@ -801,10 +801,100 @@ export function getScorersLeaderboard(career) {
     if (!c) continue;
     for (const p of c.squad) all.push({ player: p, club: c });
   }
+  const ga = (x) => (x.player.stats.goals || 0) + (x.player.stats.assists || 0);
+  const gkScore = (x) => (x.player.stats.cleanSheets || 0) * 10 + (x.player.stats.saves || 0) * 1.25;
   return {
-    goals: all.filter((x) => x.player.stats.goals > 0).sort((a, b) => b.player.stats.goals - a.player.stats.goals || b.player.ovr - a.player.ovr).slice(0, 10),
-    assists: all.filter((x) => x.player.stats.assists > 0).sort((a, b) => b.player.stats.assists - a.player.stats.assists || b.player.ovr - a.player.ovr).slice(0, 10),
-    keepers: all.filter((x) => x.player.pos === 'GK').sort((a, b) => b.player.stats.cleanSheets - a.player.stats.cleanSheets || b.player.ovr - a.player.ovr).slice(0, 8),
+    goals: all.filter((x) => (x.player.stats.goals || 0) > 0)
+      .sort((a, b) => (b.player.stats.goals - a.player.stats.goals) || ((b.player.stats.assists || 0) - (a.player.stats.assists || 0)) || ((a.player.stats.apps || 99) - (b.player.stats.apps || 99)))
+      .slice(0, 10),
+    assists: all.filter((x) => (x.player.stats.assists || 0) > 0)
+      .sort((a, b) => (b.player.stats.assists - a.player.stats.assists) || ((b.player.stats.goals || 0) - (a.player.stats.goals || 0)) || ((a.player.stats.apps || 99) - (b.player.stats.apps || 99)))
+      .slice(0, 10),
+    contributions: all.filter((x) => ga(x) > 0)
+      .sort((a, b) => (ga(b) - ga(a)) || ((b.player.stats.goals || 0) - (a.player.stats.goals || 0)) || ((b.player.stats.assists || 0) - (a.player.stats.assists || 0)))
+      .slice(0, 10),
+    keepers: all.filter((x) => x.player.pos === 'GK')
+      .sort((a, b) => (gkScore(b) - gkScore(a)) || ((b.player.stats.cleanSheets || 0) - (a.player.stats.cleanSheets || 0)) || ((b.player.stats.saves || 0) - (a.player.stats.saves || 0)))
+      .slice(0, 8),
+  };
+}
+
+/**
+ * Calcula los premios reales de fin de temporada en Modo Carrera DT:
+ * - Balón de Oro: goles, asistencias, participaciones (G+A), MVPs y actuaciones de arquero (sin depender de la media/OVR).
+ * - Bota de Oro: máximo goleador real (desempate por asistencias y promedio gol/PJ).
+ * - Mejor Arquero: más arcos en 0 y más atajadas.
+ */
+export function computeClubCareerSeasonAwards(career) {
+  normalizeCareer(career);
+  const activeIds = career.userDivision === 2 ? career.secondLeagueIds : career.leagueIds;
+  const all = [];
+  for (const cid of activeIds) {
+    const c = career.clubs[cid];
+    if (!c) continue;
+    for (const p of c.squad) all.push({ player: p, club: c });
+  }
+  const mapRow = (x, extra = {}) => {
+    const st = x.player.stats || {};
+    const g = st.goals || 0;
+    const a = st.assists || 0;
+    const apps = Math.max(0, st.apps || 0);
+    const cs = st.cleanSheets || 0;
+    const sv = st.saves || 0;
+    const mvp = st.mvp || 0;
+    return {
+      id: x.player.id,
+      name: x.player.name,
+      short: x.player.short,
+      clubId: x.club.id,
+      clubShort: x.club.short,
+      clubName: x.club.name,
+      pos: x.player.pos,
+      number: x.player.number || (x.player.pos === 'GK' ? 1 : 9),
+      apps,
+      goals: g,
+      assists: a,
+      contributions: g + a,
+      cleanSheets: cs,
+      saves: sv,
+      mvp,
+      gpg: apps ? (g / apps).toFixed(2) : '0.00',
+      spg: apps ? (sv / apps).toFixed(1) : '0.0',
+      isSelf: x.club.id === career.clubId,
+      ...extra,
+    };
+  };
+
+  const ballonPool = all.map((x) => {
+    const row = mapRow(x);
+    const gkBonus = row.pos === 'GK' ? (row.cleanSheets * 3.2 + row.saves * 0.45) : 0;
+    const score = Math.round((row.goals * 3.0 + row.assists * 2.2 + row.contributions * 1.5 + row.mvp * 3.5 + gkBonus + Math.min(16, row.apps * 0.35)) * 10) / 10;
+    return { ...row, score };
+  }).sort((a, b) => (b.score - a.score) || (b.contributions - a.contributions) || (b.goals - a.goals) || (b.cleanSheets - a.cleanSheets));
+
+  const bootPool = all.map((x) => mapRow(x))
+    .sort((a, b) => (b.goals - a.goals) || (b.assists - a.assists) || (b.contributions - a.contributions) || ((a.apps || 99) - (b.apps || 99)));
+
+  const keeperPool = all.filter((x) => x.player.pos === 'GK').map((x) => {
+    const row = mapRow(x);
+    const keeperScore = Math.round((row.cleanSheets * 10 + row.saves * 1.25) * 10) / 10;
+    return { ...row, keeperScore };
+  }).sort((a, b) => (b.keeperScore - a.keeperScore) || (b.cleanSheets - a.cleanSheets) || (b.saves - a.saves));
+
+  const makeAward = (id, list, subtitle) => ({
+    id,
+    season: career.season,
+    subtitle,
+    winner: list[0] || null,
+    top3: list.slice(0, 3),
+    isUserWinner: !!list[0]?.isSelf,
+  });
+
+  return {
+    season: career.season,
+    ballonDor: makeAward('ballon_dor', ballonPool, 'Ganador por números reales: goles, asistencias, participaciones (G+A) y MVPs.'),
+    goldenBoot: makeAward('golden_boot', bootPool, 'Máximo goleador oficial de la temporada (desempate por asistencias y G/PJ).'),
+    bestKeeper: makeAward('best_keeper', keeperPool, 'Arquero con más arcos en 0 y más atajadas en la temporada.'),
   };
 }
 
@@ -816,7 +906,9 @@ export function getSeasonBestXI(career) {
     const c = career.clubs[cid];
     if (!c) continue;
     for (const p of c.squad) {
-      const score = p.ovr + p.stats.goals * 1.9 + p.stats.assists * 1.4 + p.stats.cleanSheets * 1.8 + p.stats.mvp * 2.4;
+      const st = p.stats || {};
+      const gkPart = p.pos === 'GK' ? ((st.cleanSheets || 0) * 4.5 + (st.saves || 0) * 0.65) : (st.cleanSheets || 0) * 1.5;
+      const score = (st.goals || 0) * 3.0 + (st.assists || 0) * 2.4 + ((st.goals || 0) + (st.assists || 0)) * 1.2 + gkPart + (st.mvp || 0) * 3.0 + (st.apps || 0) * 0.2 + p.ovr * 0.12;
       pool.push({ player: p, club: c, score });
     }
   }
@@ -1626,8 +1718,16 @@ function simSingleFixture(homeClub, awayClub, rng, allowDraw = true, diffMod = 0
   for (const p of [...homeClub.squad.slice(0, 11), ...awayClub.squad.slice(0, 11)]) p.stats.apps++;
   for (const g of goalsH) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
   for (const g of goalsA) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
-  if (sb === 0) { const gk = homeClub.squad.find((x) => x.pos === 'GK'); if (gk) gk.stats.cleanSheets++; }
-  if (sa === 0) { const gk = awayClub.squad.find((x) => x.pos === 'GK'); if (gk) gk.stats.cleanSheets++; }
+  const gkH = homeClub.squad.find((x) => x.pos === 'GK');
+  const gkA = awayClub.squad.find((x) => x.pos === 'GK');
+  if (gkH) {
+    if (sb === 0) gkH.stats.cleanSheets = (gkH.stats.cleanSheets || 0) + 1;
+    gkH.stats.saves = (gkH.stats.saves || 0) + clamp(Math.round((sb === 0 ? 3 : 2) + rng.next() * 4.2 + (gkH.ovr - 74) * 0.08 - sb * 0.35), 1, 10);
+  }
+  if (gkA) {
+    if (sa === 0) gkA.stats.cleanSheets = (gkA.stats.cleanSheets || 0) + 1;
+    gkA.stats.saves = (gkA.stats.saves || 0) + clamp(Math.round((sa === 0 ? 3 : 2) + rng.next() * 4.2 + (gkA.ovr - 74) * 0.08 - sa * 0.35), 1, 10);
+  }
 
   const winnerId = sa > sb ? homeClub.id : sb > sa ? awayClub.id : (pen ? (pen[0] > pen[1] ? homeClub.id : awayClub.id) : null);
   return { sa, sb, pen, winnerId, goalsH, goalsA };
@@ -2197,8 +2297,16 @@ export function commitLiveSimResult(career, session) {
   for (const p of [...userStarterPool, ...oppClub.squad.slice(0, 11)]) p.stats.apps++;
   for (const g of session.scorersH) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
   for (const g of session.scorersA) { g.player.stats.goals++; if (g.assister) g.assister.stats.assists++; }
-  if (session.sb === 0) { const gk = home.squad.find((x) => x.pos === 'GK'); if (gk) gk.stats.cleanSheets++; }
-  if (session.sa === 0) { const gk = away.squad.find((x) => x.pos === 'GK'); if (gk) gk.stats.cleanSheets++; }
+  const gkH = home.squad.find((x) => x.pos === 'GK');
+  const gkA = away.squad.find((x) => x.pos === 'GK');
+  if (gkH) {
+    if (session.sb === 0) gkH.stats.cleanSheets = (gkH.stats.cleanSheets || 0) + 1;
+    gkH.stats.saves = (gkH.stats.saves || 0) + clamp(Math.round((session.sb === 0 ? 3.5 : 2.2) + Math.random() * 4 - session.sb * 0.3), 1, 10);
+  }
+  if (gkA) {
+    if (session.sa === 0) gkA.stats.cleanSheets = (gkA.stats.cleanSheets || 0) + 1;
+    gkA.stats.saves = (gkA.stats.saves || 0) + clamp(Math.round((session.sa === 0 ? 3.5 : 2.2) + Math.random() * 4 - session.sa * 0.3), 1, 10);
+  }
 
   const winnerId = session.sa > session.sb
     ? home.id
@@ -2283,9 +2391,11 @@ export function recordPlayedMatch(career, match, winnerSide) {
         if (mates.length && rng.chance(0.5)) rng.pick(mates).stats.assists++;
       }
     }
-    if (teamObj.opponent.score === 0 && clubObj.squad.length) {
-      const gk = clubObj.squad.find((x) => x.id === teamObj.gk?.data?.id) || clubObj.squad.find((x) => x.pos === 'GK');
-      if (gk) gk.stats.cleanSheets++;
+    const gkObj = clubObj.squad.find((x) => x.id === teamObj.gk?.data?.id) || clubObj.squad.find((x) => x.pos === 'GK');
+    if (gkObj) {
+      if (teamObj.opponent.score === 0) gkObj.stats.cleanSheets = (gkObj.stats.cleanSheets || 0) + 1;
+      const realSaves = teamObj.gk?.matchStats?.saves || 0;
+      gkObj.stats.saves = (gkObj.stats.saves || 0) + realSaves;
     }
   };
   addGoalsFromSide(userTeam, myClub);
@@ -2382,7 +2492,10 @@ function finishSeason(career) {
   const prestigeDelta = (wonLeague ? 0.65 : wonSecond || promoted ? 0.4 : metGoal ? 0.2 : -0.25) + (champCup === career.clubId ? 0.45 : 0);
   career.managerPrestige = Math.round(clamp((career.managerPrestige || 2.0) + prestigeDelta, 1.0, 5.0) * 10) / 10;
 
-  const goldenBoot = getScorersLeaderboard(career).goals[0];
+  const awards = computeClubCareerSeasonAwards(career);
+  const goldenBoot = awards.goldenBoot?.winner;
+  const ballonDor = awards.ballonDor?.winner;
+  const bestKeeper = awards.bestKeeper?.winner;
   career.history.unshift({
     season: career.season,
     division: userDiv,
@@ -2392,7 +2505,9 @@ function finishSeason(career) {
     pts: userRow?.pts || 0,
     champLeagueName: career.clubs[champLeague]?.name || '',
     champCupName: champCup ? career.clubs[champCup]?.name : '—',
-    topScorer: goldenBoot ? `${goldenBoot.player.short} (${goldenBoot.player.stats.goals})` : '—',
+    topScorer: goldenBoot ? `${goldenBoot.short} (${goldenBoot.goals})` : '—',
+    ballonDor: ballonDor ? `${ballonDor.short} (${ballonDor.goals}G+${ballonDor.assists}A)` : '—',
+    bestKeeper: bestKeeper ? `${bestKeeper.short} (${bestKeeper.cleanSheets}V/${bestKeeper.saves}A)` : '—',
   });
 
   // Ofertas de otros clubes según prestigio FC 2027
@@ -2424,7 +2539,11 @@ function finishSeason(career) {
     champCupName: champCup ? career.clubs[champCup]?.name : '—',
     prize: totalEndPrize,
     metGoal,
-    goldenBoot: goldenBoot ? `${goldenBoot.player.name} (${goldenBoot.club.short}, ${goldenBoot.player.stats.goals} goles)` : '—',
+    goldenBoot: goldenBoot ? `${goldenBoot.name} (${goldenBoot.clubShort}, ${goldenBoot.goals}G · ${goldenBoot.assists}A)` : '—',
+    ballonDor: ballonDor ? `${ballonDor.name} (${ballonDor.clubShort}, ${ballonDor.goals}G+${ballonDor.assists}A)` : '—',
+    bestKeeper: bestKeeper ? `${bestKeeper.name} (${bestKeeper.clubShort}, ${bestKeeper.cleanSheets} vallas · ${bestKeeper.saves} atajadas)` : '—',
+    awards,
+    awardsShown: false,
     jobOffers,
   };
 }
@@ -2510,7 +2629,7 @@ export function startNextSeason(career, newClubId = null) {
       p.yellowAcc = 0;
       p.fitness = 1.0;
       p.form = 0;
-      p.stats = { apps: 0, goals: 0, assists: 0, passesOk: 0, cleanSheets: 0, yellow: 0, red: 0, mvp: 0 };
+      p.stats = { apps: 0, goals: 0, assists: 0, passesOk: 0, cleanSheets: 0, saves: 0, yellow: 0, red: 0, mvp: 0 };
 
       if (p.age <= 24 && p.ovr < p.pot) {
         const gain = rng.int(1, cid === career.clubId ? 2 + (career.facilities.training - 1) : 2);

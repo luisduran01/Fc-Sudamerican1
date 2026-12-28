@@ -87,6 +87,7 @@ export function commitInteractiveMatchResult(career, fx, payload) {
     yellowCards: Math.max(0, payload.yellowCards || 0),
     redCards: Math.max(0, payload.redCards || 0),
     cleanSheet: scoreAgainst === 0,
+    saves: Math.max(0, payload.saves || 0),
     result,
     simulated: !!payload.simulated,
   });

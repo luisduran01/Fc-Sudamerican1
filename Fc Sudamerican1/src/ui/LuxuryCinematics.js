@@ -1,0 +1,440 @@
+// Colección de 10 cinemáticas animadas especiales para el Modo Carrera de Jugador.
+// Todas usan encuadre responsivo de cuerpo completo (cabeza a botines) tanto en celular
+// vertical/horizontal como en escritorio, SFX sintetizados y equipamiento real del jugador.
+
+import { getTeam, TEAMS } from '../data/TeamsData.js';
+import { crestURL } from '../render/Crests.js';
+import {
+  getEquippedCustomItem,
+  renderCustomWatchSVG,
+  renderCustomChainSVG,
+  renderCustomHouseSVG,
+  renderBrandBadgeSVG,
+} from '../career/WealthSystem.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const ASSETS = {
+  stadium: '/src/assets/images/stadium_hero_bg_1797715628128.jpg',
+  trophy: '/src/assets/images/copa_trophy_hero_1797715629104.jpg',
+  tunnel: '/src/assets/images/match_tunnel_bg_1797715628279.jpg',
+  locker: '/src/assets/images/player_career_locker_1797799471216.jpg',
+  hub: '/src/assets/images/club_hub_banner_1797715627827.jpg',
+  transfer: '/src/assets/images/transfer_desk_banner_1797799471713.jpg',
+};
+
+export const SPECIAL_CINEMATICS = [
+  { id: 'car_arrival', ico: '🏎️', title: 'Llegada en Auto', tag: 'ACCESO VIP', kicker: 'DEPORTIVO DE LUJO', bonus: '+8 FAMA', sub: '+3 MORAL / SEM', cam: 'CAM VIP · ACCESO PRINCIPAL' },
+  { id: 'jet_arrival', ico: '✈️', title: 'Jet Privado', tag: 'PISTA VIP', kicker: 'VUELO PRIVADO ÉLITE', bonus: '+10 FAMA', sub: '+4 ENERGÍA / SEM', cam: 'CAM AÉREA · PISTA PRIVADA' },
+  { id: 'yacht_party', ico: '🛥️', title: 'Superyate VIP', tag: 'ALTA MAR', kicker: 'FIESTA EN EL SUPERYATE', bonus: '+9 FAMA', sub: '+5 MORAL / SEM', cam: 'CAM DRON · COSTA DORADA' },
+  { id: 'club_unveil', ico: '🏟️', title: 'Presentación Oficial', tag: 'ESTADIO', kicker: 'ÍDOLO ANTE LA HINCHADA', bonus: '+12 HINCHADA', sub: '+6 FAMA', cam: 'CAM 1 · CAMPO CENTRAL' },
+  { id: 'red_carpet', ico: '🌟', title: 'Alfombra Roja', tag: 'GALA VIP', kicker: 'NOCHE DE ESTRELLAS', bonus: '+10 FAMA', sub: 'FLASHES MUNDIALES', cam: 'CAM GALA · ALFOMBRA ROJA' },
+  { id: 'bling_showcase', ico: '⌚', title: 'Bóveda de Joyas', tag: 'BOUTIQUE', kicker: 'RELOJ Y CADENA DE ÉLITE', bonus: 'ESTILO PRO', sub: 'VISIBLE EN 3D', cam: 'CAM MACRO · BÓVEDA VIP' },
+  { id: 'house_reveal', ico: '🏠', title: 'Estreno de Mansión', tag: 'RESIDENCIA', kicker: 'NUEVA PROPIEDAD PRIVADA', bonus: '+7 FAMA', sub: '+4 MORAL / SEM', cam: 'CAM GRÚA · PORTÓN REAL' },
+  { id: 'press_conf', ico: '🎤', title: 'Rueda de Prensa', tag: 'MEDIOS', kicker: 'CONFERENCIA MUNDIAL', bonus: '+6 FAMA', sub: 'TITULARES DE PORTADA', cam: 'CAM TV · SALA DE PRENSA' },
+  { id: 'trophy_night', ico: '🏆', title: 'Noche de Campeón', tag: 'TROFEO', kicker: 'GLORIA CONTINENTAL', bonus: '+15 FAMA', sub: 'LEYENDA DEL CLUB', cam: 'CAM GALA · PODIO DORADO' },
+  { id: 'brand_shoot', ico: '📸', title: 'Sesión de Marca', tag: 'PORTADA', kicker: 'IMAGEN INTERNACIONAL', bonus: '+10% REGALÍAS', sub: 'PORTADA GLOBAL', cam: 'CAM ESTUDIO · EDITORIAL' },
+  { id: 'heli_arrival', ico: '🚁', title: 'Helicóptero al Estadio', tag: 'ÉLITE', kicker: 'ATERRIZAJE EN CANCHA', bonus: '+14 FAMA', sub: 'ENTRADA ÉPICA', cam: 'CAM HELI · CÍRCULO CENTRAL' },
+];
+
+export const NEW_SPECIAL_CINEMATICS = SPECIAL_CINEMATICS.filter((c) => c.id !== 'car_arrival');
+
+/** SFX sintetizados variados para cada una de las 10 cinemáticas especiales. */
+export function playSpecialCinemaSFX(audio, id) {
+  if (!audio || audio.muted) return;
+  try {
+    const ctx = audio.ctx || (window.AudioContext ? new AudioContext() : null);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const tone = (type, f0, f1, start, dur, vol = 0.06) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, now + start);
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + start + dur);
+      g.gain.setValueAtTime(0.0001, now + start);
+      g.gain.linearRampToValueAtTime(vol, now + start + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(now + start);
+      o.stop(now + start + dur + 0.04);
+    };
+    const chime = (notes, start = 0.25, step = 0.14) => {
+      notes.forEach((n, i) => tone('triangle', n, n * 1.01, start + i * step, 0.34, 0.05));
+    };
+
+    if (id === 'jet_arrival') {
+      tone('sawtooth', 160, 52, 0, 1.8, 0.045);
+      chime([523, 659, 784], 1.1, 0.12);
+    } else if (id === 'yacht_party') {
+      tone('sine', 196, 146, 0, 0.9, 0.04);
+      chime([392, 494, 587, 784], 0.35, 0.15);
+    } else if (id === 'club_unveil') {
+      tone('triangle', 92, 62, 0, 1.0, 0.07);
+      chime([440, 554, 659, 880], 0.3, 0.11);
+    } else if (id === 'red_carpet' || id === 'press_conf' || id === 'brand_shoot') {
+      [0.35, 0.68, 1.05, 1.48].forEach((t) => tone('square', 980, 320, t, 0.06, 0.032));
+      chime([587, 740, 880], 0.85, 0.14);
+    } else if (id === 'bling_showcase') {
+      chime([1046, 1318, 1568, 2093], 0.2, 0.12);
+    } else if (id === 'house_reveal') {
+      chime([330, 415, 494, 659], 0.25, 0.16);
+    } else if (id === 'trophy_night') {
+      chime([523, 659, 784, 1046, 1318], 0.15, 0.12);
+    } else if (id === 'heli_arrival') {
+      for (let i = 0; i < 8; i++) tone('sawtooth', 72, 48, i * 0.22, 0.15, 0.04);
+      chime([523, 659, 784], 1.2, 0.14);
+    } else {
+      chime([440, 554, 659], 0.2, 0.14);
+    }
+  } catch { /* audio opcional */ }
+}
+
+function getGearBadges(player) {
+  const ap = player?.appearance || {};
+  const list = [];
+  if (ap.customWatchCfg?.label) list.push({ ico: '⌚', label: ap.customWatchCfg.label });
+  else if (ap.watch && ap.watch !== 'none') list.push({ ico: '⌚', label: ap.watch === 'diamond' ? 'Reloj Diamante' : ap.watch === 'gold' ? 'Reloj Oro' : ap.watch === 'rosegold' ? 'Reloj Oro Rosa' : ap.watch === 'silver' ? 'Reloj Plata' : 'Reloj Deportivo' });
+  if (ap.customChainCfg?.label) list.push({ ico: '📿', label: ap.customChainCfg.label });
+  else if (ap.chain && ap.chain !== 'none') list.push({ ico: '📿', label: ap.chain === 'diamond_chain' ? 'Cadena Diamantes' : ap.chain === 'cuban_gold' ? 'Cubana Oro' : ap.chain === 'cross_gold' ? 'Cruz de Oro' : ap.chain === 'rosegold_chain' ? 'Cadena Oro Rosa' : ap.chain === 'silver_chain' ? 'Cadena Plata' : 'Cadena Oro' });
+  if (ap.customCarCfg?.label) list.push({ ico: '🏎️', label: ap.customCarCfg.label });
+  if (ap.faceAccessory === 'sports_glasses') list.push({ ico: '🕶', label: 'Gafas' });
+  if (ap.faceAccessory === 'visor_mask') list.push({ ico: '😷', label: 'Máscara' });
+  if (ap.faceAccessory === 'stud_earring') list.push({ ico: '✨', label: 'Aretes' });
+  return list;
+}
+
+function confettiBurst(colors = ['#facc15', '#38bdf8', '#f8fafc', '#ef4444'], count = 18) {
+  return `<div class="vcine-confetti" aria-hidden="true">${Array.from({ length: count }, (_, i) => {
+    const left = (i * 5.7 + (i % 3) * 2) % 98;
+    const delay = ((i * 0.21) % 2.4).toFixed(2);
+    const dur = (2.6 + (i % 4) * 0.45).toFixed(2);
+    const col = colors[i % colors.length];
+    return `<i style="left:${left}%;background:${col};animation-delay:${delay}s;animation-duration:${dur}s"></i>`;
+  }).join('')}</div>`;
+}
+
+function flashDots() {
+  return `<div class="car-arr-flashes" aria-hidden="true">
+    <i class="fl f1"></i><i class="fl f2"></i><i class="fl f3"></i>
+    <i class="fl f4"></i><i class="fl f5"></i><i class="fl f6"></i>
+  </div>`;
+}
+
+function spotlightBeams() {
+  return `<div class="car-arr-beams" aria-hidden="true">
+    <i class="beam b1"></i><i class="beam b2"></i><i class="beam b3"></i>
+  </div>`;
+}
+
+function renderJetSVG(accent) {
+  return `<svg viewBox="0 0 460 150" class="vcine-prop-svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="jetBody" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f8fafc"/><stop offset="60%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/>
+      </linearGradient>
+    </defs>
+    <path d="M24 88 Q80 62 180 60 L356 62 Q420 66 442 84 Q422 98 360 100 L96 100 Q46 98 24 88 Z" fill="url(#jetBody)" stroke="#1e293b" stroke-width="2"/>
+    <path d="M76 64 L40 16 L84 16 L132 62 Z" fill="url(#jetBody)" stroke="${accent}" stroke-width="2"/>
+    <path d="M48 80 L414 82" stroke="${accent}" stroke-width="5"/>
+    <path d="M168 96 L278 134 L318 130 L246 94 Z" fill="#94a3b8" stroke="#1e293b" stroke-width="1.5"/>
+    <ellipse cx="144" cy="96" rx="34" ry="11" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="110" cy="96" r="7" fill="#38bdf8" opacity="0.8"/>
+    <path d="M368 68 Q404 68 424 80 L368 80 Z" fill="#0ea5e9" opacity="0.82"/>
+    <g fill="#0f172a">
+      <circle cx="186" cy="74" r="5"/><circle cx="212" cy="74" r="5"/><circle cx="238" cy="74" r="5"/>
+      <circle cx="264" cy="74" r="5"/><circle cx="290" cy="74" r="5"/><circle cx="316" cy="74" r="5"/>
+    </g>
+    <polygon points="338,100 364,100 344,142 320,142" fill="#facc15" opacity="0.88"/>
+    <line x1="334" y1="112" x2="358" y2="112" stroke="#0f172a" stroke-width="2"/>
+    <line x1="328" y1="126" x2="352" y2="126" stroke="#0f172a" stroke-width="2"/>
+  </svg>`;
+}
+
+function renderYachtSVG(accent) {
+  return `<svg viewBox="0 0 460 155" class="vcine-prop-svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="ytHull" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f8fafc"/><stop offset="100%" stop-color="#94a3b8"/>
+      </linearGradient>
+    </defs>
+    <path d="M22 92 L374 92 L438 66 L418 118 L52 122 Z" fill="url(#ytHull)" stroke="#0f172a" stroke-width="2"/>
+    <path d="M68 92 L92 62 L298 62 L352 92 Z" fill="#f8fafc" stroke="#334155" stroke-width="1.5"/>
+    <path d="M126 62 L144 36 L252 36 L282 62 Z" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
+    <rect x="114" y="68" width="184" height="14" rx="4" fill="#0f172a"/>
+    <rect x="148" y="42" width="104" height="10" rx="3" fill="#0ea5e9" opacity="0.82"/>
+    <path d="M40 104 L418 98" stroke="${accent}" stroke-width="4.5"/>
+    <line x1="202" y1="36" x2="202" y2="10" stroke="#cbd5e1" stroke-width="3"/>
+    <circle cx="202" cy="10" r="4" fill="#facc15"/>
+    <g fill="#fef08a"><circle cx="96" cy="108" r="3"/><circle cx="132" cy="108" r="3"/><circle cx="168" cy="108" r="3"/><circle cx="204" cy="108" r="3"/></g>
+  </svg>`;
+}
+
+function renderHeliSVG(accent) {
+  return `<svg viewBox="0 0 380 155" class="vcine-prop-svg" aria-hidden="true">
+    <ellipse cx="176" cy="24" rx="146" ry="7" fill="#e2e8f0" opacity="0.55" class="vcine-rotor"/>
+    <rect x="168" y="22" width="16" height="22" fill="#334155"/>
+    <path d="M18 68 L112 72 L132 52 Q216 40 278 66 Q306 80 302 104 Q264 122 186 122 Q126 120 112 96 L28 84 Z" fill="#0f172a" stroke="${accent}" stroke-width="3"/>
+    <path d="M214 58 Q266 58 290 88 L214 88 Z" fill="#38bdf8" opacity="0.72"/>
+    <path d="M14 48 L28 82 L14 96 L4 74 Z" fill="${accent}"/>
+    <circle cx="14" cy="70" r="14" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6 4"/>
+    <line x1="138" y1="120" x2="138" y2="140" stroke="#94a3b8" stroke-width="4"/>
+    <line x1="252" y1="120" x2="252" y2="140" stroke="#94a3b8" stroke-width="4"/>
+    <line x1="112" y1="140" x2="282" y2="140" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+    <polygon points="274,104 352,155 218,155" fill="#fef08a" opacity="0.18"/>
+  </svg>`;
+}
+
+function renderTrophySVG() {
+  return `<svg viewBox="0 0 180 220" class="vcine-prop-svg vcine-trophy-svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="trGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fef9c3"/><stop offset="45%" stop-color="#eab308"/><stop offset="100%" stop-color="#854d0e"/>
+      </linearGradient>
+    </defs>
+    <path d="M46 28 H134 V78 Q134 128 90 132 Q46 128 46 78 Z" fill="url(#trGold)" stroke="#fef08a" stroke-width="2"/>
+    <path d="M46 42 Q12 42 18 76 Q24 98 48 96" fill="none" stroke="url(#trGold)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M134 42 Q168 42 162 76 Q156 98 132 96" fill="none" stroke="url(#trGold)" stroke-width="10" stroke-linecap="round"/>
+    <rect x="78" y="130" width="24" height="32" fill="url(#trGold)"/>
+    <rect x="52" y="160" width="76" height="16" rx="4" fill="#92400e" stroke="#facc15" stroke-width="2"/>
+    <rect x="42" y="176" width="96" height="24" rx="4" fill="#0f172a" stroke="#eab308" stroke-width="2"/>
+    <text x="90" y="192" text-anchor="middle" font-size="11" font-weight="900" fill="#fde047">CAMPEÓN</text>
+  </svg>`;
+}
+
+function buildSceneContent(id, career, club, accent, renderAvatar) {
+  const player = career.player;
+  const fullBodyAvatar = renderAvatar(player, club, { zoom: 'body' });
+  const blingAvatar = renderAvatar(player, club, { zoom: 'bling' });
+  const eqWatch = getEquippedCustomItem(career, 'watch');
+  const eqChain = getEquippedCustomItem(career, 'chain');
+  const eqHouse = getEquippedCustomItem(career, 'house');
+  const brand = career?.wealth?.personalBrand || null;
+  const clubLogo = crestURL(club, 96);
+
+  if (id === 'jet_arrival') {
+    return {
+      bg: ASSETS.stadium,
+      stageClass: 'vcine-jet',
+      sceneHTML: `
+        <div class="vcine-runway"><div class="road-dashes"></div><div class="vcine-rway-lights"></div></div>
+        <div class="vcine-prop vcine-jet-prop">${renderJetSVG(accent)}</div>
+        <div class="vcine-player vcine-pos-right vcine-anim-step">${fullBodyAvatar}</div>
+        ${flashDots()}
+      `,
+      note: 'Llegaste en jet privado directo a la pista ejecutiva.',
+    };
+  }
+  if (id === 'yacht_party') {
+    return {
+      bg: ASSETS.hub,
+      stageClass: 'vcine-yacht',
+      sceneHTML: `
+        <div class="vcine-sun"></div>
+        <div class="vcine-ocean"><i></i><i></i></div>
+        <div class="vcine-prop vcine-yacht-prop">${renderYachtSVG(accent)}</div>
+        <div class="vcine-player vcine-pos-center vcine-anim-celebrate">${fullBodyAvatar}</div>
+        ${confettiBurst(['#facc15', '#38bdf8', '#f472b6', '#ffffff'], 16)}
+      `,
+      note: 'Fiesta exclusiva en alta mar con todo el glamour VIP.',
+    };
+  }
+  if (id === 'club_unveil') {
+    return {
+      bg: ASSETS.stadium,
+      stageClass: 'vcine-unveil',
+      sceneHTML: `
+        ${spotlightBeams()}
+        <div class="vcine-unveil-banner">
+          <img src="${clubLogo}" alt="">
+          <div><span>BIENVENIDO</span><b>${esc(club.short)} · #${player.number}</b></div>
+        </div>
+        <div class="vcine-podium"></div>
+        <div class="vcine-player vcine-pos-center vcine-anim-hero">${fullBodyAvatar}</div>
+        ${confettiBurst([club?.home?.shirt || '#facc15', club?.home?.accent || '#ffffff', '#fde047'], 24)}
+      `,
+      note: `Presentación oficial frente a la hinchada de ${club.name}.`,
+    };
+  }
+  if (id === 'red_carpet') {
+    return {
+      bg: ASSETS.tunnel,
+      stageClass: 'vcine-carpet',
+      sceneHTML: `
+        ${spotlightBeams()}
+        <div class="vcine-marquee">GALA DE ESTRELLAS · ${esc(player.short.toUpperCase())}</div>
+        <div class="vcine-carpet-floor"></div>
+        <div class="vcine-stanchions"><i></i><i></i><i></i><i></i></div>
+        <div class="vcine-player vcine-pos-center vcine-anim-pose">${fullBodyAvatar}</div>
+        ${flashDots()}
+      `,
+      note: 'Todos los flashes iluminan tu paso por la alfombra roja.',
+    };
+  }
+  if (id === 'bling_showcase') {
+    const watchCard = eqWatch ? `<div class="vcine-float-card vcine-fl-left">${renderCustomWatchSVG(eqWatch.cfg)}<span>${esc(eqWatch.label)}</span></div>` : '';
+    const chainCard = eqChain ? `<div class="vcine-float-card vcine-fl-right">${renderCustomChainSVG(eqChain.cfg)}<span>${esc(eqChain.label)}</span></div>` : '';
+    return {
+      bg: ASSETS.locker,
+      stageClass: 'vcine-bling',
+      sceneHTML: `
+        ${spotlightBeams()}
+        <div class="vcine-vault-ring"></div>
+        ${watchCard}
+        ${chainCard}
+        <div class="vcine-player vcine-pos-center vcine-anim-hero">${eqWatch || eqChain ? blingAvatar : fullBodyAvatar}</div>
+        ${confettiBurst(['#e0f2fe', '#facc15', '#38bdf8', '#ffffff'], 16)}
+      `,
+      note: 'Bóveda de alta relojería y joyería luciendo tus piezas equipadas.',
+    };
+  }
+  if (id === 'house_reveal') {
+    const houseHTML = eqHouse
+      ? renderCustomHouseSVG(eqHouse.cfg)
+      : renderCustomHouseSVG({ style: 'mansion', facadeColor: '#f8fafc', roofColor: '#1e293b', accentColor: '#eab308', amenities: ['pool', 'gym', 'helipad'], customName: `Villa ${player.short}` });
+    return {
+      bg: ASSETS.hub,
+      stageClass: 'vcine-house',
+      sceneHTML: `
+        <div class="vcine-house-frame">${houseHTML}</div>
+        <div class="vcine-player vcine-pos-right vcine-anim-step">${fullBodyAvatar}</div>
+        ${confettiBurst(['#facc15', '#fde68a', '#38bdf8'], 12)}
+      `,
+      note: eqHouse ? `Inauguras tu residencia personalizada "${eqHouse.label}".` : 'Llaves en mano de tu nueva residencia de lujo.',
+    };
+  }
+  if (id === 'press_conf') {
+    return {
+      bg: ASSETS.transfer,
+      stageClass: 'vcine-press',
+      sceneHTML: `
+        <div class="vcine-press-wall">
+          ${Array.from({ length: 12 }, (_, i) => `<span>${i % 2 === 0 ? esc(club.short) : 'LIGA PRO'}</span>`).join('')}
+        </div>
+        <div class="vcine-press-desk"><b>🎤 CONFERENCIA OFICIAL</b></div>
+        <div class="vcine-player vcine-pos-center vcine-anim-pose">${fullBodyAvatar}</div>
+        ${flashDots()}
+      `,
+      note: 'Los micrófonos y cámaras del continente te escuchan.',
+    };
+  }
+  if (id === 'trophy_night') {
+    return {
+      bg: ASSETS.trophy,
+      stageClass: 'vcine-trophy',
+      sceneHTML: `
+        ${spotlightBeams()}
+        <div class="vcine-pyro"><i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i></div>
+        <div class="vcine-prop vcine-trophy-prop">${renderTrophySVG()}</div>
+        <div class="vcine-player vcine-pos-left vcine-anim-celebrate">${fullBodyAvatar}</div>
+        ${confettiBurst(['#facc15', '#fef08a', '#ffffff', '#f59e0b'], 28)}
+      `,
+      note: 'Una noche inmortal levantando la gloria ante millones.',
+    };
+  }
+  if (id === 'brand_shoot') {
+    const badge = brand?.active ? `<div class="vcine-brand-badge">${renderBrandBadgeSVG(brand)}</div>` : '';
+    return {
+      bg: ASSETS.locker,
+      stageClass: 'vcine-brand',
+      sceneHTML: `
+        <div class="vcine-mag-frame">
+          <div class="vcine-mag-head">EL CRACK</div>
+          <div class="vcine-mag-sub">EDICIÓN DE COLECCIÓN · #${player.number}</div>
+        </div>
+        ${badge}
+        <div class="vcine-player vcine-pos-center vcine-anim-pose">${fullBodyAvatar}</div>
+        ${flashDots()}
+      `,
+      note: brand?.active ? `Portada oficial de tu marca personal "${brand.name}".` : 'Sesión editorial digna de una superestrella global.',
+    };
+  }
+  // heli_arrival
+  return {
+    bg: ASSETS.stadium,
+    stageClass: 'vcine-heli',
+    sceneHTML: `
+      ${spotlightBeams()}
+      <div class="vcine-turf-ring"></div>
+      <div class="vcine-prop vcine-heli-prop">${renderHeliSVG(accent)}</div>
+      <div class="vcine-player vcine-pos-center vcine-anim-step">${fullBodyAvatar}</div>
+      ${flashDots()}
+    `,
+    note: 'Aterrizaje en helicóptero directamente sobre el círculo central.',
+  };
+}
+
+/**
+ * Reproduce cualquiera de las 10 cinemáticas especiales (con selector SIGUIENTE para verlas todas).
+ */
+export function playSpecialCinematic(ui, career, cinemaId, { renderAvatar, onDone = () => {}, onSwitchCar = null } = {}) {
+  const g = ui.game;
+  const metaIdx = SPECIAL_CINEMATICS.findIndex((c) => c.id === cinemaId);
+  const meta = SPECIAL_CINEMATICS[metaIdx >= 0 ? metaIdx : 1];
+  const nextMeta = SPECIAL_CINEMATICS[(Math.max(0, metaIdx) + 1) % SPECIAL_CINEMATICS.length];
+  const club = getTeam(career.clubId) || TEAMS[0];
+  const accent = career.player?.appearance?.customCarCfg?.paintColor
+    || (club?.home?.accent && club.home.accent !== '#ffffff' ? club.home.accent : (club?.home?.shirt || '#eab308'));
+  const gear = getGearBadges(career.player);
+  const built = buildSceneContent(meta.id, career, club, accent, renderAvatar);
+
+  const draw = () => {
+    playSpecialCinemaSFX(g?.audio, meta.id);
+    ui.render('special-cinema', `
+      <div class="car-arr-stage vcine-stage ${built.stageClass}" style="--car-accent:${accent}">
+        <div class="car-arr-bg" style="background-image:url('${built.bg}')"></div>
+
+        <div class="cin-letterbox top">
+          <span class="cin-cam-tag">● ${esc(meta.cam)}</span>
+          <span class="cin-badge">${esc(meta.ico)} ${esc(meta.title.toUpperCase())}</span>
+        </div>
+
+        <div class="car-arr-scene vcine-scene">
+          ${built.sceneHTML}
+        </div>
+
+        <div class="cin-letterbox bottom car-arr-bottom">
+          <div class="car-arr-card">
+            <div class="car-arr-card-head">
+              <div>
+                <span class="car-arr-kicker">${esc(meta.ico)} ${esc(meta.kicker)}</span>
+                <h2>${esc(career.player.name)} <span>#${career.player.number} · ${esc(club.name)}</span></h2>
+                <p class="vcine-note">${esc(built.note)}</p>
+              </div>
+              <div class="car-arr-bonus">
+                <b>${esc(meta.bonus)}</b>
+                <span>${esc(meta.sub)}</span>
+              </div>
+            </div>
+            ${gear.length ? `<div class="car-arr-gear">${gear.map((x) => `<span>${x.ico} ${esc(x.label)}</span>`).join('')}</div>` : ''}
+            <div class="cin-actions">
+              <button type="button" class="btn" data-act="replaySp">REPETIR ↻</button>
+              <button type="button" class="btn" data-act="nextSp">SIGUIENTE: ${esc(nextMeta.ico)} ${esc(nextMeta.title)}</button>
+              <button type="button" class="btn go big" data-act="closeSp">CONTINUAR ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `, {
+      replaySp: () => {
+        g?.audio?.ui?.('ok');
+        draw();
+      },
+      nextSp: () => {
+        g?.audio?.ui?.('ok');
+        if (nextMeta.id === 'car_arrival' && typeof onSwitchCar === 'function') {
+          onSwitchCar();
+          return;
+        }
+        playSpecialCinematic(ui, career, nextMeta.id, { renderAvatar, onDone, onSwitchCar });
+      },
+      closeSp: () => {
+        g?.audio?.ui?.('ok');
+        onDone();
+      },
+    }, () => onDone());
+  };
+
+  draw();
+}

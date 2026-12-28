@@ -203,7 +203,9 @@ export function evaluateMatchPerformance(career, perf) {
   const yellowCards = Math.max(0, perf.yellowCards || 0);
   const redCards = Math.max(0, perf.redCards || 0);
   const cleanSheet = !!perf.cleanSheet;
+  const saves = Math.max(0, Math.round(perf.saves || 0));
   const isDef = ['CB', 'LB', 'RB', 'CDM'].includes(p.pos);
+  const isGK = p.pos === 'GK';
   const result = perf.result || 'draw'; // 'win' | 'draw' | 'loss'
 
   const rawRating = 6.0
@@ -213,7 +215,8 @@ export function evaluateMatchPerformance(career, perf) {
     + Math.min(1.1, passes * 0.04)
     + Math.min(0.95, dribbles * 0.14)
     + Math.min(0.65, tackles * (isDef ? 0.18 : 0.1))
-    + (cleanSheet && isDef ? 0.55 : cleanSheet ? 0.15 : 0)
+    + (isGK ? Math.min(2.2, saves * 0.34) : 0)
+    + (cleanSheet && (isDef || isGK) ? (isGK ? 0.85 : 0.55) : cleanSheet ? 0.15 : 0)
     - yellowCards * 0.25
     - redCards * 1.15
     + (Math.random() - 0.5) * 0.3;
@@ -227,7 +230,8 @@ export function evaluateMatchPerformance(career, perf) {
     + passes * 3
     + dribbles * 14
     + tackles * 10
-    + (cleanSheet && isDef ? 35 : 0)
+    + (isGK ? saves * 22 : 0)
+    + (cleanSheet && (isDef || isGK) ? 35 : 0)
     + Math.max(0, (rating - 6.0) * 28);
   const xpGain = Math.round(baseXp * (1 + xpBonusPct / 100));
 
@@ -243,6 +247,7 @@ export function evaluateMatchPerformance(career, perf) {
   st.yellowCards = (st.yellowCards || 0) + yellowCards;
   st.redCards = (st.redCards || 0) + redCards;
   st.cleanSheets = (st.cleanSheets || 0) + (cleanSheet ? 1 : 0);
+  st.saves = (st.saves || 0) + saves;
   st.ratingSum += rating;
   st.avgRating = Math.round((st.ratingSum / st.apps) * 100) / 100;
 
@@ -252,6 +257,7 @@ export function evaluateMatchPerformance(career, perf) {
   p.careerStats.yellowCards = (p.careerStats.yellowCards || 0) + yellowCards;
   p.careerStats.redCards = (p.careerStats.redCards || 0) + redCards;
   p.careerStats.cleanSheets = (p.careerStats.cleanSheets || 0) + (cleanSheet ? 1 : 0);
+  p.careerStats.saves = (p.careerStats.saves || 0) + saves;
   p.careerStats.bestRating = Math.max(p.careerStats.bestRating, rating);
 
   // Forma física, moral y riesgo de lesión
@@ -294,7 +300,7 @@ export function evaluateMatchPerformance(career, perf) {
 
   return {
     rating, goals, assists, passes, dribbles, tackles, shots,
-    yellowCards, redCards, cleanSheet,
+    yellowCards, redCards, cleanSheet, saves,
     xpGain, leveled, autoUp, valDelta, injury,
   };
 }

@@ -31,7 +31,11 @@ import {
   NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
   popPendingMilestone, retirePlayerCareer, isClassicMatch,
 } from '../career/NarrativeSystem.js';
-import { playCinematic, renderLegacyScreen, playCarArrivalAnimation } from './CinematicEngine.js';
+import {
+  playCinematic, renderLegacyScreen, playCarArrivalAnimation,
+  SPECIAL_CINEMATICS, playAnySpecialCinematic,
+} from './CinematicEngine.js';
+import { playSeasonAwardsCeremony } from './SeasonAwardsCinematic.js';
 import {
   LIFESTYLE_ITEMS, SPONSOR_DEALS, AGENT_TIERS,
   ensureOffPitchState, getOffPitchBonuses, buyLifestyleItem,
@@ -42,6 +46,7 @@ import {
 } from '../career/SkillTree.js';
 import {
   ensureEcosystemState, getSquadStatusLabel, getLeagueLeaderboards,
+  computePlayerCareerSeasonAwards,
 } from '../career/LeagueEcosystem.js';
 import {
   ensureNationalTeamState, playNationalFixture,
@@ -1285,10 +1290,13 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <div class="pc-next-match">
               <div>
                 <strong>🏁 ¡Temporada ${career.season} finalizada!</strong>
-                <p>${st.apps || 0} PJ · ${st.goals || 0}G · ${st.assists || 0}A · Media ★${st.avgRating || '-'} · ${nar.trophies.length} 🏆 · ${nar.awards.length} premios</p>
-                <p class="pc-muted">Al iniciar la siguiente temporada se evaluarán Bota de Oro, MVP, Balón de Oro y renovación de contrato.</p>
+                <p>${st.apps || 0} PJ · ${st.goals || 0}G · ${st.assists || 0}A (${(st.goals || 0) + (st.assists || 0)} G+A) · ${p.pos === 'GK' ? `${st.cleanSheets || 0} vallas · ${st.saves || 0} ataj. · ` : ''}Media ★${st.avgRating || '-'}</p>
+                <p class="pc-muted">Mira la gala de premios reales: Balón de Oro, Bota de Oro y Mejor Arquero.</p>
               </div>
-              <button class="btn go" data-act="nextSeason">SIGUIENTE TEMPORADA ▶</button>
+              <div class="pc-next-btns">
+                <button class="btn" data-act="previewAwards">🏆 GALA DE PREMIOS</button>
+                <button class="btn go" data-act="nextSeason">SIGUIENTE TEMPORADA ▶</button>
+              </div>
             </div>
           `}
           <div class="pc-mini-stats">
@@ -1303,6 +1311,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <span>QUITES <b>${st.tackles || 0}</b></span>
             <span>TIROS <b>${st.shots || 0}</b></span>
             <span>VALLA 0 <b>${st.cleanSheets || 0}</b></span>
+            ${p.pos === 'GK' ? `<span>ATAJ. <b>${st.saves || 0}</b></span>` : `<span>G+A <b>${(st.goals || 0) + (st.assists || 0)}</b></span>`}
             <span>🟨 <b>${st.yellowCards || 0}</b></span>
             <span>🟥 <b>${st.redCards || 0}</b></span>
             <span>CARRERA <b>${cs.apps || 0}PJ · ${cs.goals || 0}G</b></span>
@@ -1552,6 +1561,16 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
               <p class="pc-muted" style="font-size:11px;margin:0">Todo lo que compres y equipes aparece en el avatar, cinemáticas, llegada en auto y partidos 3D.</p>
             </div>
           </div>
+          <h4>🎬 GALERÍA DE CINEMÁTICAS (${SPECIAL_CINEMATICS.length})</h4>
+          <div class="vcine-gallery">
+            ${SPECIAL_CINEMATICS.map((c) => `
+              <button type="button" class="vcine-gal-card" data-act="playCinema" data-arg="${c.id}">
+                <span class="vcine-gal-ico">${c.ico}</span>
+                <strong>${esc(c.title)}</strong>
+                <small>${esc(c.tag)}</small>
+              </button>
+            `).join('')}
+          </div>
           <h4>ESTILO DE VIDA Y MEJORAS</h4>
           <div class="pc-cal-list lf-list">
             ${LIFESTYLE_ITEMS.map((it) => {
@@ -1719,9 +1738,11 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <span>MVP <b>${rec.mvpAwards}</b></span>
             <span>BOTA ORO <b>${rec.goldenBoots}</b></span>
             <span>BALÓN ORO <b>${rec.goldenBalls}</b></span>
+            <span>GUANTE ORO <b>${rec.bestKeepers || 0}</b></span>
             <span>HAT-TRICKS <b>${rec.hatTricks}</b></span>
             <span>RÉC. GOLES <b>${rec.bestSeasonGoals}</b></span>
           </div>
+          ${career.lastSeasonAwards ? `<div class="pc-next-btns" style="margin-top:8px"><button class="btn go" data-act="replayAwards">🏆 VER GALA PREMIOS T${career.lastSeasonAwards.season}</button></div>` : ''}
           <h4>HISTORIAL POR TEMPORADA</h4>
           <div class="pc-cal-list">
             ${(career.history || []).length ? career.history.map((h) => `
@@ -1766,6 +1787,24 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
               <div class="lb-row${r.isSelf ? ' self' : ''}">
                 <span>${i + 1}. <b>${esc(r.name)}</b> (${esc(r.clubShort)})</span>
                 <b>${r.assists} A</b>
+              </div>
+            `).join('')}
+          </div>
+          <h4>PARTICIPACIONES (G+A)</h4>
+          <div class="pc-cal-list">
+            ${(boards.contributions || []).map((r, i) => `
+              <div class="lb-row${r.isSelf ? ' self' : ''}">
+                <span>${i + 1}. <b>${esc(r.name)}</b> (${esc(r.clubShort)})</span>
+                <b>${r.contributions} (${r.goals}G+${r.assists}A)</b>
+              </div>
+            `).join('')}
+          </div>
+          <h4>ARQUEROS (ARCOS EN 0 · ATAJADAS)</h4>
+          <div class="pc-cal-list">
+            ${(boards.keepers || []).map((k, i) => `
+              <div class="lb-row${k.isSelf ? ' self' : ''}">
+                <span>${i + 1}. <b>${esc(k.name)}</b> (${esc(k.clubShort)})</span>
+                <b>${k.cleanSheets || 0} V0 · ${k.saves || 0} AT</b>
               </div>
             `).join('')}
           </div>
@@ -1894,6 +1933,14 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       } else if (stop.type === 'season_end') {
         startNextPlayerSeason(career);
         g.audio.ui('ok');
+        const aw = career.lastSeasonAwards;
+        if (aw) {
+          playSeasonAwardsCeremony(ui, aw, {
+            renderUserAvatar: () => renderPlayerAvatarSVG(career.player, getTeam(career.clubId) || TEAMS[0], { zoom: 'body' }),
+            onDone: () => renderPlayerCareerHub(ui, 'resumen', `¡Temporada ${career.season} iniciada!`),
+          });
+          return;
+        }
         renderPlayerCareerHub(ui, 'resumen', `¡Temporada ${career.season} iniciada!`);
       } else if (stop.type === 'cup_tie') {
         const r = playContinentalTie(career);
@@ -1993,8 +2040,33 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         renderPlayerCreator(ui, null);
       }, () => renderPlayerCareerHub(ui, 'historia', '', true));
     },
+    previewAwards: () => {
+      g.audio.ui('ok');
+      const aw = computePlayerCareerSeasonAwards(career);
+      playSeasonAwardsCeremony(ui, aw, {
+        renderUserAvatar: () => renderPlayerAvatarSVG(p, club, { zoom: 'body' }),
+        onDone: () => renderPlayerCareerHub(ui, 'resumen', '', true),
+      });
+    },
+    replayAwards: () => {
+      if (!career.lastSeasonAwards) return;
+      g.audio.ui('ok');
+      playSeasonAwardsCeremony(ui, career.lastSeasonAwards, {
+        renderUserAvatar: () => renderPlayerAvatarSVG(p, club, { zoom: 'body' }),
+        onDone: () => renderPlayerCareerHub(ui, 'liga', '', true),
+      });
+    },
     nextSeason: () => {
       startNextPlayerSeason(career);
+      g.audio.ui('ok');
+      const aw = career.lastSeasonAwards;
+      if (aw) {
+        playSeasonAwardsCeremony(ui, aw, {
+          renderUserAvatar: () => renderPlayerAvatarSVG(career.player, getTeam(career.clubId) || TEAMS[0], { zoom: 'body' }),
+          onDone: () => renderPlayerCareerHub(ui, 'resumen', `¡Temporada ${career.season} iniciada!`),
+        });
+        return;
+      }
       renderPlayerCareerHub(ui, 'resumen', `¡Temporada ${career.season} iniciada!`);
     },
     upAttr: (k) => {
@@ -2066,6 +2138,10 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     watchCarArrival: () => {
       g.audio.ui('ok');
       playCarArrivalAnimation(ui, career, () => renderPlayerCareerHub(ui, 'vida', '¡Gran entrada al estadio!', true));
+    },
+    playCinema: (cinemaId) => {
+      g.audio.ui('ok');
+      playAnySpecialCinematic(ui, career, cinemaId, () => renderPlayerCareerHub(ui, 'vida', 'Cinemática finalizada.', true));
     },
     openBoutique: () => {
       ui.state.wlSub = 'estudio';
@@ -2183,7 +2259,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       career,
       g,
       (msg) => renderPlayerCareerHub(ui, 'boutique', msg, true),
-      (msg) => playCarArrivalAnimation(ui, career, () => renderPlayerCareerHub(ui, 'boutique', msg, true)),
+      (msg, cinemaId = 'car_arrival') => playAnySpecialCinematic(ui, career, cinemaId, () => renderPlayerCareerHub(ui, 'boutique', msg, true)),
     ),
   }, () => {
     stopDrillTimer(ui);

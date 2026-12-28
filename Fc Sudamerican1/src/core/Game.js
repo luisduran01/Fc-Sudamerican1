@@ -1614,6 +1614,7 @@ export class Game {
             const proShots = pro?.matchStats?.shots || 0;
             const proYellow = pro?.yellow || 0;
             const proRed = pro?.sentOff ? 1 : 0;
+            const proSaves = pro?.matchStats?.saves || 0;
             const cleanSheet = o.score === 0;
             const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
             const perf = evaluateMatchPerformance(pc, {
@@ -1626,6 +1627,7 @@ export class Game {
               yellowCards: proYellow,
               redCards: proRed,
               cleanSheet,
+              saves: proSaves,
               result,
               simulated: false,
             });

@@ -167,7 +167,7 @@ function normalizeLoadedCareer(data) {
   if (!Array.isArray(data.transferHistory)) data.transferHistory = [];
   if (!data.contract) data.contract = createInitialContract(data.clubId, data.player.wageK || 5, 2);
   if (!data.player.seasonStats) {
-    data.player.seasonStats = { apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, ratingSum: 0, avgRating: 0 };
+    data.player.seasonStats = { apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, saves: 0, ratingSum: 0, avgRating: 0 };
   } else {
     const st = data.player.seasonStats;
     st.tackles = st.tackles || 0;
@@ -175,15 +175,17 @@ function normalizeLoadedCareer(data) {
     st.yellowCards = st.yellowCards || 0;
     st.redCards = st.redCards || 0;
     st.cleanSheets = st.cleanSheets || 0;
+    st.saves = st.saves || 0;
   }
   if (!data.player.careerStats) {
-    data.player.careerStats = { apps: 0, goals: 0, assists: 0, trophies: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, bestRating: 0 };
+    data.player.careerStats = { apps: 0, goals: 0, assists: 0, trophies: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, saves: 0, bestRating: 0 };
   } else {
     const cs = data.player.careerStats;
     cs.trophies = cs.trophies || 0;
     cs.yellowCards = cs.yellowCards || 0;
     cs.redCards = cs.redCards || 0;
     cs.cleanSheets = cs.cleanSheets || 0;
+    cs.saves = cs.saves || 0;
   }
   if (!data.player.appearance) data.player.appearance = {};
   if (!data.player.appearance.watch) data.player.appearance.watch = 'none';
@@ -262,6 +264,10 @@ export function simulateNextFixture(career) {
     const yellowCards = Math.random() < (isDef ? 0.22 : 0.1) ? 1 : 0;
     const redCards = yellowCards && Math.random() < 0.06 ? 1 : 0;
     const cleanSheet = scoreAgainst === 0;
+    const isGK = p.pos === 'GK';
+    const saves = isGK
+      ? clamp(Math.round((cleanSheet ? 3 : 2) + Math.random() * 4.5 + (p.ovr - 72) * 0.08 - scoreAgainst * 0.45), 1, 11)
+      : 0;
     perf = evaluateMatchPerformance(career, {
       goals: Math.min(goals, scoreFor),
       assists: Math.min(assists, Math.max(0, scoreFor - goals)),
@@ -272,6 +278,7 @@ export function simulateNextFixture(career) {
       yellowCards,
       redCards,
       cleanSheet,
+      saves,
       result,
       simulated: true,
     });
@@ -362,7 +369,7 @@ export function startNextPlayerSeason(career) {
   }
   p.seasonStats = {
     apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0,
-    tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0,
+    tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, saves: 0,
     ratingSum: 0, avgRating: 0,
   };
   career.contract.yearsLeft = Math.max(0, (career.contract.yearsLeft ?? 1) - 1);
