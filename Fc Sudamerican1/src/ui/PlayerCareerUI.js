@@ -55,7 +55,7 @@ import {
   generateWorldCupDraw, confirmWorldCupDrawSeen,
   simulateQualifiersRound, advanceQualifiersToWorldCup, startNewQualifierCycle,
 } from '../career/NationalTeam.js';
-import { getNationalTeam, getNationalTeamByCountry } from '../data/NationalTeamsData.js';
+import { CONMEBOL_NATIONS, getNationalTeam, getNationalTeamByCountry } from '../data/NationalTeamsData.js';
 import { playWorldCupDrawCinematic } from './WorldCupDrawCinematic.js';
 import {
   ensureContinentalState, getContinentalCupInfo, playContinentalTie, getEuropeanEliteStatus,
@@ -844,6 +844,10 @@ export function renderPlayerCreator(ui, editingCareer = null) {
         <input type="number" min="1" max="99" value="${draft.number}" data-input="setNumber">
       </label>
     </div>
+    <div class="pc-sec">
+      <h4>PAÍS / SELECCIÓN NACIONAL</h4>
+      ${optionChips(CONMEBOL_NATIONS.map((n) => ({ id: n.country, label: `${n.flag} ${n.country}` })), draft.nationality, 'setNationality')}
+    </div>
     ${!editingCareer ? `
     <div class="pc-sec">
       <h4>EQUIPO INICIAL LIBRE (1.ª Y 2.ª DIVISIÓN)</h4>
@@ -1150,19 +1154,24 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     },
     setName: (v) => { draft.name = v; },
     setNumber: (v) => { draft.number = Math.max(1, Math.min(99, Number(v) || 10)); renderPlayerCreator(ui, editingCareer); },
+    setNationality: (v) => {
+      draft.nationality = v;
+      draft._natLocked = true;
+      renderPlayerCreator(ui, editingCareer);
+    },
     setClubTier: (v) => {
       ui.state.pcClubTierFilter = v;
       const filtered = v === 'all' ? TEAMS : TEAMS.filter((t) => String(getLeagueTier(t)) === v);
       if (filtered.length && !filtered.some((t) => t.id === draft.clubId)) {
         draft.clubId = filtered[0].id;
-        draft.nationality = filtered[0].country;
+        if (!draft._natLocked) draft.nationality = filtered[0].country;
       }
       renderPlayerCreator(ui, editingCareer);
     },
     cycleClub: (dir) => {
       const i = (clubIdx + Number(dir) + safePool.length) % safePool.length;
       draft.clubId = safePool[i].id;
-      draft.nationality = safePool[i].country;
+      if (!draft._natLocked) draft.nationality = safePool[i].country;
       renderPlayerCreator(ui, editingCareer);
     },
     setPos: (v) => {
@@ -1299,6 +1308,11 @@ export function renderPlayerCreator(ui, editingCareer = null) {
         const pts = editingCareer.player.name.split(/\s+/);
         editingCareer.player.short = pts.length > 1 ? `${pts[0][0]}. ${pts[pts.length - 1]}`.slice(0, 14) : editingCareer.player.name.slice(0, 14);
         editingCareer.player.number = draft.number;
+        editingCareer.player.nationality = draft.nationality;
+        if (editingCareer.nationalTeam) {
+          editingCareer.nationalTeam.country = draft.nationality;
+          ensureNationalTeamState(editingCareer);
+        }
         editingCareer.player.pos = draft.pos;
         editingCareer.player.roleStyle = draft.roleStyle;
         editingCareer.player.foot = draft.foot;
