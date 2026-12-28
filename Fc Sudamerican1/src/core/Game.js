@@ -25,6 +25,7 @@ import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek, updatePlayerLeag
 import { evaluateMatchPerformance, resolveMatchObjective } from '../career/ProgressionSystem.js';
 import { recordMatchNarrative } from '../career/NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
+import { recordPlayedNationalMatch } from '../career/NationalTeam.js';
 import {
   ensureMetaState, getBallDef, getShopTheme, getSkillBonuses,
   applyMatchProgression, getArcadeMode, recordGoalHallOfFame,
@@ -1617,47 +1618,68 @@ export class Game {
             const proSaves = pro?.matchStats?.saves || 0;
             const cleanSheet = o.score === 0;
             const result = u.score > o.score || shootoutWin ? 'win' : u.score < o.score || shootoutLoss ? 'loss' : 'draw';
-            const perf = evaluateMatchPerformance(pc, {
-              goals: proGoals,
-              assists: proAssists,
-              passes: proPasses,
-              dribbles: proDribbles,
-              tackles: proTackles,
-              shots: proShots,
-              yellowCards: proYellow,
-              redCards: proRed,
-              cleanSheet,
-              saves: proSaves,
-              result,
-              simulated: false,
-            });
-            const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
-            const objective = resolveMatchObjective(pc, fx, perf);
-            if (fx) {
-              fx.played = true;
-              fx.scoreFor = u.score;
-              fx.scoreAgainst = o.score;
-              fx.goals = perf.goals;
-              fx.assists = perf.assists;
-              fx.rating = perf.rating;
+            if (ref.isNational && ref.nationalEvent) {
+              const ntRes = recordPlayedNationalMatch(pc, {
+                event: ref.nationalEvent,
+                scoreFor: u.score,
+                scoreAgainst: o.score,
+                proGoals,
+                proAssists,
+                penWin: shootoutWin,
+                rating: Number.isFinite(pro?.matchRating) ? Number(pro.matchRating.toFixed(1)) : 6.5,
+                result,
+              });
+              if (ntRes.leveled) a.levelUpFanfare();
+              const rawRate = Number.isFinite(pro?.matchRating) ? pro.matchRating.toFixed(1) : '6.5';
+              const cardTxt = `${proYellow ? ` · 🟨×${proYellow}` : ''}${proRed ? ' · 🟥' : ''}`;
+              this.lastPlayerCareerRating = Number(rawRate);
+              this.lastPlayerCareerGoals = proGoals;
+              this.lastPlayerCareerOppId = ref.nationalEvent.opponentId || null;
+              this.lastPlayerCareerNote = `🌎 ${ntRes.msg || ''} · ★${rawRate}${cardTxt}${ntRes.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}`;
+              savePlayerCareer(pc);
+            } else {
+              const perf = evaluateMatchPerformance(pc, {
+                goals: proGoals,
+                assists: proAssists,
+                passes: proPasses,
+                dribbles: proDribbles,
+                tackles: proTackles,
+                shots: proShots,
+                yellowCards: proYellow,
+                redCards: proRed,
+                cleanSheet,
+                saves: proSaves,
+                result,
+                simulated: false,
+              });
+              const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
+              const objective = resolveMatchObjective(pc, fx, perf);
+              if (fx) {
+                fx.played = true;
+                fx.scoreFor = u.score;
+                fx.scoreAgainst = o.score;
+                fx.goals = perf.goals;
+                fx.assists = perf.assists;
+                fx.rating = perf.rating;
+              }
+              if (perf.leveled) a.levelUpFanfare();
+              const valSign = perf.valDelta >= 0 ? '+' : '';
+              const cardTxt = `${proYellow ? ` · 🟨×${proYellow}` : ''}${proRed ? ' · 🟥' : ''}`;
+              this.lastPlayerCareerRating = perf.rating;
+              this.lastPlayerCareerGoals = perf.goals;
+              this.lastPlayerCareerOppId = fx?.opponentId || null;
+              this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A${cardTxt} · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
+              const realismRep = m.getRealismReport ? m.getRealismReport() : null;
+              if (realismRep) {
+                pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
+                pc.realismHistory = [...(pc.realismHistory || []), pc.lastRealismReport].slice(-12);
+              }
+              updatePlayerLeagueTableAfterMatch(pc, fx, u.score, o.score);
+              recordMatchNarrative(pc, fx, perf, result);
+              updateEcosystemAfterMatch(pc, fx, perf, result);
+              advanceCareerWeek(pc, perf);
+              savePlayerCareer(pc);
             }
-            if (perf.leveled) a.levelUpFanfare();
-            const valSign = perf.valDelta >= 0 ? '+' : '';
-            const cardTxt = `${proYellow ? ` · 🟨×${proYellow}` : ''}${proRed ? ' · 🟥' : ''}`;
-            this.lastPlayerCareerRating = perf.rating;
-            this.lastPlayerCareerGoals = perf.goals;
-            this.lastPlayerCareerOppId = fx?.opponentId || null;
-            this.lastPlayerCareerNote = `★${perf.rating} · ${perf.goals}G ${perf.assists}A${cardTxt} · +${perf.xpGain} XP · ${objective?.completed ? '🎯 Objetivo cumplido' : 'Objetivo no cumplido'} · Valor ${valSign}$${perf.valDelta.toFixed(1)}M${perf.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}${perf.injury ? ` · 🚑 ${perf.injury.name}` : ''}`;
-            const realismRep = m.getRealismReport ? m.getRealismReport() : null;
-            if (realismRep) {
-              pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
-              pc.realismHistory = [...(pc.realismHistory || []), pc.lastRealismReport].slice(-12);
-            }
-            updatePlayerLeagueTableAfterMatch(pc, fx, u.score, o.score);
-            recordMatchNarrative(pc, fx, perf, result);
-            updateEcosystemAfterMatch(pc, fx, perf, result);
-            advanceCareerWeek(pc, perf);
-            savePlayerCareer(pc);
           }
           this.activePlayerCareer = null;
         }

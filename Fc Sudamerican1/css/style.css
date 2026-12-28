@@ -5725,3 +5725,268 @@ kbd {
     font-size: 9.5px;
   }
 }
+
+/* =====================================================================
+   Eliminatorias Sudamericanas (CONMEBOL) + Mundial + Sorteo Animado
+   ===================================================================== */
+.nt-section {
+  margin-top: 12px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.nt-sec-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.nt-sec-hd h4 { margin: 0; font-size: 0.86em; letter-spacing: 0.04em; color: #f8fafc; }
+.nt-sec-sub { font-size: 0.7em; color: #94a3b8; }
+.nt-qual-table .nt-zone-wc { background: rgba(22, 163, 74, 0.28); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.45); }
+.nt-qual-table .nt-zone-playoff { background: rgba(217, 119, 6, 0.28); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.45); }
+.nt-actions, .nt-wc-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.nt-rep-card {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(120, 53, 15, 0.28);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8em;
+}
+.nt-rep-card.ok { background: rgba(20, 83, 45, 0.34); border-color: rgba(74, 222, 128, 0.5); }
+.nt-rep-card.bad { background: rgba(127, 29, 29, 0.34); border-color: rgba(248, 113, 113, 0.5); }
+.wc-section { border-color: rgba(250, 204, 21, 0.34); }
+.wc-champ-banner {
+  margin: 6px 0 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(202, 138, 4, 0.38), rgba(250, 204, 21, 0.18));
+  border: 1px solid rgba(250, 204, 21, 0.6);
+  color: #fef08a;
+  font-size: 0.86em;
+  text-align: center;
+}
+.wc-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.wc-group-card {
+  border-radius: 8px;
+  padding: 7px;
+  background: rgba(2, 6, 23, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.wc-group-card.has-mine {
+  border-color: rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.14);
+}
+.wc-group-title {
+  font: 800 0.72em/1 var(--ui);
+  letter-spacing: 0.08em;
+  color: #fde047;
+  margin-bottom: 5px;
+}
+.wc-gtable { width: 100%; border-collapse: collapse; font-size: 0.74em; font-variant-numeric: tabular-nums; }
+.wc-gtable th { text-align: left; color: #94a3b8; font-weight: 700; padding: 2px 3px; border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
+.wc-gtable td { padding: 3px; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
+.wc-gtable tr.wc-adv td:first-child { box-shadow: inset 2px 0 0 #22c55e; }
+.wc-bracket { margin-top: 10px; font-size: 0.8em; }
+.wc-ties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 5px; }
+.wc-tie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+.wc-tie.mine { border-color: rgba(250, 204, 21, 0.65); background: rgba(113, 63, 18, 0.25); }
+.wcd-cf {
+  display: inline-block;
+  font-style: normal;
+  font: 800 0.62em/1 var(--ui);
+  padding: 2px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+.wcd-cf.sa { background: rgba(22, 163, 74, 0.35); color: #86efac; }
+.wcd-cf.eu { background: rgba(37, 99, 235, 0.38); color: #93c5fd; }
+.wcd-cf.in { background: rgba(217, 119, 6, 0.35); color: #fcd34d; }
+
+/* Overlay ceremonial del Sorteo de Grupos del Mundial */
+.wcd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9995;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 20%, rgba(30, 58, 138, 0.94), rgba(2, 6, 23, 0.98) 72%);
+  color: #f8fafc;
+  overflow-y: auto;
+}
+.wcd-stage {
+  position: relative;
+  width: min(980px, 100%);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+.wcd-head { text-align: center; margin-bottom: 10px; }
+.wcd-kicker {
+  display: inline-block;
+  font: 800 0.72em/1 var(--ui);
+  letter-spacing: 0.14em;
+  color: #fde047;
+  margin-bottom: 4px;
+}
+.wcd-head h2 { margin: 0; font: 900 clamp(1.05em, 2.8vw, 1.55em)/1.1 var(--display); letter-spacing: 0.04em; }
+.wcd-pots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.wcd-pot {
+  padding: 6px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.wcd-pot-lbl { font: 800 0.64em/1 var(--ui); letter-spacing: 0.1em; color: #94a3b8; margin-bottom: 4px; }
+.wcd-pot-list { display: flex; flex-wrap: wrap; gap: 3px; }
+.wcd-pot-chip {
+  font-size: 0.66em;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: rgba(30, 41, 59, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  transition: opacity 0.25s, transform 0.25s;
+}
+.wcd-pot-chip.mine { border-color: #facc15; }
+.wcd-pot-chip.drawn { opacity: 0.28; transform: scale(0.92); text-decoration: line-through; }
+.wcd-center { display: flex; flex-direction: column; align-items: center; margin: 8px 0 12px; gap: 6px; }
+.wcd-drum {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 32% 30%, rgba(254, 240, 138, 0.35), rgba(30, 58, 138, 0.85) 58%, rgba(2, 6, 23, 0.95));
+  border: 3px solid rgba(250, 204, 21, 0.8);
+  box-shadow: 0 0 36px rgba(250, 204, 21, 0.32), inset 0 0 22px rgba(255, 255, 255, 0.15);
+}
+.wcd-drum.spinning { animation: wcdSpin 0.45s linear infinite; }
+.wcd-ball {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: radial-gradient(circle at 35% 28%, #ffffff, #e2e8f0 58%, #94a3b8);
+  color: #0f172a;
+  padding: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+.wcd-ball.reveal { animation: wcdPop 0.38s cubic-bezier(0.2, 1.35, 0.35, 1); }
+.wcd-ball-flag { font-size: 2.1em; line-height: 1; }
+.wcd-ball-name { font: 900 0.78em/1.1 var(--ui); margin-top: 3px; text-transform: uppercase; }
+.wcd-ball-sub { font: 700 0.56em/1.1 var(--ui); font-style: normal; color: #334155; margin-top: 2px; }
+.wcd-status { font: 700 0.86em/1.2 var(--ui); color: #fde68a; text-align: center; min-height: 1.2em; }
+.wcd-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.wcd-group {
+  border-radius: 10px;
+  padding: 7px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+.wcd-group.has-mine { border-color: #facc15; box-shadow: 0 0 18px rgba(250, 204, 21, 0.28); }
+.wcd-group-hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+.wcd-group-hd span { font: 900 0.82em/1 var(--display); color: #fde047; letter-spacing: 0.06em; }
+.wcd-group-hd small { font-size: 0.58em; color: #94a3b8; }
+.wcd-slot {
+  min-height: 29px;
+  padding: 3px 6px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74em;
+  background: rgba(30, 41, 59, 0.45);
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+}
+.wcd-slot:last-child { margin-bottom: 0; }
+.wcd-slot-empty { color: #64748b; font-size: 0.85em; }
+.wcd-slot.filled {
+  border-style: solid;
+  border-color: rgba(148, 163, 184, 0.32);
+  background: rgba(30, 41, 59, 0.92);
+  animation: wcdSlotIn 0.32s ease;
+}
+.wcd-slot.mine {
+  border-color: #facc15;
+  background: linear-gradient(90deg, rgba(202, 138, 4, 0.36), rgba(30, 41, 59, 0.92));
+}
+.wcd-s-flag { font-size: 1.15em; }
+.wcd-s-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wcd-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.wcd-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.wcd-confetti i {
+  position: absolute;
+  top: -12px;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  animation: wcdFall 2.2s linear infinite;
+}
+@keyframes wcdSpin {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.05); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+@keyframes wcdPop {
+  0% { transform: scale(0.5); opacity: 0.3; }
+  65% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes wcdSlotIn {
+  from { transform: translateY(-6px) scale(0.95); opacity: 0.2; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes wcdFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(520px) rotate(420deg); opacity: 0.1; }
+}
+@media (max-width: 760px) {
+  .wc-groups-grid, .wc-ties { grid-template-columns: 1fr; }
+  .wcd-pots, .wcd-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wcd-drum { width: 112px; height: 112px; }
+  .wcd-ball { width: 90px; height: 90px; }
+  .wcd-ball-flag { font-size: 1.65em; }
+  .wcd-stage { padding: 10px; }
+}

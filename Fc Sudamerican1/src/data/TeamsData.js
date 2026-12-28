@@ -84,7 +84,7 @@ export const POS_LABEL = {
   LM: 'MI', RM: 'MD', LW: 'EI', RW: 'ED', ST: 'DC',
 };
 
-const kit = (shirt, accent, pattern, shorts, socks, num) => ({ shirt, accent, pattern, shorts, socks, num });
+export const kit = (shirt, accent, pattern, shorts, socks, num) => ({ shirt, accent, pattern, shorts, socks, num });
 
 // Las 10 ligas oficiales de Sudamérica (CONMEBOL) — base del ecosistema
 export const SA_LEAGUES = [
@@ -1120,7 +1120,7 @@ function splitName(fullName) {
   };
 }
 
-function buildSquad(def) {
+export function buildSquad(def) {
   const rng = new RNG(hashString(def.id + '-real-squad-2026'));
   const used = new Set();
   const realList = def.realPlayers || [];

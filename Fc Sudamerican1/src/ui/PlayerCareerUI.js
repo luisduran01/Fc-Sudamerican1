@@ -51,7 +51,12 @@ import {
 } from '../career/LeagueEcosystem.js';
 import {
   ensureNationalTeamState, playNationalFixture,
+  getSortedQualifiersTable, getSortedWorldCupGroupTable,
+  generateWorldCupDraw, confirmWorldCupDrawSeen,
+  simulateQualifiersRound, advanceQualifiersToWorldCup, startNewQualifierCycle,
 } from '../career/NationalTeam.js';
+import { getNationalTeam, getNationalTeamByCountry } from '../data/NationalTeamsData.js';
+import { playWorldCupDrawCinematic } from './WorldCupDrawCinematic.js';
 import {
   ensureContinentalState, getContinentalCupInfo, playContinentalTie, getEuropeanEliteStatus,
 } from '../career/ContinentalCups.js';
@@ -1444,9 +1449,18 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             </div>
           ` : ''}
           ${ntHud.pendingEvent ? `
-            <div class="pc-injury" style="border-color:rgba(56,189,248,0.6);background:rgba(12,74,110,0.28);color:#e0f2fe;display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div class="pc-injury" style="border-color:rgba(56,189,248,0.6);background:rgba(12,74,110,0.28);color:#e0f2fe;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span>🌎 Selección ${esc(ntHud.country)}: ${esc(ntHud.pendingEvent.label)} vs ${esc(ntHud.pendingEvent.opponent)}</span>
-              <button class="btn go" data-act="playNational">JUGAR</button>
+              <div style="display:flex;gap:6px">
+                <button class="btn go" data-act="playNational">JUGAR ▶</button>
+                <button class="btn" data-act="simNational">SIM</button>
+              </div>
+            </div>
+          ` : ''}
+          ${ntHud.worldCup?.status === 'draw_ready' ? `
+            <div class="pc-injury" style="border-color:rgba(250,204,21,0.7);background:rgba(113,63,18,0.34);color:#fef9c3;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <span>🏆 ¡SORTEO DEL MUNDIAL LISTO! 4 grupos de 4 selecciones (Sudamérica + Europa).</span>
+              <button class="btn go" data-act="openWorldCupDraw">🎲 VER SORTEO ▶</button>
             </div>
           ` : ''}
           ${p.injuryWeeks > 0 ? `<div class="pc-injury">🚑 LESIONADO: ${esc(p.injuryName)} (${p.injuryWeeks} sem) · Usa Fisioterapia en Entrenamiento para acelerar tu alta.</div>` : ''}
@@ -1955,15 +1969,123 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
               <p>${nt.caps} PJ · ${nt.goals}G ${nt.assists}A · ${nt.trophies.length} 🏆</p>
             </div>
           </div>
-          ${nt.pendingEvent ? `
-            <div class="pc-next-match">
-              <div>
-                <strong>🌎 ¡CONVOCATORIA! ${esc(nt.pendingEvent.label)}</strong>
-                <p>${esc(nt.country)} vs <b>${esc(nt.pendingEvent.opponent)}</b> · +${nt.pendingEvent.xp} XP</p>
+          ${(() => {
+            const q = nt.qualifiers;
+            const qTable = getSortedQualifiersTable(career);
+            const wc = nt.worldCup;
+            const ko = wc.knockout || { stage: null, ties: [] };
+            const stageNames = { qf: 'CUARTOS DE FINAL', sf: 'SEMIFINALES', final: 'GRAN FINAL' };
+            const myNat = getNationalTeamByCountry(nt.country);
+            const rep = q.repechaje;
+            return `
+              <div class="nt-section">
+                <div class="nt-sec-hd">
+                  <h4>🌎 ELIMINATORIAS SUDAMERICANAS (CONMEBOL · ${q.round}/${q.totalRounds} FECHAS)</h4>
+                  <span class="nt-sec-sub">1.º–6.º Mundial · 7.º Repechaje · 10 países</span>
+                </div>
+                <div class="lg-table-wrap">
+                  <table class="lg-table nt-qual-table">
+                    <thead><tr><th>#</th><th>PAÍS</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>PTS</th><th>ZONA</th></tr></thead>
+                    <tbody>
+                      ${qTable.map((row) => `
+                        <tr class="${row.isSelf ? 'mine-row ' : ''}${row.zone === 'wc' ? 'lg-zone-top_cup' : row.zone === 'playoff' ? 'lg-zone-sub_cup' : ''}">
+                          <td><b>${row.pos}</b></td>
+                          <td>${row.flag} <b>${esc(row.name)}</b> ${row.isSelf ? '★' : ''}</td>
+                          <td>${row.p}</td><td>${row.w}</td><td>${row.d}</td><td>${row.l}</td>
+                          <td>${row.gd >= 0 ? '+' + row.gd : row.gd}</td>
+                          <td><b>${row.pts}</b></td>
+                          <td>${row.zoneLabel ? `<span class="lg-pill ${row.zone === 'wc' ? 'nt-zone-wc' : 'nt-zone-playoff'}">${esc(row.zoneLabel)}</span>` : '—'}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+                ${q.status === 'active' ? `
+                  <div class="nt-actions">
+                    <button class="btn" data-act="simQualRound">SIMULAR FECHA</button>
+                    <button class="btn eu-btn" data-act="fastQualToWC">AVANZAR A MUNDIAL / REPECHAJE ⏭</button>
+                  </div>
+                ` : ''}
+                ${rep ? `
+                  <div class="nt-rep-card${rep.won === true ? ' ok' : rep.won === false ? ' bad' : ''}">
+                    <strong>⚔ REPECHAJE INTERCONTINENTAL:</strong>
+                    <span>${getNationalTeam(rep.myId).flag} ${esc(getNationalTeam(rep.myId).name)} vs ${getNationalTeam(rep.oppId).flag} ${esc(rep.oppName || getNationalTeam(rep.oppId).name)}</span>
+                    <b>${rep.played ? `${rep.myGoals}-${rep.oppGoals} · ${rep.won ? '¡CLASIFICADO!' : 'ELIMINADO'}` : 'PENDIENTE'}</b>
+                  </div>
+                ` : ''}
               </div>
-              <button class="btn go" data-act="playNational">JUGAR PARTIDO ▶</button>
-            </div>
-          ` : `<p class="pc-muted">${nt.calledUp ? 'Próxima convocatoria disponible en la fecha FIFA.' : 'Sube tu media (70+) y forma (66+) para recibir el llamado.'}</p>`}
+
+              ${nt.pendingEvent ? `
+                <div class="pc-next-match">
+                  <div>
+                    <strong>${myNat.flag} ¡CONVOCATORIA! ${esc(nt.pendingEvent.label)}</strong>
+                    <p>${esc(nt.country)} vs <b>${esc(nt.pendingEvent.opponentFlag || '')} ${esc(nt.pendingEvent.opponent)}</b> · +${nt.pendingEvent.xp} XP${nt.pendingEvent.knockout ? ' · Eliminación directa' : ''}</p>
+                  </div>
+                  <div class="pc-next-btns">
+                    <button class="btn go" data-act="playNational">JUGAR PARTIDO 3D ▶</button>
+                    <button class="btn" data-act="simNational">SIMULAR</button>
+                  </div>
+                </div>
+              ` : `<p class="pc-muted">${nt.calledUp ? 'Próxima convocatoria disponible en la siguiente fecha FIFA.' : 'Sube tu media (68+) y forma (58+) para ser citado a las Eliminatorias.'}</p>`}
+
+              <div class="nt-section wc-section">
+                <div class="nt-sec-hd">
+                  <h4>🏆 COPA DEL MUNDO (16 SELECCIONES · 4 GRUPOS DE 4 · SA + EUROPA)</h4>
+                  <div class="nt-wc-btns">
+                    ${wc.groups.length === 4 ? `<button class="btn ${wc.status === 'draw_ready' ? 'go' : ''}" data-act="openWorldCupDraw">🎲 ${wc.status === 'draw_ready' ? 'VER SORTEO ▶' : 'REPETIR ANIMACIÓN SORTEO'}</button>` : ''}
+                    ${(wc.status === 'champion' || wc.status === 'eliminated' || wc.status === 'missed') ? `<button class="btn eu-btn" data-act="newQualCycle">NUEVAS ELIMINATORIAS</button>` : ''}
+                  </div>
+                </div>
+                ${wc.championId ? (() => {
+                  const ch = getNationalTeam(wc.championId);
+                  return `<div class="wc-champ-banner">${ch.flag} <strong>CAMPEÓN DEL MUNDO: ${esc(ch.name.toUpperCase())}</strong> ${wc.championId === nt.teamId ? '· ¡HICISTE HISTORIA!' : ''}</div>`;
+                })() : ''}
+                ${wc.groups.length === 4 ? `
+                  <div class="wc-groups-grid">
+                    ${wc.groups.map((grp) => {
+                      const rows = getSortedWorldCupGroupTable(grp, nt.teamId);
+                      const hasMine = rows.some((r) => r.isSelf);
+                      return `
+                        <div class="wc-group-card${hasMine ? ' has-mine' : ''}">
+                          <div class="wc-group-title">${esc(grp.name.toUpperCase())}</div>
+                          <table class="wc-gtable">
+                            <thead><tr><th>SEL.</th><th>CF</th><th>PJ</th><th>DG</th><th>PTS</th></tr></thead>
+                            <tbody>
+                              ${rows.map((r) => `
+                                <tr class="${r.isSelf ? 'mine-row ' : ''}${r.advances ? 'wc-adv' : ''}">
+                                  <td>${r.flag} <b>${esc(r.short)}</b></td>
+                                  <td><i class="wcd-cf ${r.confed === 'CONMEBOL' ? 'sa' : r.confed === 'UEFA' ? 'eu' : 'in'}">${r.confed === 'CONMEBOL' ? 'SA' : r.confed === 'UEFA' ? 'EU' : 'INT'}</i></td>
+                                  <td>${r.p}</td>
+                                  <td>${r.gd >= 0 ? '+' + r.gd : r.gd}</td>
+                                  <td><b>${r.pts}</b></td>
+                                </tr>
+                              `).join('')}
+                            </tbody>
+                          </table>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : `<p class="pc-muted">Al concluir las 18 fechas de Eliminatorias (y el Repechaje del 7.º), se abrirá el sorteo animado de 4 grupos de 4 selecciones con Sudamérica y Europa.</p>`}
+                ${ko.stage && ko.ties?.length ? `
+                  <div class="wc-bracket">
+                    <strong>${esc(stageNames[ko.stage] || 'FASE FINAL')}</strong>
+                    <div class="wc-ties">
+                      ${ko.ties.map((t) => {
+                        const ht = getNationalTeam(t.homeId);
+                        const at = getNationalTeam(t.awayId);
+                        const isMine = t.homeId === nt.teamId || t.awayId === nt.teamId;
+                        return `<div class="wc-tie${isMine ? ' mine' : ''}">
+                          <span>${ht.flag} ${esc(ht.short)} vs ${at.flag} ${esc(at.short)}</span>
+                          <b>${t.played ? `${t.homeGoals}-${t.awayGoals}${t.penHome != null ? ` (${t.penHome}-${t.penAway}p)` : ''}` : 'Pend.'}</b>
+                        </div>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
           <h4>QUÍMICA CON COMPAÑEROS</h4>
           <div class="pc-status-bars">
             ${(eco.teammates || []).map((tm) => `
@@ -2476,7 +2598,81 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       renderPlayerCareerHub(ui, 'habilidades', r.msg, true);
     },
     playNational: () => {
+      const freshCareer = loadPlayerCareer() || career;
+      const nt = ensureNationalTeamState(freshCareer);
+      const ev = nt.pendingEvent;
+      if (!ev) return;
+      if (p.injuryWeeks > 0) {
+        renderPlayerCareerHub(ui, 'liga', 'Estás lesionado y no puedes jugar con tu selección.', true);
+        return;
+      }
+      stopDrillTimer(ui);
+      const launch = () => {
+        const latest = loadPlayerCareer() || freshCareer;
+        const lnt = ensureNationalTeamState(latest);
+        const myBase = getNationalTeam(ev.myTeamId || lnt.teamId || lnt.country);
+        const oppBase = getNationalTeam(ev.opponentId || ev.opponent);
+        const myTeam = injectPlayerIntoTeam(myBase, latest.player);
+        const s = g.save.settings;
+        g.activePlayerCareer = { isNational: true, nationalEvent: ev, clubId: latest.clubId };
+        g.audio.ui('ok');
+        g.startMatch({
+          home: ev.home !== false ? myTeam : oppBase,
+          away: ev.home !== false ? oppBase : myTeam,
+          userSide: ev.home !== false ? 0 : 1,
+          difficulty: s.difficulty,
+          halfMinutes: s.halfMinutes,
+          stadiumWeather: s.stadiumWeather || 'soleado',
+          turfCondition: s.turfCondition || 'auto',
+          ballStyle: g.save.data?.meta?.equippedBall || 'clasico',
+          playerCareerMode: true,
+          knockout: !!ev.knockout,
+        });
+      };
+      playAnySpecialCinematic(ui, freshCareer, 'bus_chrome_hearts', launch, { ctaLabel: 'JUGAR SELECCIÓN ▶' });
+    },
+    simNational: () => {
       const r = playNationalFixture(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'liga', r.msg, true);
+    },
+    simQualRound: () => {
+      const r = simulateQualifiersRound(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'liga', r.msg, true);
+    },
+    fastQualToWC: () => {
+      const r = advanceQualifiersToWorldCup(career);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      if (career.nationalTeam?.worldCup?.status === 'draw_ready') {
+        playWorldCupDrawCinematic(ui, career, {
+          onDone: () => {
+            confirmWorldCupDrawSeen(career);
+            savePlayerCareer(career);
+            renderPlayerCareerHub(ui, 'liga', r.msg, true);
+          },
+        });
+        return;
+      }
+      renderPlayerCareerHub(ui, 'liga', r.msg, true);
+    },
+    openWorldCupDraw: () => {
+      const nt = ensureNationalTeamState(career);
+      if (!nt.worldCup?.groups?.length) generateWorldCupDraw(career);
+      savePlayerCareer(career);
+      playWorldCupDrawCinematic(ui, career, {
+        onDone: () => {
+          confirmWorldCupDrawSeen(career);
+          savePlayerCareer(career);
+          renderPlayerCareerHub(ui, 'liga', '¡Grupos confirmados! Revisa tus partidos del Mundial.', true);
+        },
+      });
+    },
+    newQualCycle: () => {
+      const r = startNewQualifierCycle(career);
       savePlayerCareer(career);
       if (r.ok) g.audio.ui('ok');
       renderPlayerCareerHub(ui, 'liga', r.msg, true);
