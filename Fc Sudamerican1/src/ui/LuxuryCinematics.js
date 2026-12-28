@@ -597,14 +597,16 @@ function buildSceneContent(id, career, club, accent, renderAvatar) {
 /**
  * Reproduce cualquiera de las 10 cinemáticas especiales (con selector SIGUIENTE para verlas todas).
  */
-export function playSpecialCinematic(ui, career, cinemaId, { renderAvatar, onDone = () => {}, onSwitchCar = null, ctaLabel = 'CONTINUAR ▶' } = {}) {
+export function playSpecialCinematic(ui, career, cinemaId, { renderAvatar, onDone = () => {}, onSwitchCar = null, ctaLabel = 'CONTINUAR ▶', teamOverride = null } = {}) {
   const g = ui.game;
   const metaIdx = SPECIAL_CINEMATICS.findIndex((c) => c.id === cinemaId);
   const meta = SPECIAL_CINEMATICS[metaIdx >= 0 ? metaIdx : 1];
   const nextMeta = SPECIAL_CINEMATICS[(Math.max(0, metaIdx) + 1) % SPECIAL_CINEMATICS.length];
-  const club = getTeam(career.clubId) || TEAMS[0];
-  const accent = career.player?.appearance?.customCarCfg?.paintColor
-    || (club?.home?.accent && club.home.accent !== '#ffffff' ? club.home.accent : (club?.home?.shirt || '#eab308'));
+  const club = teamOverride || getTeam(career.clubId) || TEAMS[0];
+  const accent = teamOverride
+    ? (club?.home?.accent && club.home.accent !== '#ffffff' ? club.home.accent : (club?.home?.shirt || '#eab308'))
+    : (career.player?.appearance?.customCarCfg?.paintColor
+      || (club?.home?.accent && club.home.accent !== '#ffffff' ? club.home.accent : (club?.home?.shirt || '#eab308')));
   const gear = getGearBadges(career.player);
   const built = buildSceneContent(meta.id, career, club, accent, renderAvatar);
 
@@ -628,7 +630,7 @@ export function playSpecialCinematic(ui, career, cinemaId, { renderAvatar, onDon
             <div class="car-arr-card-head">
               <div>
                 <span class="car-arr-kicker">${esc(meta.ico)} ${esc(meta.kicker)}</span>
-                <h2>${esc(career.player.name)} <span>#${career.player.number} · ${esc(club.name)}</span></h2>
+                <h2>${esc(career.player.name)} <span>#${career.player.number} · ${club.flag ? `${club.flag} ` : ''}${esc(club.name)}</span></h2>
                 <p class="vcine-note">${esc(built.note)}</p>
               </div>
               <div class="car-arr-bonus">
@@ -656,7 +658,7 @@ export function playSpecialCinematic(ui, career, cinemaId, { renderAvatar, onDon
           onSwitchCar();
           return;
         }
-        playSpecialCinematic(ui, career, nextMeta.id, { renderAvatar, onDone, onSwitchCar });
+        playSpecialCinematic(ui, career, nextMeta.id, { renderAvatar, onDone, onSwitchCar, teamOverride });
       },
       closeSp: () => {
         g?.audio?.ui?.('ok');

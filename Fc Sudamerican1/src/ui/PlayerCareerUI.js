@@ -2643,7 +2643,11 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           knockout: !!ev.knockout,
         });
       };
-      playAnySpecialCinematic(ui, freshCareer, 'bus_chrome_hearts', launch, { ctaLabel: 'JUGAR SELECCIÓN ▶' });
+      const myNatTeam = getNationalTeam(ev.myTeamId || nt.teamId || nt.country);
+      playAnySpecialCinematic(ui, freshCareer, 'bus_chrome_hearts', launch, {
+        ctaLabel: 'JUGAR SELECCIÓN ▶',
+        teamOverride: myNatTeam,
+      });
     },
     simNational: () => {
       const r = playNationalFixture(career);
