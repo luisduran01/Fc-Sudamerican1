@@ -217,6 +217,7 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const bootStyle = data.bootSole === 'chrome' || data.bootSole === 'gold' ? 2 : data.bootSole === 'neon' ? 1 : Math.floor(rng() * 3);
 
   const sockStyle = data.sockStyle || pick(PRESET_DICTIONARY.sockStyles, rng);
+  const sockColor = data.sockColor && data.sockColor !== 'team' ? hexToRgb(data.sockColor) : null;
   const wristRoll = rng();
   const wristMaskMap = { none: 0, left: 1, right: 2, both: 3, pro_tape: 3, band: 1 };
   const wristMask = !isGK
@@ -237,6 +238,8 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   const faceAccessory = data.faceAccessory || 'none';
   const watch = data.watch || 'none';
   const chain = data.chain || 'none';
+  const chains = Array.isArray(data.chains) ? data.chains.filter((id) => id && id !== 'none') : (chain !== 'none' ? [chain] : []);
+  const rings = Array.isArray(data.rings) ? data.rings.filter((id) => id && id !== 'none') : [];
   const customWatch = data.customWatchCfg ? {
     strap: hexToRgb(data.customWatchCfg.strapColor || data.customWatchCfg.caseColor || '#eab308'),
     bezel: hexToRgb(data.customWatchCfg.caseColor || '#f5c542'),
@@ -244,13 +247,34 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     iced: data.customWatchCfg.bezel === 'diamantes' || data.customWatchCfg.shape === 'diamond_crown',
     shape: data.customWatchCfg.shape || 'redondo',
   } : null;
-  const customChain = data.customChainCfg ? {
-    col: hexToRgb(data.customChainCfg.color || '#f5c542'),
-    acc: hexToRgb(data.customChainCfg.hi || '#fff3b0'),
-    thick: data.customChainCfg.thickness === 3 ? 1.55 : data.customChainCfg.thickness === 1 ? 0.92 : 1.25,
-    iced: !!data.customChainCfg.iced,
-    pendant: data.customChainCfg.pendantType || 'initials',
-  } : null;
+  const mapChainCfg = (c) => ({
+    col: hexToRgb(c.color || '#f5c542'),
+    acc: hexToRgb(c.hi || '#fff3b0'),
+    thick: c.thickness === 3 ? 1.55 : c.thickness === 1 ? 0.92 : 1.25,
+    iced: !!c.iced,
+    pendant: c.pendantType || 'initials',
+  });
+  const customChain = data.customChainCfg ? mapChainCfg(data.customChainCfg) : null;
+  const customChains = Array.isArray(data.customChains) && data.customChains.length
+    ? data.customChains.map(mapChainCfg)
+    : (customChain ? [customChain] : []);
+  const customRings = Array.isArray(data.customRings) && data.customRings.length
+    ? data.customRings.map((r) => ({
+      metal: hexToRgb(r.metalColor || '#cbd5e1'),
+      gem: r.gemColor ? hexToRgb(r.gemColor) : null,
+      shape: r.shape || 'gothic_cross',
+      finger: r.finger || 'ring',
+      hand: r.hand === 'right' ? 'right' : 'left',
+      bandWidth: Number(r.bandWidth) || 2,
+    }))
+    : (data.customRingCfg ? [{
+      metal: hexToRgb(data.customRingCfg.metalColor || '#cbd5e1'),
+      gem: data.customRingCfg.gemColor ? hexToRgb(data.customRingCfg.gemColor) : null,
+      shape: data.customRingCfg.shape || 'gothic_cross',
+      finger: data.customRingCfg.finger || 'ring',
+      hand: data.customRingCfg.hand === 'right' ? 'right' : 'left',
+      bandWidth: Number(data.customRingCfg.bandWidth) || 2,
+    }] : []);
 
   // --- 4. Personalidad de movimiento y gestos ---
   const runStyleDef = PRESET_DICTIONARY.runStyles[Math.floor(rng() * PRESET_DICTIONARY.runStyles.length)];
@@ -288,6 +312,7 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     bootAccent,
     bootStyle,
     sockStyle,
+    sockColor,
     shirtFit,
     wristMask,
     wristCol,
@@ -298,8 +323,12 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     longSleeve,
     watch,
     chain,
+    chains,
+    rings,
     customWatch,
     customChain,
+    customChains,
+    customRings,
     personality: {
       runStyle: runStyleDef.id,
       runLabel: runStyleDef.label,

@@ -2,17 +2,17 @@
 // entrenamientos interactivos (drills), progresión de atributos, mercado de traspasos
 // y cesiones, contrato, estado físico/moral/lesiones, calendario y guardado JSON.
 
-import { TEAMS, getTeam, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
+import { TEAMS, getTeam, getLeague, getLeagueTier, getPairedLeague, getTeamRegion, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
 import { crestURL } from '../render/Crests.js';
 import {
   PLAYER_CAREER_ASSETS, CAREER_POSITIONS, FOOT_OPTIONS, FACE_PRESETS,
   SKIN_TONES, HAIR_STYLES, HAIR_COLORS, HIGHLIGHT_COLORS, EYE_COLORS,
   FACIAL_HAIR_OPTIONS, BROW_STYLES, FACE_DETAIL_OPTIONS, FACE_ACC_OPTIONS,
   BUILD_OPTIONS, HEADBAND_OPTIONS, SLEEVE_STYLES, WRIST_ACC_OPTIONS, WRIST_COLORS,
-  WATCH_OPTIONS, CHAIN_OPTIONS,
+  WATCH_OPTIONS, CHAIN_OPTIONS, RING_OPTIONS,
   TATTOO_OPTIONS, TATTOO_INK_COLORS, TATTOO_ZONES, BOOT_COLORS, BOOT_SOLE_OPTIONS,
   BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
-  SOCK_STYLES, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
+  SOCK_STYLES, SOCK_COLORS, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
   defaultCreatorDraft, computePlayerOvr, calcMarketValue, injectPlayerIntoTeam, randomizeCreatorDraft,
 } from '../career/PlayerCreator.js';
 import {
@@ -26,6 +26,7 @@ import {
   createNewPlayerCareer, loadPlayerCareer, savePlayerCareer, deletePlayerCareer,
   exportCareerJSON, importCareerJSON, getNextFixture, simulateNextFixture,
   startNextPlayerSeason, getSeasonWindowInfo, getFixtureMonth,
+  getClubCurrentLeague, getSortedPlayerLeagueTable, getMatchdayStatus, buildSubstituteScoreline,
 } from '../career/CareerSave.js';
 import {
   NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
@@ -180,6 +181,7 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const bootLaces = ap.bootLaces || '#f8fafc';
   const customBoot = ap.customBoot || '';
   const sockStyle = ap.sockStyle || 'high';
+  const sockFillCol = ap.sockColor && ap.sockColor !== 'team' ? ap.sockColor : (kit.socks || kit.shirt);
   const fitted = ap.shirtFit === 'fitted';
   const face = FACE_PRESETS[ap.facePreset ?? 1] || FACE_PRESETS[0];
   const number = draftOrPlayer.number || 10;
@@ -187,7 +189,7 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const gid = `hg_${Math.random().toString(36).slice(2, 7)}`;
 
   const zoom = opts.zoom || 'body';
-  const viewBox = zoom === 'face' ? '66 20 88 94' : zoom === 'tattoo' ? '44 92 92 100' : zoom === 'boots' ? '64 234 92 54' : zoom === 'bling' ? '46 46 112 136' : '0 0 220 302';
+  const viewBox = zoom === 'face' ? '66 20 88 94' : zoom === 'tattoo' ? '44 92 92 100' : zoom === 'boots' ? '64 234 92 54' : zoom === 'hand' ? '34 150 62 46' : zoom === 'bling' ? '46 46 112 136' : '0 0 220 302';
 
   const buildW = build === 'lean' ? -4 : build === 'muscular' ? 7 : build === 'stocky' ? 10 : 0;
   const armW = build === 'lean' ? 16 : build === 'muscular' ? 21 : build === 'stocky' ? 22 : 18;
@@ -387,48 +389,156 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
       <circle cx="${wCx - 1.5}" cy="162.8" r="0.9" fill="#ffffff" opacity="0.72"/>
     </g>` : '';
 
-  // Cadena equipada alrededor del cuello y sobre la camiseta (custom boutique o preset)
-  const cc = ap.customChainCfg || null;
-  const chainDef = cc
-    ? { color: cc.color || '#f5c542', accent: cc.iced ? '#e0f2fe' : (cc.hi || '#fff3b0'), pendant: cc.pendantType || 'initials', text: cc.pendantText || 'FC', iced: !!cc.iced }
-    : CHAIN_OPTIONS.find((x) => x.id === chainId && x.id !== 'none');
-  const chainThick = cc
-    ? (cc.thickness === 3 ? 4.8 : cc.thickness === 1 ? 2.4 : 3.6)
-    : (chainId === 'cuban_gold' ? 4.4 : chainId === 'diamond_chain' ? 3.8 : 2.8);
-  const chainPendantSVG = chainDef ? (
-    cc ? (
-      chainDef.pendant === 'diamond'
-        ? `<polygon points="110,106.2 115.8,112.5 110,118.8 104.2,112.5" fill="#cffafe" stroke="#22d3ee" stroke-width="0.9"/><circle cx="109" cy="110.5" r="1.2" fill="#ffffff"/>`
-        : chainDef.pendant === 'crown'
-          ? `<polygon points="104.5,114 106,109 108.5,111.5 110,107 111.5,111.5 114,109 115.5,114" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.7"/>`
-          : chainDef.pendant === 'lightning'
-            ? `<polygon points="111,106 106.2,112.8 109.5,112.8 108.5,118.8 113.8,111.6 110.4,111.6" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.6"/>`
-            : chainDef.pendant === 'star'
-              ? `<polygon points="110,106.2 111.7,110.4 116.2,110.7 112.8,113.5 113.8,118 110,115.6 106.2,118 107.2,113.5 103.8,110.7 108.3,110.4" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.6"/>`
-              : chainDef.pendant === 'globe'
-                ? `<circle cx="110" cy="112.5" r="5.2" fill="#0ea5e9" stroke="${esc(chainDef.color)}" stroke-width="1.2"/>`
-                : `<circle cx="110" cy="112.6" r="5.6" fill="${esc(chainDef.color)}" stroke="rgba(0,0,0,0.48)" stroke-width="0.8"/><text x="110" y="114.6" text-anchor="middle" font-size="4.4" font-weight="900" fill="${chainDef.iced ? '#0c4a6e' : '#0f172a'}">${esc(String(chainDef.text || 'FC').slice(0, 4))}</text>`
-    ) : (
-      chainDef.pendant === 'medallion'
-        ? `<circle cx="110" cy="112.5" r="5.1" fill="${chainDef.color}" stroke="rgba(0,0,0,0.42)" stroke-width="0.7"/><circle cx="110" cy="112.5" r="3.1" fill="${chainDef.accent}" opacity="0.82"/>`
-        : chainDef.pendant === 'diamond'
-          ? `<polygon points="110,106.5 115.6,112.5 110,118.5 104.4,112.5" fill="${chainDef.accent}" stroke="#38bdf8" stroke-width="0.9"/><circle cx="109" cy="110.5" r="1.2" fill="#ffffff"/>`
-          : chainDef.pendant === 'cross'
-            ? `<g stroke="rgba(0,0,0,0.38)" stroke-width="0.6"><rect x="108.4" y="106.5" width="3.2" height="12.2" rx="0.8" fill="${chainDef.color}"/><rect x="104.6" y="110" width="10.8" height="3.1" rx="0.8" fill="${chainDef.color}"/></g>`
-            : ''
-    )
-  ) : '';
-  const chainSVG = chainDef ? `
-    <g class="av-chain">
-      <path d="M97 94 Q110 123 123 94" stroke="rgba(0,0,0,0.45)" stroke-width="${chainThick + 1.3}" fill="none" stroke-linecap="round"/>
-      <path d="M97 94 Q110 123 123 94" stroke="${esc(chainDef.color)}" stroke-width="${chainThick}" fill="none" stroke-linecap="round"/>
-      <path d="M98 94.5 Q110 122 122 94.5" stroke="${esc(chainDef.accent)}" stroke-width="${(chainThick * 0.42).toFixed(2)}" fill="none" stroke-dasharray="2.4 2.4" stroke-linecap="round" opacity="0.92"/>
-      ${chainPendantSVG}
-      ${chainDef.iced ? `<g fill="#ffffff"><circle cx="102" cy="104" r="1.0"/><circle cx="118" cy="104" r="1.0"/><circle cx="110" cy="118.5" r="1.1"/></g>` : ''}
-    </g>` : '';
+  // Cadenas apiladas estéticamente alrededor del cuello y sobre la camiseta (custom boutique + presets)
+  const gothicCrossSvg = (cx, cy, sc, fill, stroke = 'rgba(0,0,0,0.52)') => `<g transform="translate(${cx} ${cy}) scale(${sc})">
+    <path d="M-3.1 -10 Q0 -7.2 3.1 -10 L1.9 -3.2 L9.8 -3.2 Q7.1 0 9.8 3.2 L1.9 3.2 L3.1 10 Q0 7.2 -3.1 10 L-1.9 3.2 L-9.8 3.2 Q-7.1 0 -9.8 -3.2 L-1.9 -3.2 Z" fill="${esc(fill)}" stroke="${stroke}" stroke-width="0.9" stroke-linejoin="round"/>
+    <circle cx="0" cy="0" r="1.4" fill="${stroke}"/>
+  </g>`;
+
+  const chainLayers = [];
+  if (Array.isArray(ap.customChains) && ap.customChains.length) {
+    for (const c of ap.customChains) {
+      chainLayers.push({
+        color: c.color || '#f5c542',
+        accent: c.iced ? '#e0f2fe' : (c.hi || '#fff3b0'),
+        pendant: c.pendantType || 'initials',
+        text: c.pendantText || 'FC',
+        iced: !!c.iced,
+        thick: c.thickness === 3 ? 4.4 : c.thickness === 1 ? 2.2 : 3.2,
+        isCustom: true,
+      });
+    }
+  } else if (ap.customChainCfg) {
+    const c = ap.customChainCfg;
+    chainLayers.push({
+      color: c.color || '#f5c542',
+      accent: c.iced ? '#e0f2fe' : (c.hi || '#fff3b0'),
+      pendant: c.pendantType || 'initials',
+      text: c.pendantText || 'FC',
+      iced: !!c.iced,
+      thick: c.thickness === 3 ? 4.4 : c.thickness === 1 ? 2.2 : 3.2,
+      isCustom: true,
+    });
+  }
+  const presetChainIds = Array.isArray(ap.chains) && ap.chains.length
+    ? ap.chains.filter((id) => id && id !== 'none')
+    : (!chainLayers.length && chainId && chainId !== 'none' ? [chainId] : []);
+  for (const cid of presetChainIds) {
+    const def = CHAIN_OPTIONS.find((x) => x.id === cid && x.id !== 'none');
+    if (!def) continue;
+    chainLayers.push({
+      color: def.color,
+      accent: def.accent,
+      pendant: def.pendant,
+      text: '',
+      iced: cid === 'diamond_chain',
+      thick: cid === 'cuban_gold' ? 4.1 : cid === 'diamond_chain' ? 3.4 : 2.6,
+      isCustom: false,
+    });
+  }
+
+  const chainSVG = chainLayers.slice(0, 6).map((ch, idx) => {
+    const dropCtrl = 117 + idx * 9.5;
+    const pY = 94 + (dropCtrl - 94) * 0.50 + 2.8;
+    const xPad = Math.min(4, idx * 0.7);
+    const sw = Math.max(1.9, ch.thick - Math.min(1.0, idx * 0.14));
+    const pSvg = ch.pendant === 'diamond'
+      ? `<polygon points="110,${pY - 5.2} 115.2,${pY} 110,${pY + 5.2} 104.8,${pY}" fill="#cffafe" stroke="#22d3ee" stroke-width="0.85"/><circle cx="109" cy="${pY - 1.6}" r="1.1" fill="#ffffff"/>`
+      : ch.pendant === 'crown'
+        ? `<polygon points="104.8,${pY + 2.6} 106,${pY - 2.2} 108.5,${pY + 0.3} 110,${pY - 4.2} 111.5,${pY + 0.3} 114,${pY - 2.2} 115.2,${pY + 2.6}" fill="${esc(ch.color)}" stroke="rgba(0,0,0,0.45)" stroke-width="0.65"/>`
+        : ch.pendant === 'lightning'
+          ? `<polygon points="111,${pY - 5.5} 106.5,${pY + 0.5} 109.5,${pY + 0.5} 108.6,${pY + 5.8} 113.5,${pY - 0.5} 110.3,${pY - 0.5}" fill="${esc(ch.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.55"/>`
+          : ch.pendant === 'star'
+            ? `<polygon points="110,${pY - 5.4} 111.5,${pY - 1.6} 115.6,${pY - 1.4} 112.5,${pY + 1.2} 113.5,${pY + 5.2} 110,${pY + 3.0} 106.5,${pY + 5.2} 107.5,${pY + 1.2} 104.4,${pY - 1.4} 108.5,${pY - 1.6}" fill="${esc(ch.color)}" stroke="rgba(0,0,0,0.4)" stroke-width="0.55"/>`
+            : ch.pendant === 'globe'
+              ? `<circle cx="110" cy="${pY}" r="4.8" fill="#0ea5e9" stroke="${esc(ch.color)}" stroke-width="1.1"/>`
+              : ch.pendant === 'gothic_cross'
+                ? gothicCrossSvg(110, pY + 0.6, 0.56, ch.color)
+                : ch.pendant === 'cross'
+                  ? `<g stroke="rgba(0,0,0,0.38)" stroke-width="0.6"><rect x="108.5" y="${pY - 5.2}" width="3.0" height="10.8" rx="0.7" fill="${esc(ch.color)}"/><rect x="105.0" y="${pY - 2.0}" width="10.0" height="2.8" rx="0.7" fill="${esc(ch.color)}"/></g>`
+                  : ch.pendant === 'medallion'
+                    ? `<circle cx="110" cy="${pY}" r="4.6" fill="${esc(ch.color)}" stroke="rgba(0,0,0,0.42)" stroke-width="0.65"/><circle cx="110" cy="${pY}" r="2.6" fill="${esc(ch.accent)}" opacity="0.82"/>`
+                    : ch.isCustom
+                      ? `<circle cx="110" cy="${pY}" r="4.9" fill="${esc(ch.color)}" stroke="rgba(0,0,0,0.48)" stroke-width="0.75"/><text x="110" y="${pY + 1.8}" text-anchor="middle" font-size="3.9" font-weight="900" fill="${ch.iced ? '#0c4a6e' : '#0f172a'}">${esc(String(ch.text || 'FC').slice(0, 4))}</text>`
+                      : '';
+    return `<g class="av-chain">
+      <path d="M${97 - xPad} 94 Q110 ${dropCtrl} ${123 + xPad} 94" stroke="rgba(0,0,0,0.42)" stroke-width="${(sw + 1.2).toFixed(2)}" fill="none" stroke-linecap="round"/>
+      <path d="M${97 - xPad} 94 Q110 ${dropCtrl} ${123 + xPad} 94" stroke="${esc(ch.color)}" stroke-width="${sw.toFixed(2)}" fill="none" stroke-linecap="round"/>
+      <path d="M${98 - xPad} 94.4 Q110 ${dropCtrl - 1} ${122 + xPad} 94.4" stroke="${esc(ch.accent)}" stroke-width="${(sw * 0.42).toFixed(2)}" fill="none" stroke-dasharray="2.1 2.2" stroke-linecap="round" opacity="0.9"/>
+      ${pSvg}
+      ${ch.iced ? `<g fill="#ffffff"><circle cx="${102 - xPad * 0.5}" cy="${102 + idx * 3.5}" r="0.9"/><circle cx="${118 + xPad * 0.5}" cy="${102 + idx * 3.5}" r="0.9"/></g>` : ''}
+    </g>`;
+  }).join('');
+
+  // Manos anatómicas con 5 dedos + anillos equipados
+  const presetRingLoc = {
+    gold_band: { hand: 'left', finger: 'ring', metalColor: '#facc15', gemColor: null, shape: 'band' },
+    silver_band: { hand: 'left', finger: 'middle', metalColor: '#cbd5e1', gemColor: null, shape: 'band' },
+    diamond_ring: { hand: 'right', finger: 'ring', metalColor: '#e2e8f0', gemColor: '#bae6fd', shape: 'solitaire' },
+    ruby_signet: { hand: 'right', finger: 'index', metalColor: '#eab308', gemColor: '#ef4444', shape: 'signet' },
+    chrome_ring: { hand: 'left', finger: 'index', metalColor: '#e2e8f0', gemColor: '#0f172a', shape: 'gothic_cross' },
+    champ_ring: { hand: 'right', finger: 'pinky', metalColor: '#f59e0b', gemColor: '#38bdf8', shape: 'champ' },
+  };
+  const allRings = [];
+  if (Array.isArray(ap.customRings)) {
+    for (const r of ap.customRings) allRings.push(r);
+  }
+  if (Array.isArray(ap.rings)) {
+    for (const rid of ap.rings) {
+      if (presetRingLoc[rid]) allRings.push(presetRingLoc[rid]);
+    }
+  }
+  const renderHandSVG = (cx, handSide) => {
+    const isLeft = handSide === 'left';
+    const dir = isLeft ? 1 : -1;
+    const hw = Math.max(12, armW * 0.72);
+    const palmX = cx - hw / 2;
+    const fingers = isLeft
+      ? [
+        { id: 'pinky', x: palmX + hw * 0.08, y: 177.5, w: 2.3, h: 6.8, rot: 8 },
+        { id: 'ring', x: palmX + hw * 0.30, y: 178.0, w: 2.5, h: 8.4, rot: 2 },
+        { id: 'middle', x: palmX + hw * 0.54, y: 178.2, w: 2.6, h: 9.2, rot: -1 },
+        { id: 'index', x: palmX + hw * 0.77, y: 177.8, w: 2.5, h: 8.2, rot: -4 },
+        { id: 'thumb', x: palmX + hw * 0.96, y: 173.4, w: 2.8, h: 6.6, rot: -32 },
+      ]
+      : [
+        { id: 'thumb', x: palmX - hw * 0.06, y: 173.4, w: 2.8, h: 6.6, rot: 32 },
+        { id: 'index', x: palmX + hw * 0.06, y: 177.8, w: 2.5, h: 8.2, rot: 4 },
+        { id: 'middle', x: palmX + hw * 0.30, y: 178.2, w: 2.6, h: 9.2, rot: 1 },
+        { id: 'ring', x: palmX + hw * 0.54, y: 178.0, w: 2.5, h: 8.4, rot: -2 },
+        { id: 'pinky', x: palmX + hw * 0.78, y: 177.5, w: 2.3, h: 6.8, rot: -8 },
+      ];
+    const handRings = allRings.filter((r) => (r.hand === 'right' ? 'right' : 'left') === handSide);
+    const fSvg = fingers.map((f) => {
+      const rg = handRings.find((r) => r.finger === f.id);
+      const rSvg = rg ? `
+        <g>
+          <rect x="${(f.x - 0.5).toFixed(1)}" y="${(f.y + 2.1).toFixed(1)}" width="${(f.w + 1.0).toFixed(1)}" height="${rg.bandWidth === 3 ? 2.4 : 1.7}" rx="0.6" fill="${esc(rg.metalColor || '#cbd5e1')}" stroke="rgba(0,0,0,0.45)" stroke-width="0.35"/>
+          ${rg.shape === 'gothic_cross'
+            ? `<path d="M${(f.x + f.w * 0.5).toFixed(1)} ${(f.y + 1.4).toFixed(1)} v2.6 M${(f.x + f.w * 0.5 - 1.3).toFixed(1)} ${(f.y + 2.7).toFixed(1)} h2.6" stroke="#f8fafc" stroke-width="0.65" stroke-linecap="round"/>`
+            : rg.gemColor
+              ? `<circle cx="${(f.x + f.w * 0.5).toFixed(1)}" cy="${(f.y + 2.8).toFixed(1)}" r="1.25" fill="${esc(rg.gemColor)}" stroke="rgba(0,0,0,0.35)" stroke-width="0.3"/><circle cx="${(f.x + f.w * 0.5 - 0.35).toFixed(1)}" cy="${(f.y + 2.45).toFixed(1)}" r="0.38" fill="#ffffff"/>`
+              : ''}
+        </g>` : '';
+      return `<g transform="rotate(${f.rot} ${(f.x + f.w / 2).toFixed(1)} ${f.y.toFixed(1)})">
+        <rect x="${f.x.toFixed(1)}" y="${f.y.toFixed(1)}" width="${f.w.toFixed(1)}" height="${f.h.toFixed(1)}" rx="1.2" fill="${skin}" stroke="${skinShade}" stroke-width="0.35"/>
+        <line x1="${(f.x + 0.4).toFixed(1)}" y1="${(f.y + f.h * 0.48).toFixed(1)}" x2="${(f.x + f.w - 0.4).toFixed(1)}" y2="${(f.y + f.h * 0.48).toFixed(1)}" stroke="${skinDeep}" stroke-width="0.3" opacity="0.5"/>
+        ${rSvg}
+      </g>`;
+    }).join('');
+    const pTopL = palmX + 1.1;
+    const pTopR = palmX + hw - 1.1;
+    const pBotL = palmX - 0.4 + dir * 0.2;
+    const pBotR = palmX + hw + 0.4 + dir * 0.2;
+    return `<g class="av-hand av-hand-${handSide}">
+      <path d="M${pTopL.toFixed(1)} 169.8 L${pTopR.toFixed(1)} 169.8 Q${(pBotR + 0.8).toFixed(1)} 174.0 ${pBotR.toFixed(1)} 178.4 Q${cx.toFixed(1)} 179.8 ${pBotL.toFixed(1)} 178.4 Q${(pBotL - 0.8).toFixed(1)} 174.0 ${pTopL.toFixed(1)} 169.8 Z" fill="${skin}" stroke="${skinShade}" stroke-width="0.35"/>
+      <rect x="${palmX.toFixed(1)}" y="170.5" width="${hw.toFixed(1)}" height="8.5" rx="3.4" fill="url(#skin_${gid})" stroke="${skinShade}" stroke-width="0.4"/>
+      ${fSvg}
+    </g>`;
+  };
 
   return `
-    <svg class="pc-avatar-svg${zoom === 'face' ? ' is-face' : zoom === 'tattoo' ? ' is-tattoo' : zoom === 'boots' ? ' is-boots' : ''}" viewBox="${viewBox}" aria-label="Vista previa del jugador">
+    <svg class="pc-avatar-svg${zoom === 'face' ? ' is-face' : zoom === 'tattoo' ? ' is-tattoo' : zoom === 'boots' ? ' is-boots' : zoom === 'hand' ? ' is-hand' : ''}" viewBox="${viewBox}" aria-label="Vista previa del jugador">
       <defs>
         <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${hairBase}"/>
@@ -482,9 +592,9 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         ${showArmTatR ? (tat === 'custom' && customTat ? customImg(armX_R + 1, 122, armW - 2, 42) : renderTattooMotif(tat, tatInk, armX_R + 1, 122, armW - 2, 40, `${gid}r`) + (tat !== 'custom' && customTat && (tatZone === 'arm_r' || tatZone === 'both_arms') ? customImg(armX_R + 1, 122, armW - 2, 40) : '')) : ''}
         ${wLeft ? `<rect x="${armX_L - 0.5}" y="${168 - wH}" width="${armW + 1}" height="${wH}" rx="2.5" fill="${wristCol}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>` : ''}
         ${wRight ? `<rect x="${armX_R - 0.5}" y="${168 - wH}" width="${armW + 1}" height="${wH}" rx="2.5" fill="${wristCol}" stroke="rgba(0,0,0,0.22)" stroke-width="0.6"/>` : ''}
-        <!-- Manos -->
-        <ellipse cx="${armX_L + armW / 2}" cy="176" rx="${armW * 0.36}" ry="6.5" fill="${skin}"/>
-        <ellipse cx="${armX_R + armW / 2}" cy="176" rx="${armW * 0.36}" ry="6.5" fill="${skin}"/>
+        <!-- Manos con 5 dedos y anillos -->
+        ${renderHandSVG(armX_L + armW / 2, 'left')}
+        ${renderHandSVG(armX_R + armW / 2, 'right')}
         <!-- Mangas -->
         <rect x="${armX_L - 1.5}" y="98" width="${armW + 3}" height="${isLong ? 62 : sleeveStyle === 'fitted_short' ? 24 : 29}" rx="6" fill="${kit.shirt}"/>
         <rect x="${armX_R - 1.5}" y="98" width="${armW + 3}" height="${isLong ? 62 : sleeveStyle === 'fitted_short' ? 24 : 29}" rx="6" fill="${kit.shirt}"/>
@@ -496,8 +606,8 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         <rect x="114" y="198" width="21" height="66" rx="7" fill="url(#skin_${gid})"/>
         ${calfTat ? (tat === 'custom' && customTat ? `${customImg(86, 212, 19, 30)}${customImg(115, 212, 19, 30)}` : `${renderTattooMotif(tat, tatInk, 87, 212, 17, 28, `${gid}cl`)}${renderTattooMotif(tat, tatInk, 116, 212, 17, 28, `${gid}cr`)}`) : ''}
         <!-- Medias -->
-        <rect x="84" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${kit.socks || kit.shirt}"/>
-        <rect x="113" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${kit.socks || kit.shirt}"/>
+        <rect x="84" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${esc(sockFillCol)}"/>
+        <rect x="113" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${esc(sockFillCol)}"/>
         <rect x="84" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
         <rect x="113" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
         ${sockStyle === 'taped' ? `<rect x="83" y="246" width="25" height="6" fill="#f8fafc"/><rect x="112" y="246" width="25" height="6" fill="#f8fafc"/>` : ''}
@@ -706,11 +816,19 @@ export function renderPlayerCreator(ui, editingCareer = null) {
   const hairSt = ui.state.pcHairStudio || (ui.state.pcHairStudio = { color: draft.appearance.hairColor || '#161311', size: 9, eraser: false, history: [] });
   const bootSt = ui.state.pcBootStudio || (ui.state.pcBootStudio = { color: draft.appearance.bootAccent || '#f8fafc', size: 7, eraser: false, history: [] });
 
-  const club = getTeam(draft.clubId) || TEAMS[0];
+  const clubPoolMode = ui.state.pcClubTierFilter || 'all';
+  const clubPool = clubPoolMode === 'all'
+    ? TEAMS
+    : TEAMS.filter((t) => String(getLeagueTier(t)) === clubPoolMode);
+  const safePool = clubPool.length ? clubPool : TEAMS;
+  const club = safePool.find((t) => t.id === draft.clubId) || getTeam(draft.clubId) || safePool[0];
+  if (club && draft.clubId !== club.id) draft.clubId = club.id;
+  const clubTier = getLeagueTier(club);
+  const clubLg = getLeague(club.leagueId);
   const posDef = CAREER_POSITIONS.find((p) => p.id === draft.pos) || CAREER_POSITIONS[0];
   const roles = ROLE_STYLE_MAP[draft.pos] || ROLE_STYLE_MAP.CAM;
   const previewOvr = editingCareer ? editingCareer.player.ovr : computePlayerOvr(posDef.base, posDef.id);
-  const clubIdx = Math.max(0, TEAMS.findIndex((t) => t.id === draft.clubId));
+  const clubIdx = Math.max(0, safePool.findIndex((t) => t.id === draft.clubId));
 
   const tabHtml = tab === 'identidad' ? `
     <div class="pc-grid2">
@@ -723,12 +841,17 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     </div>
     ${!editingCareer ? `
     <div class="pc-sec">
-      <h4>EQUIPO INICIAL LIBRE</h4>
+      <h4>EQUIPO INICIAL LIBRE (1.ª Y 2.ª DIVISIÓN)</h4>
+      <div class="pc-chips" style="margin-bottom:6px">
+        <button type="button" class="pc-chip${clubPoolMode === 'all' ? ' on' : ''}" data-act="setClubTier" data-arg="all">Todas (${TEAMS.length})</button>
+        <button type="button" class="pc-chip${clubPoolMode === '1' ? ' on' : ''}" data-act="setClubTier" data-arg="1">1.ª División</button>
+        <button type="button" class="pc-chip${clubPoolMode === '2' ? ' on' : ''}" data-act="setClubTier" data-arg="2">2.ª División</button>
+      </div>
       <div class="row">
-        <span class="row-l">CLUB (${clubIdx + 1}/${TEAMS.length})</span>
+        <span class="row-l">CLUB (${clubIdx + 1}/${safePool.length}) · ${clubTier === 2 ? '2.ª DIV' : '1.ª DIV'}</span>
         <span class="row-v">
           <button type="button" class="arrow sm" data-act="cycleClub" data-arg="-1">◀</button>
-          <b>${esc(club.name)} (${esc(club.country)})</b>
+          <b>${esc(club.name)} (${esc(club.country)} · ${esc(clubLg?.name || club.league || '')})</b>
           <button type="button" class="arrow sm" data-act="cycleClub" data-arg="1">▶</button>
         </span>
       </div>
@@ -855,6 +978,13 @@ export function renderPlayerCreator(ui, editingCareer = null) {
         <div><span class="pc-sub">AJUSTE CAMISETA</span>${optionChips(SHIRT_FITS, draft.appearance.shirtFit, 'setFit')}</div>
         <div><span class="pc-sub">ESTILO DE MEDIAS</span>${optionChips(SOCK_STYLES, draft.appearance.sockStyle, 'setSock')}</div>
       </div>
+      <div>
+        <span class="pc-sub">COLOR DE MEDIAS (${SOCK_COLORS.length} OPCIONES)</span>
+        <div class="pc-swatches">
+          <button type="button" class="pc-chip${(!draft.appearance.sockColor || draft.appearance.sockColor === 'team') ? ' on' : ''}" data-act="setSockColor" data-arg="team">Del club</button>
+          ${SOCK_COLORS.filter((c) => c.id !== 'team').map((c) => `<button type="button" class="pc-swatch${draft.appearance.sockColor === c.id ? ' on' : ''}" data-act="setSockColor" data-arg="${c.id}" style="background:${c.id}" title="${esc(c.label)}" aria-label="${esc(c.label)}"></button>`).join('')}
+        </div>
+      </div>
     </div>
     <div class="pc-sec">
       <h4>COLECCIÓN AGILIDAD &amp; DIAMANTE (12 EDICIONES)</h4>
@@ -913,10 +1043,23 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       </div>
     </div>
     <div class="pc-sec">
-      <h4>JOYAS: RELOJ Y CADENA</h4>
-      <div class="pc-grid2">
-        <div><span class="pc-sub">RELOJ (MUÑECA IZQ.)</span>${optionChips(WATCH_OPTIONS, draft.appearance.watch || 'none', 'setWatch')}</div>
-        <div><span class="pc-sub">CADENA (CUELLO)</span>${optionChips(CHAIN_OPTIONS, draft.appearance.chain || 'none', 'setChain')}</div>
+      <h4>JOYAS: RELOJ, MÚLTIPLES CADENAS Y ANILLOS</h4>
+      <div><span class="pc-sub">RELOJ (MUÑECA IZQ.)</span>${optionChips(WATCH_OPTIONS, draft.appearance.watch || 'none', 'setWatch')}</div>
+      <div>
+        <span class="pc-sub">CADENAS EN EL CUELLO (ELIGE TODAS LAS QUE QUIERAS)</span>
+        <div class="pc-chips">${CHAIN_OPTIONS.map((ch) => {
+          const curChains = Array.isArray(draft.appearance.chains) ? draft.appearance.chains : (draft.appearance.chain && draft.appearance.chain !== 'none' ? [draft.appearance.chain] : []);
+          const on = ch.id === 'none' ? curChains.length === 0 : curChains.includes(ch.id);
+          return `<button type="button" class="pc-chip${on ? ' on' : ''}" data-act="toggleChain" data-arg="${ch.id}">${esc(ch.label)}</button>`;
+        }).join('')}</div>
+      </div>
+      <div>
+        <span class="pc-sub">ANILLOS EN MANOS (5 DEDOS)</span>
+        <div class="pc-chips">${RING_OPTIONS.map((rg) => {
+          const curRings = Array.isArray(draft.appearance.rings) ? draft.appearance.rings : [];
+          const on = rg.id === 'none' ? curRings.length === 0 : curRings.includes(rg.id);
+          return `<button type="button" class="pc-chip${on ? ' on' : ''}" data-act="toggleRing" data-arg="${rg.id}">${esc(rg.label)}</button>`;
+        }).join('')}</div>
       </div>
     </div>
     <div class="pc-sec">
@@ -945,6 +1088,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
           <button type="button" class="pc-zoom-btn${zoom === 'body' ? ' on' : ''}" data-act="setZoom" data-arg="body">Cuerpo</button>
           <button type="button" class="pc-zoom-btn${zoom === 'face' ? ' on' : ''}" data-act="setZoom" data-arg="face">Rostro</button>
           <button type="button" class="pc-zoom-btn${zoom === 'bling' ? ' on' : ''}" data-act="setZoom" data-arg="bling">Joyas</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'hand' ? ' on' : ''}" data-act="setZoom" data-arg="hand">Mano</button>
           <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Tatuaje</button>
           <button type="button" class="pc-zoom-btn${zoom === 'boots' ? ' on' : ''}" data-act="setZoom" data-arg="boots">Botas</button>
         </div>
@@ -1001,10 +1145,19 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     },
     setName: (v) => { draft.name = v; },
     setNumber: (v) => { draft.number = Math.max(1, Math.min(99, Number(v) || 10)); renderPlayerCreator(ui, editingCareer); },
+    setClubTier: (v) => {
+      ui.state.pcClubTierFilter = v;
+      const filtered = v === 'all' ? TEAMS : TEAMS.filter((t) => String(getLeagueTier(t)) === v);
+      if (filtered.length && !filtered.some((t) => t.id === draft.clubId)) {
+        draft.clubId = filtered[0].id;
+        draft.nationality = filtered[0].country;
+      }
+      renderPlayerCreator(ui, editingCareer);
+    },
     cycleClub: (dir) => {
-      const i = (clubIdx + Number(dir) + TEAMS.length) % TEAMS.length;
-      draft.clubId = TEAMS[i].id;
-      draft.nationality = TEAMS[i].country;
+      const i = (clubIdx + Number(dir) + safePool.length) % safePool.length;
+      draft.clubId = safePool[i].id;
+      draft.nationality = safePool[i].country;
       renderPlayerCreator(ui, editingCareer);
     },
     setPos: (v) => {
@@ -1034,7 +1187,35 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     setWristAcc: (v) => { draft.appearance.wristAcc = v; renderPlayerCreator(ui, editingCareer); },
     setWristCol: (v) => { draft.appearance.wristColor = v; renderPlayerCreator(ui, editingCareer); },
     setWatch: (v) => { draft.appearance.watch = v; ui.state.pcZoom = 'bling'; renderPlayerCreator(ui, editingCareer); },
-    setChain: (v) => { draft.appearance.chain = v; ui.state.pcZoom = 'bling'; renderPlayerCreator(ui, editingCareer); },
+    setChain: (v) => { draft.appearance.chain = v; draft.appearance.chains = v === 'none' ? [] : [v]; ui.state.pcZoom = 'bling'; renderPlayerCreator(ui, editingCareer); },
+    toggleChain: (v) => {
+      if (v === 'none') {
+        draft.appearance.chains = [];
+        draft.appearance.chain = 'none';
+      } else {
+        const cur = Array.isArray(draft.appearance.chains) ? [...draft.appearance.chains] : (draft.appearance.chain && draft.appearance.chain !== 'none' ? [draft.appearance.chain] : []);
+        const idx = cur.indexOf(v);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(v);
+        draft.appearance.chains = cur;
+        draft.appearance.chain = cur[0] || 'none';
+      }
+      ui.state.pcZoom = 'bling';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    toggleRing: (v) => {
+      if (v === 'none') {
+        draft.appearance.rings = [];
+      } else {
+        const cur = Array.isArray(draft.appearance.rings) ? [...draft.appearance.rings] : [];
+        const idx = cur.indexOf(v);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(v);
+        draft.appearance.rings = cur;
+      }
+      ui.state.pcZoom = 'hand';
+      renderPlayerCreator(ui, editingCareer);
+    },
     setTattoo: (v) => { draft.appearance.tattoo = v; renderPlayerCreator(ui, editingCareer); },
     setTatZone: (v) => { draft.appearance.tattooZone = v; renderPlayerCreator(ui, editingCareer); },
     setTatInk: (v) => { draft.appearance.tattooInk = v; tatSt.color = v; renderPlayerCreator(ui, editingCareer); },
@@ -1103,6 +1284,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       renderPlayerCreator(ui, editingCareer);
     },
     setSock: (v) => { draft.appearance.sockStyle = v; renderPlayerCreator(ui, editingCareer); },
+    setSockColor: (v) => { draft.appearance.sockColor = v; ui.state.pcZoom = 'body'; renderPlayerCreator(ui, editingCareer); },
     setFit: (v) => { draft.appearance.shirtFit = v; renderPlayerCreator(ui, editingCareer); },
     setCeleb: (v) => { draft.appearance.celebration = Number(v); renderPlayerCreator(ui, editingCareer); },
     confirm: () => {
@@ -1192,6 +1374,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
   const p = career.player;
   const club = getTeam(career.clubId) || TEAMS[0];
   const nextFx = getNextFixture(career);
+  const callup = nextFx ? getMatchdayStatus(career, nextFx) : null;
   const nextObjective = nextFx ? ensureMatchObjective(nextFx, nextFx.week - 1) : null;
   const xpPct = Math.round((p.xp / Math.max(1, p.xpNeed)) * 100);
   const seasonDone = !nextFx;
@@ -1270,12 +1453,12 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           ${nextFx ? `
             <div class="pc-next-match">
               <div>
-                <strong>${esc(nextFx.label)}${nextIsClassic ? ' · 🔥 CLÁSICO' : ''}</strong>
-                <p>${nextFx.home ? 'LOCAL' : 'VISITA'} vs <b>${esc(nextFx.opponentName)}</b> (${nextFx.opponentOvr})</p>
+                <strong>${esc(nextFx.label)}${nextIsClassic ? ' · 🔥 CLÁSICO' : ''}${callup ? ` <span class="lg-pill ${callup.code === 'titular' ? 'lg-zone-top_cup' : 'lg-zone-sub_cup'}">${esc(callup.label)}</span>` : ''}</strong>
+                <p>${nextFx.home ? 'LOCAL' : 'VISITA'} vs <b>${esc(nextFx.opponentName)}</b> (${nextFx.opponentOvr})${callup && callup.code === 'suplente' ? ` · Entras al min. ${callup.entryMinute}'` : ''}</p>
               </div>
               <div class="pc-next-btns">
                 ${p.injuryWeeks <= 0 ? `
-                  <button class="btn go" data-act="playMatch">JUGAR 3D COMPLETO ▶</button>
+                  <button class="btn go" data-act="playMatch">${callup && callup.code === 'suplente' ? `ENTRAR MIN. ${callup.entryMinute}' ▶` : 'JUGAR 3D COMPLETO ▶'}</button>
                   <button class="btn eu-btn" data-act="playMoments">MOMENTOS CLAVE ⚡</button>
                   <button class="btn" data-act="playLiveSim">SIM EN VIVO 📺</button>
                 ` : `
@@ -1556,9 +1739,24 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <div class="pc-bling-stage">${renderPlayerAvatarSVG(p, club, { zoom: 'bling' })}</div>
             <div class="pc-bling-controls">
               <div><span class="pc-sub">RELOJ (MUÑECA IZQ.)</span>${optionChips(WATCH_OPTIONS, p.appearance?.watch || 'none', 'equipWatch')}</div>
-              <div><span class="pc-sub">CADENA (CUELLO)</span>${optionChips(CHAIN_OPTIONS, p.appearance?.chain || 'none', 'equipChain')}</div>
-              <button type="button" class="btn go" data-act="openBoutique">💎 BOUTIQUE (15 RELOJES, AUTOS Y CADENAS)</button>
-              <p class="pc-muted" style="font-size:11px;margin:0">Todo lo que compres y equipes aparece en el avatar, cinemáticas, llegada en auto y partidos 3D.</p>
+              <div>
+                <span class="pc-sub">CADENAS EN EL CUELLO (APILABLES)</span>
+                <div class="pc-chips">${CHAIN_OPTIONS.map((ch) => {
+                  const curC = Array.isArray(p.appearance?.chains) ? p.appearance.chains : (p.appearance?.chain && p.appearance.chain !== 'none' ? [p.appearance.chain] : []);
+                  const on = ch.id === 'none' ? curC.length === 0 && !(p.appearance?.customChains?.length) : curC.includes(ch.id);
+                  return `<button type="button" class="pc-chip${on ? ' on' : ''}" data-act="equipChain" data-arg="${ch.id}">${esc(ch.label)}</button>`;
+                }).join('')}</div>
+              </div>
+              <div>
+                <span class="pc-sub">ANILLOS EN MANOS (5 DEDOS)</span>
+                <div class="pc-chips">${RING_OPTIONS.map((rg) => {
+                  const curR = Array.isArray(p.appearance?.rings) ? p.appearance.rings : [];
+                  const on = rg.id === 'none' ? curR.length === 0 && !(p.appearance?.customRings?.length) : curR.includes(rg.id);
+                  return `<button type="button" class="pc-chip${on ? ' on' : ''}" data-act="equipRing" data-arg="${rg.id}">${esc(rg.label)}</button>`;
+                }).join('')}</div>
+              </div>
+              <button type="button" class="btn go" data-act="openBoutique">💎 BOUTIQUE (RELOJES, ANILLOS, AUTOS Y CADENAS)</button>
+              <p class="pc-muted" style="font-size:11px;margin:0">Todo lo que compres y equipes aparece en el avatar, cinemáticas, llegada en bus/auto y partidos 3D.</p>
             </div>
           </div>
           <h4>🎬 GALERÍA DE CINEMÁTICAS (${SPECIAL_CINEMATICS.length})</h4>
@@ -1683,23 +1881,63 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     const eco = ensureEcosystemState(career);
     const nt = ensureNationalTeamState(career);
     const ct = ensureContinentalState(career);
-    const cupInfo = getContinentalCupInfo(ct.cupId);
+    const lgInfo = getClubCurrentLeague(career);
+    const pairedLg = getPairedLeague(lgInfo.id);
+    const lgTable = getSortedPlayerLeagueTable(career);
+    const cupInfo = getContinentalCupInfo(ct.cupId || (lgInfo.region === 'eu' ? 'champions' : 'libertadores'));
     const euStatus = getEuropeanEliteStatus(career);
     const boards = getLeagueLeaderboards(career);
     const rec = eco.records;
-    const roundLbl = ct.status === 'champion' ? '¡CAMPEÓN!' : ct.status === 'eliminated' ? 'Eliminado' : ['Cuartos de Final', 'Semifinal', 'Gran Final'][ct.round] || 'En juego';
+    const outcome = career.lastSeasonOutcome;
+    const roundLbl = ct.status === 'not_qualified'
+      ? 'No clasificado'
+      : ct.status === 'champion'
+        ? '¡CAMPEÓN!'
+        : ct.status === 'eliminated'
+          ? 'Eliminado'
+          : ['Cuartos de Final', 'Semifinal', 'Gran Final'][ct.round] || 'En juego';
+    const topCupName = lgInfo.region === 'eu' ? 'Champions League' : 'Copa Libertadores';
+    const subCupName = lgInfo.region === 'eu' ? 'Europa League' : 'Copa Sudamericana';
     bodyHtml = `
       <div class="pc-grid2 pc-hub-cols">
         <section class="pc-card">
-          <h3>CLUB, COPA CONTINENTAL Y SELECCIÓN</h3>
-          <div class="cup-card" style="border-left:4px solid ${cupInfo.color}">
+          <h3>TABLA DE POSICIONES · ${esc(lgInfo.name.toUpperCase())} (${lgInfo.tier === 2 ? '2.ª DIV' : '1.ª DIV'})</h3>
+          <p class="pc-muted" style="margin:-4px 0 8px">${lgInfo.tier === 1
+            ? `1.º–2.º ${topCupName} · 3.º ${subCupName} · Últimos 2 descienden a ${esc(pairedLg?.name || 'Segunda División')}. Solo juegas contra clubes de tu liga.`
+            : `Top 2 ascienden a ${esc(pairedLg?.name || 'Primera División')}. Segunda División no disputa copas internacionales.`}</p>
+          ${outcome ? `
+            <div class="pc-outcome-banner${outcome.userMoved === 'promoted' ? ' prom' : outcome.userMoved === 'relegated' ? ' rel' : ''}">
+              <strong>Cierre T${outcome.season}: ${outcome.userRank}.º en ${esc(outcome.leagueName)}</strong>
+              <span>${outcome.userMoved === 'promoted' ? '⬆ ¡ASCENDIDO A PRIMERA!' : outcome.userMoved === 'relegated' ? '⬇ DESCENDIDO A SEGUNDA' : ''} ${outcome.nextCupQualification?.qualified ? `· 🏆 Clasificado a ${esc(outcome.nextCupQualification.cupName)}` : '· Sin copa internacional'}</span>
+              ${(outcome.promoted?.length || outcome.relegated?.length) ? `<small>${outcome.promoted?.length ? `⬆ ${esc(outcome.promoted.join(', '))}` : ''}${outcome.promoted?.length && outcome.relegated?.length ? ' · ' : ''}${outcome.relegated?.length ? `⬇ ${esc(outcome.relegated.join(', '))}` : ''}</small>` : ''}
+            </div>
+          ` : ''}
+          <div class="lg-table-wrap">
+            <table class="lg-table">
+              <thead><tr><th>#</th><th>CLUB</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>PTS</th><th>ZONA</th></tr></thead>
+              <tbody>
+                ${lgTable.map((row) => `
+                  <tr class="${row.isSelf ? 'mine-row ' : ''}${row.zone ? `lg-zone-${row.zone}` : ''}">
+                    <td><b>${row.pos}</b></td>
+                    <td><b>${esc(row.short)}</b> ${row.isSelf ? '★' : ''}</td>
+                    <td>${row.p}</td><td>${row.w}</td><td>${row.d}</td><td>${row.l}</td>
+                    <td>${row.gd >= 0 ? '+' + row.gd : row.gd}</td>
+                    <td><b>${row.pts}</b></td>
+                    <td>${row.zoneLabel ? `<span class="lg-pill lg-zone-${row.zone}">${esc(row.zoneLabel)}</span>` : '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <h3 style="margin-top:12px">CLUB, COPA CONTINENTAL Y SELECCIÓN</h3>
+          <div class="cup-card" style="border-left:4px solid ${ct.qualified ? cupInfo.color : '#64748b'}">
             <div>
-              <strong>${cupInfo.badge} ${esc(ct.cupName)}</strong>
-              <p>Fase: <b>${esc(roundLbl)}</b> · Copas ganadas: <b>${ct.trophies.length}</b></p>
+              <strong>${ct.qualified ? cupInfo.badge : '🔒'} ${esc(ct.cupName || (lgInfo.region === 'eu' ? 'Champions / Europa League' : 'Libertadores / Sudamericana'))}</strong>
+              <p>Fase: <b>${esc(roundLbl)}</b> · Copas ganadas: <b>${ct.trophies.length}</b>${ct.note ? `<br><small>${esc(ct.note)}</small>` : ''}</p>
             </div>
             ${ct.pendingTie
               ? `<button class="btn go" data-act="playCup">JUGAR vs ${esc(ct.pendingTie.opponentShort)} ▶</button>`
-              : `<span class="eco-badge${ct.status === 'champion' ? ' ok' : ''}">${ct.region === 'eu' ? 'EUROPA' : 'SUDAMÉRICA'}</span>`}
+              : `<span class="eco-badge${ct.status === 'champion' ? ' ok' : ''}">${lgInfo.region === 'eu' ? 'EUROPA' : 'SUDAMÉRICA'}</span>`}
           </div>
           <div class="eu-strip">
             <p><strong>🌍 Destino Élite Europa (5 ligas):</strong> ${esc(euStatus.hint)}</p>
@@ -1880,6 +2118,17 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         const homeTeam = injectPlayerIntoTeam(baseHome, freshCareer.player);
         const awayTeam = getTeam(nextFx.opponentId) || TEAMS[1];
         const s = g.save.settings;
+        const mdStatus = getMatchdayStatus(freshCareer, nextFx);
+        let subEntry = null;
+        if (mdStatus.code === 'suplente') {
+          const line = buildSubstituteScoreline(freshCareer, nextFx, 0, 0);
+          subEntry = {
+            entryMinute: mdStatus.entryMinute,
+            scoreFor: line.scoreFor,
+            scoreAgainst: line.scoreAgainst,
+            objective: mdStatus.subObjective,
+          };
+        }
         g.activePlayerCareer = { fxWeek: nextFx.week, home: nextFx.home, clubId: freshCareer.clubId };
         g.audio.ui('ok');
         g.startMatch({
@@ -1892,13 +2141,17 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           turfCondition: s.turfCondition || 'auto',
           ballStyle: g.save.data?.meta?.equippedBall || 'clasico',
           playerCareerMode: true,
+          subEntry,
         });
+      };
+      const startWithArrival = () => {
+        playAnySpecialCinematic(ui, career, 'bus_chrome_hearts', launch, { ctaLabel: 'JUGAR PARTIDO ▶' });
       };
       const preEvent = evaluateNarrativeTrigger(career, 'pre', { fixture: nextFx, opponentId: nextFx.opponentId });
       if (preEvent) {
-        playCinematic(ui, career, preEvent, { fixture: nextFx, opponentId: nextFx.opponentId }, launch);
+        playCinematic(ui, career, preEvent, { fixture: nextFx, opponentId: nextFx.opponentId }, startWithArrival);
       } else {
-        launch();
+        startWithArrival();
       }
     },
     simMatch: () => {
@@ -2159,13 +2412,38 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       renderPlayerCareerHub(ui, 'vida', val === 'none' ? 'Reloj quitado.' : `${label} equipado en tu jugador.`, true);
     },
     equipChain: (val) => {
-      career.player.appearance = career.player.appearance || {};
-      career.player.appearance.chain = val;
-      career.player.appearance.customChainCfg = null;
+      const ap = (career.player.appearance ||= {});
+      if (val === 'none') {
+        ap.chains = [];
+        ap.chain = 'none';
+      } else {
+        const cur = Array.isArray(ap.chains) ? [...ap.chains] : (ap.chain && ap.chain !== 'none' ? [ap.chain] : []);
+        const idx = cur.indexOf(val);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(val);
+        ap.chains = cur;
+        ap.chain = cur[0] || (ap.customChainCfg ? 'gold_chain' : 'none');
+      }
       savePlayerCareer(career);
       g.audio.ui('ok');
       const label = CHAIN_OPTIONS.find((c) => c.id === val)?.label || 'Cadena';
-      renderPlayerCareerHub(ui, 'vida', val === 'none' ? 'Cadena quitada.' : `${label} equipada en tu jugador.`, true);
+      renderPlayerCareerHub(ui, 'vida', val === 'none' ? 'Cadenas preset quitadas.' : `${label} actualizada (${ap.chains.length} activa(s)).`, true);
+    },
+    equipRing: (val) => {
+      const ap = (career.player.appearance ||= {});
+      if (val === 'none') {
+        ap.rings = [];
+      } else {
+        const cur = Array.isArray(ap.rings) ? [...ap.rings] : [];
+        const idx = cur.indexOf(val);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(val);
+        ap.rings = cur;
+      }
+      savePlayerCareer(career);
+      g.audio.ui('ok');
+      const label = RING_OPTIONS.find((r) => r.id === val)?.label || 'Anillo';
+      renderPlayerCareerHub(ui, 'vida', val === 'none' ? 'Anillos preset quitados.' : `${label} actualizado (${ap.rings.length} activo(s)).`, true);
     },
     signSponsor: (id) => {
       const r = signSponsorDeal(career, id);

@@ -202,11 +202,27 @@ export class Match {
     this.lockedPlayer = [null, null];
     if (this.playerCareerMode && this.userTeam) {
       const side = this.userTeam.side;
-      const pro = this.userTeam.players.find((pl) => pl.data && pl.data.isCareerPro)
-        || this.userTeam.players.find((pl) => !pl.isGK);
+      let pro = this.userTeam.players.find((pl) => pl.data && (pl.data.isCareerPro || pl.data.id === 'career_pro_user'));
+      if (!pro) {
+        // Garantía absoluta: si el jugador creado quedó en el banquillo, subirlo por el titular más compatible
+        const benchPro = (this.userTeam.bench || []).find((b) => b && (b.isCareerPro || b.id === 'career_pro_user'))
+          || (this.userTeam.data?.squad || []).find((b) => b && (b.isCareerPro || b.id === 'career_pro_user'));
+        if (benchPro) {
+          const outPl = this.userTeam.players.find((pl) => !pl.isGK && pl.data?.pos === benchPro.pos)
+            || this.userTeam.players.find((pl) => !pl.isGK);
+          if (outPl) {
+            outPl.data = { ...benchPro, isCareerPro: true };
+            outPl.number = benchPro.number || outPl.number;
+            outPl.pos = benchPro.pos || outPl.pos;
+            pro = outPl;
+          }
+        }
+      }
+      if (!pro) pro = this.userTeam.players.find((pl) => !pl.isGK);
       if (pro) {
         this.playerLock[side] = true;
         this.lockedPlayer[side] = pro;
+        this.controlled = pro;
       }
     }
     this.varCheck = null;
@@ -383,7 +399,7 @@ export class Match {
       if (d.player) {
         d.player.matchStats.tackles++;
         this.addUltimateCharge(d.player.team.side, 8);
-        this.adjustPlayerRating(d.player, 0.18, 'ROBO');
+        this.adjustPlayerRating(d.player, 0.18, 'QUITE');
       }
       if (d.from && d.player && d.from.team !== d.player.team) {
         d.from.matchStats.turnovers = (d.from.matchStats.turnovers || 0) + 1;
@@ -395,11 +411,15 @@ export class Match {
       }
     });
     this.bus.on('feint', (d) => {
-      if (d.player) {
-        d.player.matchStats.skills++;
-        this.addUltimateCharge(d.player.team.side, 8);
-        this.adjustPlayerRating(d.player, 0.08, 'REGATE');
+      if (!d.player) return;
+      if (d.kind === 'failed') {
+        d.player.matchStats.turnovers = (d.player.matchStats.turnovers || 0) + 1;
+        this.adjustPlayerRating(d.player, -0.14, 'REGATE MAL');
+        return;
       }
+      d.player.matchStats.skills++;
+      this.addUltimateCharge(d.player.team.side, 8);
+      this.adjustPlayerRating(d.player, 0.10, 'REGATE');
     });
     this.bus.on('nutmeg', (d) => {
       if (!d.passer) return;
@@ -419,18 +439,23 @@ export class Match {
     this.bus.on('shot', (d) => {
       if (d.team) this.shiftMomentum(d.team.side, d.onTarget ? 0.12 : 0.06);
       const kmh = d.speedKmh || ((d.speed || 0) * 3.6);
-      if (d.shooter) {
-        d.shooter.matchStats.shots++;
-        d.shooter.matchStats.maxShotKmh = Math.max(d.shooter.matchStats.maxShotKmh || 0, Math.round(kmh));
-        this.adjustPlayerRating(d.shooter, d.onTarget ? 0.15 : -0.06, d.onTarget ? 'TIRO' : 'FUERA');
+      const shooter = d.shooter || d.player;
+      if (shooter) {
+        shooter.matchStats.shots++;
+        shooter.matchStats.maxShotKmh = Math.max(shooter.matchStats.maxShotKmh || 0, Math.round(kmh));
+        this.adjustPlayerRating(
+          shooter,
+          d.onTarget ? (d.perfect ? 0.22 : 0.16) : -0.10,
+          d.onTarget ? (d.perfect ? 'TIRO ★' : 'TIRO') : 'TIRO FUERA'
+        );
       }
       if (d.team) this.addUltimateCharge(d.team.side, d.onTarget ? 15 : 8);
       if (!this.userTeam || d.team === this.userTeam) {
         this.maxShotKmh = Math.max(this.maxShotKmh, kmh);
       }
-      if (d.perfect && d.shooter && (!this.userTeam || d.team === this.userTeam)) {
+      if (d.perfect && shooter && (!this.userTeam || d.team === this.userTeam)) {
         this.perfectShotsUser++;
-        this.bumpFire(d.shooter, 1);
+        this.bumpFire(shooter, 1);
       }
     });
     this.bus.on('tackle', (d) => {
@@ -438,7 +463,9 @@ export class Match {
         d.player.matchStats.tackles++;
         this.shiftMomentum(d.player.team.side, 0.05);
         this.addUltimateCharge(d.player.team.side, 10);
-        this.adjustPlayerRating(d.player, 0.2, 'ROBO');
+        this.adjustPlayerRating(d.player, 0.2, 'QUITE');
+      } else if (d.clean === false && d.player) {
+        this.adjustPlayerRating(d.player, -0.08, d.slip ? 'RESBALÓN' : 'ENTRADA MAL');
       }
       if (d.clean && d.victim && d.victim.team !== d.player?.team && (this.clock - (d.victim._lastTurnoverAt || -99)) > 0.35) {
         d.victim.matchStats.turnovers = (d.victim.matchStats.turnovers || 0) + 1;

@@ -164,6 +164,20 @@ export function pickLineup(squad, formationName, preferredIds = null) {
       }
     });
   }
+  // 1b. En Modo Carrera de Jugador, asegurar que el futbolista creado siempre entre en el 11 titular (salvo que haya sido excluido).
+  const careerPro = squad.find((p) => p && (p.isCareerPro || p.id === 'career_pro_user') && !taken.has(p.id));
+  if (careerPro) {
+    let bestIdx = -1;
+    for (let level = 0; level < 6 && bestIdx < 0; level++) {
+      bestIdx = slots.findIndex((slot, i) => !out[i] && COMPAT[slot.role]?.[level] === careerPro.pos);
+    }
+    if (bestIdx < 0) bestIdx = slots.findIndex((slot, i) => !out[i] && (careerPro.pos === 'GK') === (slot.role === 'GK'));
+    if (bestIdx < 0) bestIdx = slots.findIndex((slot, i) => !out[i] && slot.role !== 'GK');
+    if (bestIdx >= 0) {
+      taken.add(careerPro.id);
+      out[bestIdx] = { slot: slots[bestIdx], player: careerPro };
+    }
+  }
   const pickPass = (onlyPref) => {
     for (let level = 0; level < 6; level++) {
       slots.forEach((slot, i) => {

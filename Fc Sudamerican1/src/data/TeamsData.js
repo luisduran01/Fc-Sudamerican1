@@ -3,6 +3,10 @@
 // Mantiene generación determinista para completar atributos y compatibilidad total con Node ESM.
 
 import { RNG, hashString, clamp } from '../core/MathUtils.js';
+import {
+  SA_SECOND_LEAGUES, EU_SECOND_LEAGUES, SECOND_DIV_LEAGUES, SECOND_DIV_DATA,
+} from './SecondDivisions.js';
+export { SA_SECOND_LEAGUES, EU_SECOND_LEAGUES, SECOND_DIV_LEAGUES };
 
 const NAMES = {
   es: {
@@ -84,31 +88,56 @@ const kit = (shirt, accent, pattern, shorts, socks, num) => ({ shirt, accent, pa
 
 // Las 10 ligas oficiales de Sudamérica (CONMEBOL) — base del ecosistema
 export const SA_LEAGUES = [
-  { id: 'arg', name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', color: '#38bdf8', region: 'sa' },
-  { id: 'bra', name: 'Brasileirão Série A', country: 'Brasil', flag: '🇧🇷', color: '#22c55e', region: 'sa' },
-  { id: 'uru', name: 'Campeonato Uruguayo', country: 'Uruguay', flag: '🇺🇾', color: '#0ea5e9', region: 'sa' },
-  { id: 'col', name: 'Liga BetPlay', country: 'Colombia', flag: '🇨🇴', color: '#facc15', region: 'sa' },
-  { id: 'chi', name: 'Campeonato Nacional', country: 'Chile', flag: '🇨🇱', color: '#ef4444', region: 'sa' },
-  { id: 'per', name: 'Liga 1', country: 'Perú', flag: '🇵🇪', color: '#dc2626', region: 'sa' },
-  { id: 'ecu', name: 'LigaPro', country: 'Ecuador', flag: '🇪🇨', color: '#eab308', altitude: true, region: 'sa' },
-  { id: 'par', name: 'Primera División', country: 'Paraguay', flag: '🇵🇾', color: '#f43f5e', region: 'sa' },
-  { id: 'bol', name: 'División Profesional', country: 'Bolivia', flag: '🇧🇴', color: '#10b981', altitude: true, region: 'sa' },
-  { id: 'ven', name: 'Liga FUTVE', country: 'Venezuela', flag: '🇻🇪', color: '#881337', region: 'sa' },
+  { id: 'arg', name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', color: '#38bdf8', region: 'sa', tier: 1, childLeagueId: 'arg2' },
+  { id: 'bra', name: 'Brasileirão Série A', country: 'Brasil', flag: '🇧🇷', color: '#22c55e', region: 'sa', tier: 1, childLeagueId: 'bra2' },
+  { id: 'uru', name: 'Campeonato Uruguayo', country: 'Uruguay', flag: '🇺🇾', color: '#0ea5e9', region: 'sa', tier: 1, childLeagueId: 'uru2' },
+  { id: 'col', name: 'Liga BetPlay', country: 'Colombia', flag: '🇨🇴', color: '#facc15', region: 'sa', tier: 1, childLeagueId: 'col2' },
+  { id: 'chi', name: 'Campeonato Nacional', country: 'Chile', flag: '🇨🇱', color: '#ef4444', region: 'sa', tier: 1, childLeagueId: 'chi2' },
+  { id: 'per', name: 'Liga 1', country: 'Perú', flag: '🇵🇪', color: '#dc2626', region: 'sa', tier: 1, childLeagueId: 'per2' },
+  { id: 'ecu', name: 'LigaPro', country: 'Ecuador', flag: '🇪🇨', color: '#eab308', altitude: true, region: 'sa', tier: 1, childLeagueId: 'ecu2' },
+  { id: 'par', name: 'Primera División', country: 'Paraguay', flag: '🇵🇾', color: '#f43f5e', region: 'sa', tier: 1, childLeagueId: 'par2' },
+  { id: 'bol', name: 'División Profesional', country: 'Bolivia', flag: '🇧🇴', color: '#10b981', altitude: true, region: 'sa', tier: 1, childLeagueId: 'bol2' },
+  { id: 'ven', name: 'Liga FUTVE', country: 'Venezuela', flag: '🇻🇪', color: '#881337', region: 'sa', tier: 1, childLeagueId: 'ven2' },
 ];
 
 // Las 5 grandes ligas europeas — destinos de élite para traspasos y torneo tipo Champions
 export const EU_LEAGUES = [
-  { id: 'eng', name: 'Premier League', country: 'Inglaterra', flag: '🏴', color: '#38bdf8', region: 'eu' },
-  { id: 'esp', name: 'LaLiga', country: 'España', flag: '🇪🇸', color: '#ef4444', region: 'eu' },
-  { id: 'ita', name: 'Serie A', country: 'Italia', flag: '🇮🇹', color: '#22c55e', region: 'eu' },
-  { id: 'ger', name: 'Bundesliga', country: 'Alemania', flag: '🇩🇪', color: '#f59e0b', region: 'eu' },
-  { id: 'fra', name: 'Ligue 1', country: 'Francia', flag: '🇫🇷', color: '#818cf8', region: 'eu' },
+  { id: 'eng', name: 'Premier League', country: 'Inglaterra', flag: '🏴', color: '#38bdf8', region: 'eu', tier: 1, childLeagueId: 'eng2' },
+  { id: 'esp', name: 'LaLiga', country: 'España', flag: '🇪🇸', color: '#ef4444', region: 'eu', tier: 1, childLeagueId: 'esp2' },
+  { id: 'ita', name: 'Serie A', country: 'Italia', flag: '🇮🇹', color: '#22c55e', region: 'eu', tier: 1, childLeagueId: 'ita2' },
+  { id: 'ger', name: 'Bundesliga', country: 'Alemania', flag: '🇩🇪', color: '#f59e0b', region: 'eu', tier: 1, childLeagueId: 'ger2' },
+  { id: 'fra', name: 'Ligue 1', country: 'Francia', flag: '🇫🇷', color: '#818cf8', region: 'eu', tier: 1, childLeagueId: 'fra2' },
 ];
 
-export const LEAGUES = [...SA_LEAGUES, ...EU_LEAGUES];
+export const FIRST_DIV_LEAGUES = [...SA_LEAGUES, ...EU_LEAGUES];
+export const LEAGUES = [...FIRST_DIV_LEAGUES];
+export const ALL_LEAGUES = [...FIRST_DIV_LEAGUES, ...SECOND_DIV_LEAGUES];
 
 export function getLeague(idOrCountry) {
-  return LEAGUES.find((l) => l.id === idOrCountry || l.country === idOrCountry) || LEAGUES[0];
+  return ALL_LEAGUES.find((l) => l.id === idOrCountry || l.country === idOrCountry) || LEAGUES[0];
+}
+
+export function getChildLeague(leagueId) {
+  const lg = ALL_LEAGUES.find((l) => l.id === leagueId);
+  return lg?.childLeagueId ? ALL_LEAGUES.find((l) => l.id === lg.childLeagueId) || null : null;
+}
+
+export function getParentLeague(leagueId) {
+  const lg = ALL_LEAGUES.find((l) => l.id === leagueId);
+  return lg?.parentLeagueId ? ALL_LEAGUES.find((l) => l.id === lg.parentLeagueId) || null : null;
+}
+
+export function getPairedLeague(leagueId) {
+  return getChildLeague(leagueId) || getParentLeague(leagueId) || null;
+}
+
+export function getLeagueTier(clubOrLeagueId) {
+  if (!clubOrLeagueId) return 1;
+  if (typeof clubOrLeagueId === 'object') return clubOrLeagueId.tier || getLeague(clubOrLeagueId.leagueId)?.tier || 1;
+  const lg = ALL_LEAGUES.find((l) => l.id === clubOrLeagueId);
+  if (lg) return lg.tier || 1;
+  const t = TEAMS.find((x) => x.id === clubOrLeagueId);
+  return t?.tier || 1;
 }
 
 // Helper compacto: define un club real con su XI+suplentes reales en el orden de SQUAD_TEMPLATE:
@@ -1022,10 +1051,12 @@ const EUROPE_LEAGUES_DATA = [
   },
 ];
 
-const ALL_LEAGUES_DATA = [...REAL_LEAGUES_DATA, ...EUROPE_LEAGUES_DATA];
+const ALL_LEAGUES_DATA = [...REAL_LEAGUES_DATA, ...EUROPE_LEAGUES_DATA, ...SECOND_DIV_DATA];
 
 const TEAM_DEFS = ALL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) => {
-  const id = `${lg.country.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}-${c.short.toLowerCase()}`;
+  const tier = lg.tier || 1;
+  const slugCountry = lg.country.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const id = `${slugCountry}${tier === 2 ? '2' : ''}-${c.short.toLowerCase()}`;
   const n = lgIdx * 10 + i;
   return {
     id,
@@ -1035,6 +1066,8 @@ const TEAM_DEFS = ALL_LEAGUES_DATA.flatMap((lg, lgIdx) => lg.clubs.map((c, i) =>
     league: lg.league,
     leagueId: lg.leagueId,
     region: lg.region || 'sa',
+    tier,
+    parentLeagueId: lg.parentLeagueId || null,
     stadium: c.stadium || (lg.region === 'eu' ? 'Estadio Europeo' : 'Estadio Sudamericano'),
     altitudeM: c.altitudeM || 50,
     flavor: lg.flavor,
@@ -1150,8 +1183,12 @@ export const TEAMS = TEAM_DEFS.map((def) => {
   };
 });
 
-export const SA_TEAMS = TEAMS.filter((t) => (t.region || 'sa') === 'sa');
-export const EU_TEAMS = TEAMS.filter((t) => t.region === 'eu');
+export const FIRST_DIV_TEAMS = TEAMS.filter((t) => (t.tier || 1) === 1);
+export const SECOND_DIV_TEAMS = TEAMS.filter((t) => (t.tier || 1) === 2);
+export const SA_TEAMS = FIRST_DIV_TEAMS.filter((t) => (t.region || 'sa') === 'sa');
+export const EU_TEAMS = FIRST_DIV_TEAMS.filter((t) => t.region === 'eu');
+export const SA_SECOND_TEAMS = SECOND_DIV_TEAMS.filter((t) => (t.region || 'sa') === 'sa');
+export const EU_SECOND_TEAMS = SECOND_DIV_TEAMS.filter((t) => t.region === 'eu');
 
 // Selecciones nacionales de Sudamérica (CONMEBOL) exclusivas para Fútbol Sala / Baby Fútbol.
 // Sus plantillas potencian regate, control de suela, agilidad y aceleración en cancha corta.

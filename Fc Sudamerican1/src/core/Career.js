@@ -3,7 +3,10 @@
 // simulador en vivo minuto a minuto, cesiones/préstamos, preselección, academia juvenil,
 // finanzas, patrocinadores e infraestructura.
 
-import { TEAMS, SA_TEAMS, getTeam, ATTR_KEYS, LINE_OF } from '../data/TeamsData.js';
+import {
+  TEAMS, FIRST_DIV_TEAMS, getTeam, getLeague, getChildLeague, getParentLeague,
+  getLeagueTier, getTeamRegion, teamsByLeague, ATTR_KEYS, LINE_OF,
+} from '../data/TeamsData.js';
 import { clamp, hashString, RNG } from './MathUtils.js';
 
 export const TRAINING_FOCUSES = [
@@ -251,19 +254,30 @@ function buildRoundRobin(teamIds, rng) {
     const j = rng.int(0, i);
     [list[i], list[j]] = [list[j], list[i]];
   }
+  if (list.length < 2) return [];
+  if (list.length % 2 === 1) list.push(null); // descanso (bye) para ligas impares
   const n = list.length;
   const rounds = [];
   const rot = list.slice(1);
-  for (let r = 0; r < n - 1; r++) {
+  const firstLegCount = n - 1;
+  for (let r = 0; r < firstLegCount; r++) {
     const round = [];
     const cur = [list[0], ...rot];
     for (let i = 0; i < n / 2; i++) {
       const a = cur[i], b = cur[n - 1 - i];
+      if (!a || !b) continue;
       const flip = (r + i) % 2 === 1;
       round.push({ a: flip ? b : a, b: flip ? a : b, sa: null, sb: null, played: false, scorers: [] });
     }
     rounds.push(round);
     rot.unshift(rot.pop());
+  }
+  // Si la liga tiene pocos clubes (<= 8 equipos reales), jugar ida y vuelta
+  if (teamIds.length <= 8) {
+    const returnLegs = rounds.map((rnd) =>
+      rnd.map((m) => ({ a: m.b, b: m.a, sa: null, sb: null, played: false, scorers: [] }))
+    );
+    return [...rounds, ...returnLegs];
   }
   return rounds;
 }
@@ -307,16 +321,86 @@ function buildSecondDivisionFromClubs(clubs, leagueIds, chosenId) {
   return pool;
 }
 
+function getRegionalCupMeta(region, cupType = 'top') {
+  if (region === 'eu') {
+    return cupType === 'sub'
+      ? { id: 'europa_league', name: 'Europa League', shortName: 'UEL', superName: 'Supercopa de Europa' }
+      : { id: 'champions', name: 'Champions League', shortName: 'UCL', superName: 'Supercopa de Europa' };
+  }
+  return cupType === 'sub'
+    ? { id: 'sudamericana', name: 'Copa Sudamericana', shortName: 'SUD', superName: 'Recopa Sudamericana' }
+    : { id: 'libertadores', name: 'Copa Libertadores', shortName: 'LIB', superName: 'Recopa Sudamericana' };
+}
+
+function buildRegionalCupParticipants(career, userCupType) {
+  const region = career.region || getTeamRegion(career.clubId);
+  const myClub = getTeam(career.clubId);
+  const myCountry = myClub?.country;
+  // Rivales internacionales: SOLO Primera División de la MISMA REGIÓN (SA vs SA, EU vs EU) y OTROS países
+  const otherCountries = FIRST_DIV_TEAMS
+    .filter((t) => getTeamRegion(t) === region && t.country !== myCountry && career.clubs[t.id])
+    .sort((a, b) => (career.clubs[b.id]?.ovr || b.ovr) - (career.clubs[a.id]?.ovr || a.ovr));
+  const sameCountryBackup = FIRST_DIV_TEAMS
+    .filter((t) => getTeamRegion(t) === region && t.id !== career.clubId && career.clubs[t.id] && !otherCountries.some((x) => x.id === t.id))
+    .sort((a, b) => (career.clubs[b.id]?.ovr || b.ovr) - (career.clubs[a.id]?.ovr || a.ovr));
+  // Primero tomar 1 club top por país distinto para dar sentido continental real
+  const byCountry = new Set();
+  const picked = [];
+  for (const t of otherCountries) {
+    if (!byCountry.has(t.country)) {
+      byCountry.add(t.country);
+      picked.push(t.id);
+    }
+    if (picked.length >= 7) break;
+  }
+  for (const t of [...otherCountries, ...sameCountryBackup]) {
+    if (picked.length >= 7) break;
+    if (!picked.includes(t.id)) picked.push(t.id);
+  }
+  const cupMeta = getRegionalCupMeta(region, userCupType);
+  return { pool: [career.clubId, ...picked.slice(0, 7)], cupMeta };
+}
+
 function buildSeasonDates(career, rng, supercupPair = null) {
   const leagueRounds = buildRoundRobin(career.leagueIds, rng);
   const secondLeagueRounds = buildRoundRobin(career.secondLeagueIds, rng);
+  const region = career.region || getTeamRegion(career.clubId);
+  const userDiv = career.userDivision || 1;
+  const userRounds = userDiv === 2 ? secondLeagueRounds : leagueRounds;
+  const totalRounds = Math.max(1, userRounds.length);
 
-  // Copa Sudamericana: tu club + mejores 7 de Primera por OVR
-  const sortedFirst = career.leagueIds
-    .filter((id) => id !== career.clubId)
-    .sort((a, b) => career.clubs[b].ovr - career.clubs[a].ovr)
-    .slice(0, 7);
-  const cup = buildCupBracket([career.clubId, ...sortedFirst], rng);
+  // Clasificación estricta a Copas Internacionales: SOLO Top 3 de Primera División
+  const qual = career.cupQualification;
+  const isQualified = userDiv === 1 && (
+    qual
+      ? !!qual.qualified
+      : (() => {
+        const sortedSeed = career.leagueIds.slice().sort((a, b) => (career.clubs[b]?.ovr || 0) - (career.clubs[a]?.ovr || 0));
+        const rankSeed = sortedSeed.indexOf(career.clubId) + 1;
+        return rankSeed > 0 && rankSeed <= 3;
+      })()
+  );
+
+  let cup = null;
+  let cupName = null;
+  let cupType = null;
+  if (isQualified) {
+    if (qual && qual.cupType) {
+      cupType = qual.cupType;
+    } else {
+      const sortedSeed = career.leagueIds.slice().sort((a, b) => (career.clubs[b]?.ovr || 0) - (career.clubs[a]?.ovr || 0));
+      const rankSeed = sortedSeed.indexOf(career.clubId) + 1;
+      cupType = rankSeed === 3 ? 'sub' : 'top';
+    }
+    const { pool, cupMeta } = buildRegionalCupParticipants(career, cupType);
+    cupName = cupMeta.name;
+    cup = buildCupBracket(pool, rng);
+    cup.id = cupMeta.id;
+    cup.name = cupMeta.name;
+    cup.shortName = cupMeta.shortName;
+    cup.region = region;
+    cup.tier = cupType;
+  }
 
   const table = {};
   for (const id of career.leagueIds) {
@@ -327,29 +411,38 @@ function buildSeasonDates(career, rng, supercupPair = null) {
     secondTable[id] = { id, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] };
   }
 
-  const divPrefix = career.userDivision === 2 ? 'SEGUNDA' : 'PRIMERA';
+  const divPrefix = userDiv === 2
+    ? (career.secondLeagueName || 'SEGUNDA').toUpperCase()
+    : (career.leagueName || 'PRIMERA').toUpperCase();
+  const superMeta = getRegionalCupMeta(region, 'top');
   const dates = [];
-  if (supercupPair && supercupPair[0] && supercupPair[1] && supercupPair[0] !== supercupPair[1]) {
-    dates.push({ type: 'SUPERCOPA', label: 'SUPERCOPA SUDAMERICANA', a: supercupPair[0], b: supercupPair[1], sa: null, sb: null, pen: null, winner: null });
+  if (supercupPair && supercupPair[0] && supercupPair[1] && supercupPair[0] !== supercupPair[1] && userDiv === 1) {
+    dates.push({ type: 'SUPERCOPA', label: superMeta.superName.toUpperCase(), a: supercupPair[0], b: supercupPair[1], sa: null, sb: null, pen: null, winner: null });
   }
-  dates.push({ type: 'LIGA', round: 0, label: `${divPrefix} · FECHA 1` });
-  dates.push({ type: 'LIGA', round: 1, label: `${divPrefix} · FECHA 2` });
-  dates.push({ type: 'LIGA', round: 2, label: `${divPrefix} · FECHA 3` });
-  dates.push({ type: 'COPA', round: 0, label: 'COPA SUDAMERICANA · CUARTOS' });
-  dates.push({ type: 'LIGA', round: 3, label: `${divPrefix} · FECHA 4` });
-  dates.push({ type: 'LIGA', round: 4, label: `${divPrefix} · FECHA 5` });
-  dates.push({ type: 'LIGA', round: 5, label: `${divPrefix} · FECHA 6` });
-  dates.push({ type: 'COPA', round: 1, label: 'COPA SUDAMERICANA · SEMIFINAL' });
-  dates.push({ type: 'LIGA', round: 6, label: `${divPrefix} · FECHA 7` });
-  dates.push({ type: 'LIGA', round: 7, label: `${divPrefix} · FECHA 8` });
-  dates.push({ type: 'COPA', round: 2, label: 'COPA SUDAMERICANA · FINAL' });
-  dates.push({ type: 'LIGA', round: 8, label: `${divPrefix} · FECHA 9` });
-  dates.push({ type: 'LIGA', round: 9, label: `${divPrefix} · FECHA 10` });
-  dates.push({ type: 'LIGA', round: 10, label: `${divPrefix} · FECHA 11 (CIERRE)` });
+  const cupSlots = new Map();
+  if (cup) {
+    const qf = Math.max(2, Math.floor(totalRounds * 0.25));
+    const sf = Math.max(qf + 2, Math.floor(totalRounds * 0.6));
+    const fn = Math.max(sf + 1, Math.min(totalRounds - 1, Math.floor(totalRounds * 0.85)));
+    cupSlots.set(qf, { round: 0, label: `${cupName.toUpperCase()} · CUARTOS` });
+    cupSlots.set(sf, { round: 1, label: `${cupName.toUpperCase()} · SEMIFINAL` });
+    cupSlots.set(fn, { round: 2, label: `${cupName.toUpperCase()} · FINAL` });
+  }
+  for (let r = 0; r < totalRounds; r++) {
+    const isLast = r === totalRounds - 1;
+    dates.push({ type: 'LIGA', round: r, label: `${divPrefix} · FECHA ${r + 1}${isLast ? ' (CIERRE)' : ''}` });
+    if (cupSlots.has(r)) {
+      const c = cupSlots.get(r);
+      dates.push({ type: 'COPA', round: c.round, label: c.label });
+    }
+  }
 
   career.leagueRounds = leagueRounds;
   career.secondLeagueRounds = secondLeagueRounds;
   career.cup = cup;
+  career.cupQualified = isQualified;
+  career.cupName = cupName;
+  career.cupType = cupType;
   career.table = table;
   career.secondTable = secondTable;
   career.dates = dates;
@@ -361,19 +454,20 @@ function buildSeasonDates(career, rng, supercupPair = null) {
 }
 
 function boardExpectation(club, divClubs, div = 1) {
+  const n = Math.max(2, divClubs.length);
   const rank = divClubs
     .slice()
     .sort((a, b) => b.ovr - a.ovr)
     .findIndex((c) => c.id === club.id) + 1;
   if (div === 2) {
-    if (rank <= 4) return { targetPos: 2, label: 'Ascenso Directo (Top 2)', cupTarget: 1 };
-    if (rank <= 7) return { targetPos: 4, label: 'Pelear Promoción (Top 4)', cupTarget: 0 };
-    return { targetPos: 7, label: 'Consolidarse en Segunda (Top 7)', cupTarget: 0 };
+    if (rank <= Math.ceil(n * 0.45)) return { targetPos: 2, label: 'Ascenso Directo (Top 2)', cupTarget: 0 };
+    if (rank <= Math.ceil(n * 0.75)) return { targetPos: Math.min(4, n), label: `Pelear Ascenso (Top ${Math.min(4, n)})`, cupTarget: 0 };
+    return { targetPos: Math.max(3, n - 1), label: 'Consolidarse en Segunda', cupTarget: 0 };
   }
-  if (rank <= 3) return { targetPos: 2, label: 'Pelear el Título (Top 2)', cupTarget: 2 };
-  if (rank <= 6) return { targetPos: 4, label: 'Clasificar a Copas (Top 4)', cupTarget: 1 };
-  if (rank <= 9) return { targetPos: 7, label: 'Mitad de Tabla (Top 7)', cupTarget: 0 };
-  return { targetPos: 10, label: 'Mantener la Categoría (Evitar últimos 2)', cupTarget: 0 };
+  if (rank <= 2) return { targetPos: 2, label: 'Pelear Título y Copa (Top 2)', cupTarget: 2 };
+  if (rank <= Math.ceil(n * 0.5)) return { targetPos: Math.min(3, n), label: 'Clasificar a Copas (Top 3)', cupTarget: 1 };
+  if (rank <= Math.max(3, n - 2)) return { targetPos: Math.max(3, n - 2), label: `Mitad de Tabla (Top ${Math.max(3, n - 2)})`, cupTarget: 0 };
+  return { targetPos: Math.max(3, n - 2), label: 'Evitar Descenso (últimos 2)', cupTarget: 0 };
 }
 
 function addInbox(career, title, body, kind = 'info', meta = null) {
@@ -481,49 +575,59 @@ export function createCareer({ clubId, managerName = 'DT Sudamericano', difficul
     recalcClubRatings(clubs[t.id]);
   }
 
-  // Ranking global de clubes para repartir Primera (12) y Segunda División (12)
-  const sortedAll = Object.values(clubs).slice().sort((a, b) => b.ovr - a.ovr);
-  const chosenRank = sortedAll.findIndex((c) => c.id === chosen.id) + 1;
-  const userDiv = startDiv === 'segunda' ? 2 : startDiv === 'primera' ? 1 : (chosenRank > 16 ? 2 : 1);
+  // Construir Primera y Segunda División REALES del país del club elegido
+  const chosenTier = getLeagueTier(chosen);
+  const chosenLeague = getLeague(chosen.leagueId);
+  const firstLeague = chosenTier === 2 ? (getParentLeague(chosen.leagueId) || chosenLeague) : chosenLeague;
+  const secondLeague = getChildLeague(firstLeague?.id);
+  const region = getTeamRegion(chosen);
 
-  // Construir Primera División (12 clubes representativos de Sudamérica)
-  const baseTeams = SA_TEAMS.length ? SA_TEAMS : TEAMS;
-  const byCountry = new Map();
-  for (const t of baseTeams) {
-    if (t.id === chosen.id) continue;
-    if (!byCountry.has(t.country)) byCountry.set(t.country, []);
-    byCountry.get(t.country).push(t);
-  }
-  const primera = userDiv === 1 ? [chosen.id] : [];
-  for (const list of byCountry.values()) {
-    list.sort((a, b) => b.ovr - a.ovr);
-    if (list[0] && !primera.includes(list[0].id)) primera.push(list[0].id);
-  }
-  const restForFirst = baseTeams.filter((t) => t.id !== chosen.id && !primera.includes(t.id)).sort((a, b) => b.ovr - a.ovr);
-  while (primera.length < 12 && restForFirst.length) primera.push(restForFirst.shift().id);
+  const realPrimera = firstLeague ? teamsByLeague(firstLeague.id).map((t) => t.id) : [];
+  const realSegunda = secondLeague ? teamsByLeague(secondLeague.id).map((t) => t.id) : [];
 
-  // Construir Segunda División (12 clubes)
-  const segunda = userDiv === 2 ? [chosen.id] : [];
-  const restForSecond = baseTeams.filter((t) => !primera.includes(t.id) && t.id !== chosen.id).sort((a, b) => b.ovr - a.ovr);
-  while (segunda.length < 12 && restForSecond.length) segunda.push(restForSecond.shift().id);
+  const primera = realPrimera.length ? realPrimera : [chosen.id];
+  const segunda = realSegunda.length ? realSegunda : buildSecondDivisionFromClubs(clubs, primera, chosenTier === 2 ? chosen.id : null);
+
+  let userDiv = chosenTier === 2 ? 2 : 1;
+  if (startDiv === 'primera' && !primera.includes(chosen.id)) {
+    const swapOut = primera.pop();
+    const idx2 = segunda.indexOf(chosen.id);
+    if (idx2 >= 0 && swapOut) segunda[idx2] = swapOut;
+    primera.push(chosen.id);
+    userDiv = 1;
+  } else if (startDiv === 'segunda' && !segunda.includes(chosen.id)) {
+    const swapOut = segunda.pop();
+    const idx1 = primera.indexOf(chosen.id);
+    if (idx1 >= 0 && swapOut) primera[idx1] = swapOut;
+    segunda.push(chosen.id);
+    userDiv = 2;
+  } else {
+    userDiv = segunda.includes(chosen.id) ? 2 : 1;
+  }
 
   const myClub = clubs[chosen.id];
-  const baseBudget = Math.round(clamp((myClub.ovr - 66) * 1.15 + (userDiv === 2 ? 2.5 : 0), 10, 34) * 10) / 10;
+  const baseBudget = Math.round(clamp((myClub.ovr - 64) * 1.15 + (userDiv === 2 ? 2.0 : 0), 8, 36) * 10) / 10;
   const totalWages = myClub.squad.reduce((s, p) => s + p.wage, 0);
 
   const activeDivIds = userDiv === 1 ? primera : segunda;
 
   const career = {
-    version: 2,
+    version: 3,
     seed,
     managerName: (managerName || 'DT Sudamericano').trim().slice(0, 24),
     clubId: chosen.id,
+    region,
+    leagueId: firstLeague?.id || chosen.leagueId,
+    secondLeagueId: secondLeague?.id || `${chosen.leagueId}2`,
+    leagueName: firstLeague?.name || chosen.league || 'Primera División',
+    secondLeagueName: secondLeague?.name || 'Segunda División',
     userDivision: userDiv,
     difficulty: difficulty || 'normal',
     halfMinutes: Number(halfMinutes) || 3,
     season: 1,
     leagueIds: primera,
     secondLeagueIds: segunda,
+    cupQualification: null,
     clubs,
     freeAgents: [],
     youth: [],
@@ -562,10 +666,14 @@ export function createCareer({ clubId, managerName = 'DT Sudamericano', difficul
   for (let i = 0; i < 3; i++) career.youth.push(generateYouthProspect(career, rng, i === 0 ? 3 : 0));
   buildSeasonDates(career, rng);
 
+  const cupIntro = career.cupQualified && career.cupName
+    ? ` Además disputas la ${career.cupName} ante rivales de ${region === 'eu' ? 'Europa' : 'Sudamérica'}.`
+    : (userDiv === 2 ? ' Termina Top 2 para ascender a Primera División.' : ' Termina Top 3 en liga para clasificar a Copas Internacionales.');
+
   addInbox(
     career,
-    `Bienvenido a ${myClub.name} (${userDiv === 1 ? 'Primera División' : 'Segunda División'})`,
-    `Objetivo de la directiva: "${career.expectation.label}". Contrata cuerpo técnico, elige patrocinador y aprovecha la ventana abierta hasta la Fecha 3.`,
+    `Bienvenido a ${myClub.name} (${userDiv === 1 ? career.leagueName : career.secondLeagueName})`,
+    `Solo juegas liga contra clubes de tu propia división. Objetivo: "${career.expectation.label}".${cupIntro}`,
     'success'
   );
   addInbox(
@@ -711,6 +819,7 @@ export function getNextUserFixture(career) {
     };
   }
   if (cur.type === 'COPA') {
+    if (!career.cup || !career.cup.rounds) return null;
     const matches = career.cup.rounds[cur.round] || [];
     const idx = matches.findIndex((m) => m.a === career.clubId || m.b === career.clubId);
     if (idx < 0) return null;
@@ -743,7 +852,7 @@ export function getCurrentDateInfo(career) {
     type: cur ? cur.type : 'END',
     windowOpen: isTransferWindowOpen(career),
     userFixture,
-    eliminatedCupWaiting: !!(cur && (cur.type === 'COPA' || cur.type === 'SUPERCOPA') && !userFixture && !career.seasonDone),
+    eliminatedCupWaiting: !!(cur && !userFixture && !career.seasonDone),
   };
 }
 
@@ -1969,7 +2078,7 @@ function finalizeCareerMatchResult(career, fixture, res, userCards = [], playedS
     // Simular ambas divisiones
     simulateLeagueRoundOtherMatches(career, fixture.roundNum, fixture.matchIdx, userDiv, rng);
     simulateLeagueRoundOtherMatches(career, fixture.roundNum, -1, userDiv === 1 ? 2 : 1, rng);
-  } else if (fixture.type === 'COPA') {
+  } else if (fixture.type === 'COPA' && career.cup) {
     const rIdx = fixture.roundNum;
     const round = career.cup.rounds[rIdx];
     const um = round[fixture.matchIdx];
@@ -1994,12 +2103,13 @@ function finalizeCareerMatchResult(career, fixture, res, userCards = [], playedS
       career.cup.championId = um.winner;
       if (um.winner === career.clubId) {
         const sp = SPONSORS.find((s) => s.id === career.sponsorId) || SPONSORS[1];
-        const prize = Math.round((4.0 + sp.titleBonus * 0.6) * 10) / 10;
+        const cupTitle = career.cup.name || (career.region === 'eu' ? 'Champions League' : 'Copa Libertadores');
+        const prize = Math.round((4.5 + sp.titleBonus * 0.65) * 10) / 10;
         career.budget = Math.round((career.budget + prize) * 10) / 10;
-        career.trophies.unshift({ season: career.season, name: 'Copa Sudamericana', club: myClub.name });
+        career.trophies.unshift({ season: career.season, name: cupTitle, club: myClub.name });
         career.careerStats.titles++;
         career.boardConfidence = clamp(career.boardConfidence + 18, 0, 100);
-        addInbox(career, '¡CAMPEÓN DE LA COPA SUDAMERICANA!', `Levantaste el trofeo continental y recibiste $${prize.toFixed(1)}M en premios.`, 'success');
+        addInbox(career, `¡CAMPEÓN DE LA ${cupTitle.toUpperCase()}!`, `Levantaste el trofeo continental y recibiste $${prize.toFixed(1)}M en premios.`, 'success');
       }
     }
   } else if (fixture.type === 'SUPERCOPA') {
@@ -2007,10 +2117,11 @@ function finalizeCareerMatchResult(career, fixture, res, userCards = [], playedS
     cur.sa = res.sa; cur.sb = res.sb; cur.pen = res.pen || null;
     cur.winner = res.winnerId || (res.sa >= res.sb ? cur.a : cur.b);
     if (cur.winner === career.clubId) {
+      const sMeta = getRegionalCupMeta(career.region || getTeamRegion(career.clubId), 'top');
       career.budget = Math.round((career.budget + 2.5) * 10) / 10;
-      career.trophies.unshift({ season: career.season, name: 'Supercopa Sudamericana', club: myClub.name });
+      career.trophies.unshift({ season: career.season, name: sMeta.superName, club: myClub.name });
       career.careerStats.titles++;
-      addInbox(career, '¡Campeón de la Supercopa!', 'Arrancas la temporada levantando un título oficial (+$2.5M).', 'success');
+      addInbox(career, `¡Campeón de la ${sMeta.superName}!`, 'Arrancas la temporada levantando un título oficial (+$2.5M).', 'success');
     }
   }
 
@@ -2334,7 +2445,10 @@ export function advanceNonUserDate(career) {
   if (!cur || getNextUserFixture(career)) return { ok: false };
   const rng = new RNG((career.seed ^ ((career.dateIdx + 1) * 9137)) >>> 0);
 
-  if (cur.type === 'COPA') {
+  if (cur.type === 'LIGA') {
+    simulateLeagueRoundOtherMatches(career, cur.round, -1, 1, rng);
+    simulateLeagueRoundOtherMatches(career, cur.round, -1, 2, rng);
+  } else if (cur.type === 'COPA' && career.cup) {
     const rIdx = cur.round;
     const round = career.cup.rounds[rIdx];
     for (const m of round) {
@@ -2352,7 +2466,8 @@ export function advanceNonUserDate(career) {
     } else {
       career.cup.round = 3;
       career.cup.championId = round[0].winner;
-      addInbox(career, `Campeón de Copa: ${career.clubs[career.cup.championId]?.name}`, 'Finalizó la Copa Sudamericana de esta temporada.', 'info');
+      const cupTitle = career.cup.name || 'Copa Internacional';
+      addInbox(career, `Campeón de Copa: ${career.clubs[career.cup.championId]?.name}`, `Finalizó la ${cupTitle} de esta temporada.`, 'info');
     }
   }
 
@@ -2466,21 +2581,32 @@ function finishSeason(career) {
   const userRow = userTable[userRank - 1];
   const myClub = career.clubs[career.clubId];
   const sp = SPONSORS.find((s) => s.id === career.sponsorId) || SPONSORS[1];
+  const region = career.region || getTeamRegion(career.clubId);
 
-  const posPrize = Math.round(clamp((13 - userRank) * (userDiv === 1 ? 0.9 : 0.65), 0.8, 12.0) * 10) / 10;
+  const posPrize = Math.round(clamp((userTable.length + 1 - userRank) * (userDiv === 1 ? 0.9 : 0.65), 0.8, 12.0) * 10) / 10;
   let titleBonus = 0;
+  const swapCount = Math.min(2, Math.max(1, Math.floor(Math.min(table1.length, table2.length) / 3)));
   const wonLeague = userDiv === 1 && champLeague === career.clubId;
   const wonSecond = userDiv === 2 && champSecond === career.clubId;
-  const promoted = userDiv === 2 && userRank <= 2;
-  const relegated = userDiv === 1 && userRank >= 11;
+  const promoted = userDiv === 2 && userRank <= swapCount;
+  const relegated = userDiv === 1 && table1.length >= 5 && userRank > table1.length - swapCount;
+
+  // Clasificación a Copas Internacionales (SOLO Top 3 de Primera División)
+  let cupQualification = { qualified: false, cupId: null, cupName: null, cupType: null, rank: userRank };
+  if (userDiv === 1 && !relegated && userRank <= 3) {
+    const cType = userRank === 3 ? 'sub' : 'top';
+    const cMeta = getRegionalCupMeta(region, cType);
+    cupQualification = { qualified: true, cupId: cMeta.id, cupName: cMeta.name, cupType: cType, rank: userRank };
+  }
+  career.cupQualification = cupQualification;
 
   if (wonLeague) {
     titleBonus += sp.titleBonus;
-    career.trophies.unshift({ season: career.season, name: 'Liga Sudamericana (1.ª Div)', club: myClub.name });
+    career.trophies.unshift({ season: career.season, name: `${career.leagueName || 'Primera División'} (1.ª Div)`, club: myClub.name });
     career.careerStats.titles++;
   } else if (wonSecond) {
     titleBonus += Math.round(sp.titleBonus * 0.55 * 10) / 10;
-    career.trophies.unshift({ season: career.season, name: 'Campeón de Ascenso (2.ª Div)', club: myClub.name });
+    career.trophies.unshift({ season: career.season, name: `${career.secondLeagueName || 'Segunda División'} (Ascenso)`, club: myClub.name });
     career.careerStats.titles++;
   }
   const totalEndPrize = Math.round((posPrize + titleBonus) * 10) / 10;
@@ -2519,8 +2645,8 @@ function finishSeason(career) {
   }
 
   // Ascensos y descensos registrados para aplicar en startNextSeason
-  const relegatingIds = table1.slice(-2).map((r) => r.id);
-  const promotingIds = table2.slice(0, 2).map((r) => r.id);
+  const relegatingIds = table1.length >= 5 ? table1.slice(-swapCount).map((r) => r.id) : [];
+  const promotingIds = table2.length >= swapCount ? table2.slice(0, swapCount).map((r) => r.id) : [];
 
   career.seasonSummary = {
     season: career.season,
@@ -2534,6 +2660,10 @@ function finishSeason(career) {
     relegated,
     relegatingIds,
     promotingIds,
+    relegatedNames: relegatingIds.map((id) => career.clubs[id]?.name || id),
+    promotedNames: promotingIds.map((id) => career.clubs[id]?.name || id),
+    cupQualification,
+    cupName: career.cup?.name || (region === 'eu' ? 'Champions League' : 'Copa Libertadores'),
     champLeagueName: career.clubs[champLeague]?.name || '',
     champSecondName: career.clubs[champSecond]?.name || '',
     champCupName: champCup ? career.clubs[champCup]?.name : '—',
@@ -2555,7 +2685,7 @@ export function startNextSeason(career, newClubId = null) {
   career.season++;
 
   // Aplicar ascensos y descensos entre Primera y Segunda División
-  if (prevSummary?.relegatingIds?.length === 2 && prevSummary?.promotingIds?.length === 2) {
+  if (prevSummary?.relegatingIds?.length && prevSummary?.promotingIds?.length) {
     const rel = prevSummary.relegatingIds;
     const prom = prevSummary.promotingIds;
     career.leagueIds = career.leagueIds.filter((id) => !rel.includes(id)).concat(prom);
@@ -2610,7 +2740,21 @@ export function startNextSeason(career, newClubId = null) {
     career.boardConfidence = 75;
     career.youth = [];
     for (let i = 0; i < 3; i++) career.youth.push(generateYouthProspect(career, rng, 1));
-    if (!career.leagueIds.includes(newClubId) && !career.secondLeagueIds.includes(newClubId)) {
+    const ncBase = getTeam(newClubId);
+    const ncTier = getLeagueTier(ncBase);
+    const ncLeague = getLeague(ncBase.leagueId);
+    const ncFirst = ncTier === 2 ? (getParentLeague(ncBase.leagueId) || ncLeague) : ncLeague;
+    const ncSecond = getChildLeague(ncFirst?.id);
+    if (ncFirst && ncFirst.id !== career.leagueId) {
+      career.region = getTeamRegion(ncBase);
+      career.leagueId = ncFirst.id;
+      career.secondLeagueId = ncSecond?.id || `${ncFirst.id}2`;
+      career.leagueName = ncFirst.name;
+      career.secondLeagueName = ncSecond?.name || 'Segunda División';
+      career.leagueIds = teamsByLeague(ncFirst.id).map((t) => t.id);
+      career.secondLeagueIds = ncSecond ? teamsByLeague(ncSecond.id).map((t) => t.id) : buildSecondDivisionFromClubs(career.clubs, career.leagueIds, ncTier === 2 ? newClubId : null);
+      career.cupQualification = null;
+    } else if (!career.leagueIds.includes(newClubId) && !career.secondLeagueIds.includes(newClubId)) {
       career.leagueIds[career.leagueIds.length - 1] = newClubId;
     }
   }
@@ -2688,8 +2832,8 @@ export function startNextSeason(career, newClubId = null) {
   buildSeasonDates(career, rng, [career.lastChampLeague, career.lastChampCup]);
   addInbox(
     career,
-    `Temporada ${career.season} · ${career.userDivision === 1 ? 'Primera División' : 'Segunda División'}`,
-    `Objetivo en ${myClub.name}: "${career.expectation.label}". ¡El mercado de fichajes está abierto!`,
+    `Temporada ${career.season} · ${career.userDivision === 1 ? (career.leagueName || 'Primera División') : (career.secondLeagueName || 'Segunda División')}`,
+    `Objetivo en ${myClub.name}: "${career.expectation.label}".${career.cupQualified && career.cupName ? ` Clasificado a ${career.cupName}.` : (career.userDivision === 2 ? ' Top 2 ascienden a Primera.' : ' Top 3 clasifican a Copas Internacionales.')}`,
     'success'
   );
   return career;

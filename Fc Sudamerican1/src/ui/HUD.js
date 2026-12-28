@@ -98,10 +98,13 @@ export class HUD {
           <button type="button" data-rep="skip">ESPACIO: SALTAR</button>
         </div>
       </div>
+      <div class="me-rate-pop" hidden></div>
       <div class="me" hidden>
         <div class="me-num"></div>
         <div class="me-info"><b class="me-name"></b><span class="me-pos"></span>
+          <div class="me-stats" hidden></div>
           <div class="me-bars"><div class="me-st"><i></i></div></div></div>
+        <div class="me-rate r-mid" hidden><b class="me-rate-val">6.0</b><span class="me-rate-lbl">NOTA</span></div>
       </div>
       <div class="me me-p2" hidden>
         <div class="me-num"></div>
@@ -155,7 +158,8 @@ export class HUD {
       banner: q('.banner'), bannerIco: q('.banner-ico'), bannerT: q('.banner b'), bannerS: q('.banner span'),
       goal: q('.goal'), goalWho: q('.goal-who'), celebPick: q('.celeb-pick'),
       replay: q('.replay'), repMeta: q('.rep-meta'),
-      me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meSt: q('.me:not(.me-p2) .me-st i'),
+      me: q('.me:not(.me-p2)'), meNum: q('.me:not(.me-p2) .me-num'), meName: q('.me:not(.me-p2) .me-name'), mePos: q('.me:not(.me-p2) .me-pos'), meStats: q('.me:not(.me-p2) .me-stats'), meSt: q('.me:not(.me-p2) .me-st i'),
+      meRate: q('.me:not(.me-p2) .me-rate'), meRateVal: q('.me:not(.me-p2) .me-rate-val'), meRatePop: q('.me-rate-pop'),
       me2: q('.me-p2'), me2Num: q('.me-p2 .me-num'), me2Name: q('.me-p2 .me-name'), me2Pos: q('.me-p2 .me-pos'), me2St: q('.me-p2 .me-st i'),
       power: q('.power:not(.power-p2)'), powerB: q('.power:not(.power-p2) .power-b i'), powerL: q('.power:not(.power-p2) .power-l'), powerSweet: q('.power:not(.power-p2) .power-sweet'),
       power2: q('.power-p2'), power2B: q('.power-p2 .power-b i'), power2L: q('.power-p2 .power-l'), power2Sweet: q('.power-p2 .power-sweet'),
@@ -172,6 +176,7 @@ export class HUD {
     this.toastT = 0;
     this.shotT = 0;
     this.tickerT = 0;
+    this.ratePopT = 0;
     this.last = {};
     this.showRadar = true;
     this.showTrainer = true;
@@ -332,6 +337,10 @@ export class HUD {
     e.comboPill.hidden = true; e.puPill.hidden = true;
     e.targetPill.hidden = true; e.ticker.hidden = true;
     e.varPill.hidden = true; e.altPill.hidden = true; e.lockPill.hidden = true;
+    this.ratePopT = 0;
+    if (e.meRate) e.meRate.hidden = true;
+    if (e.meStats) e.meStats.hidden = true;
+    if (e.meRatePop) e.meRatePop.hidden = true;
     if (e.ngBar) e.ngBar.hidden = true;
     if (m.isHighAltitude && m.altitudeM) {
       e.altPill.textContent = `⛰️ ${m.altitudeM.toLocaleString('es-ES')}m · ALTITUD`;
@@ -603,6 +612,48 @@ export class HUD {
       }
       const st = Math.round(mainPlayer.stamina * 100);
       if (L.st !== st) { L.st = st; e.meSt.style.width = st + '%'; e.meSt.className = st < 25 ? 'low' : ''; }
+      const showCareerRate = !!m.playerCareerMode && !onlineRole && mainPlayer.team === m.userTeam;
+      if (e.meRate.hidden === showCareerRate) e.meRate.hidden = !showCareerRate;
+      if (e.meStats.hidden === showCareerRate) e.meStats.hidden = !showCareerRate;
+      if (showCareerRate) {
+        const rawRate = Number.isFinite(mainPlayer.matchRating) ? mainPlayer.matchRating : 6.0;
+        const rateTxt = rawRate.toFixed(1);
+        const rateTier = rawRate >= 8 ? 'r-gold' : rawRate >= 7 ? 'r-good' : rawRate >= 6 ? 'r-mid' : rawRate >= 5 ? 'r-warn' : 'r-bad';
+        if (L.rateTxt !== rateTxt) { L.rateTxt = rateTxt; e.meRateVal.textContent = rateTxt; }
+        if (L.rateTier !== rateTier) { L.rateTier = rateTier; e.meRate.className = `me-rate ${rateTier}`; }
+        const ms = mainPlayer.matchStats || {};
+        const statsTxt = `P ${ms.passesOk || 0} · Q ${ms.tackles || 0} · T ${ms.shots || 0} · R ${ms.skills || 0}`;
+        if (L.pStats !== statsTxt) { L.pStats = statsTxt; e.meStats.textContent = statsTxt; }
+        const seq = mainPlayer.ratingSeq || 0;
+        if (L.rateP !== mainPlayer) {
+          L.rateP = mainPlayer;
+          L.ratingSeq = seq;
+        } else if (seq !== L.ratingSeq) {
+          L.ratingSeq = seq;
+          const dVal = mainPlayer.lastRatingDelta || 0;
+          if (dVal !== 0) {
+            const up = dVal > 0;
+            const sign = up ? '+' : '';
+            const reason = mainPlayer.lastRatingReason || (up ? 'BIEN' : 'FALLO');
+            e.meRatePop.textContent = `${sign}${dVal.toFixed(2)} ${reason}`;
+            e.meRatePop.className = `me-rate-pop ${up ? 'up' : 'down'}`;
+            e.meRatePop.hidden = false;
+            e.meRatePop.style.animation = 'none';
+            void e.meRatePop.offsetWidth;
+            e.meRatePop.style.animation = '';
+            e.meRate.classList.remove('bump-up', 'bump-down');
+            void e.meRate.offsetWidth;
+            e.meRate.classList.add(up ? 'bump-up' : 'bump-down');
+            this.ratePopT = 1.7;
+          }
+        }
+      }
+    }
+    if (this.ratePopT > 0 && (this.ratePopT -= dt) <= 0 && e.meRatePop) {
+      e.meRatePop.hidden = true;
+    } else if (!showMe && e.meRatePop && !e.meRatePop.hidden) {
+      e.meRatePop.hidden = true;
+      this.ratePopT = 0;
     }
 
     // Sin orbes ni poderes en partido normal

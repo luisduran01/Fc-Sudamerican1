@@ -21,7 +21,7 @@ import { UI } from '../ui/UI.js';
 import { HUD, ONLINE_EMOTES } from '../ui/HUD.js';
 import { Network } from './Network.js';
 import { recordPlayedMatch } from './Career.js';
-import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek } from '../career/CareerSave.js';
+import { loadPlayerCareer, savePlayerCareer, advanceCareerWeek, updatePlayerLeagueTableAfterMatch } from '../career/CareerSave.js';
 import { evaluateMatchPerformance, resolveMatchObjective } from '../career/ProgressionSystem.js';
 import { recordMatchNarrative } from '../career/NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from '../career/LeagueEcosystem.js';
@@ -1653,6 +1653,7 @@ export class Game {
               pc.lastRealismReport = { week: ref.fxWeek, ...realismRep };
               pc.realismHistory = [...(pc.realismHistory || []), pc.lastRealismReport].slice(-12);
             }
+            updatePlayerLeagueTableAfterMatch(pc, fx, u.score, o.score);
             recordMatchNarrative(pc, fx, perf, result);
             updateEcosystemAfterMatch(pc, fx, perf, result);
             advanceCareerWeek(pc, perf);

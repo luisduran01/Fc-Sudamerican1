@@ -182,7 +182,19 @@ export const CHAIN_OPTIONS = [
   { id: 'silver_chain', label: 'Cadena Plata', color: '#cbd5e1', accent: '#f8fafc', pendant: 'none' },
   { id: 'diamond_chain', label: 'Diamantes VIP', color: '#e2e8f0', accent: '#bae6fd', pendant: 'diamond' },
   { id: 'cross_gold', label: 'Cruz de Oro', color: '#facc15', accent: '#fef08a', pendant: 'cross' },
+  { id: 'chrome_cross', label: 'Cruz Gótica Plata', color: '#e2e8f0', accent: '#f8fafc', pendant: 'gothic_cross' },
   { id: 'rosegold_chain', label: 'Oro Rosa', color: '#e8a598', accent: '#fce7f3', pendant: 'medallion' },
+  { id: 'obsidian_chain', label: 'Ónix Negro', color: '#334155', accent: '#94a3b8', pendant: 'gothic_cross' },
+];
+
+export const RING_OPTIONS = [
+  { id: 'none', label: 'Sin anillo', metal: null, gem: null, style: 'band' },
+  { id: 'gold_band', label: 'Aro Oro 18k', metal: '#facc15', gem: null, style: 'band' },
+  { id: 'silver_band', label: 'Aro Plata', metal: '#cbd5e1', gem: null, style: 'band' },
+  { id: 'diamond_ring', label: 'Diamante VIP', metal: '#e2e8f0', gem: '#bae6fd', style: 'solitaire' },
+  { id: 'ruby_signet', label: 'Sello Rubí', metal: '#eab308', gem: '#ef4444', style: 'signet' },
+  { id: 'chrome_ring', label: 'Cruz Gótica', metal: '#e2e8f0', gem: '#0f172a', style: 'cross' },
+  { id: 'champ_ring', label: 'Anillo Campeón', metal: '#f59e0b', gem: '#38bdf8', style: 'champ' },
 ];
 
 export const TATTOO_OPTIONS = [
@@ -301,6 +313,27 @@ export const SOCK_STYLES = [
   { id: 'high', label: 'Altas (rodilla)' },
   { id: 'low', label: 'Bajas' },
   { id: 'taped', label: 'Con vendaje' },
+];
+
+export const SOCK_COLORS = [
+  { id: 'team', label: 'Del club' },
+  { id: '#f8fafc', label: 'Blanco puro' },
+  { id: '#111827', label: 'Negro ónix' },
+  { id: '#dc2626', label: 'Rojo' },
+  { id: '#7f1d1d', label: 'Burdeos' },
+  { id: '#1d4ed8', label: 'Azul rey' },
+  { id: '#0f172a', label: 'Azul marino' },
+  { id: '#38bdf8', label: 'Celeste' },
+  { id: '#06b6d4', label: 'Turquesa' },
+  { id: '#16a34a', label: 'Verde esmeralda' },
+  { id: '#a3e635', label: 'Voltio lima' },
+  { id: '#facc15', label: 'Dorado' },
+  { id: '#f97316', label: 'Naranja fuego' },
+  { id: '#ec4899', label: 'Rosa neón' },
+  { id: '#a855f7', label: 'Violeta' },
+  { id: '#64748b', label: 'Gris titanio' },
+  { id: '#e2d9c5', label: 'Crema' },
+  { id: '#854d0e', label: 'Bronce' },
 ];
 
 export const SHIRT_FITS = [
@@ -614,8 +647,12 @@ export function toMatchPlayerData(player) {
     wristColor: ap.wristColor || '#f8fafc',
     watch: ap.watch || 'none',
     chain: ap.chain || 'none',
+    chains: Array.isArray(ap.chains) ? [...ap.chains] : (ap.chain && ap.chain !== 'none' ? [ap.chain] : []),
+    rings: Array.isArray(ap.rings) ? [...ap.rings] : [],
     customWatchCfg: ap.customWatchCfg || null,
     customChainCfg: ap.customChainCfg || null,
+    customChains: Array.isArray(ap.customChains) ? [...ap.customChains] : (ap.customChainCfg ? [ap.customChainCfg] : []),
+    customRings: Array.isArray(ap.customRings) ? [...ap.customRings] : (ap.customRingCfg ? [ap.customRingCfg] : []),
     tattoo: ap.tattoo || 'none',
     tattooInk: ap.tattooInk || '#111827',
     tattooZone: ap.tattooZone || 'arm_l',
@@ -625,10 +662,12 @@ export function toMatchPlayerData(player) {
     bootDesign: ap.bootDesign || 'classic',
     bootLaces: ap.bootLaces || '#f8fafc',
     sockStyle: ap.sockStyle || 'high',
+    sockColor: ap.sockColor || 'team',
     shirtFit: ap.shirtFit || 'fitted',
     celebration: ap.celebration ?? 0,
     attrs: { ...player.attrs },
     isCareerPro: true,
+    pickScore: 9999,
   };
 }
 
@@ -640,6 +679,6 @@ export function injectPlayerIntoTeam(teamBase, player) {
   let slot = squad.findIndex((p, idx) => idx < 11 && p.pos === proData.pos);
   if (slot < 0) slot = squad.findIndex((p, idx) => idx < 11 && p.pos !== 'GK');
   if (slot < 0) slot = 9;
-  squad[slot] = { ...squad[slot], ...proData };
+  squad[slot] = { ...squad[slot], ...proData, id: 'career_pro_user', isCareerPro: true, pickScore: 9999 };
   return { ...teamBase, squad };
 }

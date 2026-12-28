@@ -4,7 +4,7 @@
 // préstamos y preselección, academia juvenil, Primera y Segunda División, copa,
 // XI Ideal, cuerpo técnico e infraestructura.
 
-import { TEAMS, getTeam, POS_LABEL, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
+import { TEAMS, getTeam, getLeague, getLeagueTier, getPairedLeague, getTeamRegion, POS_LABEL, ATTR_KEYS, ATTR_LABELS } from '../data/TeamsData.js';
 import { DIFFICULTIES, DIFFICULTY_ORDER, MENTALITIES } from '../match/Tactics.js';
 import { crestURL } from '../render/Crests.js';
 import {
@@ -33,6 +33,12 @@ const START_DIVS = [
   ['segunda', 'SEGUNDA DIVISIÓN (ASCENSO)'],
 ];
 
+const DIV_FILTERS = [
+  ['all', 'TODAS (1.ª Y 2.ª)'],
+  ['1', 'PRIMERA DIVISIÓN'],
+  ['2', 'SEGUNDA DIVISIÓN'],
+];
+
 function stopLiveSimTimer(cs) {
   if (cs.liveSimTimer) {
     clearInterval(cs.liveSimTimer);
@@ -46,17 +52,26 @@ export function renderCareerSetup(ui) {
   const s = g.save.settings;
   const st = ui.state.careerSetup || (ui.state.careerSetup = {
     country: 'TODOS',
+    tierFilter: 'all',
     clubIdx: Math.max(0, TEAMS.findIndex((t) => t.id === g.save.data.last.home)),
     managerName: 'DT Sudamericano',
     startDiv: 'auto',
   });
+  if (!st.tierFilter) st.tierFilter = 'all';
 
-  const pool = st.country === 'TODOS' ? TEAMS : TEAMS.filter((t) => t.country === st.country);
+  const poolBase = st.country === 'TODOS' ? TEAMS : TEAMS.filter((t) => t.country === st.country);
+  const poolFiltered = st.tierFilter === 'all' ? poolBase : poolBase.filter((t) => String(getLeagueTier(t)) === st.tierFilter);
+  const pool = poolFiltered.length ? poolFiltered : poolBase;
   const idx = ((st.clubIdx % pool.length) + pool.length) % pool.length;
   const club = pool[idx] || TEAMS[0];
-  const budgetEst = Math.round(Math.max(10, Math.min(34, (club.ovr - 66) * 1.15)) * 10) / 10;
+  const clubTier = getLeagueTier(club);
+  const clubLeague = getLeague(club.leagueId);
+  const pairedLg = getPairedLeague(club.leagueId);
+  const clubRegion = getTeamRegion(club);
+  const budgetEst = Math.round(Math.max(8, Math.min(36, (club.ovr - 64) * 1.15)) * 10) / 10;
   const stars = club.squad.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 3);
   const divLabel = (START_DIVS.find((x) => x[0] === st.startDiv) || START_DIVS[0])[1];
+  const tierFilterLabel = (DIV_FILTERS.find((x) => x[0] === st.tierFilter) || DIV_FILTERS[0])[1];
 
   ui.render('career-setup', `
     <header class="head">
@@ -65,17 +80,21 @@ export function renderCareerSetup(ui) {
     </header>
     <div class="cr-setup-grid">
       <section class="team t-home mine" style="--tc:${club.home.shirt};--ta:${club.home.accent}">
-        <div class="team-tag">${esc(club.country).toUpperCase()} · ${esc(club.short)}<b>ELIGE TU CLUB</b></div>
+        <div class="team-tag">${esc(club.country).toUpperCase()} · ${clubTier === 2 ? '2.ª DIV' : '1.ª DIV'} · ${esc(club.short)}<b>ELIGE TU CLUB</b></div>
         <div class="row" data-nav data-adj="country">
           <span class="row-l">PAÍS</span>
           <span class="row-v"><button class="arrow sm" data-act="country" data-arg="-1">◀</button><b>${esc(st.country)}</b><button class="arrow sm" data-act="country" data-arg="1">▶</button></span>
+        </div>
+        <div class="row" data-nav data-adj="tierFilter">
+          <span class="row-l">DIVISIÓN</span>
+          <span class="row-v"><button class="arrow sm" data-act="tierFilter" data-arg="-1">◀</button><b>${esc(tierFilterLabel)}</b><button class="arrow sm" data-act="tierFilter" data-arg="1">▶</button></span>
         </div>
         <div class="team-pick" data-nav data-adj="club" data-default>
           <button class="arrow" data-act="club" data-arg="-1">◀</button>
           <div class="team-id">
             <img class="crest" src="${crestURL(club, 200)}" alt="">
             <h2>${esc(club.name)}</h2>
-            <p>${esc(club.tagline)} · ${club.style.formation}</p>
+            <p>${esc(clubLeague?.name || club.league || '')} · ${club.style.formation}</p>
           </div>
           <button class="arrow" data-act="club" data-arg="1">▶</button>
         </div>
@@ -85,6 +104,9 @@ export function renderCareerSetup(ui) {
           <span>Medio <b>${club.mid}</b></span>
           <span>Defensa <b>${club.def}</b></span>
           <span>Presupuesto aprox. <b>$${budgetEst.toFixed(1)}M</b></span>
+        </div>
+        <div class="cr-stars-line">
+          <span>${clubTier === 2 ? 'ASCENSO A:' : 'SEGUNDA DIV.:'}</span> ${esc(pairedLg?.name || '—')} · ${clubRegion === 'eu' ? 'EUROPA' : 'SUDAMÉRICA'}
         </div>
         <div class="cr-stars-line">
           <span>FIGURAS:</span> ${stars.map((p) => `${esc(p.short)} (${POS_LABEL[p.pos] || p.pos} ${p.ovr})`).join(' · ')}
@@ -109,8 +131,8 @@ export function renderCareerSetup(ui) {
           <span class="row-v"><button class="arrow sm" data-act="dur" data-arg="-1">◀</button><b>${s.halfMinutes} MIN / PARTE</b><button class="arrow sm" data-act="dur" data-arg="1">▶</button></span>
         </div>
         <div class="cr-setup-info">
-          <strong>Carrera sudamericana completa:</strong>
-          <span>Primera y Segunda División con ascenso y descenso · Copa Sudamericana · Supercopa · Cuerpo técnico contratable · Cesiones y fichajes · Simulador táctico en vivo o partido 3D.</span>
+          <strong>Ligas reales + Copas por región:</strong>
+          <span>Solo juegas liga contra clubes de tu propia división · Top 3 de Primera clasifican a Copas (${clubRegion === 'eu' ? 'Champions League / Europa League vs clubes de Europa' : 'Copa Libertadores / Sudamericana vs clubes de Sudamérica'}) · Últimos 2 descienden a Segunda · 15 ligas de Segunda División con ascenso real.</span>
         </div>
         <button class="btn go big" data-nav data-act="start">FIRMAR CONTRATO ▶</button>
       </section>
@@ -122,6 +144,12 @@ export function renderCareerSetup(ui) {
     country: (d) => {
       const ci = COUNTRIES.indexOf(st.country);
       st.country = COUNTRIES[(ci + Number(d) + COUNTRIES.length) % COUNTRIES.length];
+      st.clubIdx = 0;
+      renderCareerSetup(ui);
+    },
+    tierFilter: (d) => {
+      const ti = Math.max(0, DIV_FILTERS.findIndex((x) => x[0] === st.tierFilter));
+      st.tierFilter = DIV_FILTERS[(ti + Number(d) + DIV_FILTERS.length) % DIV_FILTERS.length][0];
       st.clubIdx = 0;
       renderCareerSetup(ui);
     },
@@ -382,6 +410,7 @@ export function renderCareerHub(ui) {
       };
     } else if (career.seasonDone && career.seasonSummary) {
       const sum = career.seasonSummary;
+      const cupTitle = sum.cupName || (career.region === 'eu' ? 'Champions League' : 'Copa Libertadores');
       const headline = sum.wonLeague
         ? '¡CAMPEONES DE PRIMERA DIVISIÓN!'
         : sum.wonSecond
@@ -389,14 +418,18 @@ export function renderCareerHub(ui) {
           : sum.promoted
             ? '¡ASCENSO LOGRADO A PRIMERA DIVISIÓN!'
             : sum.wonCup
-              ? '¡CAMPEONES DE LA COPA SUDAMERICANA!'
+              ? `¡CAMPEONES DE ${cupTitle.toUpperCase()}!`
               : sum.relegated
                 ? `DESCENSO A SEGUNDA DIVISIÓN (${sum.userRank}.º)`
                 : `${sum.userRank}.º PUESTO EN ${sum.userDiv === 2 ? 'SEGUNDA' : 'PRIMERA'}`;
+      const cupQual = sum.cupQualification;
+      const qualTxt = cupQual?.qualified
+        ? `✓ Clasificado a ${cupQual.cupName} (${cupQual.rank}.º)`
+        : 'Sin copa internacional (requiere Top 3 en Primera)';
 
       mainCard = `
         <div class="cr-card cr-season-end">
-          <div class="cr-kicker">CIERRE DE TEMPORADA ${sum.season} · ${sum.userDiv === 2 ? 'SEGUNDA DIVISIÓN' : 'PRIMERA DIVISIÓN'}</div>
+          <div class="cr-kicker">CIERRE DE TEMPORADA ${sum.season} · ${sum.userDiv === 2 ? esc(career.secondLeagueName || 'SEGUNDA DIVISIÓN') : esc(career.leagueName || 'PRIMERA DIVISIÓN')}</div>
           <h2>${headline}</h2>
           <div class="cr-kpi-row">
             <div><span>POSICIÓN</span><b>${sum.userRank}.º (${sum.pts} PTS)</b></div>
@@ -404,6 +437,14 @@ export function renderCareerHub(ui) {
             <div><span>CAMPEÓN COPA</span><b>${esc(sum.champCupName)}</b></div>
             <div><span>PREMIO</span><b>+$${sum.prize.toFixed(1)}M</b></div>
           </div>
+          <p class="mute sm">🏆 <b>Copa próxima temporada:</b> ${esc(qualTxt)}</p>
+          ${(sum.promotedNames?.length || sum.relegatedNames?.length) ? `
+            <p class="mute sm">
+              ${sum.promotedNames?.length ? `⬆ <b>Ascienden:</b> ${esc(sum.promotedNames.join(', '))}` : ''}
+              ${sum.promotedNames?.length && sum.relegatedNames?.length ? ' · ' : ''}
+              ${sum.relegatedNames?.length ? `⬇ <b>Descienden:</b> ${esc(sum.relegatedNames.join(', '))}` : ''}
+            </p>
+          ` : ''}
           <p class="mute sm">Objetivo (${esc(career.expectation.label)}): <b>${sum.metGoal ? 'CUMPLIDO ✓' : 'NO CUMPLIDO'}</b></p>
           <p class="mute sm">⚽ <b>Balón de Oro:</b> ${esc(sum.ballonDor || '—')} · 👟 <b>Bota de Oro:</b> ${esc(sum.goldenBoot || '—')} · 🧤 <b>Mejor Arquero:</b> ${esc(sum.bestKeeper || '—')}</p>
           <div class="cr-actions-row">
@@ -1118,36 +1159,59 @@ export function renderCareerHub(ui) {
     const roundView = cs.careerRoundView ?? 0;
     let compHtml = '';
 
+    const region = career.region || getTeamRegion(career.clubId);
+    const topCupLabel = region === 'eu' ? 'CHAMPIONS' : 'LIBERTADORES';
+    const subCupLabel = region === 'eu' ? 'EUROPA LEAGUE' : 'SUDAMERICANA';
+    const lg1Label = career.leagueName || 'PRIMERA DIVISIÓN';
+    const lg2Label = career.secondLeagueName || 'SEGUNDA DIVISIÓN';
+    const cupTabTitle = (career.cup?.name || career.cupName || (region === 'eu' ? 'CHAMPIONS / UEL' : 'LIBERTADORES / SUD')).toUpperCase();
+
     if (subTab === 'table') {
-      const tblRows = sortedStandings(career, viewDiv);
+      const tbl1 = sortedStandings(career, 1);
+      const tbl2 = sortedStandings(career, 2);
+      const tblRows = viewDiv === 2 ? tbl2 : tbl1;
+      const swapCount = Math.min(2, Math.max(1, Math.floor(Math.min(tbl1.length, tbl2.length) / 3)));
+      const n = tblRows.length;
       compHtml = `
         <div class="cr-seg" style="margin-bottom:0.5em">
-          <button class="chip${viewDiv === 1 ? ' on' : ''}" data-act="divView" data-arg="1">PRIMERA DIVISIÓN</button>
-          <button class="chip${viewDiv === 2 ? ' on' : ''}" data-act="divView" data-arg="2">SEGUNDA DIVISIÓN (ASCENSO)</button>
+          <button class="chip${viewDiv === 1 ? ' on' : ''}" data-act="divView" data-arg="1">${esc(lg1Label.toUpperCase())} (1.ª)</button>
+          <button class="chip${viewDiv === 2 ? ' on' : ''}" data-act="divView" data-arg="2">${esc(lg2Label.toUpperCase())} (2.ª)</button>
         </div>
-        <table class="cr-table">
+        <p class="mute sm" style="margin:0 0 6px">${viewDiv === 1
+          ? `1.º–2.º ${topCupLabel} · 3.º ${subCupLabel} · Últimos ${swapCount} descienden a ${esc(lg2Label)}.`
+          : `Top ${swapCount} ascienden a ${esc(lg1Label)}. Segunda División no juega copas internacionales.`}</p>
+        <table class="cr-table lg-table">
           <thead><tr><th>POS</th><th>CLUB</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>PTS</th><th>FORMA</th><th>ZONA</th></tr></thead>
           <tbody>
             ${tblRows.map((r, i) => {
               const pos = i + 1;
-              const zone = viewDiv === 1
-                ? (pos === 1 ? 'CAMPEÓN' : pos <= 4 ? 'COPA' : pos >= 11 ? 'DESCENSO' : '—')
-                : (pos === 1 ? 'CAMPEÓN / ASC.' : pos === 2 ? 'ASCENSO' : '—');
-              return `<tr class="${r.id === career.clubId ? 'mine-row' : ''}">
+              let zone = '—', zoneCls = '';
+              if (viewDiv === 1) {
+                if (pos <= 2) { zone = topCupLabel; zoneCls = 'lg-zone-top_cup'; }
+                else if (pos === 3) { zone = subCupLabel; zoneCls = 'lg-zone-sub_cup'; }
+                else if (n >= 5 && pos > n - swapCount) { zone = 'DESCENSO'; zoneCls = 'lg-zone-relegation'; }
+              } else if (pos <= swapCount) {
+                zone = pos === 1 ? 'CAMPEÓN / ASC.' : 'ASCENSO';
+                zoneCls = 'lg-zone-promotion';
+              }
+              return `<tr class="${r.id === career.clubId ? 'mine-row ' : ''}${zoneCls}">
                 <td><b>${pos}</b></td>
                 <td><img class="cr-tbl-crest" src="${crestURL(getTeam(r.id), 48)}" alt=""> <b>${esc(r.club.name)}</b></td>
                 <td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td>
                 <td>${r.gf}</td><td>${r.ga}</td><td>${r.dg >= 0 ? '+' + r.dg : r.dg}</td>
                 <td><b>${r.pts}</b></td>
                 <td>${r.form.join(' ') || '—'}</td>
-                <td>${zone}</td>
+                <td>${zoneCls ? `<span class="lg-pill ${zoneCls}">${zone}</span>` : zone}</td>
               </tr>`;
             }).join('')}
           </tbody>
         </table>
       `;
     } else if (subTab === 'rounds') {
-      const fxList = getRoundFixtures(career, viewDiv, roundView);
+      const activeRounds = viewDiv === 2 ? career.secondLeagueRounds : career.leagueRounds;
+      const totalR = Math.max(1, (activeRounds || []).length);
+      const safeRound = Math.min(roundView, totalR - 1);
+      const fxList = getRoundFixtures(career, viewDiv, safeRound);
       compHtml = `
         <div class="cr-filters" style="margin-bottom:0.6em">
           <div class="cr-seg">
@@ -1155,7 +1219,7 @@ export function renderCareerHub(ui) {
             <button class="chip${viewDiv === 2 ? ' on' : ''}" data-act="divView" data-arg="2">SEGUNDA</button>
           </div>
           <div class="cr-seg">
-            ${Array.from({ length: 11 }, (_, ri) => `<button class="chip${roundView === ri ? ' on' : ''}" data-act="rndView" data-arg="${ri}">F${ri + 1}</button>`).join('')}
+            ${Array.from({ length: totalR }, (_, ri) => `<button class="chip${safeRound === ri ? ' on' : ''}" data-act="rndView" data-arg="${ri}">F${ri + 1}</button>`).join('')}
           </div>
         </div>
         <div class="cr-rounds-grid">
@@ -1172,23 +1236,37 @@ export function renderCareerHub(ui) {
       `;
     } else if (subTab === 'cup') {
       const roundNames = ['CUARTOS DE FINAL', 'SEMIFINALES', 'FINAL'];
-      compHtml = `
-        <div class="bracket-grid">
-          ${career.cup.rounds.map((r, ri) => `
-            <div class="br-col">
-              <h3>${roundNames[ri]}</h3>
-              ${r.map((m) => {
-                const ta = m.a ? career.clubs[m.a] : null;
-                const tb = m.b ? career.clubs[m.b] : null;
-                const row = (c, sc, isWin) => `<div class="br-team${c?.id === career.clubId ? ' user' : ''}${isWin ? ' win' : ''}">
-                  ${c ? `<img src="${crestURL(getTeam(c.id), 48)}" alt=""><span>${esc(c.short)}</span>` : '<span class="mute">Por definir</span>'}
-                  <b>${sc !== null ? sc : '-'}</b></div>`;
-                return `<div class="br-match">${row(ta, m.sa, m.winner && m.winner === m.a)}${row(tb, m.sb, m.winner && m.winner === m.b)}${m.pen ? `<em class="br-pen">Pen: ${m.pen[0]}-${m.pen[1]}</em>` : ''}</div>`;
-              }).join('')}
-            </div>
-          `).join('')}
-        </div>
-      `;
+      if (!career.cup || !career.cup.rounds) {
+        compHtml = `
+          <div class="cr-mini-card" style="padding:18px;text-align:center">
+            <h3 style="margin:0 0 8px">NO CLASIFICADO A COPAS INTERNACIONALES</h3>
+            <p class="mute sm" style="margin:0">
+              ${career.userDivision === 2
+                ? `Los clubes de Segunda División (${esc(lg2Label)}) no disputan copas internacionales. Termina en el Top 2 para ascender a ${esc(lg1Label)}.`
+                : `Termina entre los <b>3 primeros</b> de ${esc(lg1Label)} para clasificar a ${topCupLabel} (1.º–2.º) o ${subCupLabel} (3.º) ante rivales de ${region === 'eu' ? 'Europa' : 'Sudamérica'}.`}
+            </p>
+          </div>
+        `;
+      } else {
+        compHtml = `
+          <p class="mute sm" style="margin:0 0 8px">🏆 <b>${esc(career.cup.name || cupTabTitle)}</b> · Rivales internacionales exclusivamente de <b>${region === 'eu' ? 'Europa' : 'Sudamérica'}</b> (1.ª División).</p>
+          <div class="bracket-grid">
+            ${career.cup.rounds.map((r, ri) => `
+              <div class="br-col">
+                <h3>${roundNames[ri]}</h3>
+                ${r.map((m) => {
+                  const ta = m.a ? career.clubs[m.a] : null;
+                  const tb = m.b ? career.clubs[m.b] : null;
+                  const row = (c, sc, isWin) => `<div class="br-team${c?.id === career.clubId ? ' user' : ''}${isWin ? ' win' : ''}">
+                    ${c ? `<img src="${crestURL(getTeam(c.id), 48)}" alt=""><span>${esc(c.short)}</span>` : '<span class="mute">Por definir</span>'}
+                    <b>${sc !== null ? sc : '-'}</b></div>`;
+                  return `<div class="br-match">${row(ta, m.sa, m.winner && m.winner === m.a)}${row(tb, m.sb, m.winner && m.winner === m.b)}${m.pen ? `<em class="br-pen">Pen: ${m.pen[0]}-${m.pen[1]}</em>` : ''}</div>`;
+                }).join('')}
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
     } else if (subTab === 'leaders') {
       const xi = getSeasonBestXI(career);
       const renderXiLine = (label, arr) => `<div class="cr-xi-row"><span>${label}</span><div>${arr.map((x) => `<b>${esc(x.player.short)} (${esc(x.club.short)} · ${x.player.ovr})</b>`).join(' · ')}</div></div>`;
@@ -1230,8 +1308,9 @@ export function renderCareerHub(ui) {
               const rounds = career.userDivision === 2 ? career.secondLeagueRounds : career.leagueRounds;
               const fx = (rounds[d.round] || []).find((m) => m.a === career.clubId || m.b === career.clubId);
               if (fx) matchTxt = `${career.clubs[fx.a].short} ${fx.played ? `${fx.sa}-${fx.sb}` : 'vs'} ${career.clubs[fx.b].short}`;
+              else matchTxt = 'Fecha libre';
             } else if (d.type === 'COPA') {
-              const fx = (career.cup.rounds[d.round] || []).find((m) => m.a === career.clubId || m.b === career.clubId);
+              const fx = (career.cup?.rounds?.[d.round] || []).find((m) => m.a === career.clubId || m.b === career.clubId);
               matchTxt = fx ? `${career.clubs[fx.a].short} ${fx.sa !== null ? `${fx.sa}-${fx.sb}` : 'vs'} ${career.clubs[fx.b].short}` : 'Eliminado';
             } else if (d.type === 'SUPERCOPA') {
               matchTxt = `${career.clubs[d.a].short} ${d.sa !== null ? `${d.sa}-${d.sb}` : 'vs'} ${career.clubs[d.b].short}`;
@@ -1247,7 +1326,7 @@ export function renderCareerHub(ui) {
         <div class="cr-seg">
           <button class="chip${subTab === 'table' ? ' on' : ''}" data-act="compTab" data-arg="table">TABLAS DE LIGA</button>
           <button class="chip${subTab === 'rounds' ? ' on' : ''}" data-act="compTab" data-arg="rounds">JORNADAS</button>
-          <button class="chip${subTab === 'cup' ? ' on' : ''}" data-act="compTab" data-arg="cup">COPA SUDAMERICANA</button>
+          <button class="chip${subTab === 'cup' ? ' on' : ''}" data-act="compTab" data-arg="cup">${esc(cupTabTitle)}</button>
           <button class="chip${subTab === 'leaders' ? ' on' : ''}" data-act="compTab" data-arg="leaders">LÍDERES Y XI IDEAL</button>
           <button class="chip${subTab === 'cal' ? ' on' : ''}" data-act="compTab" data-arg="cal">CALENDARIO</button>
         </div>

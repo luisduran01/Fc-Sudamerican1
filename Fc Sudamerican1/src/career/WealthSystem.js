@@ -59,6 +59,43 @@ export const CHAIN_PENDANTS = [
   { id: 'lion', name: 'León Imperial', costK: 21 },
   { id: 'anchor', name: 'Ancla Náutica', costK: 11 },
   { id: 'globe', name: 'Globo Mundial', costK: 24 },
+  { id: 'gothic_cross', name: 'Cruz Gótica CH', costK: 18 },
+];
+
+export const RING_METALS = [
+  { id: 'oro', name: 'Oro 18k', color: '#f5c542', hi: '#fff3b0', dark: '#a97914', costK: 10 },
+  { id: 'oro_rosa', name: 'Oro Rosa', color: '#e5988b', hi: '#ffd6cc', dark: '#9e5449', costK: 12 },
+  { id: 'plata', name: 'Plata .925', color: '#cbd5e1', hi: '#ffffff', dark: '#475569', costK: 8 },
+  { id: 'platino', name: 'Platino 950', color: '#dbe4f0', hi: '#ffffff', dark: '#64748b', costK: 18 },
+  { id: 'onix', name: 'Acero Ónix', color: '#334155', hi: '#94a3b8', dark: '#0f172a', costK: 11 },
+];
+export const RING_SHAPES = [
+  { id: 'solitaire', name: 'Solitario', costK: 6 },
+  { id: 'signet', name: 'Sello Real', costK: 8 },
+  { id: 'gothic_cross', name: 'Cruz Gótica', costK: 12 },
+  { id: 'champ', name: 'Anillo Campeón', costK: 18 },
+  { id: 'eternity', name: 'Eternity Pavé', costK: 14 },
+  { id: 'double_band', name: 'Doble Banda', costK: 9 },
+];
+export const RING_GEMS = [
+  { id: 'none', name: 'Sin gema', color: null, hi: null, costK: 0 },
+  { id: 'diamond', name: 'Diamante VVS', color: '#e0f2fe', hi: '#ffffff', costK: 14 },
+  { id: 'ruby', name: 'Rubí', color: '#ef4444', hi: '#fecaca', costK: 10 },
+  { id: 'emerald', name: 'Esmeralda', color: '#22c55e', hi: '#bbf7d0', costK: 11 },
+  { id: 'sapphire', name: 'Zafiro', color: '#3b82f6', hi: '#bfdbfe', costK: 10 },
+  { id: 'onyx', name: 'Ónix Negro', color: '#0f172a', hi: '#64748b', costK: 7 },
+  { id: 'amethyst', name: 'Amatista', color: '#a855f7', hi: '#e9d5ff', costK: 9 },
+];
+export const RING_FINGERS = [
+  { id: 'thumb', name: 'Pulgar' },
+  { id: 'index', name: 'Índice' },
+  { id: 'middle', name: 'Medio' },
+  { id: 'ring', name: 'Anular' },
+  { id: 'pinky', name: 'Meñique' },
+];
+export const RING_HANDS = [
+  { id: 'left', name: 'Izquierda' },
+  { id: 'right', name: 'Derecha' },
 ];
 
 export const CAR_BODIES = [
@@ -283,7 +320,9 @@ export function ensureWealthState(career) {
     }
     career.wealth = {
       customItems: [],
-      equipped: { house: null, chain: null, car: null, watch: null },
+      equipped: { house: null, chain: null, car: null, watch: null, ring: null },
+      equippedChains: [],
+      equippedRings: [],
       stockMarket,
       stocks: {}, // { sym: { shares, avgPrice } }
       cryptoMarket,
@@ -316,7 +355,9 @@ export function ensureWealthState(career) {
   }
   const w = career.wealth;
   if (!Array.isArray(w.customItems)) w.customItems = [];
-  if (!w.equipped) w.equipped = { house: null, chain: null, car: null, watch: null };
+  if (!w.equipped) w.equipped = { house: null, chain: null, car: null, watch: null, ring: null };
+  if (!Array.isArray(w.equippedChains)) w.equippedChains = w.equipped.chain ? [w.equipped.chain] : [];
+  if (!Array.isArray(w.equippedRings)) w.equippedRings = w.equipped.ring ? [w.equipped.ring] : [];
   if (!w.stockMarket) w.stockMarket = {};
   for (const s of STOCK_CATALOG) {
     if (!w.stockMarket[s.sym]) w.stockMarket[s.sym] = { price: s.basePrice, history: [s.basePrice] };
@@ -379,6 +420,17 @@ export function defaultStudioDraft(kind, career = null) {
       iced: false,
     };
   }
+  if (kind === 'ring') {
+    return {
+      metal: 'plata',
+      shape: 'gothic_cross',
+      gem: 'diamond',
+      bandWidth: 2,
+      finger: 'ring',
+      hand: 'left',
+      engraving: `${initials} ${num}`.slice(0, 12),
+    };
+  }
   if (kind === 'car') {
     return {
       bodyType: 'supercar',
@@ -427,6 +479,13 @@ export function calcCustomPriceK(kind, cfg = {}) {
     const thickMul = cfg.thickness === 3 ? 1.55 : cfg.thickness === 1 ? 0.75 : 1;
     return round1((mat.costK + lk.costK) * thickMul + pd.costK + (cfg.iced ? 22 : 0));
   }
+  if (kind === 'ring') {
+    const mt = RING_METALS.find((x) => x.id === cfg.metal) || RING_METALS[0];
+    const sh = RING_SHAPES.find((x) => x.id === cfg.shape) || RING_SHAPES[0];
+    const gm = RING_GEMS.find((x) => x.id === cfg.gem) || RING_GEMS[0];
+    const bwMul = cfg.bandWidth === 3 ? 1.25 : cfg.bandWidth === 1 ? 0.85 : 1;
+    return round1((mt.costK + sh.costK) * bwMul + gm.costK);
+  }
   if (kind === 'car') {
     const bd = CAR_BODIES.find((x) => x.id === cfg.bodyType) || CAR_BODIES[0];
     const fn = CAR_FINISHES.find((x) => x.id === cfg.finish) || CAR_FINISHES[0];
@@ -445,7 +504,7 @@ export function buyCustomItem(career, kind, rawCfg) {
   const op = ensureOffPitchBalance(career);
   const w = ensureWealthState(career);
   const nar = ensureNarrativeState(career);
-  if (!['house', 'chain', 'car', 'watch'].includes(kind)) return { ok: false, msg: 'Categoría inválida.' };
+  if (!['house', 'chain', 'car', 'watch', 'ring'].includes(kind)) return { ok: false, msg: 'Categoría inválida.' };
   const cfg = { ...defaultStudioDraft(kind, career), ...rawCfg };
   if (cfg.scratch && ['chain', 'car', 'watch'].includes(kind)) {
     if (!isValidScratchUrl(cfg.scratchDataUrl)) {
@@ -462,6 +521,10 @@ export function buyCustomItem(career, kind, rawCfg) {
       cfg.amenities = Array.isArray(cfg.amenities) ? cfg.amenities.filter((id) => HOUSE_AMENITIES.some((a) => a.id === id)) : [];
     } else if (kind === 'chain') {
       cfg.pendantText = cleanText(cfg.pendantText, 4).toUpperCase() || 'FC';
+    } else if (kind === 'ring') {
+      cfg.engraving = cleanText(cfg.engraving, 12).toUpperCase() || 'VIP';
+      cfg.finger = RING_FINGERS.some((f) => f.id === cfg.finger) ? cfg.finger : 'ring';
+      cfg.hand = cfg.hand === 'right' ? 'right' : 'left';
     } else if (kind === 'car') {
       cfg.plate = cleanText(cfg.plate, 9).toUpperCase() || 'PRO-10';
     } else if (kind === 'watch') {
@@ -476,12 +539,18 @@ export function buyCustomItem(career, kind, rawCfg) {
   const labelMap = {
     house: cfg.customName,
     chain: cfg.scratch ? `✨ ${cfg.customLabel}` : `Cadena ${(CHAIN_LINKS.find((x) => x.id === cfg.linkType)?.name || '')} ${cfg.pendantText}`,
+    ring: `Anillo ${(RING_SHAPES.find((x) => x.id === cfg.shape)?.name || '')} ${(RING_METALS.find((x) => x.id === cfg.metal)?.name || '')}`.trim(),
     car: cfg.scratch ? `✨ ${cfg.customLabel}` : `${(CAR_BODIES.find((x) => x.id === cfg.bodyType)?.name || 'Auto')} [${cfg.plate}]`,
     watch: cfg.scratch ? `✨ ${cfg.customLabel}` : `Reloj ${(WATCH_CASES.find((x) => x.id === cfg.caseMaterial)?.name || '')} "${cfg.engraving}"`,
   };
   const item = { id, kind, label: labelMap[kind], cfg, paidK: priceK, valueK: priceK, boughtWeek: career.week || 1 };
   w.customItems.unshift(item);
   w.equipped[kind] = id;
+  if (kind === 'chain') {
+    if (!w.equippedChains.includes(id)) w.equippedChains.push(id);
+  } else if (kind === 'ring') {
+    if (!w.equippedRings.includes(id)) w.equippedRings.push(id);
+  }
   syncEquippedAppearance(career, kind);
 
   const fameGain = Math.min(10, Math.max(2, Math.round(priceK / 35)));
@@ -504,7 +573,7 @@ export function syncEquippedAppearance(career, onlyKind = null) {
   if (!career?.player) return;
   const ap = (career.player.appearance ||= {});
   const w = ensureWealthState(career);
-  const kinds = onlyKind ? [onlyKind] : ['watch', 'chain', 'car'];
+  const kinds = onlyKind ? [onlyKind] : ['watch', 'chain', 'car', 'ring'];
 
   for (const kind of kinds) {
     const it = w.customItems.find((x) => x.id === w.equipped[kind] && x.kind === kind) || null;
@@ -537,32 +606,70 @@ export function syncEquippedAppearance(career, onlyKind = null) {
         scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
       };
     } else if (kind === 'chain') {
-      if (!it) {
+      const validIds = (w.equippedChains || []).filter((cid) => w.customItems.some((x) => x.id === cid && x.kind === 'chain'));
+      w.equippedChains = validIds;
+      const customChains = validIds.map((cid) => {
+        const ci = w.customItems.find((x) => x.id === cid && x.kind === 'chain');
+        const cfg = ci.cfg || {};
+        const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
+        return {
+          id: ci.id,
+          label: ci.label,
+          material: cfg.material || 'oro',
+          color: mat.color,
+          hi: mat.hi,
+          dark: mat.dark,
+          linkType: cfg.linkType || 'cubana',
+          thickness: Number(cfg.thickness) || 2,
+          pendantType: cfg.pendantType || 'initials',
+          pendantText: cleanText(cfg.pendantText, 4).toUpperCase() || 'FC',
+          iced: !!cfg.iced,
+          scratch: !!cfg.scratch,
+          scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
+        };
+      });
+      ap.customChains = customChains;
+      if (!customChains.length) {
         if (ap.customChainCfg) {
           ap.customChainCfg = null;
-          ap.chain = 'none';
+          if (!Array.isArray(ap.chains) || !ap.chains.length) ap.chain = 'none';
         }
+        w.equipped.chain = null;
         continue;
       }
-      const cfg = it.cfg || {};
-      const mat = CHAIN_MATERIALS.find((x) => x.id === cfg.material) || CHAIN_MATERIALS[0];
-      const presetMap = { oro: cfg.linkType === 'cubana' ? 'cuban_gold' : 'gold_chain', oro_rosa: 'rosegold_chain', oro_blanco: 'silver_chain', platino: 'silver_chain', diamante: 'diamond_chain' };
-      ap.chain = cfg.iced ? 'diamond_chain' : (presetMap[cfg.material] || 'gold_chain');
-      ap.customChainCfg = {
-        id: it.id,
-        label: it.label,
-        material: cfg.material || 'oro',
-        color: mat.color,
-        hi: mat.hi,
-        dark: mat.dark,
-        linkType: cfg.linkType || 'cubana',
-        thickness: Number(cfg.thickness) || 2,
-        pendantType: cfg.pendantType || 'initials',
-        pendantText: cleanText(cfg.pendantText, 4).toUpperCase() || 'FC',
-        iced: !!cfg.iced,
-        scratch: !!cfg.scratch,
-        scratchDataUrl: cfg.scratch && isValidScratchUrl(cfg.scratchDataUrl) ? cfg.scratchDataUrl : '',
-      };
+      const primary = customChains[0];
+      w.equipped.chain = primary.id;
+      const presetMap = { oro: primary.linkType === 'cubana' ? 'cuban_gold' : 'gold_chain', oro_rosa: 'rosegold_chain', oro_blanco: 'silver_chain', platino: 'silver_chain', diamante: 'diamond_chain' };
+      ap.chain = primary.iced ? 'diamond_chain' : (presetMap[primary.material] || 'gold_chain');
+      ap.customChainCfg = primary;
+    } else if (kind === 'ring') {
+      const validIds = (w.equippedRings || []).filter((rid) => w.customItems.some((x) => x.id === rid && x.kind === 'ring'));
+      w.equippedRings = validIds;
+      const customRings = validIds.map((rid) => {
+        const ri = w.customItems.find((x) => x.id === rid && x.kind === 'ring');
+        const cfg = ri.cfg || {};
+        const mt = RING_METALS.find((x) => x.id === cfg.metal) || RING_METALS[0];
+        const gm = RING_GEMS.find((x) => x.id === cfg.gem) || RING_GEMS[0];
+        return {
+          id: ri.id,
+          label: ri.label,
+          metal: cfg.metal || 'plata',
+          metalColor: mt.color,
+          metalHi: mt.hi,
+          metalDark: mt.dark,
+          shape: cfg.shape || 'gothic_cross',
+          gem: cfg.gem || 'diamond',
+          gemColor: gm.color,
+          gemHi: gm.hi,
+          bandWidth: Number(cfg.bandWidth) || 2,
+          finger: cfg.finger || 'ring',
+          hand: cfg.hand === 'right' ? 'right' : 'left',
+          engraving: cleanText(cfg.engraving, 12).toUpperCase() || 'VIP',
+        };
+      });
+      ap.customRings = customRings;
+      ap.customRingCfg = customRings[0] || null;
+      w.equipped.ring = customRings[0]?.id || null;
     } else if (kind === 'car') {
       if (!it) {
         ap.customCarCfg = null;
@@ -590,9 +697,34 @@ export function equipCustomItem(career, itemId) {
   const w = ensureWealthState(career);
   const it = w.customItems.find((x) => x.id === itemId);
   if (!it) return { ok: false, msg: 'Artículo no encontrado.' };
-  w.equipped[it.kind] = it.id;
+  if (it.kind === 'chain') {
+    if (!w.equippedChains.includes(it.id)) w.equippedChains.push(it.id);
+    w.equipped.chain = it.id;
+  } else if (it.kind === 'ring') {
+    if (!w.equippedRings.includes(it.id)) w.equippedRings.push(it.id);
+    w.equipped.ring = it.id;
+  } else {
+    w.equipped[it.kind] = it.id;
+  }
   syncEquippedAppearance(career, it.kind);
   return { ok: true, item: it, msg: `${it.label} equipado y visible en tu jugador.` };
+}
+
+export function unequipCustomItem(career, itemId) {
+  const w = ensureWealthState(career);
+  const it = w.customItems.find((x) => x.id === itemId);
+  if (!it) return { ok: false, msg: 'Artículo no encontrado.' };
+  if (it.kind === 'chain') {
+    w.equippedChains = w.equippedChains.filter((id) => id !== itemId);
+    w.equipped.chain = w.equippedChains[0] || null;
+  } else if (it.kind === 'ring') {
+    w.equippedRings = w.equippedRings.filter((id) => id !== itemId);
+    w.equipped.ring = w.equippedRings[0] || null;
+  } else if (w.equipped[it.kind] === itemId) {
+    w.equipped[it.kind] = null;
+  }
+  syncEquippedAppearance(career, it.kind);
+  return { ok: true, item: it, msg: `${it.label} quitado.` };
 }
 
 export function sellCustomItem(career, itemId) {
@@ -604,7 +736,15 @@ export function sellCustomItem(career, itemId) {
   const saleK = round1(it.valueK * (it.kind === 'house' ? 0.96 : 0.78));
   op.balanceK = round1(op.balanceK + saleK);
   w.customItems.splice(idx, 1);
-  if (w.equipped[it.kind] === it.id) {
+  if (it.kind === 'chain') {
+    w.equippedChains = w.equippedChains.filter((id) => id !== it.id);
+    w.equipped.chain = w.equippedChains[0] || null;
+    syncEquippedAppearance(career, 'chain');
+  } else if (it.kind === 'ring') {
+    w.equippedRings = w.equippedRings.filter((id) => id !== it.id);
+    w.equipped.ring = w.equippedRings[0] || null;
+    syncEquippedAppearance(career, 'ring');
+  } else if (w.equipped[it.kind] === it.id) {
     const next = w.customItems.find((x) => x.kind === it.kind);
     w.equipped[it.kind] = next ? next.id : null;
     syncEquippedAppearance(career, it.kind);
@@ -1539,6 +1679,11 @@ export function renderCustomChainSVG(cfg = {}) {
     pendantSvg = `<circle cx="160" cy="100" r="6" fill="none" stroke="url(#chGrad)" stroke-width="4"/><line x1="160" y1="106" x2="160" y2="146" stroke="url(#chGrad)" stroke-width="6"/><line x1="142" y1="116" x2="178" y2="116" stroke="url(#chGrad)" stroke-width="5"/><path d="M134 132 Q160 162 186 132" fill="none" stroke="url(#chGrad)" stroke-width="6" stroke-linecap="round"/>`;
   } else if (pType === 'globe') {
     pendantSvg = `<circle cx="160" cy="124" r="25" fill="#0ea5e9" stroke="${mat.color}" stroke-width="4"/><ellipse cx="160" cy="124" rx="12" ry="24" fill="none" stroke="${mat.hi}" stroke-width="1.6"/><line x1="135" y1="124" x2="185" y2="124" stroke="${mat.hi}" stroke-width="1.6"/><line x1="140" y1="110" x2="180" y2="110" stroke="${mat.hi}" stroke-width="1"/><line x1="140" y1="138" x2="180" y2="138" stroke="${mat.hi}" stroke-width="1"/>`;
+  } else if (pType === 'gothic_cross') {
+    pendantSvg = `<g transform="translate(160 124)">
+      <path d="M-9 -28 Q0 -21 9 -28 L6 -10 L26 -10 Q19 0 26 10 L6 8 L9 30 Q0 23 -9 30 L-6 8 L-26 10 Q-19 0 -26 -10 L-6 -10 Z" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="0" cy="0" r="5.2" fill="${iced ? '#e0f2fe' : mat.hi}" stroke="${mat.dark}" stroke-width="1.2"/>
+    </g>`;
   } else {
     pendantSvg = `<circle cx="160" cy="124" r="27" fill="url(#chGrad)" stroke="${mat.dark}" stroke-width="2.5"/>
       <circle cx="160" cy="124" r="21" fill="#0f172a" opacity="0.28"/>
@@ -1879,3 +2024,85 @@ export function renderBrandBadgeBackSVG(brand = {}) {
     <text x="60" y="99" text-anchor="middle" font-size="7.5" font-weight="700" fill="#94a3b8">OFICIAL · 100%</text>
   </svg>`;
 }
+
+export function renderCustomRingSVG(cfg = {}) {
+  const mt = RING_METALS.find((x) => x.id === cfg.metal) || RING_METALS[2];
+  const sh = RING_SHAPES.find((x) => x.id === cfg.shape) || RING_SHAPES[2];
+  const gm = RING_GEMS.find((x) => x.id === cfg.gem) || RING_GEMS[1];
+  const fn = RING_FINGERS.find((x) => x.id === cfg.finger) || RING_FINGERS[3];
+  const handTxt = cfg.hand === 'right' ? 'DER.' : 'IZQ.';
+  const bandSw = cfg.bandWidth === 3 ? 20 : cfg.bandWidth === 1 ? 10 : 15;
+  const eng = esc(cleanText(cfg.engraving, 12) || 'VIP');
+
+  let topHead = '';
+  if (sh.id === 'gothic_cross') {
+    topHead = `<g transform="translate(160 64)">
+      <path d="M-8 -22 Q0 -16 8 -22 L5 -7 L22 -7 Q16 0 22 7 L5 7 L8 22 Q0 16 -8 22 L-5 7 L-22 7 Q-16 0 -22 -7 L-5 -7 Z" fill="url(#rgMet)" stroke="${mt.dark}" stroke-width="2" stroke-linejoin="round"/>
+      ${gm.color ? `<circle cx="0" cy="0" r="6.2" fill="${gm.color}" stroke="${mt.dark}" stroke-width="1.2"/><circle cx="-1.8" cy="-1.8" r="2" fill="${gm.hi}"/>` : ''}
+    </g>`;
+  } else if (sh.id === 'signet') {
+    topHead = `<g transform="translate(160 66)">
+      <rect x="-22" y="-14" width="44" height="28" rx="9" fill="url(#rgMet)" stroke="${mt.dark}" stroke-width="2.2"/>
+      ${gm.color ? `<rect x="-12" y="-8" width="24" height="16" rx="5" fill="${gm.color}" stroke="${mt.dark}" stroke-width="1.2"/><line x1="-8" y1="-4" x2="-2" y2="4" stroke="${gm.hi}" stroke-width="1.8"/>` : `<text x="0" y="5" text-anchor="middle" font-size="11" font-weight="900" fill="${mt.dark}">${eng.slice(0, 3)}</text>`}
+    </g>`;
+  } else if (sh.id === 'champ') {
+    topHead = `<g transform="translate(160 65)">
+      <polygon points="-24,-14 24,-14 30,0 24,14 -24,14 -30,0" fill="url(#rgMet)" stroke="${mt.dark}" stroke-width="2.2"/>
+      <polygon points="-16,-8 16,-8 20,0 16,8 -16,8 -20,0" fill="${gm.color || '#0ea5e9'}" stroke="${mt.hi}" stroke-width="1"/>
+      <text x="0" y="4" text-anchor="middle" font-size="9.5" font-weight="900" fill="#0f172a">★</text>
+      <circle cx="-22" cy="0" r="2" fill="#e0f2fe"/><circle cx="22" cy="0" r="2" fill="#e0f2fe"/>
+    </g>`;
+  } else if (sh.id === 'eternity') {
+    const stones = [-44, -30, -15, 0, 15, 30, 44].map((dx, idx) =>
+      `<circle cx="${160 + dx}" cy="${66 + Math.abs(idx - 3) * 2.5}" r="${gm.color ? 5.2 : 3.5}" fill="${gm.color || '#e0f2fe'}" stroke="${mt.dark}" stroke-width="1"/>`
+    ).join('');
+    topHead = `<g>${stones}</g>`;
+  } else if (sh.id === 'double_band') {
+    topHead = `<ellipse cx="160" cy="80" rx="54" ry="28" fill="none" stroke="${mt.hi}" stroke-width="7" opacity="0.88"/>
+      ${gm.color ? `<polygon points="160,44 172,58 160,72 148,58" fill="${gm.color}" stroke="${mt.dark}" stroke-width="1.4"/><circle cx="158" cy="54" r="2.2" fill="${gm.hi}"/>` : ''}`;
+  } else {
+    topHead = `<g transform="translate(160 58)">
+      <polygon points="-10,12 10,12 14,-2 -14,-2" fill="url(#rgMet)" stroke="${mt.dark}" stroke-width="1.4"/>
+      <polygon points="0,-24 18,-4 0,10 -18,-4" fill="${gm.color || '#e0f2fe'}" stroke="${mt.dark}" stroke-width="1.6"/>
+      <polygon points="0,-24 8,-4 0,0 -8,-4" fill="${gm.hi || '#ffffff'}" opacity="0.85"/>
+    </g>`;
+  }
+
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Vista previa anillo">
+    <defs>
+      <radialGradient id="rgBg" cx="50%" cy="46%" r="65%">
+        <stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#020617"/>
+      </radialGradient>
+      <linearGradient id="rgMet" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${mt.hi}"/><stop offset="45%" stop-color="${mt.color}"/><stop offset="100%" stop-color="${mt.dark}"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="185" fill="url(#rgBg)"/>
+    <ellipse cx="160" cy="148" rx="74" ry="10" fill="#000000" opacity="0.46"/>
+    <ellipse cx="160" cy="104" rx="52" ry="38" fill="none" stroke="${mt.dark}" stroke-width="${bandSw + 4}"/>
+    <ellipse cx="160" cy="104" rx="52" ry="38" fill="none" stroke="url(#rgMet)" stroke-width="${bandSw}"/>
+    <ellipse cx="160" cy="104" rx="52" ry="38" fill="none" stroke="${mt.hi}" stroke-width="2" opacity="0.55"/>
+    ${topHead}
+    <rect x="10" y="10" width="142" height="20" rx="5" fill="#020617" opacity="0.78" stroke="${mt.color}" stroke-width="0.9"/>
+    <text x="16" y="23.5" font-size="8.6" font-weight="800" fill="${mt.hi}">${esc(sh.name.toUpperCase())}</text>
+    <rect x="206" y="10" width="104" height="20" rx="5" fill="#020617" opacity="0.78" stroke="${mt.color}" stroke-width="0.9"/>
+    <text x="258" y="23.5" text-anchor="middle" font-size="8.4" font-weight="800" fill="#e2e8f0">${esc(fn.name.toUpperCase())} · ${handTxt}</text>
+    <text x="160" y="175" text-anchor="middle" font-size="10.2" font-weight="700" fill="${mt.hi}" opacity="0.9">${esc(mt.name.toUpperCase())} · ${esc(gm.name.toUpperCase())}</text>
+  </svg>`;
+}
+
+export function renderCustomRingBackSVG(cfg = {}) {
+  const mt = RING_METALS.find((x) => x.id === cfg.metal) || RING_METALS[2];
+  const eng = esc(cleanText(cfg.engraving, 12) || 'VIP');
+  const mark = mt.id === 'platino' ? 'PT 950' : mt.id === 'plata' ? 'AG 925' : mt.id === 'onix' ? 'STEEL 316L' : 'AU 750 · 18K';
+  return `<svg viewBox="0 0 320 185" class="wl-studio-svg" aria-label="Grabado interior anillo">
+    <rect width="320" height="185" fill="#090d16"/>
+    <ellipse cx="160" cy="94" rx="72" ry="50" fill="none" stroke="${mt.dark}" stroke-width="24"/>
+    <ellipse cx="160" cy="94" rx="72" ry="50" fill="none" stroke="${mt.color}" stroke-width="18"/>
+    <path d="M106 106 Q160 128 214 106" fill="none" stroke="${mt.dark}" stroke-width="2"/>
+    <text x="160" y="88" text-anchor="middle" font-size="11" font-weight="900" fill="${mt.hi}" letter-spacing="1.5">GRABADO INTERIOR</text>
+    <text x="160" y="108" text-anchor="middle" font-size="16" font-weight="900" fill="${mt.color}" font-family="Oswald, sans-serif">“${eng}”</text>
+    <text x="160" y="168" text-anchor="middle" font-size="9.5" font-weight="800" fill="#94a3b8">${mark} · HECHO A MEDIDA</text>
+  </svg>`;
+}
+

@@ -2,7 +2,7 @@
 // Determina la próxima parada obligatoria/sugerida al pulsar "Avanzar Semana" y consolida
 // resultados de partidos interactivos (momentos clave / simulación en vivo) en el guardado.
 
-import { getNextFixture, advanceCareerWeek, savePlayerCareer } from './CareerSave.js';
+import { getNextFixture, advanceCareerWeek, savePlayerCareer, updatePlayerLeagueTableAfterMatch } from './CareerSave.js';
 import { evaluateMatchPerformance, resolveMatchObjective } from './ProgressionSystem.js';
 import { ensureNarrativeState, evaluateNarrativeTrigger, recordMatchNarrative } from './NarrativeSystem.js';
 import { updateEcosystemAfterMatch } from './LeagueEcosystem.js';
@@ -100,6 +100,7 @@ export function commitInteractiveMatchResult(career, fx, payload) {
   fx.assists = perf.assists;
   fx.rating = perf.rating;
 
+  updatePlayerLeagueTableAfterMatch(career, fx, scoreFor, scoreAgainst);
   recordMatchNarrative(career, fx, perf, result);
   if (payload.missedPenalty) {
     ensureNarrativeState(career).pendingMilestones.push({ falloPenal: true, opponentId: fx.opponentId });

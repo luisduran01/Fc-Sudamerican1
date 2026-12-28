@@ -1079,7 +1079,7 @@ export class Figures {
     const sk = mixC(look.skin, [look.skin[0] * 0.90, look.skin[1] * 0.89, look.skin[2] * 0.88], sweat * 0.65);
     const sl = mixC(look.sleeve, [look.sleeve[0] * 0.84, look.sleeve[1] * 0.84, look.sleeve[2] * 0.86], sweat * 0.38);
     const sh = mixC(look.shorts, mudCol, dirt * 0.44);
-    const so = mixC(look.socks, mudCol, dirt * 0.58);
+    const so = mixC(look.sockColor || look.socks, mudCol, dirt * 0.58);
     const bt = mixC(look.boots, mudCol, dirt * 0.52);
     const btAcc = mixC(look.bootAccent || look.accent || [1, 1, 1], mudCol, dirt * 0.44);
     const sr = mixC(look.shirt || sl, mudCol, dirt * 0.18);
@@ -1126,57 +1126,81 @@ export class Figures {
       this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
     }
 
-    // Cadena 3D equipada alrededor del cuello y sobre el pecho
-    if (!lowDetail && look.chain && look.chain !== 'none') {
+    // Cadenas 3D apiladas estéticamente alrededor del cuello y sobre el pecho
+    if (!lowDetail) {
       const chMap = {
         gold_chain: { col: [0.98, 0.80, 0.14], acc: [1.0, 0.94, 0.56], p: 'none', thick: 1.0 },
         cuban_gold: { col: [0.94, 0.72, 0.08], acc: [1.0, 0.96, 0.64], p: 'medallion', thick: 1.45 },
         silver_chain: { col: [0.80, 0.84, 0.90], acc: [0.98, 0.99, 1.0], p: 'none', thick: 1.0 },
         diamond_chain: { col: [0.92, 0.96, 1.0], acc: [0.56, 0.86, 1.0], p: 'diamond', thick: 1.35 },
         cross_gold: { col: [0.98, 0.80, 0.14], acc: [1.0, 0.94, 0.56], p: 'cross', thick: 1.05 },
+        chrome_cross: { col: [0.88, 0.91, 0.96], acc: [0.98, 0.99, 1.0], p: 'cross', thick: 1.18 },
         rosegold_chain: { col: [0.91, 0.64, 0.58], acc: [0.99, 0.88, 0.88], p: 'medallion', thick: 1.15 },
+        obsidian_chain: { col: [0.22, 0.25, 0.32], acc: [0.72, 0.78, 0.86], p: 'cross', thick: 1.18 },
       };
-      const cc = look.customChain;
-      const ch = cc
-        ? {
+      const stack = [];
+      if (Array.isArray(look.customChains) && look.customChains.length) {
+        for (const cc of look.customChains) {
+          stack.push({
+            col: cc.col,
+            acc: cc.iced ? [0.82, 0.96, 1.0] : cc.acc,
+            p: ['diamond', 'crown', 'star'].includes(cc.pendant) ? 'diamond' : (cc.pendant === 'anchor' || cc.pendant === 'gothic_cross') ? 'cross' : 'medallion',
+            thick: cc.thick || 1.25,
+            iced: !!cc.iced,
+          });
+        }
+      } else if (look.customChain) {
+        const cc = look.customChain;
+        stack.push({
           col: cc.col,
           acc: cc.iced ? [0.82, 0.96, 1.0] : cc.acc,
-          p: ['diamond', 'crown', 'star'].includes(cc.pendant) ? 'diamond' : cc.pendant === 'anchor' ? 'cross' : 'medallion',
+          p: ['diamond', 'crown', 'star'].includes(cc.pendant) ? 'diamond' : (cc.pendant === 'anchor' || cc.pendant === 'gothic_cross') ? 'cross' : 'medallion',
           thick: cc.thick || 1.25,
           iced: !!cc.iced,
-        }
-        : chMap[look.chain];
-      if (ch) {
-        // Collar envolvente con caída frontal en V sobre la camiseta
+        });
+      }
+      const presetList = Array.isArray(look.chains) && look.chains.length
+        ? look.chains
+        : (!stack.length && look.chain && look.chain !== 'none' ? [look.chain] : []);
+      for (const cid of presetList) {
+        if (chMap[cid]) stack.push(chMap[cid]);
+      }
+      const renderCount = Math.min(4, stack.length);
+      for (let idx = 0; idx < renderCount; idx++) {
+        const ch = stack[idx];
+        const dropY = idx * 0.028 * h;
+        const fwdZ = idx * 0.007 * h * bw;
         for (let ci = -3; ci <= 3; ci++) {
           const frac = Math.abs(ci) / 3;
-          const cx = ci * 0.025 * h * bw;
-          const cy = (0.556 - (1 - frac) * 0.056) * h;
-          const cz = (0.045 + (1 - frac) * 0.082) * h * bw;
+          const cx = ci * (0.025 + idx * 0.003) * h * bw;
+          const cy = (0.556 - (1 - frac) * (0.056 + idx * 0.026)) * h;
+          const cz = (0.045 + (1 - frac) * 0.082) * h * bw + fwdZ;
           M.translate(T, SP, cx, cy, cz);
           M.scale(T, T, 0.017 * h * ch.thick, 0.014 * h * ch.thick, 0.016 * h * ch.thick);
           const linkCol = ch.iced && (ci % 2 === 0) ? [0.95, 0.98, 1.0] : ch.col;
           S.push(T, linkCol[0], linkCol[1], linkCol[2]);
         }
-        // Tramo posterior del cuello
-        M.translate(T, SP, 0, 0.565 * h, -0.052 * h);
-        M.scale(T, T, 0.118 * h * bw, 0.014 * h * ch.thick, 0.018 * h * ch.thick);
-        this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
-        // Dije / medallón / cruz / diamante frontal
+        if (idx === 0) {
+          M.translate(T, SP, 0, 0.565 * h, -0.052 * h);
+          M.scale(T, T, 0.118 * h * bw, 0.014 * h * ch.thick, 0.018 * h * ch.thick);
+          this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
+        }
+        const pY = 0.470 * h - dropY;
+        const pZ = 0.132 * h * bw + fwdZ;
         if (ch.p === 'medallion') {
-          M.translate(T, SP, 0, 0.470 * h, 0.132 * h * bw);
+          M.translate(T, SP, 0, pY, pZ);
           M.scale(T, T, 0.032 * h, 0.032 * h, 0.010 * h);
           S.push(T, ch.acc[0], ch.acc[1], ch.acc[2]);
         } else if (ch.p === 'diamond') {
-          M.translate(T, SP, 0, 0.472 * h, 0.134 * h * bw);
+          M.translate(T, SP, 0, pY + 0.002 * h, pZ + 0.002 * h);
           M.rotateZ(T, T, Math.PI / 4);
           M.scale(T, T, 0.036 * h, 0.036 * h, 0.014 * h);
           this.boxes.push(T, ch.acc[0], ch.acc[1], ch.acc[2]);
         } else if (ch.p === 'cross') {
-          M.translate(T, SP, 0, 0.464 * h, 0.132 * h * bw);
+          M.translate(T, SP, 0, pY - 0.006 * h, pZ);
           M.scale(T, T, 0.014 * h, 0.056 * h, 0.010 * h);
           this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
-          M.translate(T, SP, 0, 0.476 * h, 0.132 * h * bw);
+          M.translate(T, SP, 0, pY + 0.006 * h, pZ);
           M.scale(T, T, 0.042 * h, 0.013 * h, 0.010 * h);
           this.boxes.push(T, ch.col[0], ch.col[1], ch.col[2]);
         }
@@ -1423,6 +1447,40 @@ export class Figures {
       } else {
         M.scale(T, W, 0.042 * h, 0.08 * h, 0.04 * h);
         this.hands.push(T, sk[0], sk[1], sk[2]);
+        if (!lowDetail) {
+          const fingerZ = { thumb: 0.022, index: 0.014, middle: 0.004, ring: -0.006, pinky: -0.015 };
+          const ringItems = [];
+          const presetRingMap = {
+            gold_band: { metal: [0.98, 0.80, 0.14], gem: null, finger: 'ring', hand: 'left' },
+            silver_band: { metal: [0.80, 0.84, 0.90], gem: null, finger: 'middle', hand: 'left' },
+            diamond_ring: { metal: [0.88, 0.92, 0.96], gem: [0.76, 0.94, 1.0], finger: 'ring', hand: 'right' },
+            ruby_signet: { metal: [0.92, 0.72, 0.10], gem: [0.94, 0.25, 0.25], finger: 'index', hand: 'right' },
+            chrome_ring: { metal: [0.88, 0.91, 0.96], gem: [0.08, 0.10, 0.14], finger: 'index', hand: 'left' },
+            champ_ring: { metal: [0.96, 0.62, 0.04], gem: [0.22, 0.75, 0.98], finger: 'pinky', hand: 'right' },
+          };
+          const hKey = side > 0 ? 'left' : 'right';
+          if (Array.isArray(look.customRings)) {
+            for (const cr of look.customRings) if (cr.hand === hKey) ringItems.push(cr);
+          }
+          if (Array.isArray(look.rings)) {
+            for (const rid of look.rings) {
+              const pr = presetRingMap[rid];
+              if (pr && pr.hand === hKey) ringItems.push(pr);
+            }
+          }
+          for (const rg of ringItems.slice(0, 5)) {
+            const fz = (fingerZ[rg.finger] ?? -0.006) * h;
+            const fy = rg.finger === 'thumb' ? -0.042 * h : -0.064 * h;
+            M.translate(T, W, 0, fy, fz);
+            M.scale(T, T, 0.032 * h, 0.011 * h, 0.015 * h);
+            this.boxes.push(T, rg.metal[0], rg.metal[1], rg.metal[2]);
+            if (rg.gem) {
+              M.translate(T, W, side * 0.018 * h, fy, fz);
+              M.scale(T, T, 0.010 * h, 0.012 * h, 0.012 * h);
+              S.push(T, rg.gem[0], rg.gem[1], rg.gem[2]);
+            }
+          }
+        }
       }
       if (side < 0 && (card || look.flag)) {
         M.translate(T, W, 0, -0.118 * h, 0);

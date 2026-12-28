@@ -572,8 +572,8 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
   drawArrival();
 }
 
-/** Reproduce cualquiera de las 11 cinemáticas especiales (auto + 10 nuevas). */
-export function playAnySpecialCinematic(ui, career, cinemaId, onDone = () => {}) {
+/** Reproduce cualquiera de las cinemáticas especiales (auto + nuevas). */
+export function playAnySpecialCinematic(ui, career, cinemaId, onDone = () => {}, opts = {}) {
   if (cinemaId === 'car_arrival') {
     playCarArrivalAnimation(ui, career, onDone);
     return;
@@ -582,5 +582,6 @@ export function playAnySpecialCinematic(ui, career, cinemaId, onDone = () => {})
     renderAvatar: renderPlayerAvatarSVG,
     onDone,
     onSwitchCar: () => playCarArrivalAnimation(ui, career, onDone),
+    ...opts,
   });
 }
