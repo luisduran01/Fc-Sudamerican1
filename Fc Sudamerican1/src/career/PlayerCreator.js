@@ -336,6 +336,86 @@ export const FIELD_GLOVES_OPTIONS = [
   { id: '#eab308', label: 'Dorados' },
 ];
 
+export const SHIN_GUARD_OPTIONS = [
+  { id: 'none', label: 'Ninguna' },
+  { id: 'low', label: 'Mini' },
+  { id: 'pro', label: 'Clásica Pro' },
+  { id: 'carbon', label: 'Fibra Carbono' },
+];
+
+export const SHIRT_HEM_OPTIONS = [
+  { id: 'tucked', label: 'Fajada' },
+  { id: 'untucked', label: 'Por fuera' },
+  { id: 'cropped', label: 'Corta Pro' },
+];
+
+export const COMPRESSION_SHORTS_OPTIONS = [
+  { id: 'none', label: 'Sin licra' },
+  { id: '#111827', label: 'Negra' },
+  { id: '#f8fafc', label: 'Blanca' },
+  { id: 'team', label: 'Del club' },
+  { id: '#dc2626', label: 'Roja' },
+  { id: '#0284c7', label: 'Azul' },
+];
+
+export const STUD_COLOR_OPTIONS = [
+  { id: 'silver', label: 'Plata' },
+  { id: 'gold', label: 'Oro' },
+  { id: 'black', label: 'Negro' },
+  { id: 'red', label: 'Rojo' },
+  { id: 'cyan', label: 'Cian' },
+  { id: 'lime', label: 'Voltio' },
+];
+
+export const EYE_BLACK_OPTIONS = [
+  { id: 'none', label: 'Ninguna' },
+  { id: 'classic', label: 'Clásica' },
+  { id: 'double', label: 'Doble' },
+  { id: 'cross', label: 'Cruz' },
+  { id: 'war', label: 'Guerrero' },
+];
+
+export const NECK_TAPE_OPTIONS = [
+  { id: 'none', label: 'Ninguna' },
+  { id: '#06b6d4', label: 'Cian' },
+  { id: '#ec4899', label: 'Rosa' },
+  { id: '#111827', label: 'Negra' },
+  { id: '#facc15', label: 'Amarilla' },
+  { id: '#dc2626', label: 'Roja' },
+];
+
+export const NOSE_STRIP_OPTIONS = [
+  { id: 'none', label: 'Sin tira' },
+  { id: '#f8fafc', label: 'Blanca' },
+  { id: '#111827', label: 'Negra' },
+  { id: '#e5b28c', label: 'Piel' },
+  { id: '#dc2626', label: 'Roja' },
+];
+
+export const NECK_SCARF_OPTIONS = [
+  { id: 'none', label: 'Sin cuello' },
+  { id: '#111827', label: 'Negro' },
+  { id: '#f8fafc', label: 'Blanco' },
+  { id: 'team', label: 'Del club' },
+  { id: '#dc2626', label: 'Rojo' },
+  { id: '#0284c7', label: 'Azul' },
+];
+
+export const BOOT_COLLAR_OPTIONS = [
+  { id: 'none', label: 'Baja' },
+  { id: 'mid', label: 'Calcetín medio' },
+  { id: 'high', label: 'Calcetín alto' },
+  { id: 'split', label: 'Corte Pro' },
+];
+
+export const NUMBER_STYLE_OPTIONS = [
+  { id: 'classic', label: 'Clásico' },
+  { id: 'sharp', label: 'Moderno' },
+  { id: 'outline', label: 'Bordeado' },
+  { id: 'gold', label: 'Dorado' },
+  { id: 'retro', label: 'Retro' },
+];
+
 export const BOOT_COLORS = [
   { id: '#111827', label: 'Negro Ónix' },
   { id: '#0b0f19', label: 'Negro Mate' },
@@ -671,6 +751,16 @@ export function defaultCreatorDraft(teamId = null) {
       earrings: 'none',
       mouthguard: 'none',
       glovesField: 'none',
+      shinGuards: 'none',
+      shirtUntuck: 'untucked',
+      compressionShorts: 'none',
+      studColor: 'silver',
+      eyeBlack: 'none',
+      neckTape: 'none',
+      noseBridgeStrip: 'none',
+      neckScarf: 'none',
+      bootAnkleCollar: 'none',
+      numberStyle: 'classic',
       celebration: 1,
     },
   };
@@ -795,6 +885,16 @@ export function toMatchPlayerData(player) {
     earrings: ap.earrings || 'none',
     mouthguard: ap.mouthguard || 'none',
     glovesField: ap.glovesField || 'none',
+    shinGuards: ap.shinGuards || 'none',
+    shirtUntuck: ap.shirtUntuck || 'untucked',
+    compressionShorts: ap.compressionShorts || 'none',
+    studColor: ap.studColor || 'silver',
+    eyeBlack: ap.eyeBlack || 'none',
+    neckTape: ap.neckTape || 'none',
+    noseBridgeStrip: ap.noseBridgeStrip || 'none',
+    neckScarf: ap.neckScarf || 'none',
+    bootAnkleCollar: ap.bootAnkleCollar || 'none',
+    numberStyle: ap.numberStyle || 'classic',
     celebration: ap.celebration ?? 0,
     attrs: { ...player.attrs },
     isCareerPro: true,

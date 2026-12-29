@@ -14,6 +14,9 @@ import {
   ARM_SLEEVE_OPTIONS, ARM_SLEEVE_COLORS, KNEE_BRACE_OPTIONS, ANKLE_TAPE_OPTIONS,
   JERSEY_COLLAR_OPTIONS, UNDERSHIRT_COLORS, CAPTAIN_BAND_OPTIONS,
   EARRING_OPTIONS, MOUTHGUARD_OPTIONS, FIELD_GLOVES_OPTIONS,
+  SHIN_GUARD_OPTIONS, SHIRT_HEM_OPTIONS, COMPRESSION_SHORTS_OPTIONS,
+  STUD_COLOR_OPTIONS, EYE_BLACK_OPTIONS, NECK_TAPE_OPTIONS,
+  NOSE_STRIP_OPTIONS, NECK_SCARF_OPTIONS, BOOT_COLLAR_OPTIONS, NUMBER_STYLE_OPTIONS,
   BOOT_COLORS, BOOT_SOLE_OPTIONS,
   BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
   SOCK_STYLES, SOCK_COLORS, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
@@ -723,13 +726,32 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
           return `${(kb === 'left' || kb === 'both') ? `<rect x="83.5" y="210" width="24" height="12" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="0.7"/><line x1="85" y1="216" x2="106" y2="216" stroke="#38bdf8" stroke-width="1" opacity="0.65"/>` : ''}
             ${(kb === 'right' || kb === 'both') ? `<rect x="112.5" y="210" width="24" height="12" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="0.7"/><line x1="114" y1="216" x2="135" y2="216" stroke="#38bdf8" stroke-width="1" opacity="0.65"/>` : ''}`;
         })()}
-        <!-- Medias -->
+        <!-- Medias y espinilleras -->
         <rect x="84" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${esc(sockFillCol)}"/>
         <rect x="113" y="${sockTopY}" width="23" height="${264 - sockTopY}" rx="4" fill="${esc(sockFillCol)}"/>
         <rect x="84" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
         <rect x="113" y="${sockTopY}" width="23" height="3.5" fill="${kit.accent}" opacity="0.85"/>
+        ${(() => {
+          const sg = ap.shinGuards || 'none';
+          if (sg === 'none') return '';
+          const sgH = sg === 'low' ? 14 : 23;
+          const sgY = sg === 'low' ? 236 : 226;
+          const sgFill = sg === 'carbon' ? '#1e293b' : '#e2e8f0';
+          const sgStr = sg === 'carbon' ? '#38bdf8' : 'rgba(0,0,0,0.28)';
+          return `<rect x="88" y="${sgY}" width="15" height="${sgH}" rx="4" fill="${sgFill}" stroke="${sgStr}" stroke-width="0.7" opacity="0.85"/>
+            <rect x="117" y="${sgY}" width="15" height="${sgH}" rx="4" fill="${sgFill}" stroke="${sgStr}" stroke-width="0.7" opacity="0.85"/>
+            ${sg === 'carbon' ? `<line x1="90" y1="${sgY + 5}" x2="101" y2="${sgY + 9}" stroke="#38bdf8" stroke-width="0.6" opacity="0.6"/><line x1="119" y1="${sgY + 5}" x2="130" y2="${sgY + 9}" stroke="#38bdf8" stroke-width="0.6" opacity="0.6"/>` : ''}`;
+        })()}
         ${sockStyle === 'taped' ? `<rect x="83" y="246" width="25" height="6" fill="#f8fafc"/><rect x="112" y="246" width="25" height="6" fill="#f8fafc"/>` : ''}
         ${ap.ankleTape && ap.ankleTape !== 'none' ? `<rect x="83" y="253" width="25" height="7.5" rx="1.6" fill="${esc(ap.ankleTape)}" stroke="rgba(0,0,0,0.32)" stroke-width="0.5"/><rect x="112" y="253" width="25" height="7.5" rx="1.6" fill="${esc(ap.ankleTape)}" stroke="rgba(0,0,0,0.32)" stroke-width="0.5"/>` : ''}
+        ${(() => {
+          const bc = ap.bootAnkleCollar || 'none';
+          if (bc === 'none') return '';
+          const bh = bc === 'high' ? 12 : bc === 'split' ? 9 : 7;
+          const by = 263 - bh;
+          return `<rect x="83.5" y="${by}" width="24" height="${bh}" rx="${bc === 'split' ? 1 : 2.5}" fill="${bootA}" stroke="rgba(0,0,0,0.28)" stroke-width="0.6"/>
+            <rect x="112.5" y="${by}" width="24" height="${bh}" rx="${bc === 'split' ? 1 : 2.5}" fill="${bootA}" stroke="rgba(0,0,0,0.28)" stroke-width="0.6"/>`;
+        })()}
         <!-- Botas personalizables con diseños, cordones, dibujo y suela metálica -->
         <path d="M81 262 h27 v10 q0 5 -6 5 h-22 q-6 0 -4 -6 z" fill="${bootP}"/>
         <path d="M112 262 h27 q6 0 4 6 q-2 9 -8 9 h-23 z" fill="${bootP}"/>
@@ -761,15 +783,26 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         </g>
         <!-- Cordones -->
         <path d="M88 263.5 l5 2 M92 262.8 l5 2 M127 262.8 l-5 2 M131 263.5 l-5 2" stroke="${bootLaces}" stroke-width="1.4" stroke-linecap="round"/>
-        <!-- Suela -->
+        <!-- Suela y tacos/tapones -->
         <path d="M77 272 h31 v3.5 q0 2.5 -4 2.5 h-25 q-3 0 -2 -6 z" fill="${soleCol}"/>
         <path d="M112 272 h31 q-1 6 -4 6 h-25 q-2 0 -2 -6 z" fill="${soleCol}"/>
+        ${(() => {
+          const stMap = { silver: '#cbd5e1', gold: '#facc15', black: '#09090b', red: '#dc2626', cyan: '#06b6d4', lime: '#a3e635' };
+          const stCol = stMap[ap.studColor || 'silver'] || '#cbd5e1';
+          return [82, 91, 100, 118, 127, 136].map((sx) => `<rect x="${sx}" y="276.5" width="3.2" height="3.2" rx="0.8" fill="${stCol}" stroke="rgba(0,0,0,0.35)" stroke-width="0.4"/>`).join('');
+        })()}
+        <!-- Licra térmica bajo pantalón -->
+        ${ap.compressionShorts && ap.compressionShorts !== 'none' ? `
+          <rect x="82.5" y="196" width="24.5" height="16" rx="3" fill="${esc(ap.compressionShorts === 'team' ? kit.shorts : ap.compressionShorts)}" opacity="0.95"/>
+          <rect x="113" y="196" width="24.5" height="16" rx="3" fill="${esc(ap.compressionShorts === 'team' ? kit.shorts : ap.compressionShorts)}" opacity="0.95"/>` : ''}
         <!-- Pantalón -->
         <rect x="79" y="168" width="62" height="38" rx="6" fill="${kit.shorts}"/>
         <line x1="110" y1="184" x2="110" y2="206" stroke="rgba(0,0,0,0.34)" stroke-width="3"/>
         <rect x="79" y="168" width="62" height="4" fill="${kit.accent}" opacity="0.45"/>
-        <!-- Camiseta con sombreado realista y tipo de cuello -->
-        <path d="M${torsoX} 96 h${torsoW} l-3.5 76 h-${torsoW - 7} z" fill="url(#kit_${gid})"/>
+        <!-- Camiseta con sombreado realista, largo y tipo de cuello -->
+        ${ap.shirtUntuck === 'cropped' ? `<rect x="${torsoX + 5}" y="162" width="${torsoW - 10}" height="10" fill="${ap.undershirtColor && ap.undershirtColor !== 'none' ? esc(ap.undershirtColor) : `url(#skin_${gid})`}"/>` : ''}
+        <path d="M${torsoX} 96 h${torsoW} l-3.5 ${ap.shirtUntuck === 'tucked' ? 68 : ap.shirtUntuck === 'cropped' ? 66 : 76} h-${torsoW - 7} z" fill="url(#kit_${gid})"/>
+        ${ap.shirtUntuck === 'untucked' ? `<path d="M${torsoX + 3.5} 171 q${(torsoW - 7) / 2} 5 ${torsoW - 7} 0" stroke="rgba(0,0,0,0.22)" stroke-width="1.2" fill="none"/>` : ''}
         <path d="M${torsoX + 8} 102 Q110 116 ${torsoX + torsoW - 8} 102" stroke="rgba(255,255,255,0.12)" stroke-width="2.5" fill="none"/>
         <rect x="${torsoX + 4}" y="96" width="${torsoW - 8}" height="8" rx="3" fill="${kit.accent}" opacity="0.88"/>
         ${(() => {
@@ -790,11 +823,21 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
           return `<path d="M98 96 q12 12 24 0" fill="${baseNeck}" opacity="0.92"/>`;
         })()}
         ${chestTat ? (tat === 'custom' && customTat ? customImg(96, 100, 28, 20) : renderTattooMotif(tat, tatInk, 98, 99, 24, 15, `${gid}ch`)) : ''}
-        <text x="110" y="149" text-anchor="middle" fill="${kit.accent || '#ffffff'}" font-size="29" font-weight="900" font-family="system-ui,sans-serif" opacity="0.94" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45))">${number}</text>
-        <!-- Cuello esculpido y tatuaje -->
+        ${(() => {
+          const ns = ap.numberStyle || 'classic';
+          const nFill = ns === 'gold' ? '#facc15' : (kit.accent || '#ffffff');
+          const nStroke = ns === 'outline' ? (kit.accent || '#ffffff') : (ns === 'retro' || ns === 'gold' ? '#09090b' : 'none');
+          const nSW = ns === 'outline' ? 1.8 : ns === 'retro' ? 1.2 : ns === 'gold' ? 0.9 : 0;
+          const nFam = ns === 'retro' ? 'Georgia,serif' : ns === 'sharp' ? 'Impact,system-ui,sans-serif' : 'system-ui,sans-serif';
+          const nStyle = ns === 'sharp' ? 'font-style:italic;' : '';
+          return `<text x="110" y="149" text-anchor="middle" fill="${ns === 'outline' ? 'none' : nFill}" stroke="${nStroke}" stroke-width="${nSW}" font-size="${ns === 'retro' ? 27 : 29}" font-weight="900" font-family="${nFam}" opacity="0.95" style="${nStyle}filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45))">${number}</text>`;
+        })()}
+        <!-- Cuello esculpido, tatuaje, cinta kinesio y cuello térmico -->
         <rect x="99" y="82" width="22" height="17" rx="5" fill="url(#skin_${gid})"/>
         <path d="M99 88 q11 8 22 0 v-6 h-22 z" fill="${skinDeep}" opacity="0.34"/>
         ${neckTat ? (tat === 'custom' && customTat ? customImg(99, 85, 22, 11) : renderTattooMotif(tat, tatInk, 99, 86, 22, 10, `${gid}nk`)) : ''}
+        ${ap.neckTape && ap.neckTape !== 'none' ? `<path d="M96 97 l6 -11 l3.5 1.5 l-5 11 z" fill="${esc(ap.neckTape)}" opacity="0.9"/><path d="M124 97 l-6 -11 l-3.5 1.5 l5 11 z" fill="${esc(ap.neckTape)}" opacity="0.9"/>` : ''}
+        ${ap.neckScarf && ap.neckScarf !== 'none' ? `<rect x="94" y="83" width="32" height="16" rx="6" fill="${esc(ap.neckScarf === 'team' ? kit.shirt : ap.neckScarf)}" stroke="rgba(0,0,0,0.32)" stroke-width="0.7"/><line x1="96" y1="90" x2="124" y2="90" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>` : ''}
         ${chainSVG}
         <!-- Orejas y aretes -->
         <ellipse cx="${faceX - 2.2}" cy="66.5" rx="3.8" ry="6.2" fill="${skinShade}"/>
@@ -827,9 +870,18 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         <circle cx="100.1" cy="65.6" r="0.8" fill="#ffffff"/>
         <circle cx="122.1" cy="65.6" r="0.8" fill="#ffffff"/>
         <path d="M94.2 64.8 q4.8 -2.8 9.6 0 M116.2 64.8 q4.8 -2.8 9.6 0" stroke="${skinDeep}" stroke-width="0.95" fill="none" stroke-linecap="round"/>
-        <!-- Nariz esculpida -->
+        ${(() => {
+          const eb = ap.eyeBlack || 'none';
+          if (eb === 'none') return '';
+          if (eb === 'classic') return `<rect x="93" y="71.2" width="10.5" height="2.6" rx="1" fill="#09090b" opacity="0.86"/><rect x="116.5" y="71.2" width="10.5" height="2.6" rx="1" fill="#09090b" opacity="0.86"/>`;
+          if (eb === 'double') return `<rect x="93" y="70.8" width="10.5" height="1.8" rx="0.8" fill="#09090b" opacity="0.86"/><rect x="93.5" y="73.5" width="9.5" height="1.6" rx="0.7" fill="#09090b" opacity="0.78"/><rect x="116.5" y="70.8" width="10.5" height="1.8" rx="0.8" fill="#09090b" opacity="0.86"/><rect x="117" y="73.5" width="9.5" height="1.6" rx="0.7" fill="#09090b" opacity="0.78"/>`;
+          if (eb === 'cross') return `<g stroke="#09090b" stroke-width="1.6" opacity="0.86"><line x1="96" y1="71" x2="101" y2="75.5"/><line x1="101" y1="71" x2="96" y2="75.5"/><line x1="119" y1="71" x2="124" y2="75.5"/><line x1="124" y1="71" x2="119" y2="75.5"/></g>`;
+          return `<polygon points="90,71.5 104,70.8 103,75 91,74.2" fill="#09090b" opacity="0.88"/><polygon points="130,71.5 116,70.8 117,75 129,74.2" fill="#09090b" opacity="0.88"/>`;
+        })()}
+        <!-- Nariz esculpida y tira nasal -->
         <path d="M109.5 64.5 l-1.5 9.2 q2 1.6 4.2 0" stroke="${skinDeep}" stroke-width="1.15" fill="none" stroke-linecap="round" opacity="0.65"/>
         <line x1="110.2" y1="64" x2="110" y2="71.5" stroke="${skinLit}" stroke-width="1.4" opacity="0.55"/>
+        ${ap.noseBridgeStrip && ap.noseBridgeStrip !== 'none' ? `<rect x="104.5" y="68.8" width="11" height="3.1" rx="1.1" fill="${esc(ap.noseBridgeStrip)}" stroke="rgba(0,0,0,0.32)" stroke-width="0.45"/>` : ''}
         <!-- Labios y protector bucal -->
         <path d="M103 80.5 q7 -1.8 14 0 q-7 4.4 -14 0 z" fill="${shadeHex(skin, -0.28)}" opacity="0.76"/>
         <path d="M104 80.6 q6 1.2 12 0" stroke="${shadeHex(skin, -0.45)}" stroke-width="0.9" fill="none"/>
@@ -1273,6 +1325,29 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       </div>
     </div>
     <div class="pc-sec">
+      <h4>DETALLES ÉLITE Y EXTRAS (10 NUEVAS OPCIONES)</h4>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">11. ESPINILLERAS</span>${optionChips(SHIN_GUARD_OPTIONS, draft.appearance.shinGuards || 'none', 'setShinGuards')}</div>
+        <div><span class="pc-sub">12. ESTILO DE CAMISETA</span>${optionChips(SHIRT_HEM_OPTIONS, draft.appearance.shirtUntuck || 'untucked', 'setShirtUntuck')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">13. LICRA TÉRMICA</span>${optionChips(COMPRESSION_SHORTS_OPTIONS, draft.appearance.compressionShorts || 'none', 'setCompShorts')}</div>
+        <div><span class="pc-sub">14. COLOR DE TACOS</span>${optionChips(STUD_COLOR_OPTIONS, draft.appearance.studColor || 'silver', 'setStudColor')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">15. PINTURA ANTIREFLEJO</span>${optionChips(EYE_BLACK_OPTIONS, draft.appearance.eyeBlack || 'none', 'setEyeBlack')}</div>
+        <div><span class="pc-sub">16. CINTA KINESIO CUELLO</span>${optionChips(NECK_TAPE_OPTIONS, draft.appearance.neckTape || 'none', 'setNeckTape')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">17. TIRA NASAL PRO</span>${optionChips(NOSE_STRIP_OPTIONS, draft.appearance.noseBridgeStrip || 'none', 'setNoseStrip')}</div>
+        <div><span class="pc-sub">18. CUELLO TÉRMICO / SNOOD</span>${optionChips(NECK_SCARF_OPTIONS, draft.appearance.neckScarf || 'none', 'setNeckScarf')}</div>
+      </div>
+      <div class="pc-grid2">
+        <div><span class="pc-sub">19. TOBILLERA DE BOTA</span>${optionChips(BOOT_COLLAR_OPTIONS, draft.appearance.bootAnkleCollar || 'none', 'setBootCollar')}</div>
+        <div><span class="pc-sub">20. ESTILO DE DORSAL</span>${optionChips(NUMBER_STYLE_OPTIONS, draft.appearance.numberStyle || 'classic', 'setNumberStyle')}</div>
+      </div>
+    </div>
+    <div class="pc-sec">
       <h4>FIRMA DE CELEBRACIÓN DE GOL</h4>
       ${optionChips(CELEBRATION_OPTIONS, draft.appearance.celebration, 'setCeleb')}
     </div>
@@ -1462,6 +1537,16 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     setEarrings: (v) => { draft.appearance.earrings = v; ui.state.pcZoom = 'face'; renderPlayerCreator(ui, editingCareer); },
     setMouthguard: (v) => { draft.appearance.mouthguard = v; ui.state.pcZoom = 'face'; renderPlayerCreator(ui, editingCareer); },
     setGlovesField: (v) => { draft.appearance.glovesField = v; ui.state.pcZoom = 'hand'; renderPlayerCreator(ui, editingCareer); },
+    setShinGuards: (v) => { draft.appearance.shinGuards = v; ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
+    setShirtUntuck: (v) => { draft.appearance.shirtUntuck = v; ui.state.pcZoom = 'body'; renderPlayerCreator(ui, editingCareer); },
+    setCompShorts: (v) => { draft.appearance.compressionShorts = v; ui.state.pcZoom = 'body'; renderPlayerCreator(ui, editingCareer); },
+    setStudColor: (v) => { draft.appearance.studColor = v; ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
+    setEyeBlack: (v) => { draft.appearance.eyeBlack = v; ui.state.pcZoom = 'face'; renderPlayerCreator(ui, editingCareer); },
+    setNeckTape: (v) => { draft.appearance.neckTape = v; ui.state.pcZoom = 'bling'; renderPlayerCreator(ui, editingCareer); },
+    setNoseStrip: (v) => { draft.appearance.noseBridgeStrip = v; ui.state.pcZoom = 'face'; renderPlayerCreator(ui, editingCareer); },
+    setNeckScarf: (v) => { draft.appearance.neckScarf = v; ui.state.pcZoom = 'bling'; renderPlayerCreator(ui, editingCareer); },
+    setBootCollar: (v) => { draft.appearance.bootAnkleCollar = v; ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
+    setNumberStyle: (v) => { draft.appearance.numberStyle = v; ui.state.pcZoom = 'body'; renderPlayerCreator(ui, editingCareer); },
     tatColor: (v) => { tatSt.color = v; tatSt.eraser = false; renderPlayerCreator(ui, editingCareer); },
     tatSize: (v) => { tatSt.size = Math.max(1, Math.min(14, Number(v) || 4)); },
     tatEraser: () => { tatSt.eraser = !tatSt.eraser; renderPlayerCreator(ui, editingCareer); },

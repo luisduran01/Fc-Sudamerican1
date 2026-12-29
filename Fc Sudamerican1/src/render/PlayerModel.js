@@ -1217,6 +1217,21 @@ export class Figures {
       }
     }
 
+    // Cuello térmico / Snood y cinta kinesiológica cervical
+    if (!lowDetail && look.neckScarf && look.neckScarf !== 'none') {
+      const nsCol = look.neckScarf === 'team' ? sh : (typeof look.neckScarf === 'string' && look.neckScarf.startsWith('#') ? hexToRgb(look.neckScarf) : [0.08, 0.09, 0.12]);
+      M.translate(T, SP, 0, 0.595 * h, 0.008 * h);
+      M.scale(T, T, 0.165 * h * bw, 0.095 * h, 0.165 * h * bw);
+      this.boxes.push(T, nsCol[0], nsCol[1], nsCol[2]);
+    }
+    if (!lowDetail && typeof look.neckTape === 'string' && look.neckTape.startsWith('#')) {
+      const ntCol = hexToRgb(look.neckTape);
+      M.translate(T, SP, -0.072 * h * bw, 0.565 * h, 0.056 * h * bw);
+      M.rotateZ(T, T, 0.45);
+      M.scale(T, T, 0.022 * h * bw, 0.086 * h, 0.014 * h * bw);
+      this.boxes.push(T, ntCol[0], ntCol[1], ntCol[2]);
+    }
+
     M.translate(H, SP, 0, (0.72 + (hsHead - 1) * 0.095) * h, 0.014 * h);
     if (headYaw) M.rotateY(H, H, headYaw);
     if (headRoll) M.rotateZ(H, H, headRoll);
@@ -1247,10 +1262,11 @@ export class Figures {
       this.boxes.push(T, sk[0] * 0.94, sk[1] * 0.92, sk[2] * 0.90);
 
       // Detalles únicos: pecas, cicatrices o tira nasal deportiva
-      if (look.detail === 'band_nose') {
+      if (look.detail === 'band_nose' || (typeof look.noseBridgeStrip === 'string' && look.noseBridgeStrip.startsWith('#'))) {
+        const nbCol = (typeof look.noseBridgeStrip === 'string' && look.noseBridgeStrip.startsWith('#')) ? hexToRgb(look.noseBridgeStrip) : [0.95, 0.96, 0.98];
         M.translate(T, H, 0, -0.008 * h * hsHead, 0.114 * h * hsHead);
         M.scale(T, T, 0.036 * h * hsHead, 0.010 * h * hsHead, 0.008 * h * hsHead);
-        this.boxes.push(T, 0.95, 0.96, 0.98);
+        this.boxes.push(T, nbCol[0], nbCol[1], nbCol[2]);
       } else if (look.detail === 'scar_brow') {
         M.translate(T, H, 0.038 * h * hsHead, 0.036 * h * hsHead, 0.102 * h * hsHead);
         M.rotateZ(T, T, 0.45);
@@ -1288,6 +1304,15 @@ export class Figures {
           M.translate(T, H, es * 0.104 * h * hsHead, -0.018 * h * hsHead, 0.004 * h * hsHead);
           M.scale(T, T, 0.015 * h * hsHead, 0.015 * h * hsHead, 0.015 * h * hsHead);
           S.push(T, 0.99, 0.86, 0.24);
+        }
+      }
+
+      // Pintura antireflejo bajo los ojos
+      if (look.eyeBlack && look.eyeBlack !== 'none') {
+        for (let es = -1; es <= 1; es += 2) {
+          M.translate(T, H, es * 0.042 * h * hsHead, -0.014 * h * hsHead, 0.098 * h * hsHead);
+          M.scale(T, T, look.eyeBlack === 'war' ? 0.036 * h * hsHead : 0.028 * h * hsHead, look.eyeBlack === 'double' ? 0.016 * h * hsHead : 0.010 * h * hsHead, 0.008 * h * hsHead);
+          this.boxes.push(T, 0.05, 0.05, 0.06);
         }
       }
 
@@ -1553,6 +1578,13 @@ export class Figures {
       const flare = 1 + Math.min(0.18, Math.hypot(cloth.offX[side > 0 ? 2 : 3], cloth.offZ[0] - cloth.offZ[1]) * 0.35);
       M.scale(T, J, 0.104 * h * bw * flare, 0.218 * h, 0.106 * h * bw * flare);
       this.shorts.push(T, sh[0], sh[1], sh[2]);
+      // Licra / calza térmica asomando bajo el pantalón
+      if (!lowDetail && look.compressionShorts && look.compressionShorts !== 'none') {
+        const csCol = look.compressionShorts === 'team' ? sh : (typeof look.compressionShorts === 'string' && look.compressionShorts.startsWith('#') ? hexToRgb(look.compressionShorts) : [0.08, 0.09, 0.12]);
+        M.translate(T, J, 0, -0.175 * h, 0);
+        M.scale(T, T, 0.096 * h * bw, 0.115 * h, 0.098 * h * bw);
+        this.boxes.push(T, csCol[0], csCol[1], csCol[2]);
+      }
       M.scale(T, J, 0.086 * h * bw, thighL, 0.088 * h * bw);
       this.thighs.push(T, sk[0], sk[1], sk[2]);
       M.translate(K, J, 0, -thighL, 0);
@@ -1607,6 +1639,19 @@ export class Figures {
         M.scale(T, T, 0.092 * h * bw, 0.042 * h, 0.098 * h * bw);
         this.boxes.push(T, 0.96, 0.96, 0.98);
       }
+      // Espinillera / canillera bajo la media
+      if (!lowDetail && look.shinGuards && look.shinGuards !== 'none') {
+        const sgCol = look.shinGuards === 'carbon' ? [0.11, 0.14, 0.19] : [0.86, 0.90, 0.94];
+        M.translate(T, K, 0, -calfL * 0.44, 0.064 * h * bw);
+        M.scale(T, T, 0.078 * h * bw, look.shinGuards === 'low' ? 0.115 * h : 0.175 * h, 0.020 * h * bw);
+        this.boxes.push(T, sgCol[0], sgCol[1], sgCol[2]);
+      }
+      // Tobillera de bota (calcetín knit)
+      if (!lowDetail && look.bootAnkleCollar && look.bootAnkleCollar !== 'none') {
+        M.translate(T, K, 0, -calfL * 0.94, 0);
+        M.scale(T, T, 0.094 * h * bw, look.bootAnkleCollar === 'high' ? 0.088 * h : 0.056 * h, 0.098 * h * bw);
+        this.boxes.push(T, btAcc[0], btAcc[1], btAcc[2]);
+      }
       M.translate(T, K, 0, -calfL, 0);
       if (fr) M.rotateZ(T, T, side * fr);
       if (fp) M.rotateX(T, T, fp);
@@ -1628,6 +1673,14 @@ export class Figures {
           M.translate(T, T, 0, 0.02 * h, -0.02 * h);
           M.scale(T, T, 0.060 * h, 0.022 * h, 0.105 * h);
           this.boxes.push(T, btAcc[0], btAcc[1], btAcc[2]);
+          // Color de tacos / tapones
+          if (look.studColor && look.studColor !== 'silver') {
+            const studMap = { gold: [0.95, 0.78, 0.12], black: [0.07, 0.08, 0.10], red: [0.86, 0.15, 0.15], cyan: [0.04, 0.72, 0.84], lime: [0.64, 0.90, 0.21] };
+            const sc = studMap[look.studColor] || [0.82, 0.85, 0.90];
+            M.translate(T, T, 0, -0.048 * h, 0.015 * h);
+            M.scale(T, T, 0.052 * h, 0.014 * h, 0.105 * h);
+            this.boxes.push(T, sc[0], sc[1], sc[2]);
+          }
         }
       }
     }
