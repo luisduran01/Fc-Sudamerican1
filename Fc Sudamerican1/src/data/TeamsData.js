@@ -150,7 +150,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'River Plate', short: 'RIV', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        name: 'Banda Roja BA', short: 'RIV', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
         att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'El Más Grande · Presión y toque',
         stadium: 'Estadio Monumental', altitudeM: 25,
         players: [
@@ -160,7 +160,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Boca Juniors', short: 'BOC', shirt: '#0b3b8f', accent: '#facc15', pattern: 'band', shape: 'shield',
+        name: 'Xeneize BA', short: 'BOC', shirt: '#0b3b8f', accent: '#facc15', pattern: 'band', shape: 'shield',
         att: 86, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'Garra Xeneize en La Bombonera',
         stadium: 'La Bombonera', altitudeM: 15,
         players: [
@@ -170,7 +170,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Racing Club', short: 'RAC', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Academia Avellaneda', short: 'RAC', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 85, mid: 83, def: 82, formation: '3-4-3', tagline: 'La Academia · Ataque vertical',
         stadium: 'El Cilindro', altitudeM: 15,
         players: [
@@ -180,7 +180,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Independiente', short: 'IND', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        name: 'Rojo Avellaneda', short: 'IND', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
         att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Rey de Copas · Tradición y garra',
         stadium: 'Libertadores de América', altitudeM: 15,
         players: [
@@ -190,7 +190,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'San Lorenzo', short: 'SLO', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'round',
+        name: 'Ciclón Boedo', short: 'SLO', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'round',
         att: 79, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'El Ciclón · Orden y corazón',
         stadium: 'Nuevo Gasómetro', altitudeM: 20,
         players: [
@@ -200,7 +200,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Estudiantes LP', short: 'EDL', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'pennant',
+        name: 'Pincha La Plata', short: 'EDL', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'pennant',
         att: 82, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'El Pincha · Mística y carácter',
         stadium: 'Estadio UNO', altitudeM: 20,
         players: [
@@ -210,7 +210,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Vélez Sarsfield', short: 'VEL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
+        name: 'Fortín Liniers', short: 'VEL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
         att: 82, mid: 82, def: 81, formation: '4-2-3-1', tagline: 'El Fortín · Dinámica y juventud',
         stadium: 'José Amalfitani', altitudeM: 25,
         players: [
@@ -220,7 +220,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Talleres', short: 'TAL', shirt: '#1e3a8a', accent: '#f8fafc', pattern: 'stripes', shape: 'hex',
+        name: 'Albiazul Córdoba', short: 'TAL', shirt: '#1e3a8a', accent: '#f8fafc', pattern: 'stripes', shape: 'hex',
         att: 80, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'La T · Transiciones explosivas',
         stadium: 'Mario Alberto Kempes', altitudeM: 400,
         players: [
@@ -238,7 +238,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'pt',
     clubs: [
       {
-        name: 'Flamengo', short: 'FLA', shirt: '#dc2626', accent: '#111827', pattern: 'hoops', shape: 'shield',
+        name: 'Rubro-Negro RJ', short: 'FLA', shirt: '#dc2626', accent: '#111827', pattern: 'hoops', shape: 'shield',
         att: 89, mid: 88, def: 87, formation: '4-2-3-1', tagline: 'Mengão · Talento y presión en el Maracaná',
         stadium: 'Maracanã', altitudeM: 10,
         players: [
@@ -248,7 +248,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Palmeiras', short: 'PAL', shirt: '#15803d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Verde Paulista', short: 'PAL', shirt: '#15803d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 88, mid: 87, def: 86, formation: '4-2-3-1', tagline: 'Verdão · Intensidad y jerarquía',
         stadium: 'Allianz Parque', altitudeM: 760,
         players: [
@@ -258,7 +258,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Botafogo', short: 'BOT', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Estrela Carioca', short: 'BOT', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Fogão · Estrellas en ataque',
         stadium: 'Nilton Santos', altitudeM: 15,
         players: [
@@ -268,7 +268,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'São Paulo', short: 'SAO', shirt: '#f8fafc', accent: '#dc2626', pattern: 'hoops', shape: 'shield',
+        name: 'Tricolor SP', short: 'SAO', shirt: '#f8fafc', accent: '#dc2626', pattern: 'hoops', shape: 'shield',
         att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Paulista · Juego asociado',
         stadium: 'Morumbis', altitudeM: 760,
         players: [
@@ -278,7 +278,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Corinthians', short: 'COR', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'round',
+        name: 'Timão Paulista', short: 'COR', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'round',
         att: 85, mid: 84, def: 81, formation: '4-4-2', tagline: 'Timão · Pasión fiel en Itaquera',
         stadium: 'Neo Química Arena', altitudeM: 760,
         players: [
@@ -288,7 +288,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Atlético Mineiro', short: 'CAM', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Galo Mineiro', short: 'CAM', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 85, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Galo · Potencia y pegada',
         stadium: 'Arena MRV', altitudeM: 850,
         players: [
@@ -298,7 +298,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Fluminense', short: 'FLU', shirt: '#7f1d1d', accent: '#166534', pattern: 'stripes', shape: 'shield',
+        name: 'Tricolor Carioca', short: 'FLU', shirt: '#7f1d1d', accent: '#166534', pattern: 'stripes', shape: 'shield',
         att: 83, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Carioca · Posesión elegante',
         stadium: 'Maracanã', altitudeM: 10,
         players: [
@@ -308,7 +308,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Cruzeiro', short: 'CRU', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Celeste BH', short: 'CRU', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 84, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'Raposa · Ambición en el Mineirão',
         stadium: 'Mineirão', altitudeM: 850,
         players: [
@@ -318,7 +318,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Internacional', short: 'INT', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Colorado RS', short: 'INT', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Colorado · Fuerza en Beira-Rio',
         stadium: 'Beira-Rio', altitudeM: 10,
         players: [
@@ -328,7 +328,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Grêmio', short: 'GRE', shirt: '#0284c7', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Tricolor Gaúcho', short: 'GRE', shirt: '#0284c7', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 82, mid: 81, def: 81, formation: '4-2-3-1', tagline: 'Imortal Tricolor · Garra gaúcha',
         stadium: 'Arena do Grêmio', altitudeM: 10,
         players: [
@@ -346,7 +346,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Peñarol', short: 'PEN', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Aurinegro MVD', short: 'PEN', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 82, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'Manya · Garra charrúa aurinegra',
         stadium: 'Campeón del Siglo', altitudeM: 25,
         players: [
@@ -356,7 +356,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Nacional', short: 'NAC', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'solid', shape: 'shield',
+        name: 'Tricolor MVD', short: 'NAC', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'solid', shape: 'shield',
         att: 81, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Bolso · Grandeza del Parque Central',
         stadium: 'Gran Parque Central', altitudeM: 30,
         players: [
@@ -366,7 +366,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Defensor Sporting', short: 'DEF', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Violeta Parque', short: 'DEF', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 75, mid: 76, def: 75, formation: '4-3-3', tagline: 'La Violeta · Cantera inagotable',
         stadium: 'Luis Franzini', altitudeM: 15,
         players: [
@@ -375,7 +375,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Liverpool UY', short: 'LIV', shirt: '#1e3a8a', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Negriazul Belvedere', short: 'LIV', shirt: '#1e3a8a', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'Negriazul · Toque y audacia',
         stadium: 'Belvedere', altitudeM: 25,
         players: [
@@ -384,7 +384,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Danubio', short: 'DAN', shirt: '#f8fafc', accent: '#111827', pattern: 'sash', shape: 'shield',
+        name: 'Franja Maroñas', short: 'DAN', shirt: '#f8fafc', accent: '#111827', pattern: 'sash', shape: 'shield',
         att: 74, mid: 75, def: 75, formation: '4-4-2', tagline: 'La Franja · Escuela uruguaya',
         stadium: 'Jardines del Hipódromo', altitudeM: 35,
         players: [
@@ -401,7 +401,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Atlético Nacional', short: 'ATN', shirt: '#15803d', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Verdolaga Medellín', short: 'ATN', shirt: '#15803d', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 83, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Verdolaga · Jerarquía paisa',
         stadium: 'Atanasio Girardot', altitudeM: 1495,
         players: [
@@ -411,7 +411,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Millonarios', short: 'MIL', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Embajador Bogotá', short: 'MIL', shirt: '#1d4ed8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Embajador · Altura de El Campín',
         stadium: 'El Campín', altitudeM: 2640,
         players: [
@@ -421,7 +421,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'América de Cali', short: 'AMC', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        name: 'Escarlata Cali', short: 'AMC', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
         att: 81, mid: 80, def: 78, formation: '4-2-3-1', tagline: 'La Mechita · Furia escarlata',
         stadium: 'Pascual Guerrero', altitudeM: 1000,
         players: [
@@ -431,7 +431,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Junior', short: 'JUN', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Tiburón Barranquilla', short: 'JUN', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 80, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'Tiburón · Calor del Metropolitano',
         stadium: 'Metropolitano de Barranquilla', altitudeM: 20,
         players: [
@@ -440,7 +440,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Santa Fe', short: 'SFE', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
+        name: 'Cardenal Bogotá', short: 'SFE', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
         att: 78, mid: 78, def: 79, formation: '4-4-2', tagline: 'El León · Garra en la altura capital',
         stadium: 'El Campín', altitudeM: 2640,
         players: [
@@ -449,7 +449,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Ind. Medellín', short: 'DIM', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'halves', shape: 'shield',
+        name: 'Poderoso Medellín', short: 'DIM', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'halves', shape: 'shield',
         att: 78, mid: 78, def: 77, formation: '3-5-2', tagline: 'El Poderoso · Pasión de la montaña',
         stadium: 'Atanasio Girardot', altitudeM: 1495,
         players: [
@@ -466,7 +466,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Colo-Colo', short: 'COL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield',
+        name: 'Albo Santiago', short: 'COL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield',
         att: 81, mid: 81, def: 79, formation: '4-2-3-1', tagline: 'El Cacique · Fuerza en el Monumental',
         stadium: 'Monumental David Arellano', altitudeM: 570,
         players: [
@@ -476,7 +476,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Universidad de Chile', short: 'UCH', shirt: '#1d4ed8', accent: '#dc2626', pattern: 'solid', shape: 'round',
+        name: 'Azul Santiago', short: 'UCH', shirt: '#1d4ed8', accent: '#dc2626', pattern: 'solid', shape: 'round',
         att: 80, mid: 81, def: 79, formation: '4-3-3', tagline: 'El Bulla · Posesión y vértigo azul',
         stadium: 'Estadio Nacional', altitudeM: 570,
         players: [
@@ -486,7 +486,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Universidad Católica', short: 'UCA', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
+        name: 'Cruzado Santiago', short: 'UCA', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield',
         att: 78, mid: 77, def: 76, formation: '4-4-2', tagline: 'Los Cruzados · Equilibrio y gol',
         stadium: 'Claro Arena', altitudeM: 650,
         players: [
@@ -495,7 +495,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Palestino', short: 'PAL', shirt: '#f8fafc', accent: '#15803d', pattern: 'stripes', shape: 'shield',
+        name: 'Tricolor La Cisterna', short: 'PAL', shirt: '#f8fafc', accent: '#15803d', pattern: 'stripes', shape: 'shield',
         att: 76, mid: 76, def: 75, formation: '4-3-3', tagline: 'Los Árabes · Juego valiente',
         stadium: 'Municipal de La Cisterna', altitudeM: 580,
         players: [
@@ -504,7 +504,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Unión Española', short: 'UE', shirt: '#dc2626', accent: '#facc15', pattern: 'solid', shape: 'shield',
+        name: 'Rojo Independencia', short: 'UE', shirt: '#dc2626', accent: '#facc15', pattern: 'solid', shape: 'shield',
         att: 75, mid: 75, def: 74, formation: '4-3-3', tagline: 'Furia Roja de Santa Laura',
         stadium: 'Santa Laura', altitudeM: 570,
         players: [
@@ -521,7 +521,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Universitario', short: 'UNI', shirt: '#f4e9c8', accent: '#7f1d1d', pattern: 'solid', shape: 'round',
+        name: 'Crema Lima', short: 'UNI', shirt: '#f4e9c8', accent: '#7f1d1d', pattern: 'solid', shape: 'round',
         att: 79, mid: 78, def: 79, formation: '3-5-2', tagline: 'La U · Garra crema en el Monumental',
         stadium: 'Monumental de Lima', altitudeM: 150,
         players: [
@@ -531,7 +531,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Alianza Lima', short: 'ALI', shirt: '#f8fafc', accent: '#1e3a8a', pattern: 'stripes', shape: 'shield',
+        name: 'Blanquiazul Lima', short: 'ALI', shirt: '#f8fafc', accent: '#1e3a8a', pattern: 'stripes', shape: 'shield',
         att: 79, mid: 78, def: 77, formation: '4-3-3', tagline: 'Blanquiazul · Mística en Matute',
         stadium: 'Alejandro Villanueva', altitudeM: 120,
         players: [
@@ -541,7 +541,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Sporting Cristal', short: 'SCR', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        name: 'Celeste Rímac', short: 'SCR', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
         att: 78, mid: 77, def: 75, formation: '4-3-3', tagline: 'Los Celestes · Ataque y frescura',
         stadium: 'Alberto Gallardo', altitudeM: 140,
         players: [
@@ -550,7 +550,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Melgar', short: 'MEL', shirt: '#dc2626', accent: '#111827', pattern: 'halves', shape: 'shield',
+        name: 'Rojinegro Arequipa', short: 'MEL', shirt: '#dc2626', accent: '#111827', pattern: 'halves', shape: 'shield',
         att: 76, mid: 76, def: 76, formation: '4-2-3-1', tagline: 'El Dominó · Fortaleza de Arequipa',
         stadium: 'UNSA Arequipa', altitudeM: 2335,
         players: [
@@ -559,7 +559,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Cienciano', short: 'CIE', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        name: 'Rojo Cusco', short: 'CIE', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
         att: 75, mid: 75, def: 73, formation: '4-2-3-1', tagline: 'Papá de América · Altura de Cusco',
         stadium: 'Inca Garcilaso', altitudeM: 3399,
         players: [
@@ -576,7 +576,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Ind. del Valle', short: 'IDV', shirt: '#1e3a8a', accent: '#ec4899', pattern: 'sash', shape: 'shield',
+        name: 'Rayado Sangolquí', short: 'IDV', shirt: '#1e3a8a', accent: '#ec4899', pattern: 'sash', shape: 'shield',
         att: 82, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'El Matagigantes · Cantera modelo',
         stadium: 'Banco Guayaquil', altitudeM: 2500,
         players: [
@@ -586,7 +586,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'LDU Quito', short: 'LDU', shirt: '#f8fafc', accent: '#dc2626', pattern: 'solid', shape: 'shield',
+        name: 'Albo Quito', short: 'LDU', shirt: '#f8fafc', accent: '#dc2626', pattern: 'solid', shape: 'shield',
         att: 82, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Rey de Copas · Casa Blanca en la altura',
         stadium: 'Rodrigo Paz Delgado', altitudeM: 2850,
         players: [
@@ -596,7 +596,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Barcelona SC', short: 'BSC', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'shield',
+        name: 'Amarillo Guayaquil', short: 'BSC', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'shield',
         att: 79, mid: 78, def: 77, formation: '4-2-3-1', tagline: 'Ídolo del Astillero · Pasión amarilla',
         stadium: 'Monumental Banco Pichincha', altitudeM: 10,
         players: [
@@ -605,7 +605,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Emelec', short: 'EME', shirt: '#0284c7', accent: '#94a3b8', pattern: 'sash', shape: 'shield',
+        name: 'Eléctrico Guayaquil', short: 'EME', shirt: '#0284c7', accent: '#94a3b8', pattern: 'sash', shape: 'shield',
         att: 76, mid: 75, def: 75, formation: '4-4-2', tagline: 'El Bombillo · Electricidad en Guayaquil',
         stadium: 'George Capwell', altitudeM: 10,
         players: [
@@ -614,7 +614,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Aucas', short: 'AUC', shirt: '#facc15', accent: '#dc2626', pattern: 'halves', shape: 'round',
+        name: 'Oriental Quito', short: 'AUC', shirt: '#facc15', accent: '#dc2626', pattern: 'halves', shape: 'round',
         att: 75, mid: 75, def: 74, formation: '4-2-3-1', tagline: 'Papá Aucas · Sur de Quito',
         stadium: 'Gonzalo Pozo Ripalda', altitudeM: 2850,
         players: [
@@ -631,7 +631,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Olimpia', short: 'OLI', shirt: '#f8fafc', accent: '#111827', pattern: 'band', shape: 'shield',
+        name: 'Decano Asunción', short: 'OLI', shirt: '#f8fafc', accent: '#111827', pattern: 'band', shape: 'shield',
         att: 81, mid: 80, def: 79, formation: '4-4-2', tagline: 'El Decano · Rey de Copas guaraní',
         stadium: 'Defensores del Chaco', altitudeM: 120,
         players: [
@@ -641,7 +641,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Cerro Porteño', short: 'CER', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'shield',
+        name: 'Ciclón Asunción', short: 'CER', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'stripes', shape: 'shield',
         att: 80, mid: 79, def: 78, formation: '4-2-3-1', tagline: 'El Ciclón · La Olla hirviendo',
         stadium: 'La Nueva Olla', altitudeM: 120,
         players: [
@@ -650,7 +650,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Libertad', short: 'LIB', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Gumarelo Asunción', short: 'LIB', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 79, mid: 79, def: 78, formation: '4-3-3', tagline: 'El Gumarelo · Jerarquía y orden',
         stadium: 'Tigo La Huerta', altitudeM: 120,
         players: [
@@ -659,7 +659,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Guaraní', short: 'GUA', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Aurinegro Dos Bocas', short: 'GUA', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 76, mid: 76, def: 75, formation: '4-4-2', tagline: 'El Aborigen · Tradición legendaria',
         stadium: 'Rogelio Livieres', altitudeM: 120,
         players: [
@@ -668,7 +668,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Sportivo Luqueño', short: 'LUQ', shirt: '#facc15', accent: '#1d4ed8', pattern: 'stripes', shape: 'round',
+        name: 'Auriazul Luque', short: 'LUQ', shirt: '#facc15', accent: '#1d4ed8', pattern: 'stripes', shape: 'round',
         att: 74, mid: 74, def: 74, formation: '4-4-2', tagline: 'Kure Luque · Aliento incondicional',
         stadium: 'Feliciano Cáceres', altitudeM: 120,
         players: [
@@ -685,7 +685,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Bolívar', short: 'BOL', shirt: '#38bdf8', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        name: 'Celeste La Paz', short: 'BOL', shirt: '#38bdf8', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
         att: 79, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'La Academia · Gigante de La Paz (3.640m)',
         stadium: 'Hernando Siles', altitudeM: 3640,
         players: [
@@ -695,7 +695,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'The Strongest', short: 'STR', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Atigrado La Paz', short: 'STR', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 77, mid: 77, def: 76, formation: '4-2-3-1', tagline: 'El Tigre · Fuerza aurinegra en altura',
         stadium: 'Hernando Siles', altitudeM: 3640,
         players: [
@@ -704,7 +704,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Always Ready', short: 'ALW', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        name: 'Millonario El Alto', short: 'ALW', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
         att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'El Alto · El estadio más alto (4.090m)',
         stadium: 'Municipal de Villa Ingenio', altitudeM: 4090,
         players: [
@@ -713,7 +713,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Jorge Wilstermann', short: 'WIL', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
+        name: 'Aviador Cochabamba', short: 'WIL', shirt: '#dc2626', accent: '#1e3a8a', pattern: 'solid', shape: 'shield',
         att: 73, mid: 73, def: 72, formation: '4-4-2', tagline: 'El Aviador · Cochabamba (2.558m)',
         stadium: 'Félix Capriles', altitudeM: 2558,
         players: [
@@ -722,7 +722,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Blooming', short: 'BLO', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Academia Santa Cruz', short: 'BLO', shirt: '#38bdf8', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 74, mid: 74, def: 73, formation: '4-2-3-1', tagline: 'Academia cruceña · Velocidad oriental',
         stadium: 'Tahuichi Aguilera', altitudeM: 416,
         players: [
@@ -739,7 +739,7 @@ const REAL_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Deportivo Táchira', short: 'TAC', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Aurinegro San Cristóbal', short: 'TAC', shirt: '#facc15', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 77, mid: 76, def: 75, formation: '4-2-3-1', tagline: 'Carrusel Aurinegro · Pueblo Nuevo',
         stadium: 'Pueblo Nuevo', altitudeM: 860,
         players: [
@@ -749,7 +749,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Caracas FC', short: 'CFC', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield',
+        name: 'Rojo Ávila', short: 'CFC', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield',
         att: 76, mid: 75, def: 75, formation: '4-2-3-1', tagline: 'Los Rojos del Ávila · Máximo campeón',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
@@ -758,7 +758,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Carabobo FC', short: 'CBO', shirt: '#7f1d1d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Granate Valencia', short: 'CBO', shirt: '#7f1d1d', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 75, mid: 75, def: 75, formation: '4-3-3', tagline: 'El Granate · Presión organizada',
         stadium: 'Misael Delgado', altitudeM: 480,
         players: [
@@ -767,7 +767,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Deportivo La Guaira', short: 'DLG', shirt: '#f97316', accent: '#111827', pattern: 'solid', shape: 'shield',
+        name: 'Naranja Litoral', short: 'DLG', shirt: '#f97316', accent: '#111827', pattern: 'solid', shape: 'shield',
         att: 74, mid: 74, def: 74, formation: '4-2-3-1', tagline: 'El Naranja · Juventud y toque',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
@@ -776,7 +776,7 @@ const REAL_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Metropolitanos', short: 'MET', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Violeta Caracas', short: 'MET', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 74, mid: 73, def: 73, formation: '4-3-3', tagline: 'Los Violetas · Intensidad capitalina',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
@@ -797,7 +797,7 @@ const EUROPE_LEAGUES_DATA = [
     flavor: 'en',
     clubs: [
       {
-        name: 'Manchester City', short: 'MCI', shirt: '#6cabdd', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Manchester Blue', short: 'MCI', shirt: '#6cabdd', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 91, mid: 92, def: 89, formation: '4-2-3-1', tagline: 'Posesión y élite inglesa', stadium: 'Etihad Stadium', altitudeM: 38,
         players: [
           ['Ederson Moraes', 31, 3], ['Kyle Walker', 2, 1], ['Rúben Dias', 3, 4], ['Manuel Akanji', 25, 2], ['Joško Gvardiol', 24, 3],
@@ -805,7 +805,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Arsenal', short: 'ARS', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
+        name: 'North London Red', short: 'ARS', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
         att: 89, mid: 90, def: 90, formation: '4-3-3', tagline: 'Juego vertical en Londres', stadium: 'Emirates Stadium', altitudeM: 25,
         players: [
           ['David Raya', 22, 3], ['Ben White', 4, 2], ['William Saliba', 2, 4], ['Gabriel Magalhães', 6, 3], ['Jurriën Timber', 12, 2],
@@ -813,7 +813,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Liverpool', short: 'LIV', shirt: '#c8102e', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
+        name: 'Merseyside Red', short: 'LIV', shirt: '#c8102e', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
         att: 91, mid: 89, def: 89, formation: '4-3-3', tagline: 'Ritmo frenético en Anfield', stadium: 'Anfield', altitudeM: 35,
         players: [
           ['Alisson Becker', 1, 4], ['Trent Alexander-Arnold', 66, 4], ['Virgil van Dijk', 4, 5], ['Ibrahima Konaté', 5, 3], ['Andrew Robertson', 26, 2],
@@ -821,24 +821,24 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Chelsea', short: 'CHE', shirt: '#034694', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'West London Blue', short: 'CHE', shirt: '#034694', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 87, mid: 87, def: 85, formation: '4-2-3-1', tagline: 'Talento joven de élite', stadium: 'Stamford Bridge', altitudeM: 18,
         players: [
           ['Robert Sánchez', 1, 1], ['Reece James', 24, 3], ['Levi Colwill', 6, 2], ['Wesley Fofana', 29, 1], ['Marc Cucurella', 3, 2],
           ['Moisés Caicedo', 25, 3], ['Enzo Fernández', 8, 3], ['Cole Palmer', 20, 5], ['Noni Madueke', 11, 2], ['Nicolas Jackson', 15, 2], ['Pedro Neto', 7, 2],
         ],
       },
-      { name: 'Manchester United', short: 'MUN', shirt: '#da291c', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Tradición en Old Trafford', stadium: 'Old Trafford', altitudeM: 32 },
-      { name: 'Tottenham Hotspur', short: 'TOT', shirt: '#f8fafc', accent: '#132257', pattern: 'solid', shape: 'shield', att: 86, mid: 85, def: 83, formation: '4-3-3', tagline: 'Ataque abierto en el norte de Londres', stadium: 'Tottenham Stadium', altitudeM: 25 },
-      { name: 'Newcastle United', short: 'NEW', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 85, mid: 85, def: 84, formation: '4-3-3', tagline: 'Intensidad en St James Park', stadium: 'St James Park', altitudeM: 60 },
-      { name: 'Aston Villa', short: 'AVL', shirt: '#670e36', accent: '#95bfe5', pattern: 'sleeves', shape: 'shield', att: 84, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Regreso a la élite europea', stadium: 'Villa Park', altitudeM: 120 },
-      { name: 'Brighton', short: 'BHA', shirt: '#0057b8', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 82, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Fútbol valiente en la costa sur', stadium: 'Amex Stadium', altitudeM: 30 },
-      { name: 'West Ham United', short: 'WHU', shirt: '#7a263a', accent: '#1bb1e7', pattern: 'sleeves', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'Fuerza londinense', stadium: 'London Stadium', altitudeM: 12 },
-      { name: 'Nottingham Forest', short: 'NFO', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 81, mid: 80, def: 82, formation: '4-2-3-1', tagline: 'Bloque sólido y contraataque', stadium: 'City Ground', altitudeM: 28 },
-      { name: 'Fulham', short: 'FUL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Orden a orillas del Támesis', stadium: 'Craven Cottage', altitudeM: 10 },
-      { name: 'Brentford', short: 'BRE', shirt: '#e30613', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 80, mid: 79, def: 79, formation: '4-3-3', tagline: 'Datos y balón parado', stadium: 'Gtech Community', altitudeM: 15 },
-      { name: 'Crystal Palace', short: 'CRY', shirt: '#1b458f', accent: '#c4122e', pattern: 'stripes', shape: 'shield', att: 80, mid: 79, def: 79, formation: '3-4-2-1', tagline: 'Velocidad en transición', stadium: 'Selhurst Park', altitudeM: 40 },
-      { name: 'Everton', short: 'EVE', shirt: '#003399', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 78, mid: 79, def: 80, formation: '4-4-1-1', tagline: 'Clásico de Liverpool', stadium: 'Goodison Park', altitudeM: 32 },
+      { name: 'Manchester Red', short: 'MUN', shirt: '#da291c', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Tradición en Old Trafford', stadium: 'Old Trafford', altitudeM: 32 },
+      { name: 'North London White', short: 'TOT', shirt: '#f8fafc', accent: '#132257', pattern: 'solid', shape: 'shield', att: 86, mid: 85, def: 83, formation: '4-3-3', tagline: 'Ataque abierto en el norte de Londres', stadium: 'Tottenham Stadium', altitudeM: 25 },
+      { name: 'Tyneside Magpies', short: 'NEW', shirt: '#111827', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 85, mid: 85, def: 84, formation: '4-3-3', tagline: 'Intensidad en St James Park', stadium: 'St James Park', altitudeM: 60 },
+      { name: 'Birmingham Claret', short: 'AVL', shirt: '#670e36', accent: '#95bfe5', pattern: 'sleeves', shape: 'shield', att: 84, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Regreso a la élite europea', stadium: 'Villa Park', altitudeM: 120 },
+      { name: 'South Coast Blue', short: 'BHA', shirt: '#0057b8', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 82, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Fútbol valiente en la costa sur', stadium: 'Amex Stadium', altitudeM: 30 },
+      { name: 'East London Claret', short: 'WHU', shirt: '#7a263a', accent: '#1bb1e7', pattern: 'sleeves', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'Fuerza londinense', stadium: 'London Stadium', altitudeM: 12 },
+      { name: 'Trentside Red', short: 'NFO', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 81, mid: 80, def: 82, formation: '4-2-3-1', tagline: 'Bloque sólido y contraataque', stadium: 'City Ground', altitudeM: 28 },
+      { name: 'West London White', short: 'FUL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Orden a orillas del Támesis', stadium: 'Craven Cottage', altitudeM: 10 },
+      { name: 'West London Bees', short: 'BRE', shirt: '#e30613', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 80, mid: 79, def: 79, formation: '4-3-3', tagline: 'Datos y balón parado', stadium: 'Gtech Community', altitudeM: 15 },
+      { name: 'South London Eagles', short: 'CRY', shirt: '#1b458f', accent: '#c4122e', pattern: 'stripes', shape: 'shield', att: 80, mid: 79, def: 79, formation: '3-4-2-1', tagline: 'Velocidad en transición', stadium: 'Selhurst Park', altitudeM: 40 },
+      { name: 'Merseyside Blue', short: 'EVE', shirt: '#003399', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 78, mid: 79, def: 80, formation: '4-4-1-1', tagline: 'Clásico de Liverpool', stadium: 'Goodison Park', altitudeM: 32 },
     ],
   },
   {
@@ -849,7 +849,7 @@ const EUROPE_LEAGUES_DATA = [
     flavor: 'es',
     clubs: [
       {
-        name: 'Real Madrid', short: 'RMA', shirt: '#f8fafc', accent: '#f59e0b', pattern: 'solid', shape: 'round',
+        name: 'Madrid Blanco', short: 'RMA', shirt: '#f8fafc', accent: '#f59e0b', pattern: 'solid', shape: 'round',
         att: 93, mid: 92, def: 89, formation: '4-3-3', tagline: 'Rey de Europa en el Bernabéu', stadium: 'Santiago Bernabéu', altitudeM: 667,
         players: [
           ['Thibaut Courtois', 1, 5], ['Dani Carvajal', 2, 3], ['Éder Militão', 3, 3], ['Antonio Rüdiger', 22, 4], ['Ferland Mendy', 23, 2],
@@ -857,7 +857,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'FC Barcelona', short: 'BAR', shirt: '#a50044', accent: '#004d98', pattern: 'stripes', shape: 'shield',
+        name: 'Catalunya Azulgrana', short: 'BAR', shirt: '#a50044', accent: '#004d98', pattern: 'stripes', shape: 'shield',
         att: 91, mid: 91, def: 87, formation: '4-3-3', tagline: 'Fútbol total y cantera', stadium: 'Spotify Camp Nou', altitudeM: 25,
         players: [
           ['Marc-André ter Stegen', 1, 4], ['Jules Koundé', 23, 3], ['Pau Cubarsí', 2, 2], ['Ronald Araújo', 4, 3], ['Alejandro Balde', 3, 2],
@@ -865,7 +865,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Atlético Madrid', short: 'ATM', shirt: '#cb3524', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Madrid Rojiblanco', short: 'ATM', shirt: '#cb3524', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 88, mid: 87, def: 88, formation: '4-4-2', tagline: 'Intensidad y bloque de hierro', stadium: 'Metropolitano', altitudeM: 650,
         players: [
           ['Jan Oblak', 13, 4], ['Marcos Llorente', 14, 3], ['José Giménez', 2, 3], ['Robin Le Normand', 24, 2], ['Javi Galán', 21, 1],
@@ -873,24 +873,24 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Athletic Club', short: 'ATH', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
+        name: 'Bilbao Rojiblanco', short: 'ATH', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 85, mid: 85, def: 85, formation: '4-2-3-1', tagline: 'Garra vasca en San Mamés', stadium: 'San Mamés', altitudeM: 20,
         players: [
           ['Unai Simón', 1, 4], ['Óscar De Marcos', 18, 1], ['Dani Vivian', 3, 2], ['Yeray Álvarez', 5, 2], ['Yuri Berchiche', 17, 1],
           ['Oihan Sancet', 8, 3], ['Ruiz de Galarreta', 16, 2], ['Iñaki Williams', 9, 3], ['Nico Williams', 10, 4], ['Gorka Guruzeta', 12, 2], ['Álex Berenguer', 7, 2],
         ],
       },
-      { name: 'Real Sociedad', short: 'RSO', shirt: '#0067b1', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 83, mid: 84, def: 83, formation: '4-3-3', tagline: 'Calidad de Zubieta', stadium: 'Reale Arena', altitudeM: 15 },
-      { name: 'Villarreal', short: 'VIL', shirt: '#facc15', accent: '#1e3a8a', pattern: 'solid', shape: 'shield', att: 84, mid: 83, def: 81, formation: '4-4-2', tagline: 'El Submarino Amarillo', stadium: 'La Cerámica', altitudeM: 42 },
-      { name: 'Real Betis', short: 'BET', shirt: '#00954c', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 82, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'Arte en Heliópolis', stadium: 'Benito Villamarín', altitudeM: 18 },
-      { name: 'Sevilla FC', short: 'SEV', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Castillo del Nervión', stadium: 'Sánchez-Pizjuán', altitudeM: 16 },
-      { name: 'Girona FC', short: 'GIR', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 82, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Asociación y descaro', stadium: 'Montilivi', altitudeM: 76 },
-      { name: 'Valencia CF', short: 'VAL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield', att: 79, mid: 79, def: 80, formation: '4-4-2', tagline: 'Historia en Mestalla', stadium: 'Mestalla', altitudeM: 15 },
-      { name: 'CA Osasuna', short: 'OSA', shirt: '#b91c1c', accent: '#1e3a8a', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 80, formation: '4-2-3-1', tagline: 'Fortín de El Sadar', stadium: 'El Sadar', altitudeM: 450 },
-      { name: 'RC Celta', short: 'CEL', shirt: '#60a5fa', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 78, formation: '3-4-3', tagline: 'Fútbol alegre en Balaídos', stadium: 'Balaídos', altitudeM: 22 },
-      { name: 'RCD Mallorca', short: 'MLL', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 78, mid: 79, def: 80, formation: '4-2-3-1', tagline: 'Roca en Son Moix', stadium: 'Son Moix', altitudeM: 48 },
-      { name: 'Rayo Vallecano', short: 'RAY', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield', att: 78, mid: 79, def: 79, formation: '4-2-3-1', tagline: 'Presión intensa de barrio', stadium: 'Vallecas', altitudeM: 660 },
-      { name: 'Getafe CF', short: 'GET', shirt: '#005999', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 77, mid: 78, def: 80, formation: '4-4-2', tagline: 'Dureza táctica en el Coliseum', stadium: 'Coliseum', altitudeM: 630 },
+      { name: 'San Sebastián Azul', short: 'RSO', shirt: '#0067b1', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 83, mid: 84, def: 83, formation: '4-3-3', tagline: 'Calidad de Zubieta', stadium: 'Reale Arena', altitudeM: 15 },
+      { name: 'Amarillo Castellón', short: 'VIL', shirt: '#facc15', accent: '#1e3a8a', pattern: 'solid', shape: 'shield', att: 84, mid: 83, def: 81, formation: '4-4-2', tagline: 'El Submarino Amarillo', stadium: 'La Cerámica', altitudeM: 42 },
+      { name: 'Verdiblanco Sevilla', short: 'BET', shirt: '#00954c', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 82, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'Arte en Heliópolis', stadium: 'Benito Villamarín', altitudeM: 18 },
+      { name: 'Nervión Sevilla', short: 'SEV', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Castillo del Nervión', stadium: 'Sánchez-Pizjuán', altitudeM: 16 },
+      { name: 'Girona Rojiblanco', short: 'GIR', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 82, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Asociación y descaro', stadium: 'Montilivi', altitudeM: 76 },
+      { name: 'Turia Blanco', short: 'VAL', shirt: '#f8fafc', accent: '#111827', pattern: 'solid', shape: 'shield', att: 79, mid: 79, def: 80, formation: '4-4-2', tagline: 'Historia en Mestalla', stadium: 'Mestalla', altitudeM: 15 },
+      { name: 'Pamplona Rojo', short: 'OSA', shirt: '#b91c1c', accent: '#1e3a8a', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 80, formation: '4-2-3-1', tagline: 'Fortín de El Sadar', stadium: 'El Sadar', altitudeM: 450 },
+      { name: 'Vigo Celeste', short: 'CEL', shirt: '#60a5fa', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 78, formation: '3-4-3', tagline: 'Fútbol alegre en Balaídos', stadium: 'Balaídos', altitudeM: 22 },
+      { name: 'Palma Rojo', short: 'MLL', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 78, mid: 79, def: 80, formation: '4-2-3-1', tagline: 'Roca en Son Moix', stadium: 'Son Moix', altitudeM: 48 },
+      { name: 'Vallecas Franja', short: 'RAY', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield', att: 78, mid: 79, def: 79, formation: '4-2-3-1', tagline: 'Presión intensa de barrio', stadium: 'Vallecas', altitudeM: 660 },
+      { name: 'Getafe Azul', short: 'GET', shirt: '#005999', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 77, mid: 78, def: 80, formation: '4-4-2', tagline: 'Dureza táctica en el Coliseum', stadium: 'Coliseum', altitudeM: 630 },
     ],
   },
   {
@@ -901,7 +901,7 @@ const EUROPE_LEAGUES_DATA = [
     flavor: 'it',
     clubs: [
       {
-        name: 'Inter de Milán', short: 'INT', shirt: '#0068a8', accent: '#111827', pattern: 'stripes', shape: 'round',
+        name: 'Milano Nerazzurri', short: 'INT', shirt: '#0068a8', accent: '#111827', pattern: 'stripes', shape: 'round',
         att: 90, mid: 90, def: 89, formation: '3-5-2', tagline: 'Solidez táctica nerazzurra', stadium: 'San Siro', altitudeM: 120,
         players: [
           ['Yann Sommer', 1, 3], ['Benjamin Pavard', 28, 3], ['Francesco Acerbi', 15, 2], ['Alessandro Bastoni', 95, 4], ['Federico Dimarco', 32, 3],
@@ -909,7 +909,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'AC Milan', short: 'MIL', shirt: '#b91c1c', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Milano Rossoneri', short: 'MIL', shirt: '#b91c1c', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'Historia europea rossonera', stadium: 'San Siro', altitudeM: 120,
         players: [
           ['Mike Maignan', 16, 4], ['Davide Calabria', 2, 1], ['Fikayo Tomori', 23, 2], ['Strahinja Pavlović', 31, 2], ['Theo Hernández', 19, 4],
@@ -917,7 +917,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Juventus', short: 'JUV', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
+        name: 'Torino Bianconeri', short: 'JUV', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 86, mid: 87, def: 87, formation: '4-2-3-1', tagline: 'Tradición bianconera', stadium: 'Allianz Stadium', altitudeM: 240,
         players: [
           ['Michele Di Gregorio', 29, 2], ['Andrea Cambiaso', 27, 2], ['Gleison Bremer', 3, 4], ['Federico Gatti', 4, 2], ['Danilo Luiz', 6, 1],
@@ -925,24 +925,24 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'SSC Napoli', short: 'NAP', shirt: '#0ea5e9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'Napoli Azzurri', short: 'NAP', shirt: '#0ea5e9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 86, mid: 86, def: 85, formation: '4-3-3', tagline: 'Pasión del sur de Italia', stadium: 'Diego Maradona', altitudeM: 20,
         players: [
           ['Alex Meret', 1, 2], ['Giovanni Di Lorenzo', 22, 3], ['Amir Rrahmani', 13, 2], ['Alessandro Buongiorno', 4, 3], ['Mathías Olivera', 17, 2],
           ['Stanislav Lobotka', 68, 3], ['Scott McTominay', 8, 3], ['Frank Anguissa', 99, 2], ['Matteo Politano', 21, 2], ['Romelu Lukaku', 11, 3], ['Khvicha Kvaratskhelia', 77, 4],
         ],
       },
-      { name: 'Atalanta BC', short: 'ATA', shirt: '#1d4ed8', accent: '#111827', pattern: 'stripes', shape: 'round', att: 87, mid: 86, def: 84, formation: '3-4-2-1', tagline: 'Presión hombre a hombre', stadium: 'Gewiss Stadium', altitudeM: 250 },
-      { name: 'AS Roma', short: 'ROM', shirt: '#8b0000', accent: '#f59e0b', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 83, formation: '3-4-2-1', tagline: 'Pasión eterna en el Olímpico', stadium: 'Stadio Olimpico', altitudeM: 25 },
-      { name: 'SS Lazio', short: 'LAZ', shirt: '#7dd3fc', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Ataque vertical biancoceleste', stadium: 'Stadio Olimpico', altitudeM: 25 },
-      { name: 'ACF Fiorentina', short: 'FIO', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'diamond', att: 83, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Toque viola en Florencia', stadium: 'Artemio Franchi', altitudeM: 50 },
-      { name: 'Bologna FC', short: 'BOL', shirt: '#1e3a8a', accent: '#b91c1c', pattern: 'stripes', shape: 'shield', att: 81, mid: 82, def: 82, formation: '4-2-3-1', tagline: 'Orden y posesión', stadium: 'Renato DallAra', altitudeM: 54 },
-      { name: 'Torino FC', short: 'TOR', shirt: '#7f1d1d', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 81, formation: '3-5-2', tagline: 'Garra granata', stadium: 'Olimpico Grande Torino', altitudeM: 240 },
-      { name: 'Udinese', short: 'UDI', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield', att: 79, mid: 79, def: 79, formation: '3-5-2', tagline: 'Físico y amplitud', stadium: 'Bluenergy Stadium', altitudeM: 113 },
-      { name: 'Genoa CFC', short: 'GEN', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'halves', shape: 'shield', att: 78, mid: 78, def: 79, formation: '3-5-2', tagline: 'Decano del calcio', stadium: 'Luigi Ferraris', altitudeM: 18 },
-      { name: 'AC Monza', short: 'MZA', shirt: '#dc2626', accent: '#f8fafc', pattern: 'band', shape: 'shield', att: 78, mid: 78, def: 78, formation: '3-4-2-1', tagline: 'Transición rápida lombarda', stadium: 'U-Power Stadium', altitudeM: 162 },
-      { name: 'Parma Calcio', short: 'PAR', shirt: '#facc15', accent: '#1d4ed8', pattern: 'band', shape: 'shield', att: 78, mid: 78, def: 77, formation: '4-2-3-1', tagline: 'Juventud y velocidad', stadium: 'Ennio Tardini', altitudeM: 57 },
-      { name: 'Cagliari', short: 'CAG', shirt: '#1e3a8a', accent: '#b91c1c', pattern: 'halves', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-4-2', tagline: 'Resistencia de Cerdeña', stadium: 'Unipol Domus', altitudeM: 10 },
+      { name: 'Bergamo Nerazzurri', short: 'ATA', shirt: '#1d4ed8', accent: '#111827', pattern: 'stripes', shape: 'round', att: 87, mid: 86, def: 84, formation: '3-4-2-1', tagline: 'Presión hombre a hombre', stadium: 'Gewiss Stadium', altitudeM: 250 },
+      { name: 'Roma Giallorossi', short: 'ROM', shirt: '#8b0000', accent: '#f59e0b', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 83, formation: '3-4-2-1', tagline: 'Pasión eterna en el Olímpico', stadium: 'Stadio Olimpico', altitudeM: 25 },
+      { name: 'Roma Biancocelesti', short: 'LAZ', shirt: '#7dd3fc', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Ataque vertical biancoceleste', stadium: 'Stadio Olimpico', altitudeM: 25 },
+      { name: 'Firenze Viola', short: 'FIO', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'solid', shape: 'diamond', att: 83, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Toque viola en Florencia', stadium: 'Artemio Franchi', altitudeM: 50 },
+      { name: 'Bologna Rossoblu', short: 'BOL', shirt: '#1e3a8a', accent: '#b91c1c', pattern: 'stripes', shape: 'shield', att: 81, mid: 82, def: 82, formation: '4-2-3-1', tagline: 'Orden y posesión', stadium: 'Renato DallAra', altitudeM: 54 },
+      { name: 'Torino Granata', short: 'TOR', shirt: '#7f1d1d', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 81, formation: '3-5-2', tagline: 'Garra granata', stadium: 'Olimpico Grande Torino', altitudeM: 240 },
+      { name: 'Udine Bianconeri', short: 'UDI', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield', att: 79, mid: 79, def: 79, formation: '3-5-2', tagline: 'Físico y amplitud', stadium: 'Bluenergy Stadium', altitudeM: 113 },
+      { name: 'Genova Grifone', short: 'GEN', shirt: '#1e3a8a', accent: '#dc2626', pattern: 'halves', shape: 'shield', att: 78, mid: 78, def: 79, formation: '3-5-2', tagline: 'Decano del calcio', stadium: 'Luigi Ferraris', altitudeM: 18 },
+      { name: 'Monza Biancorossi', short: 'MZA', shirt: '#dc2626', accent: '#f8fafc', pattern: 'band', shape: 'shield', att: 78, mid: 78, def: 78, formation: '3-4-2-1', tagline: 'Transición rápida lombarda', stadium: 'U-Power Stadium', altitudeM: 162 },
+      { name: 'Parma Gialloblu', short: 'PAR', shirt: '#facc15', accent: '#1d4ed8', pattern: 'band', shape: 'shield', att: 78, mid: 78, def: 77, formation: '4-2-3-1', tagline: 'Juventud y velocidad', stadium: 'Ennio Tardini', altitudeM: 57 },
+      { name: 'Sardegna Rossoblu', short: 'CAG', shirt: '#1e3a8a', accent: '#b91c1c', pattern: 'halves', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-4-2', tagline: 'Resistencia de Cerdeña', stadium: 'Unipol Domus', altitudeM: 10 },
     ],
   },
   {
@@ -953,7 +953,7 @@ const EUROPE_LEAGUES_DATA = [
     flavor: 'de',
     clubs: [
       {
-        name: 'Bayern Múnich', short: 'BAY', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
+        name: 'München Rot', short: 'BAY', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 92, mid: 90, def: 88, formation: '4-2-3-1', tagline: 'Gigante bávaro de Europa', stadium: 'Allianz Arena', altitudeM: 519,
         players: [
           ['Manuel Neuer', 1, 3], ['Joshua Kimmich', 6, 4], ['Dayot Upamecano', 2, 3], ['Kim Min-jae', 3, 3], ['Alphonso Davies', 19, 3],
@@ -961,7 +961,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Bayer Leverkusen', short: 'LEV', shirt: '#111827', accent: '#dc2626', pattern: 'band', shape: 'shield',
+        name: 'Leverkusen Werkself', short: 'LEV', shirt: '#111827', accent: '#dc2626', pattern: 'band', shape: 'shield',
         att: 88, mid: 89, def: 87, formation: '3-4-2-1', tagline: 'Precisión y juego dinámico', stadium: 'BayArena', altitudeM: 43,
         players: [
           ['Lukáš Hrádecký', 1, 2], ['Edmond Tapsoba', 12, 3], ['Jonathan Tah', 4, 3], ['Piero Hincapié', 3, 3], ['Álex Grimaldo', 20, 4],
@@ -969,7 +969,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Borussia Dortmund', short: 'BVB', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'round',
+        name: 'Dortmund Gelb', short: 'BVB', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'round',
         att: 87, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'El muro amarillo', stadium: 'Signal Iduna Park', altitudeM: 86,
         players: [
           ['Gregor Kobel', 1, 4], ['Julian Ryerson', 26, 2], ['Nico Schlotterbeck', 4, 3], ['Waldemar Anton', 3, 2], ['Ramy Bensebaini', 5, 1],
@@ -977,24 +977,24 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'RB Leipzig', short: 'RBL', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
+        name: 'Leipzig Rot-Weiß', short: 'RBL', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
         att: 86, mid: 85, def: 84, formation: '4-4-2', tagline: 'Transición veloz alemana', stadium: 'Red Bull Arena', altitudeM: 113,
         players: [
           ['Péter Gulácsi', 1, 2], ['Benjamin Henrichs', 39, 2], ['Willi Orbán', 4, 3], ['Castello Lukeba', 23, 2], ['David Raum', 22, 2],
           ['Amadou Haidara', 8, 2], ['Xaver Schlager', 24, 2], ['Xavi Simons', 10, 4], ['Antonio Nusa', 7, 2], ['Loïs Openda', 11, 3], ['Benjamin Šeško', 30, 3],
         ],
       },
-      { name: 'VfB Stuttgart', short: 'VFB', shirt: '#f8fafc', accent: '#dc2626', pattern: 'band', shape: 'shield', att: 84, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Presión alta y toque', stadium: 'MHP Arena', altitudeM: 220 },
-      { name: 'Eintracht Frankfurt', short: 'SGE', shirt: '#111827', accent: '#dc2626', pattern: 'stripes', shape: 'round', att: 84, mid: 82, def: 81, formation: '3-4-2-1', tagline: 'Potencia en contragolpe', stadium: 'Deutsche Bank Park', altitudeM: 112 },
-      { name: 'SC Freiburg', short: 'SCF', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 81, mid: 81, def: 81, formation: '4-2-3-1', tagline: 'Estabilidad táctica', stadium: 'Europa-Park', altitudeM: 278 },
-      { name: 'VfL Wolfsburg', short: 'WOB', shirt: '#16a34a', accent: '#f8fafc', pattern: 'solid', shape: 'round', att: 81, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Fuerza en transiciones', stadium: 'Volkswagen Arena', altitudeM: 63 },
-      { name: 'Borussia MGladbach', short: 'BMG', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'diamond', att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Clásico del Rin', stadium: 'Borussia-Park', altitudeM: 70 },
-      { name: 'TSG Hoffenheim', short: 'TSG', shirt: '#2563eb', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 78, formation: '3-5-2', tagline: 'Juego vertical', stadium: 'PreZero Arena', altitudeM: 154 },
-      { name: 'Werder Bremen', short: 'SVW', shirt: '#15803d', accent: '#f8fafc', pattern: 'solid', shape: 'diamond', att: 79, mid: 79, def: 78, formation: '3-5-2', tagline: 'Tradición en el norte', stadium: 'Weserstadion', altitudeM: 12 },
-      { name: '1. FSV Mainz 05', short: 'M05', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round', att: 79, mid: 79, def: 79, formation: '3-4-2-1', tagline: 'Intensidad alemana', stadium: 'Mewa Arena', altitudeM: 120 },
-      { name: 'FC Augsburg', short: 'FCA', shirt: '#f8fafc', accent: '#15803d', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 78, formation: '4-3-1-2', tagline: 'Bloque disciplinado', stadium: 'WWK Arena', altitudeM: 495 },
-      { name: '1. FC Union Berlin', short: 'FCU', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 80, formation: '3-5-2', tagline: 'Espíritu luchador', stadium: 'Alte Försterei', altitudeM: 35 },
-      { name: '1. FC Heidenheim', short: 'HDH', shirt: '#1d4ed8', accent: '#dc2626', pattern: 'solid', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-2-3-1', tagline: 'Orden colectivo', stadium: 'Voith-Arena', altitudeM: 550 },
+      { name: 'Stuttgart Weiß-Rot', short: 'VFB', shirt: '#f8fafc', accent: '#dc2626', pattern: 'band', shape: 'shield', att: 84, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Presión alta y toque', stadium: 'MHP Arena', altitudeM: 220 },
+      { name: 'Frankfurt Adler', short: 'SGE', shirt: '#111827', accent: '#dc2626', pattern: 'stripes', shape: 'round', att: 84, mid: 82, def: 81, formation: '3-4-2-1', tagline: 'Potencia en contragolpe', stadium: 'Deutsche Bank Park', altitudeM: 112 },
+      { name: 'Freiburg Schwarzwald', short: 'SCF', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 81, mid: 81, def: 81, formation: '4-2-3-1', tagline: 'Estabilidad táctica', stadium: 'Europa-Park', altitudeM: 278 },
+      { name: 'Wolfsburg Grün-Weiß', short: 'WOB', shirt: '#16a34a', accent: '#f8fafc', pattern: 'solid', shape: 'round', att: 81, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Fuerza en transiciones', stadium: 'Volkswagen Arena', altitudeM: 63 },
+      { name: 'Gladbach Fohlen', short: 'BMG', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'diamond', att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Clásico del Rin', stadium: 'Borussia-Park', altitudeM: 70 },
+      { name: 'Kraichgau Blau', short: 'TSG', shirt: '#2563eb', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 79, def: 78, formation: '3-5-2', tagline: 'Juego vertical', stadium: 'PreZero Arena', altitudeM: 154 },
+      { name: 'Bremen Grün-Weiß', short: 'SVW', shirt: '#15803d', accent: '#f8fafc', pattern: 'solid', shape: 'diamond', att: 79, mid: 79, def: 78, formation: '3-5-2', tagline: 'Tradición en el norte', stadium: 'Weserstadion', altitudeM: 12 },
+      { name: 'Mainz Rot-Weiß', short: 'M05', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round', att: 79, mid: 79, def: 79, formation: '3-4-2-1', tagline: 'Intensidad alemana', stadium: 'Mewa Arena', altitudeM: 120 },
+      { name: 'Augsburg Weiß-Grün', short: 'FCA', shirt: '#f8fafc', accent: '#15803d', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 78, formation: '4-3-1-2', tagline: 'Bloque disciplinado', stadium: 'WWK Arena', altitudeM: 495 },
+      { name: 'Köpenick Rot', short: 'FCU', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 80, formation: '3-5-2', tagline: 'Espíritu luchador', stadium: 'Alte Försterei', altitudeM: 35 },
+      { name: 'Heidenheim Blau-Rot', short: 'HDH', shirt: '#1d4ed8', accent: '#dc2626', pattern: 'solid', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-2-3-1', tagline: 'Orden colectivo', stadium: 'Voith-Arena', altitudeM: 550 },
     ],
   },
   {
@@ -1005,7 +1005,7 @@ const EUROPE_LEAGUES_DATA = [
     flavor: 'fr',
     clubs: [
       {
-        name: 'Paris Saint-Germain', short: 'PSG', shirt: '#004170', accent: '#da291c', pattern: 'band', shape: 'round',
+        name: 'Paris Bleu', short: 'PSG', shirt: '#004170', accent: '#da291c', pattern: 'band', shape: 'round',
         att: 90, mid: 89, def: 87, formation: '4-3-3', tagline: 'Dominio total en París', stadium: 'Parc des Princes', altitudeM: 35,
         players: [
           ['Gianluigi Donnarumma', 1, 4], ['Achraf Hakimi', 2, 4], ['Marquinhos', 5, 4], ['Willian Pacho', 51, 3], ['Nuno Mendes', 25, 3],
@@ -1013,7 +1013,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'AS Mónaco', short: 'MON', shirt: '#e11d48', accent: '#f8fafc', pattern: 'sash', shape: 'shield',
+        name: 'Principauté Rouge', short: 'MON', shirt: '#e11d48', accent: '#f8fafc', pattern: 'sash', shape: 'shield',
         att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Elegancia en el Principado', stadium: 'Stade Louis II', altitudeM: 12,
         players: [
           ['Radosław Majecki', 1, 1], ['Vanderson', 2, 2], ['Thilo Kehrer', 5, 2], ['Wilfried Singo', 17, 2], ['Caio Henrique', 12, 2],
@@ -1021,7 +1021,7 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Olympique Marsella', short: 'OM', shirt: '#f8fafc', accent: '#0ea5e9', pattern: 'solid', shape: 'shield',
+        name: 'Marseille Blanc', short: 'OM', shirt: '#f8fafc', accent: '#0ea5e9', pattern: 'solid', shape: 'shield',
         att: 85, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Fuego del Vélodrome', stadium: 'Orange Vélodrome', altitudeM: 16,
         players: [
           ['Gerónimo Rulli', 1, 2], ['Michael Murillo', 62, 1], ['Leonardo Balerdi', 5, 2], ['Lilian Brassier', 20, 1], ['Quentin Merlin', 29, 1],
@@ -1029,24 +1029,24 @@ const EUROPE_LEAGUES_DATA = [
         ],
       },
       {
-        name: 'Lille OSC', short: 'LIL', shirt: '#dc2626', accent: '#0f172a', pattern: 'band', shape: 'hex',
+        name: 'Lille Métropole', short: 'LIL', shirt: '#dc2626', accent: '#0f172a', pattern: 'band', shape: 'hex',
         att: 84, mid: 83, def: 83, formation: '4-2-3-1', tagline: 'Cantera y orden táctico', stadium: 'Pierre-Mauroy', altitudeM: 22,
         players: [
           ['Lucas Chevalier', 30, 3], ['Thomas Meunier', 12, 1], ['Bafodé Diakité', 18, 2], ['Alexsandro', 4, 2], ['Gabriel Gudmundsson', 5, 1],
           ['Benjamin André', 21, 2], ['Ayyoub Bouaddi', 32, 1], ['Edon Zhegrova', 23, 3], ['Angel Gomes', 8, 2], ['Jonathan David', 9, 3], ['Osame Sahraoui', 11, 1],
         ],
       },
-      { name: 'Olympique Lyon', short: 'OL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield', att: 83, mid: 82, def: 81, formation: '4-3-3', tagline: 'Cantera histórica francesa', stadium: 'Groupama Stadium', altitudeM: 185 },
-      { name: 'OGC Nice', short: 'NIC', shirt: '#111827', accent: '#dc2626', pattern: 'stripes', shape: 'shield', att: 82, mid: 82, def: 82, formation: '3-4-3', tagline: 'Equilibrio en la Costa Azul', stadium: 'Allianz Riviera', altitudeM: 25 },
-      { name: 'RC Lens', short: 'LEN', shirt: '#facc15', accent: '#dc2626', pattern: 'halves', shape: 'shield', att: 81, mid: 81, def: 82, formation: '3-4-1-2', tagline: 'Aliento minero en Bollaert', stadium: 'Bollaert-Delelis', altitudeM: 42 },
-      { name: 'Stade Rennais', short: 'REN', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Talento en Bretaña', stadium: 'Roazhon Park', altitudeM: 32 },
-      { name: 'Stade Brestois', short: 'SB29', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 80, formation: '4-3-3', tagline: 'Garra atlántica', stadium: 'Francis-Le Blé', altitudeM: 34 },
-      { name: 'Stade de Reims', short: 'REI', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield', att: 79, mid: 79, def: 79, formation: '4-2-3-1', tagline: 'Fútbol directo', stadium: 'Auguste-Delaune', altitudeM: 88 },
-      { name: 'RC Strasbourg', short: 'RCS', shirt: '#0284c7', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 79, mid: 78, def: 78, formation: '3-4-2-1', tagline: 'Energía juvenil', stadium: 'La Meinau', altitudeM: 142 },
-      { name: 'Toulouse FC', short: 'TFC', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 78, mid: 79, def: 78, formation: '3-4-2-1', tagline: 'Modelo moderno', stadium: 'Stadium de Toulouse', altitudeM: 145 },
-      { name: 'FC Nantes', short: 'NAN', shirt: '#facc15', accent: '#16a34a', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 78, formation: '4-2-3-1', tagline: 'Toque canario', stadium: 'La Beaujoire', altitudeM: 20 },
-      { name: 'Montpellier HSC', short: 'MHSC', shirt: '#1e3a8a', accent: '#f97316', pattern: 'solid', shape: 'round', att: 77, mid: 77, def: 77, formation: '4-2-3-1', tagline: 'Tradición occitana', stadium: 'La Mosson', altitudeM: 32 },
-      { name: 'AJ Auxerre', short: 'AJA', shirt: '#f8fafc', accent: '#2563eb', pattern: 'solid', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-2-3-1', tagline: 'Orden de Borgoña', stadium: 'Abbé-Deschamps', altitudeM: 102 },
+      { name: 'Lyon Blanc', short: 'OL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield', att: 83, mid: 82, def: 81, formation: '4-3-3', tagline: 'Cantera histórica francesa', stadium: 'Groupama Stadium', altitudeM: 185 },
+      { name: 'Nice Aiglons', short: 'NIC', shirt: '#111827', accent: '#dc2626', pattern: 'stripes', shape: 'shield', att: 82, mid: 82, def: 82, formation: '3-4-3', tagline: 'Equilibrio en la Costa Azul', stadium: 'Allianz Riviera', altitudeM: 25 },
+      { name: 'Lens Sang-Or', short: 'LEN', shirt: '#facc15', accent: '#dc2626', pattern: 'halves', shape: 'shield', att: 81, mid: 81, def: 82, formation: '3-4-1-2', tagline: 'Aliento minero en Bollaert', stadium: 'Bollaert-Delelis', altitudeM: 42 },
+      { name: 'Rennes Rouge-Noir', short: 'REN', shirt: '#dc2626', accent: '#111827', pattern: 'solid', shape: 'shield', att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Talento en Bretaña', stadium: 'Roazhon Park', altitudeM: 32 },
+      { name: 'Brest Bretagne', short: 'SB29', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 80, mid: 80, def: 80, formation: '4-3-3', tagline: 'Garra atlántica', stadium: 'Francis-Le Blé', altitudeM: 34 },
+      { name: 'Reims Champagne', short: 'REI', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield', att: 79, mid: 79, def: 79, formation: '4-2-3-1', tagline: 'Fútbol directo', stadium: 'Auguste-Delaune', altitudeM: 88 },
+      { name: 'Strasbourg Alsace', short: 'RCS', shirt: '#0284c7', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 79, mid: 78, def: 78, formation: '3-4-2-1', tagline: 'Energía juvenil', stadium: 'La Meinau', altitudeM: 142 },
+      { name: 'Toulouse Violet', short: 'TFC', shirt: '#6d28d9', accent: '#f8fafc', pattern: 'stripes', shape: 'round', att: 78, mid: 79, def: 78, formation: '3-4-2-1', tagline: 'Modelo moderno', stadium: 'Stadium de Toulouse', altitudeM: 145 },
+      { name: 'Nantes Canaris', short: 'NAN', shirt: '#facc15', accent: '#16a34a', pattern: 'solid', shape: 'shield', att: 78, mid: 78, def: 78, formation: '4-2-3-1', tagline: 'Toque canario', stadium: 'La Beaujoire', altitudeM: 20 },
+      { name: 'Montpellier Hérault', short: 'MHSC', shirt: '#1e3a8a', accent: '#f97316', pattern: 'solid', shape: 'round', att: 77, mid: 77, def: 77, formation: '4-2-3-1', tagline: 'Tradición occitana', stadium: 'La Mosson', altitudeM: 32 },
+      { name: 'Auxerre Bourgogne', short: 'AJA', shirt: '#f8fafc', accent: '#2563eb', pattern: 'solid', shape: 'shield', att: 77, mid: 77, def: 78, formation: '4-2-3-1', tagline: 'Orden de Borgoña', stadium: 'Abbé-Deschamps', altitudeM: 102 },
     ],
   },
 ];

@@ -3467,6 +3467,138 @@ kbd {
 .pc-avatar-svg.is-face { max-height: 270px; width: 88%; }
 .pc-avatar-svg.is-tattoo { max-height: 270px; width: 88%; }
 .pc-avatar-svg.is-boots { max-height: 240px; width: 96%; }
+/* Vista anatómica sin camiseta para tatuajes realistas de pecho y espalda */
+.pc-torso-tat-stage {
+  position: relative;
+  width: 100%;
+  max-width: 246px;
+  aspect-ratio: 220 / 262;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  user-select: none;
+}
+.pc-torso-tat-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pc-torso-side-pill {
+  position: absolute;
+  top: 0.35em;
+  right: 0.45em;
+  z-index: 4;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+  font: 800 0.62em var(--ui);
+  letter-spacing: 0.1em;
+  padding: 0.22em 0.55em;
+  border-radius: 999px;
+}
+.pc-torso-tat-clip {
+  position: absolute;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 3;
+}
+.pc-torso-tat-clip.is-chest {
+  top: 29%;
+  left: 22%;
+  width: 56%;
+  height: 28%;
+  border-radius: 26% 26% 42% 42%;
+}
+.pc-torso-tat-clip.is-back {
+  top: 23%;
+  left: 24%;
+  width: 52%;
+  height: 54%;
+  border-radius: 24% 24% 38% 38%;
+}
+.pc-torso-tat-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  filter: contrast(1.18) brightness(1.03);
+}
+.pc-torso-empty-hint {
+  position: absolute;
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  white-space: nowrap;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  font: 700 0.64em var(--ui);
+  padding: 0.28em 0.65em;
+  border-radius: 0.4em;
+}
+.pc-tat-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+.pc-tat-sec-head h4 { margin: 0; }
+.pc-tat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 0.42em;
+  margin-top: 0.38em;
+}
+.pc-tat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.26em;
+  padding: 0.32em;
+  border-radius: 0.55em;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.86);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: border-color 0.16s, transform 0.14s, background 0.16s;
+}
+.pc-tat-card:hover {
+  border-color: rgba(56, 189, 248, 0.7);
+  transform: translateY(-1px);
+}
+.pc-tat-card.on {
+  border-color: #38bdf8;
+  background: linear-gradient(150deg, rgba(14, 165, 233, 0.26), rgba(15, 23, 42, 0.94));
+  color: #f8fafc;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+.pc-tat-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 0.34em;
+  background: #f8fafc;
+  padding: 0.14em;
+}
+.pc-tat-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25em;
+  background: rgba(30, 41, 59, 0.85);
+  color: #94a3b8;
+}
+.pc-tat-card b {
+  font: 700 0.63em var(--ui);
+  text-align: center;
+  line-height: 1.15;
+}
 .pc-rand-btn {
   width: 100%;
   border-color: rgba(234, 179, 8, 0.45);
@@ -5561,7 +5693,7 @@ kbd {
 .pc-outcome-banner.rel { border-left-color: #ef4444; background: rgba(239,68,68,0.14); }
 .pc-outcome-banner small { opacity: 0.85; font-size: 10.5px; }
 
-/* Pre-match Chrome Hearts team bus arrival cinematic */
+/* Pre-match team bus arrival cinematic */
 .vcine-bus-road {
   position: absolute;
   left: 0; right: 0; bottom: 0; height: 28%;

@@ -35,7 +35,7 @@ export const SPECIAL_CINEMATICS = [
   { id: 'trophy_night', ico: '🏆', title: 'Noche de Campeón', tag: 'TROFEO', kicker: 'GLORIA CONTINENTAL', bonus: '+15 FAMA', sub: 'LEYENDA DEL CLUB', cam: 'CAM GALA · PODIO DORADO' },
   { id: 'brand_shoot', ico: '📸', title: 'Sesión de Marca', tag: 'PORTADA', kicker: 'IMAGEN INTERNACIONAL', bonus: '+10% REGALÍAS', sub: 'PORTADA GLOBAL', cam: 'CAM ESTUDIO · EDITORIAL' },
   { id: 'heli_arrival', ico: '🚁', title: 'Helicóptero al Estadio', tag: 'ÉLITE', kicker: 'ATERRIZAJE EN CANCHA', bonus: '+14 FAMA', sub: 'ENTRADA ÉPICA', cam: 'CAM HELI · CÍRCULO CENTRAL' },
-  { id: 'bus_chrome_hearts', ico: '🚌', title: 'Bus Chrome Hearts', tag: 'PREPARTIDO', kicker: 'LLEGADA A LA CANCHA', bonus: '+5 MORAL', sub: 'CONVOCADO AL PARTIDO', cam: 'CAM TÚNEL · BUS OFICIAL' },
+  { id: 'bus_team_arrival', ico: '🚌', title: 'Bus del Equipo', tag: 'PREPARTIDO', kicker: 'LLEGADA A LA CANCHA', bonus: '+5 MORAL', sub: 'CONVOCADO AL PARTIDO', cam: 'CAM TÚNEL · BUS OFICIAL' },
 ];
 
 export const NEW_SPECIAL_CINEMATICS = SPECIAL_CINEMATICS.filter((c) => c.id !== 'car_arrival');
@@ -86,7 +86,7 @@ export function playSpecialCinemaSFX(audio, id) {
     } else if (id === 'heli_arrival') {
       for (let i = 0; i < 8; i++) tone('sawtooth', 72, 48, i * 0.22, 0.15, 0.04);
       chime([523, 659, 784], 1.2, 0.14);
-    } else if (id === 'bus_chrome_hearts') {
+    } else if (id === 'bus_team_arrival') {
       // Hiss de freno de aire del bus + flashes de cámaras + acorde nocturno
       tone('sawtooth', 520, 140, 0.15, 0.45, 0.028);
       tone('triangle', 68, 46, 0, 1.1, 0.055);
@@ -210,7 +210,7 @@ function renderTrophySVG() {
   </svg>`;
 }
 
-/** Cruz gótica estilizada tipo Chrome Hearts para estampados SVG. */
+/** Cruz gótica estilizada para estampados SVG. */
 function gothicCrossPath(cx, cy, s = 1, fill = '#f8fafc', stroke = '#0f172a') {
   return `<g transform="translate(${cx} ${cy}) scale(${s})">
     <path d="M-3.4 -11 Q0 -8 3.4 -11 L2.1 -3.6 L10.6 -3.6 Q7.8 0 10.6 3.6 L2.1 3.6 L3.4 11 Q0 8 -3.4 11 L-2.1 3.6 L-10.6 3.6 Q-7.8 0 -10.6 -3.6 L-2.1 -3.6 Z" fill="${fill}" stroke="${stroke}" stroke-width="0.9" stroke-linejoin="round"/>
@@ -277,8 +277,8 @@ function renderTeamBusSVG(club, accent) {
   </svg>`;
 }
 
-/** Jugador cuerpo completo con sudadera del equipo Chrome Hearts, gorra hacia atrás llena de cruces, gafas, reloj, cadenas y anillos. */
-function renderChromeHeartsPlayerSVG(player, club) {
+/** Jugador cuerpo completo con sudadera del equipo con cruces góticas, gorra hacia atrás, gafas, reloj, cadenas y anillos. */
+function renderBusArrivalPlayerSVG(player, club) {
   const ap = player?.appearance || {};
   const skin = ap.skin || '#c98e62';
   const primary = club?.home?.shirt || '#111827';
@@ -326,7 +326,7 @@ function renderChromeHeartsPlayerSVG(player, club) {
     </g>`;
   };
 
-  return `<svg viewBox="0 0 220 302" class="pc-avatar-svg vcine-ch-player-svg" aria-label="Jugador llegando en bus estilo Chrome Hearts">
+  return `<svg viewBox="0 0 220 302" class="pc-avatar-svg vcine-ch-player-svg" aria-label="Jugador llegando en bus del equipo">
     <defs>
       <radialGradient id="chGlow" cx="50%" cy="86%" r="50%">
         <stop offset="0%" stop-color="rgba(248,250,252,0.28)"/><stop offset="100%" stop-color="rgba(0,0,0,0)"/>
@@ -350,7 +350,7 @@ function renderChromeHeartsPlayerSVG(player, club) {
     <rect x="116" y="269" width="28" height="3.2" rx="1.5" fill="${bootA}"/>
     <!-- Capucha atrás del cuello -->
     <path d="M74 96 Q110 72 146 96 Q142 118 110 120 Q78 118 74 96 Z" fill="${hoodieCol}" stroke="${hoodieTrim}" stroke-width="1.6"/>
-    <!-- Mangas de la sudadera Chrome Hearts -->
+    <!-- Mangas de la sudadera con cruces góticas -->
     <rect x="53" y="96" width="24" height="72" rx="10" fill="${hoodieCol}" stroke="${hoodieTrim}" stroke-width="1.2"/>
     <rect x="143" y="96" width="24" height="72" rx="10" fill="${hoodieCol}" stroke="${hoodieTrim}" stroke-width="1.2"/>
     <!-- Estampados de cruces góticas en mangas -->
@@ -366,7 +366,7 @@ function renderChromeHeartsPlayerSVG(player, club) {
     <!-- Reloj de lujo visible sobre el puño -->
     <rect x="53" y="164" width="24" height="6" rx="2" fill="${watchCol}" stroke="#020617" stroke-width="0.7"/>
     <circle cx="65" cy="167" r="4.2" fill="#0f172a" stroke="${watchCol}" stroke-width="1.4"/>
-    <!-- Torso sudadera del equipo estilo Chrome Hearts (llena de cruces) -->
+    <!-- Torso sudadera del equipo con cruces góticas -->
     <path d="M72 95 L148 95 L145 178 Q110 183 75 178 Z" fill="${hoodieCol}" stroke="${hoodieTrim}" stroke-width="2"/>
     <!-- Franja/puño inferior y cremallera -->
     <rect x="75" y="170" width="70" height="8" rx="2" fill="${hoodieTrim}" opacity="0.88"/>
@@ -374,7 +374,7 @@ function renderChromeHeartsPlayerSVG(player, club) {
     <!-- Cordones de la capucha -->
     <line x1="101" y1="98" x2="99" y2="128" stroke="#f8fafc" stroke-width="1.6" stroke-linecap="round"/>
     <line x1="119" y1="98" x2="121" y2="128" stroke="#f8fafc" stroke-width="1.6" stroke-linecap="round"/>
-    <!-- Parches de cruces Chrome Hearts en todo el pecho y abdomen -->
+    <!-- Parches de cruces góticas en todo el pecho y abdomen -->
     ${gothicCrossPath(90, 118, 0.72, '#f8fafc', '#020617')}
     ${gothicCrossPath(130, 118, 0.72, '#f8fafc', '#020617')}
     ${gothicCrossPath(88, 146, 0.62, '#e2e8f0', '#020617')}
@@ -394,14 +394,14 @@ function renderChromeHeartsPlayerSVG(player, club) {
     <!-- Pelo saliendo por los lados bajo la gorra -->
     <path d="M84 55 Q86 48 92 49 L92 59 Q85 59 84 55 Z" fill="${hairBase}"/>
     <path d="M136 55 Q134 48 128 49 L128 59 Q135 59 136 55 Z" fill="${hairBase}"/>
-    <!-- Gorra hacia atrás estilo Chrome Hearts cubierta de cruces -->
+    <!-- Gorra hacia atrás cubierta de cruces góticas -->
     <path d="M77 50 Q78 24 110 23 Q142 24 143 50 Z" fill="#090d16" stroke="#cbd5e1" stroke-width="1.4"/>
     <!-- Visera hacia atrás saliendo atrás/lateral -->
     <path d="M134 46 Q156 44 161 52 Q151 56 134 53 Z" fill="#05080f" stroke="#94a3b8" stroke-width="1"/>
     <!-- Arco de ajuste delantero de la gorra hacia atrás -->
     <rect x="97" y="43" width="26" height="8" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
     <path d="M98 48 Q110 38 122 48" fill="${skin}" opacity="0.22"/>
-    <!-- Cruces Chrome Hearts cubriendo toda la gorra -->
+    <!-- Cruces góticas cubriendo toda la gorra -->
     ${gothicCrossPath(110, 33, 0.72, '#f8fafc', '#020617')}
     ${gothicCrossPath(93, 39, 0.56, '#e2e8f0', '#020617')}
     ${gothicCrossPath(127, 39, 0.56, '#e2e8f0', '#020617')}
@@ -564,8 +564,8 @@ function buildSceneContent(id, career, club, accent, renderAvatar) {
       note: brand?.active ? `Portada oficial de tu marca personal "${brand.name}".` : 'Sesión editorial digna de una superestrella global.',
     };
   }
-  if (id === 'bus_chrome_hearts') {
-    const chPlayer = renderChromeHeartsPlayerSVG(player, club);
+  if (id === 'bus_team_arrival') {
+    const chPlayer = renderBusArrivalPlayerSVG(player, club);
     return {
       bg: ASSETS.tunnel,
       stageClass: 'vcine-bus-ch',

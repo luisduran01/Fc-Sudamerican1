@@ -10,7 +10,8 @@ import {
   FACIAL_HAIR_OPTIONS, BROW_STYLES, FACE_DETAIL_OPTIONS, FACE_ACC_OPTIONS,
   BUILD_OPTIONS, HEADBAND_OPTIONS, SLEEVE_STYLES, WRIST_ACC_OPTIONS, WRIST_COLORS,
   WATCH_OPTIONS, CHAIN_OPTIONS, RING_OPTIONS,
-  TATTOO_OPTIONS, TATTOO_INK_COLORS, TATTOO_ZONES, BOOT_COLORS, BOOT_SOLE_OPTIONS,
+  TATTOO_OPTIONS, TATTOO_INK_COLORS, TATTOO_ZONES, CHEST_TATTOO_OPTIONS, BACK_TATTOO_OPTIONS,
+  BOOT_COLORS, BOOT_SOLE_OPTIONS,
   BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
   SOCK_STYLES, SOCK_COLORS, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
   defaultCreatorDraft, computePlayerOvr, calcMarketValue, injectPlayerIntoTeam, randomizeCreatorDraft,
@@ -194,6 +195,86 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const gid = `hg_${Math.random().toString(36).slice(2, 7)}`;
 
   const zoom = opts.zoom || 'body';
+  if (zoom === 'chest' || zoom === 'back') {
+    const isBack = zoom === 'back';
+    const tatId = isBack ? (ap.backTattoo || 'none') : (ap.chestTattoo || 'none');
+    const tatOpt = (isBack ? BACK_TATTOO_OPTIONS : CHEST_TATTOO_OPTIONS).find((o) => o.id === tatId);
+    const tatImg = tatId === 'custom' ? (ap.customTattoo || '') : (tatOpt?.img || '');
+    const tatOpacity = Math.max(0.35, Math.min(0.98, Number(isBack ? (ap.backTattooOpacity ?? 0.86) : (ap.chestTattooOpacity ?? 0.86)) || 0.86));
+    const bMul = build === 'lean' ? 0.93 : build === 'muscular' ? 1.07 : build === 'stocky' ? 1.11 : 1.0;
+    const shHalf = Math.round(62 * bMul);
+    const waHalf = Math.round(42 * bMul);
+    const neckHalf = Math.round(13 * bMul);
+    const shortCol = kit.shorts || '#0f172a';
+    const shortAcc = kit.accent || '#e2e8f0';
+    const armL = 110 - shHalf - 16;
+    const armR = 110 + shHalf - 4;
+    const inkOp = isBack ? tatOpacity : tatOpacity;
+    const armTatBoth = tat === 'both_arms' || tat === 'full_tribal' || (tatZone === 'both_arms' && tat !== 'none');
+    const showL = armTatBoth || tat === 'arm_l' || (tatZone === 'arm_l' && tat !== 'none');
+    const showR = armTatBoth || tat === 'arm_r' || (tatZone === 'arm_r' && tat !== 'none');
+    return `
+      <div class="pc-torso-tat-stage is-${isBack ? 'back' : 'chest'}" aria-label="Vista previa de tatuaje en ${isBack ? 'espalda' : 'pecho'}">
+        <span class="pc-torso-side-pill">${isBack ? 'ESPALDA' : 'PECHO'}</span>
+        <svg class="pc-torso-tat-svg" viewBox="0 0 220 262">
+          <defs>
+            <linearGradient id="ts_${gid}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="${skinDeep}"/>
+              <stop offset="22%" stop-color="${skinShade}"/>
+              <stop offset="48%" stop-color="${skinLit}"/>
+              <stop offset="76%" stop-color="${skin}"/>
+              <stop offset="100%" stop-color="${skinDeep}"/>
+            </linearGradient>
+            <linearGradient id="tsV_${gid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="rgba(255,255,255,0.12)"/>
+              <stop offset="55%" stop-color="rgba(0,0,0,0)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,0.22)"/>
+            </linearGradient>
+            <radialGradient id="tsGlow_${gid}" cx="50%" cy="42%" r="54%">
+              <stop offset="0%" stop-color="rgba(255,255,255,0.16)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+            </radialGradient>
+          </defs>
+          <!-- Cabeza posterior / cuello -->
+          <rect x="${110 - neckHalf}" y="22" width="${neckHalf * 2}" height="34" rx="8" fill="url(#ts_${gid})"/>
+          <ellipse cx="110" cy="22" rx="${neckHalf + 8}" ry="16" fill="${isBack ? hairBase : skinShade}" opacity="${isBack ? 0.96 : 0.72}"/>
+          ${!isBack ? `<ellipse cx="110" cy="21" rx="${neckHalf + 7}" ry="12" fill="${skinShade}"/>` : `<ellipse cx="110" cy="18" rx="${neckHalf + 8}" ry="13" fill="${hairBase}"/>`}
+          <!-- Brazos -->
+          <path d="M${110 - shHalf + 4} 58 Q${armL - 5} 78 ${armL + 2} 198 L${armL + 24} 198 Q${armL + 28} 126 ${110 - shHalf + 18} 92 Z" fill="url(#ts_${gid})"/>
+          <path d="M${110 + shHalf - 4} 58 Q${armR + 25} 78 ${armR + 18} 198 L${armR - 4} 198 Q${armR - 8} 126 ${110 + shHalf - 18} 92 Z" fill="url(#ts_${gid})"/>
+          ${showL ? renderTattooMotif(tat, tatInk, armL + 4, 118, 17, 62, `${gid}tl`) : ''}
+          ${showR ? renderTattooMotif(tat, tatInk, armR - 1, 118, 17, 62, `${gid}tr`) : ''}
+          <!-- Torso anatómico -->
+          <path d="M${110 - neckHalf} 48 Q${110 - shHalf * 0.56} 50 ${110 - shHalf} 68 Q${110 - shHalf - 8} 102 ${110 - shHalf + 14} 126 Q${110 - waHalf - 6} 168 ${110 - waHalf} 222 L${110 + waHalf} 222 Q${110 + waHalf + 6} 168 ${110 + shHalf - 14} 126 Q${110 + shHalf + 8} 102 ${110 + shHalf} 68 Q${110 + shHalf * 0.56} 50 ${110 + neckHalf} 48 Z" fill="url(#ts_${gid})"/>
+          <path d="M${110 - neckHalf} 48 Q${110 - shHalf * 0.56} 50 ${110 - shHalf} 68 Q${110 - shHalf - 8} 102 ${110 - shHalf + 14} 126 Q${110 - waHalf - 6} 168 ${110 - waHalf} 222 L${110 + waHalf} 222 Q${110 + waHalf + 6} 168 ${110 + shHalf - 14} 126 Q${110 + shHalf + 8} 102 ${110 + shHalf} 68 Q${110 + shHalf * 0.56} 50 ${110 + neckHalf} 48 Z" fill="url(#tsV_${gid})"/>
+          <ellipse cx="110" cy="108" rx="48" ry="42" fill="url(#tsGlow_${gid})"/>
+          ${isBack ? `
+            <!-- Relieve anatómico de espalda: trapecios, omóplatos y columna -->
+            <path d="M110 56 L110 206" stroke="${skinDeep}" stroke-width="2.6" stroke-linecap="round" opacity="0.34"/>
+            <path d="M${110 - shHalf * 0.52} 84 Q${110 - shHalf * 0.28} 112 ${110 - shHalf * 0.16} 138" stroke="${skinDeep}" stroke-width="2" fill="none" opacity="0.28"/>
+            <path d="M${110 + shHalf * 0.52} 84 Q${110 + shHalf * 0.28} 112 ${110 + shHalf * 0.16} 138" stroke="${skinDeep}" stroke-width="2" fill="none" opacity="0.28"/>
+            <path d="M${110 - shHalf * 0.62} 128 Q${110 - waHalf * 0.85} 152 ${110 - waHalf * 0.72} 198" stroke="${skinDeep}" stroke-width="1.8" fill="none" opacity="0.24"/>
+            <path d="M${110 + shHalf * 0.62} 128 Q${110 + waHalf * 0.85} 152 ${110 + waHalf * 0.72} 198" stroke="${skinDeep}" stroke-width="1.8" fill="none" opacity="0.24"/>
+          ` : `
+            <!-- Relieve anatómico frontal: clavículas, pectorales y abdominales -->
+            <path d="M${110 - shHalf * 0.52} 66 Q${110 - 16} 73 106 70 M${110 + shHalf * 0.52} 66 Q${110 + 16} 73 114 70" stroke="${skinDeep}" stroke-width="1.6" fill="none" opacity="0.36"/>
+            <path d="M${110 - shHalf * 0.62} 102 Q${110 - 24} 114 108 106 M${110 + shHalf * 0.62} 102 Q${110 + 24} 114 112 106" stroke="${skinDeep}" stroke-width="2.2" fill="none" opacity="0.34"/>
+            <path d="M110 74 L110 202" stroke="${skinDeep}" stroke-width="1.4" opacity="0.24"/>
+            <path d="M93 136 h34 M93 158 h34 M94 180 h32" stroke="${skinDeep}" stroke-width="1.2" opacity="0.2"/>
+            <circle cx="${110 - shHalf * 0.38}" cy="100" r="2.2" fill="${skinDeep}" opacity="0.45"/>
+            <circle cx="${110 + shHalf * 0.38}" cy="100" r="2.2" fill="${skinDeep}" opacity="0.45"/>
+          `}
+          <!-- Cintura del short -->
+          <rect x="${110 - waHalf - 2}" y="218" width="${(waHalf + 2) * 2}" height="44" rx="5" fill="${shortCol}"/>
+          <rect x="${110 - waHalf - 2}" y="218" width="${(waHalf + 2) * 2}" height="7" fill="${shortAcc}" opacity="0.72"/>
+          <line x1="110" y1="226" x2="110" y2="262" stroke="rgba(0,0,0,0.3)" stroke-width="2.4"/>
+        </svg>
+        ${tatImg ? `<div class="pc-torso-tat-clip ${isBack ? 'is-back' : 'is-chest'}">
+          <img src="${esc(tatImg)}" alt="Tatuaje realista de ${isBack ? 'espalda' : 'pecho'}" class="pc-torso-tat-img" style="opacity:${inkOp.toFixed(2)}" referrerpolicy="no-referrer"/>
+        </div>` : `<div class="pc-torso-empty-hint">${isBack ? 'Elige un tatuaje de espalda' : 'Elige un tatuaje de pecho'}</div>`}
+      </div>
+    `;
+  }
   const viewBox = zoom === 'face' ? '66 20 88 94' : zoom === 'tattoo' ? '44 92 92 100' : zoom === 'boots' ? '64 234 92 54' : zoom === 'hand' ? '34 150 62 46' : zoom === 'bling' ? '46 46 112 136' : '0 0 220 302';
 
   const buildW = build === 'lean' ? -4 : build === 'muscular' ? 7 : build === 'stocky' ? 10 : 0;
@@ -208,7 +289,7 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
   const armTatR = (tat === 'arm_r' || tat === 'both_arms' || tat === 'full_tribal'
     || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && (tatZone === 'arm_r' || tatZone === 'both_arms')));
   const neckTat = tat === 'neck' || tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'neck');
-  const chestTat = tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'chest');
+  const chestTat = (ap.chestTattoo && ap.chestTattoo !== 'none') || tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'chest');
   const calfTat = tat === 'calf' || tat === 'full_tribal' || (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tat) && tatZone === 'calf');
 
   const sockTopY = sockStyle === 'high' ? 212 : sockStyle === 'low' ? 245 : 228;
@@ -948,7 +1029,41 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     </div>
   ` : tab === 'tatuajes' ? `
     <div class="pc-sec">
-      <h4>DISEÑOS DE TATUAJE</h4>
+      <div class="pc-tat-sec-head">
+        <h4>TATUAJES REALISTAS — PECHO</h4>
+        <button type="button" class="pc-chip${zoom === 'chest' ? ' on' : ''}" data-act="setZoom" data-arg="chest">Ver Pecho Sin Camiseta</button>
+      </div>
+      <div class="pc-tat-grid">
+        ${CHEST_TATTOO_OPTIONS.map((o) => `
+          <button type="button" class="pc-tat-card${(draft.appearance.chestTattoo || 'none') === o.id ? ' on' : ''}" data-act="setChestTat" data-arg="${esc(o.id)}">
+            ${o.img ? `<img src="${esc(o.img)}" alt="${esc(o.label)}" class="pc-tat-thumb" referrerpolicy="no-referrer">` : `<span class="pc-tat-thumb pc-tat-thumb-empty">${o.id === 'custom' ? '✏️' : '∅'}</span>`}
+            <b>${esc(o.label)}</b>
+          </button>
+        `).join('')}
+      </div>
+      <label class="cr-field">INTENSIDAD PECHO: ${Math.round((draft.appearance.chestTattooOpacity ?? 0.86) * 100)}%
+        <input type="range" min="35" max="98" value="${Math.round((draft.appearance.chestTattooOpacity ?? 0.86) * 100)}" data-input="chestTatOpacity">
+      </label>
+    </div>
+    <div class="pc-sec">
+      <div class="pc-tat-sec-head">
+        <h4>TATUAJES REALISTAS — ESPALDA</h4>
+        <button type="button" class="pc-chip${zoom === 'back' ? ' on' : ''}" data-act="setZoom" data-arg="back">Ver Espalda Sin Camiseta</button>
+      </div>
+      <div class="pc-tat-grid">
+        ${BACK_TATTOO_OPTIONS.map((o) => `
+          <button type="button" class="pc-tat-card${(draft.appearance.backTattoo || 'none') === o.id ? ' on' : ''}" data-act="setBackTat" data-arg="${esc(o.id)}">
+            ${o.img ? `<img src="${esc(o.img)}" alt="${esc(o.label)}" class="pc-tat-thumb" referrerpolicy="no-referrer">` : `<span class="pc-tat-thumb pc-tat-thumb-empty">${o.id === 'custom' ? '✏️' : '∅'}</span>`}
+            <b>${esc(o.label)}</b>
+          </button>
+        `).join('')}
+      </div>
+      <label class="cr-field">INTENSIDAD ESPALDA: ${Math.round((draft.appearance.backTattooOpacity ?? 0.86) * 100)}%
+        <input type="range" min="35" max="98" value="${Math.round((draft.appearance.backTattooOpacity ?? 0.86) * 100)}" data-input="backTatOpacity">
+      </label>
+    </div>
+    <div class="pc-sec">
+      <h4>MANGAS, CUELLO Y GEMELOS</h4>
       ${optionChips(TATTOO_OPTIONS, draft.appearance.tattoo, 'setTattoo')}
       <div class="pc-grid2">
         <div><span class="pc-sub">ZONA DEL CUERPO</span>${optionChips(TATTOO_ZONES, draft.appearance.tattooZone, 'setTatZone')}</div>
@@ -957,7 +1072,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     </div>
     <div class="pc-sec">
       <h4>ESTUDIO DE DIBUJO — DIBUJA TU PROPIO TATUAJE</h4>
-      <p class="pc-studio-hint">Traza con el ratón o el dedo sobre la piel. Se aplica automáticamente al jugador y se guarda en tu carrera.</p>
+      <p class="pc-studio-hint">Traza con el ratón o el dedo sobre la piel. Elige "Tu dibujo" en pecho, espalda o brazo para aplicarlo donde quieras.</p>
       <div class="pc-tat-studio">
         <div class="pc-tat-pad-wrap" style="background:linear-gradient(135deg, ${shadeHex(draft.appearance.skin || '#cc9268', -0.15)}, ${draft.appearance.skin || '#cc9268'} 48%, ${shadeHex(draft.appearance.skin || '#cc9268', 0.14)})">
           <canvas id="pc-tat-canvas" width="180" height="180"></canvas>
@@ -1096,9 +1211,11 @@ export function renderPlayerCreator(ui, editingCareer = null) {
         <div class="pc-zoom-bar">
           <button type="button" class="pc-zoom-btn${zoom === 'body' ? ' on' : ''}" data-act="setZoom" data-arg="body">Cuerpo</button>
           <button type="button" class="pc-zoom-btn${zoom === 'face' ? ' on' : ''}" data-act="setZoom" data-arg="face">Rostro</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'chest' ? ' on' : ''}" data-act="setZoom" data-arg="chest">Pecho</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'back' ? ' on' : ''}" data-act="setZoom" data-arg="back">Espalda</button>
           <button type="button" class="pc-zoom-btn${zoom === 'bling' ? ' on' : ''}" data-act="setZoom" data-arg="bling">Joyas</button>
           <button type="button" class="pc-zoom-btn${zoom === 'hand' ? ' on' : ''}" data-act="setZoom" data-arg="hand">Mano</button>
-          <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Tatuaje</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Brazo</button>
           <button type="button" class="pc-zoom-btn${zoom === 'boots' ? ' on' : ''}" data-act="setZoom" data-arg="boots">Botas</button>
         </div>
         <div id="pc-preview-stage" class="pc-preview-stage">
@@ -1137,7 +1254,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       </section>
     </div>
   `, {
-    setTab: (v) => { ui.state.pcCreatorTab = v; if (v === 'tatuajes') ui.state.pcZoom = 'tattoo'; else if (v === 'rostro') ui.state.pcZoom = 'face'; else if (v === 'cuerpo') ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
+    setTab: (v) => { ui.state.pcCreatorTab = v; if (v === 'tatuajes') ui.state.pcZoom = 'chest'; else if (v === 'rostro') ui.state.pcZoom = 'face'; else if (v === 'cuerpo') ui.state.pcZoom = 'boots'; renderPlayerCreator(ui, editingCareer); },
     setZoom: (v) => { ui.state.pcZoom = v; renderPlayerCreator(ui, editingCareer); },
     applyPreset: (id) => {
       const pr = CREATOR_PRESETS.find((p) => p.id === id);
@@ -1231,7 +1348,23 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       renderPlayerCreator(ui, editingCareer);
     },
     setTattoo: (v) => { draft.appearance.tattoo = v; renderPlayerCreator(ui, editingCareer); },
-    setTatZone: (v) => { draft.appearance.tattooZone = v; renderPlayerCreator(ui, editingCareer); },
+    setTatZone: (v) => {
+      draft.appearance.tattooZone = v;
+      if (v === 'chest' || v === 'back') ui.state.pcZoom = v;
+      renderPlayerCreator(ui, editingCareer);
+    },
+    setChestTat: (v) => { draft.appearance.chestTattoo = v; ui.state.pcZoom = 'chest'; renderPlayerCreator(ui, editingCareer); },
+    setBackTat: (v) => { draft.appearance.backTattoo = v; ui.state.pcZoom = 'back'; renderPlayerCreator(ui, editingCareer); },
+    chestTatOpacity: (v) => {
+      draft.appearance.chestTattooOpacity = Math.max(0.35, Math.min(0.98, Number(v) / 100));
+      const stage = document.getElementById('pc-preview-stage');
+      if (stage && ui.state.pcZoom === 'chest') stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: 'chest' });
+    },
+    backTatOpacity: (v) => {
+      draft.appearance.backTattooOpacity = Math.max(0.35, Math.min(0.98, Number(v) / 100));
+      const stage = document.getElementById('pc-preview-stage');
+      if (stage && ui.state.pcZoom === 'back') stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: 'back' });
+    },
     setTatInk: (v) => { draft.appearance.tattooInk = v; tatSt.color = v; renderPlayerCreator(ui, editingCareer); },
     tatColor: (v) => { tatSt.color = v; tatSt.eraser = false; renderPlayerCreator(ui, editingCareer); },
     tatSize: (v) => { tatSt.size = Math.max(1, Math.min(14, Number(v) || 4)); },
@@ -2281,7 +2414,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         });
       };
       const startWithArrival = () => {
-        playAnySpecialCinematic(ui, career, 'bus_chrome_hearts', launch, { ctaLabel: 'JUGAR PARTIDO ▶' });
+        playAnySpecialCinematic(ui, career, 'bus_team_arrival', launch, { ctaLabel: 'JUGAR PARTIDO ▶' });
       };
       const preEvent = evaluateNarrativeTrigger(career, 'pre', { fixture: nextFx, opponentId: nextFx.opponentId });
       if (preEvent) {
@@ -2644,7 +2777,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
         });
       };
       const myNatTeam = getNationalTeam(ev.myTeamId || nt.teamId || nt.country);
-      playAnySpecialCinematic(ui, freshCareer, 'bus_chrome_hearts', launch, {
+      playAnySpecialCinematic(ui, freshCareer, 'bus_team_arrival', launch, {
         ctaLabel: 'JUGAR SELECCIÓN ▶',
         teamOverride: myNatTeam,
       });

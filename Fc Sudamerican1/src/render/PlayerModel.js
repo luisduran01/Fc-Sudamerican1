@@ -1118,11 +1118,21 @@ export class Figures {
     M.scale(T, T, 0.046 * h * bw, 0.092 * h, 0.048 * h);
     L.push(T, sk[0], sk[1], sk[2]);
 
-    // Tatuaje en cuello opcional
+    // Tatuaje en cuello, clavícula/pecho alto o nuca opcional
     const tatCol = look.tattooInk || [0.14, 0.16, 0.20];
     if (!lowDetail && (look.tattoo === 'neck' || look.tattoo === 'full_tribal')) {
       M.translate(T, SP, 0, 0.618 * h, 0.025 * h);
       M.scale(T, T, 0.072 * h * bw, 0.03 * h, 0.036 * h);
+      this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
+    }
+    if (!lowDetail && look.chestTattoo && look.chestTattoo !== 'none') {
+      M.translate(T, SP, 0, 0.592 * h, 0.045 * h);
+      M.scale(T, T, 0.088 * h * bw, 0.018 * h, 0.026 * h);
+      this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
+    }
+    if (!lowDetail && look.backTattoo && look.backTattoo !== 'none') {
+      M.translate(T, SP, 0, 0.598 * h, -0.044 * h);
+      M.scale(T, T, 0.082 * h * bw, 0.022 * h, 0.022 * h);
       this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
     }
 

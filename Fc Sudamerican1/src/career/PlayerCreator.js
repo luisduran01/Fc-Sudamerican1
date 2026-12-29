@@ -228,7 +228,24 @@ export const TATTOO_ZONES = [
   { id: 'both_arms', label: 'Ambos brazos' },
   { id: 'neck', label: 'Cuello' },
   { id: 'chest', label: 'Pecho' },
+  { id: 'back', label: 'Espalda' },
   { id: 'calf', label: 'Gemelos' },
+];
+
+export const CHEST_TATTOO_OPTIONS = [
+  { id: 'none', label: 'Sin tatuaje', img: '' },
+  { id: 'lion_roses', label: 'León y Rosas', img: '/src/assets/images/tattoo_chest_lion_1798563353906.jpg' },
+  { id: 'eagle_wings', label: 'Águila y Alas', img: '/src/assets/images/tattoo_chest_wings_1798563354913.jpg' },
+  { id: 'compass_watch', label: 'Brújula y Reloj', img: '/src/assets/images/tattoo_chest_compass_1798563354283.jpg' },
+  { id: 'custom', label: 'Tu dibujo', img: '' },
+];
+
+export const BACK_TATTOO_OPTIONS = [
+  { id: 'none', label: 'Sin tatuaje', img: '' },
+  { id: 'guardian_angel', label: 'Ángel Guardián', img: '/src/assets/images/tattoo_back_angel_1798563354266.jpg' },
+  { id: 'oriental_dragon', label: 'Dragón Oriental', img: '/src/assets/images/tattoo_back_dragon_1798563354327.jpg' },
+  { id: 'samurai_oni', label: 'Samurái Guerrero', img: '/src/assets/images/tattoo_back_samurai_1798563354681.jpg' },
+  { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
 export const BOOT_COLORS = [
@@ -542,6 +559,10 @@ export function defaultCreatorDraft(teamId = null) {
       tattoo: 'japanese',
       tattooInk: '#111827',
       tattooZone: 'arm_l',
+      chestTattoo: 'none',
+      backTattoo: 'none',
+      chestTattooOpacity: 0.86,
+      backTattooOpacity: 0.86,
       customTattoo: '',
       customHair: '',
       bootPrimary: '#06b6d4',
@@ -656,6 +677,8 @@ export function toMatchPlayerData(player) {
     tattoo: ap.tattoo || 'none',
     tattooInk: ap.tattooInk || '#111827',
     tattooZone: ap.tattooZone || 'arm_l',
+    chestTattoo: ap.chestTattoo || 'none',
+    backTattoo: ap.backTattoo || 'none',
     bootPrimary: ap.bootPrimary || '#06b6d4',
     bootAccent: ap.bootAccent || '#f8fafc',
     bootSole: ap.bootSole || 'chrome',

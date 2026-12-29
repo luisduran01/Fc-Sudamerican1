@@ -183,8 +183,10 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
   // Mapear diseños extendidos a la zona 3D visible
   const tatZone = data.tattooZone || 'arm_l';
   const tattoo = (['japanese', 'tribal', 'lion_crown', 'wolf_geo', 'wings', 'custom'].includes(tattooRaw))
-    ? (tatZone === 'chest' ? 'both_arms' : tatZone)
+    ? ((tatZone === 'chest' || tatZone === 'back') ? 'both_arms' : tatZone)
     : tattooRaw;
+  const chestTattoo = data.chestTattoo || 'none';
+  const backTattoo = data.backTattoo || 'none';
   const tattooInk = data.tattooInk ? hexToRgb(data.tattooInk) : [0.14, 0.16, 0.22];
 
   // --- 3. Cabello, degradado/mechas y accesorios ---
@@ -300,6 +302,8 @@ export function resolvePlayerIdentity(data = {}, kit = {}, isGK = false, fallbac
     detail,
     faceAccessory,
     tattoo,
+    chestTattoo,
+    backTattoo,
     tattooInk,
     hair,
     hairBase: hairBaseRgb,
