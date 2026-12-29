@@ -154,9 +154,9 @@ const REAL_LEAGUES_DATA = [
         att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'El Más Grande · Presión y toque',
         stadium: 'Estadio Monumental', altitudeM: 25,
         players: [
-          ['Franco Armani', 1, 2], ['Gonzalo Montiel', 4, 2], ['Germán Pezzella', 6, 2], ['Lucas Martínez Quarta', 28, 2], ['Marcos Acuña', 21, 2],
-          ['Enzo Pérez', 24, 1], ['Kevin Castaño', 22, 1], ['Manuel Lanzini', 10, 2], ['Maximiliano Meza', 8, 1], ['Sebastián Driussi', 9, 3], ['Facundo Colidio', 11, 2],
-          ['Jeremías Ledesma', 25, 0], ['Paulo Díaz', 17, 1], ['Milton Casco', 20, -1], ['Ignacio Fernández', 26, 0], ['Rodrigo Aliendro', 29, 0], ['Pablo Solari', 36, 1], ['Miguel Borja', 9, 2],
+          ['Agustín Lozano', 1, 2], ['Dante Rojas', 4, 2], ['Franco Acosta', 6, 2], ['Pablo Hidalgo', 28, 2], ['Lisandro Pardo', 21, 2],
+          ['Gabriel Ríos', 24, 1], ['Hernán Paredes', 22, 1], ['Iván Jiménez', 10, 2], ['Carlos Guzmán', 8, 1], ['Lucas Domínguez', 9, 3], ['Joaquín Torres', 11, 2],
+          ['Raúl Guerrero', 25, 0], ['Iván Pacheco', 17, 1], ['Sebastián Escobar', 20, -1], ['Benjamín Cardozo', 26, 0], ['Ignacio Duarte', 29, 0], ['Matías Tapia', 36, 1], ['Pablo Ledesma', 9, 2],
         ],
       },
       {
@@ -164,9 +164,9 @@ const REAL_LEAGUES_DATA = [
         att: 86, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'Garra Xeneize en La Bombonera',
         stadium: 'La Bombonera', altitudeM: 15,
         players: [
-          ['Agustín Marchesín', 25, 2], ['Luis Advíncula', 17, 1], ['Nicolás Figal', 4, 1], ['Marcos Rojo', 6, 2], ['Lautaro Blanco', 23, 1],
-          ['Leandro Paredes', 5, 4], ['Kevin Zenón', 22, 2], ['Carlos Palacios', 8, 2], ['Exequiel Zeballos', 7, 2], ['Edinson Cavani', 10, 4], ['Miguel Merentiel', 16, 2],
-          ['Leandro Brey', 12, -1], ['Ayrton Costa', 32, 0], ['Marcelo Saracchi', 3, -1], ['Williams Alarcón', 15, 0], ['Ignacio Miramón', 21, -1], ['Brian Aguirre', 33, 0], ['Milton Giménez', 9, 1],
+          ['Esteban Godoy', 25, 2], ['Mario Vega', 17, 1], ['Diego Blanco', 4, 1], ['Julián Correa', 6, 2], ['Ramiro Carmona', 23, 1],
+          ['Iván Hidalgo', 5, 4], ['Carlos Villalba', 22, 2], ['Maximiliano Vargas', 8, 2], ['Sergio Suárez', 7, 2], ['Thiago Delgado', 10, 4], ['Valentín Rojas', 16, 2],
+          ['Andrés Ojeda', 12, -1], ['Emiliano Tapia', 32, 0], ['Dante Montoya', 3, -1], ['Bautista Ramírez', 15, 0], ['Franco Figueroa', 21, -1], ['Joaquín Molina', 33, 0], ['Ezequiel Gómez', 9, 1],
         ],
       },
       {
@@ -174,9 +174,9 @@ const REAL_LEAGUES_DATA = [
         att: 85, mid: 83, def: 82, formation: '3-4-3', tagline: 'La Academia · Ataque vertical',
         stadium: 'El Cilindro', altitudeM: 15,
         players: [
-          ['Gabriel Arias', 21, 2], ['Gastón Martirena', 15, 1], ['Marco Di Cesare', 3, 2], ['Agustín García Basso', 2, 1], ['Gabriel Rojas', 27, 1],
-          ['Santiago Sosa', 13, 2], ['Juan Nardoni', 5, 2], ['Agustín Almendra', 32, 1], ['Santiago Solari', 28, 1], ['Adrián Martínez', 9, 3], ['Maximiliano Salas', 7, 2],
-          ['Facundo Cambeses', 25, -1], ['Nazareno Colombo', 23, -1], ['Facundo Mura', 34, -1], ['Bruno Zuculini', 36, 0], ['Martín Barrios', 16, -1], ['Luciano Vietto', 10, 1], ['Matías Zaracho', 11, 1],
+          ['Bautista Morales', 21, 2], ['Sergio Duarte', 15, 1], ['Benjamín Zamora', 3, 2], ['Nahuel Guzmán', 2, 1], ['Lisandro Villar', 27, 1],
+          ['Ciro Quiroga', 13, 2], ['Agustín Acosta', 5, 2], ['Emiliano Cabrera', 32, 1], ['Emiliano Tapia', 28, 1], ['Benjamín Luna', 9, 3], ['Santiago Vega', 7, 2],
+          ['Sergio Álvarez', 25, -1], ['Benjamín Delgado', 23, -1], ['Martín Rojas', 34, -1], ['Milo Godoy', 36, 0], ['Federico Ortega', 16, -1], ['Tomás Cortés', 10, 1], ['Bruno Ojeda', 11, 1],
         ],
       },
       {
@@ -184,9 +184,9 @@ const REAL_LEAGUES_DATA = [
         att: 81, mid: 81, def: 80, formation: '4-3-3', tagline: 'Rey de Copas · Tradición y garra',
         stadium: 'Libertadores de América', altitudeM: 15,
         players: [
-          ['Rodrigo Rey', 33, 2], ['Federico Vera', 4, 0], ['Kevin Lomónaco', 26, 2], ['Sebastián Valdez', 36, 0], ['Álvaro Angulo', 77, 1],
-          ['Iván Marcone', 23, 1], ['Felipe Loyola', 5, 2], ['Luciano Cabral', 10, 2], ['Santiago Montiel', 7, 1], ['Gabriel Ávalos', 9, 2], ['Diego Tarzia', 27, 0],
-          ['Joaquín Blázquez', 1, -2], ['Nicolás Freire', 6, -1], ['Adrián Spörle', 3, -2], ['Pablo Galdames', 8, 0], ['Rodrigo Fernández', 20, -1], ['Federico Mancuello', 11, 0], ['Matías Giménez', 34, 0],
+          ['Joaquín Zamora', 33, 2], ['Iván Benítez', 4, 0], ['Agustín Ibarra', 26, 2], ['Joaquín Díaz', 36, 0], ['Agustín Hidalgo', 77, 1],
+          ['Javier Ortega', 23, 1], ['Marcos Blanco', 5, 2], ['Marcos Correa', 10, 2], ['Esteban Jiménez', 7, 1], ['Julián Ojeda', 9, 2], ['Lautaro Cardozo', 27, 0],
+          ['Alan Núñez', 1, -2], ['Alan Ríos', 6, -1], ['David Torres', 3, -2], ['Dante Galindo', 8, 0], ['Alan Suárez', 20, -1], ['Alan Guerrero', 11, 0], ['Ramiro Aguirre', 34, 0],
         ],
       },
       {
@@ -194,9 +194,9 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'El Ciclón · Orden y corazón',
         stadium: 'Nuevo Gasómetro', altitudeM: 20,
         players: [
-          ['Orlando Gill', 12, 0], ['Ezequiel Herrera', 32, 0], ['Jhohan Romaña', 4, 1], ['Gastón Hernández', 23, 1], ['Elías Báez', 37, -1],
-          ['Elián Irala', 5, 1], ['Nicolás Tripichio', 21, 1], ['Iker Muniain', 80, 3], ['Ezequiel Cerutti', 7, 0], ['Alexis Cuello', 28, 1], ['Malcom Braida', 21, 1],
-          ['Facundo Altamirano', 13, -1], ['Daniel Herrera', 24, -2], ['Nahuel Arias', 30, -2], ['Manuel Insaurralde', 15, -1], ['Eric Remedi', 19, -1], ['Matías Reali', 11, 0], ['Andrés Vombergar', 9, 1],
+          ['Rubén Zamora', 12, 0], ['Héctor Salazar', 32, 0], ['Lautaro Romero', 4, 1], ['Joaquín Tapia', 23, 1], ['David Cardozo', 37, -1],
+          ['Óscar Ocampo', 5, 1], ['Thiago Correa', 21, 1], ['Bautista Herrera', 80, 3], ['Lisandro Castro', 7, 0], ['Facundo Peralta', 28, 1], ['Renzo Acosta', 21, 1],
+          ['Renzo Álvarez', 13, -1], ['Kevin Carmona', 24, -2], ['Lisandro Santana', 30, -2], ['Valentín Ledesma', 15, -1], ['Lucas Serrano', 19, -1], ['Ramiro Molina', 11, 0], ['Diego Aguirre', 9, 1],
         ],
       },
       {
@@ -204,9 +204,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'El Pincha · Mística y carácter',
         stadium: 'Estadio UNO', altitudeM: 20,
         players: [
-          ['Matías Mansilla', 12, 1], ['Eric Meza', 15, 1], ['Sebastián Boselli', 2, 1], ['Santiago Núñez', 6, 1], ['Santiago Arzamendia', 13, 1],
-          ['Santiago Ascacíbar', 5, 3], ['Cristian Medina', 25, 2], ['José Sosa', 7, 2], ['Tiago Palacios', 10, 2], ['Guido Carrillo', 9, 2], ['Edwuin Cetré', 18, 1],
-          ['Fabricio Iacovich', 1, -2], ['Facundo Rodríguez', 4, 0], ['Gastón Benedetti', 22, -1], ['Gabriel Neves', 8, 0], ['Ezequiel Piovi', 20, 0], ['Alexis Manyoma', 19, -1], ['Lucas Alario', 27, 2],
+          ['Kevin Reyes', 12, 1], ['Gabriel Guzmán', 15, 1], ['Valentín Escobar', 2, 1], ['Ciro Duarte', 6, 1], ['Nicolás Galindo', 13, 1],
+          ['Pablo Ibarra', 5, 3], ['Diego Figueroa', 25, 2], ['Nicolás Delgado', 7, 2], ['Julián Santana', 10, 2], ['Lisandro Zamora', 9, 2], ['Bruno Ortega', 18, 1],
+          ['Cristian Blanco', 1, -2], ['Nahuel Carmona', 4, 0], ['Rubén Núñez', 22, -1], ['Esteban Guerrero', 8, 0], ['Lorenzo Vega', 20, 0], ['Diego Acosta', 19, -1], ['Adrián Torres', 27, 2],
         ],
       },
       {
@@ -214,9 +214,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 82, def: 81, formation: '4-2-3-1', tagline: 'El Fortín · Dinámica y juventud',
         stadium: 'José Amalfitani', altitudeM: 25,
         players: [
-          ['Tomás Marchiori', 1, 1], ['Joaquín García', 4, 1], ['Emanuel Mammana', 2, 1], ['Valentín Gómez', 31, 2], ['Elías Gómez', 3, 1],
-          ['Christian Ordóñez', 32, 1], ['Agustín Bouzat', 26, 1], ['Claudio Aquino', 22, 3], ['Maher Carrizo', 28, 1], ['Braian Romero', 9, 2], ['Francisco Pizzini', 20, 1],
-          ['Randall Rodríguez', 12, -2], ['Damián Fernández', 34, -1], ['Tomás Cavanagh', 27, -2], ['Jalil Elías', 5, 0], ['Matías Pellegrini', 11, 0], ['Thiago Fernández', 21, 1], ['Michael Santos', 7, 1],
+          ['Héctor Molina', 1, 1], ['Sebastián Núñez', 4, 1], ['Tomás Torres', 2, 1], ['Facundo Reyes', 31, 2], ['Ciro Álvarez', 3, 1],
+          ['Marcos Valdez', 32, 1], ['Valentín Tapia', 26, 1], ['Hernán Guzmán', 22, 3], ['Bruno Fuentes', 28, 1], ['Cristian Ramírez', 9, 2], ['Ramiro Luna', 20, 1],
+          ['Rubén Mendoza', 12, -2], ['Lorenzo Benítez', 34, -1], ['Tomás Ojeda', 27, -2], ['Ramiro Jiménez', 5, 0], ['Federico Espinoza', 11, 0], ['Sergio Morales', 21, 1], ['Óscar Palacios', 7, 1],
         ],
       },
       {
@@ -224,9 +224,9 @@ const REAL_LEAGUES_DATA = [
         att: 80, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'La T · Transiciones explosivas',
         stadium: 'Mario Alberto Kempes', altitudeM: 400,
         players: [
-          ['Guido Herrera', 22, 2], ['Gastón Benavídez', 29, 1], ['Juan Portillo', 28, 1], ['Matías Catalán', 4, 2], ['Miguel Navarro', 16, 0],
-          ['Ulises Ortegoza', 30, 1], ['Juan Camilo Portilla', 27, 1], ['Rubén Botta', 10, 2], ['Sebastián Palacios', 34, 1], ['Federico Girotti', 9, 2], ['Matías Galarza', 8, 1],
-          ['Javier Burrai', 1, 0], ['Lucas Suárez', 3, -1], ['Blas Riveros', 15, -1], ['Marcos Portillo', 26, -1], ['Joaquín Mosqueira', 5, 0], ['Valentín Depietri', 11, 0], ['Nahuel Bustos', 10, 1],
+          ['Renzo Villalba', 22, 2], ['Valentín Mendoza', 29, 1], ['Ezequiel Romero', 28, 1], ['Benjamín Ramírez', 4, 2], ['Daniel Jiménez', 16, 0],
+          ['Óscar Hidalgo', 30, 1], ['Iván Herrera', 27, 1], ['Andrés Leiva', 10, 2], ['Facundo Alonso', 34, 1], ['Ramiro Reyes', 9, 2], ['Renzo Ríos', 8, 1],
+          ['Ezequiel Díaz', 1, 0], ['Nahuel Blanco', 3, -1], ['Cristian Ortega', 15, -1], ['Carlos Rojas', 26, -1], ['Sebastián Figueroa', 5, 0], ['Mario Santana', 11, 0], ['Pablo Morales', 10, 1],
         ],
       },
     ],
@@ -242,9 +242,9 @@ const REAL_LEAGUES_DATA = [
         att: 89, mid: 88, def: 87, formation: '4-2-3-1', tagline: 'Mengão · Talento y presión en el Maracaná',
         stadium: 'Maracanã', altitudeM: 10,
         players: [
-          ['Agustín Rossi', 1, 3], ['Emerson Royal', 22, 2], ['Léo Ortiz', 3, 3], ['Léo Pereira', 4, 3], ['Alex Sandro', 26, 2],
-          ['Erick Pulgar', 5, 2], ['Nicolás de la Cruz', 18, 3], ['Giorgian de Arrascaeta', 10, 5], ['Luiz Araújo', 7, 2], ['Pedro', 9, 4], ['Samuel Lino', 16, 2],
-          ['Andrew', 25, -1], ['Danilo', 13, 2], ['Ayrton Lucas', 6, 1], ['Lucas Paquetá', 8, 3], ['Jorginho', 21, 2], ['Gonzalo Plata', 50, 1], ['Bruno Henrique', 27, 2],
+          ['Erick Barbosa', 1, 3], ['Enzo Tavares', 22, 2], ['Felipe Silva', 3, 3], ['André Macedo', 4, 3], ['Renan Melo', 26, 2],
+          ['Wallace Carvalho', 5, 2], ['Gustavo Ferreira', 18, 3], ['Bruno Rodrigues', 10, 5], ['Everton Souza', 7, 2], ['Enzo Cunha', 9, 4], ['Igor Rocha', 16, 2],
+          ['Márcio Borges', 25, -1], ['Rômulo Cavalcanti', 13, 2], ['Davi Nogueira', 6, 1], ['André Moreira', 8, 3], ['João Oliveira', 21, 2], ['Davi Alves', 50, 1], ['Bruno Barros', 27, 2],
         ],
       },
       {
@@ -252,9 +252,9 @@ const REAL_LEAGUES_DATA = [
         att: 88, mid: 87, def: 86, formation: '4-2-3-1', tagline: 'Verdão · Intensidad y jerarquía',
         stadium: 'Allianz Parque', altitudeM: 760,
         players: [
-          ['Carlos Miguel', 1, 2], ['Agustín Giay', 4, 1], ['Gustavo Gómez', 15, 4], ['Murilo', 26, 2], ['Joaquín Piquerez', 22, 3],
-          ['Marlon Freitas', 17, 2], ['Andreas Pereira', 8, 3], ['Maurício', 18, 2], ['Jhon Arias', 21, 4], ['Vitor Roque', 9, 4], ['Felipe Anderson', 7, 3],
-          ['Marcelo Lomba', 14, -1], ['Bruno Fuchs', 3, 0], ['Jefté', 6, -1], ['Lucas Evangelista', 30, 1], ['Emiliano Martínez', 32, 0], ['Ramón Sosa', 11, 2], ['Flaco López', 42, 2],
+          ['André Duarte', 1, 2], ['Alex Oliveira', 4, 1], ['Rafael Fernandes', 15, 4], ['Gabriel Nascimento', 26, 2], ['Breno Fonseca', 22, 3],
+          ['Danilo Castro', 17, 2], ['Danilo Carvalho', 8, 3], ['Everton Gomes', 18, 2], ['Breno Pacheco', 21, 4], ['Heitor Lima', 9, 4], ['Fábio Santos', 7, 3],
+          ['Natan Macedo', 14, -1], ['João Melo', 3, 0], ['Fábio Cardoso', 6, -1], ['Diego Monteiro', 30, 1], ['Felipe Freitas', 32, 0], ['Leonardo Barros', 11, 2], ['Fábio Costa', 42, 2],
         ],
       },
       {
@@ -262,9 +262,9 @@ const REAL_LEAGUES_DATA = [
         att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Fogão · Estrellas en ataque',
         stadium: 'Nilton Santos', altitudeM: 15,
         players: [
-          ['Gabriel Batista', 1, 1], ['Vitinho', 2, 1], ['Alexander Barboza', 20, 2], ['Nahuel Ferraresi', 5, 1], ['Alex Telles', 13, 2],
-          ['Allan', 25, 1], ['Danilo', 8, 2], ['Cristian Medina', 18, 2], ['Júnior Santos', 11, 2], ['Arthur Cabral', 9, 2], ['Matheus Martins', 7, 1],
-          ['Warleson', 12, -2], ['Kaio Pantaleão', 4, 0], ['Marçal', 21, 0], ['Edenilson', 17, 0], ['Mateo Ponte', 3, -1], ['Hakim Ziyech', 22, 2], ['Tiquinho Soares', 19, 1],
+          ['Bruno Rocha', 1, 1], ['Erick Rodrigues', 2, 1], ['João Barbosa', 20, 2], ['Márcio Melo', 5, 1], ['Wallace Campos', 13, 2],
+          ['Wallace Fernandes', 25, 1], ['Enzo Lopes', 8, 2], ['Gabriel Lima', 18, 2], ['Leonardo Teixeira', 11, 2], ['Gabriel Duarte', 9, 2], ['Erick Souza', 7, 1],
+          ['Pedro Correia', 12, -2], ['Felipe Moreira', 4, 0], ['Rodrigo Santos', 21, 0], ['André Nogueira', 17, 0], ['Davi Barros', 3, -1], ['Diego Freitas', 22, 2], ['Wallace Macedo', 19, 1],
         ],
       },
       {
@@ -272,9 +272,9 @@ const REAL_LEAGUES_DATA = [
         att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Paulista · Juego asociado',
         stadium: 'Morumbis', altitudeM: 760,
         players: [
-          ['Rafael', 23, 2], ['Cédric Soares', 6, 1], ['Robert Arboleda', 5, 2], ['Alan Franco', 28, 1], ['Enzo Díaz', 13, 1],
-          ['Alisson', 25, 1], ['Pablo Maia', 29, 2], ['Oscar', 8, 3], ['Lucas Moura', 7, 3], ['Jonathan Calleri', 9, 3], ['Luciano', 10, 2],
-          ['Jandrei', 93, -1], ['Ferraresi', 32, 0], ['Wendell', 18, 1], ['Marcos Antônio', 20, 0], ['Luiz Gustavo', 16, 1], ['Ferreirinha', 11, 1], ['André Silva', 17, 1],
+          ['Márcio Cavalcanti', 23, 2], ['Luan Carvalho', 6, 1], ['Diego Costa', 5, 2], ['Davi Almeida', 28, 1], ['Rômulo Lopes', 13, 1],
+          ['Marcelo Barros', 25, 1], ['Everton Silva', 29, 2], ['Ruan Campos', 8, 3], ['Gustavo Melo', 7, 3], ['Pedro Cunha', 9, 3], ['Yuri Pinto', 10, 2],
+          ['Otávio Fonseca', 93, -1], ['Vitor Mendes', 32, 0], ['Otávio Fernandes', 18, 1], ['Natan Macedo', 20, 0], ['Gabriel Moreira', 16, 1], ['Davi Pereira', 11, 1], ['Renan Monteiro', 17, 1],
         ],
       },
       {
@@ -282,9 +282,9 @@ const REAL_LEAGUES_DATA = [
         att: 85, mid: 84, def: 81, formation: '4-4-2', tagline: 'Timão · Pasión fiel en Itaquera',
         stadium: 'Neo Química Arena', altitudeM: 760,
         players: [
-          ['Hugo Souza', 1, 2], ['Matheuzinho', 2, 1], ['André Ramalho', 5, 1], ['Gustavo Henrique', 13, 1], ['Matheus Bidu', 21, 0],
-          ['José Martínez', 70, 1], ['André Carrillo', 19, 2], ['Rodrigo Garro', 8, 3], ['Ángel Romero', 11, 1], ['Memphis Depay', 10, 4], ['Yuri Alberto', 9, 3],
-          ['Matheus Donelli', 32, -2], ['Félix Torres', 3, 1], ['Hugo', 46, -2], ['Raniele', 14, 0], ['Breno Bidon', 27, 1], ['Igor Coronado', 77, 1], ['Talles Magno', 43, 1],
+          ['Wesley Ramos', 1, 2], ['Arthur Correia', 2, 1], ['Gabriel Costa', 5, 1], ['Rômulo Dias', 13, 1], ['Rômulo Castro', 21, 0],
+          ['Gustavo Azevedo', 70, 1], ['Wallace Vieira', 19, 2], ['Danilo Moreira', 8, 3], ['Danilo Lopes', 11, 1], ['Igor Nascimento', 10, 4], ['Ruan Borges', 9, 3],
+          ['Rogério Ribeiro', 32, -2], ['Enzo Nogueira', 3, 1], ['Daniel Alves', 46, -2], ['Leandro Teixeira', 14, 0], ['Douglas Barbosa', 27, 1], ['Rodrigo Ferreira', 77, 1], ['Kauan Fernandes', 43, 1],
         ],
       },
       {
@@ -292,9 +292,9 @@ const REAL_LEAGUES_DATA = [
         att: 85, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Galo · Potencia y pegada',
         stadium: 'Arena MRV', altitudeM: 850,
         players: [
-          ['Éverson', 22, 2], ['Natanael', 2, 1], ['Lyanco', 4, 2], ['Júnior Alonso', 8, 2], ['Guilherme Arana', 13, 3],
-          ['Alan Franco', 21, 1], ['Fausto Vera', 18, 1], ['Gustavo Scarpa', 10, 3], ['Cuello', 28, 1], ['Hulk', 7, 4], ['Rony', 33, 2],
-          ['Gabriel Delfim', 1, -2], ['Igor Rabello', 16, 0], ['Caio Paulista', 38, -1], ['Rubens', 44, 0], ['Gabriel Menino', 25, 1], ['Bernard', 11, 1], ['Júnior Santos', 37, 2],
+          ['Daniel Campos', 22, 2], ['Caio Ramos', 2, 1], ['Matheus Pereira', 4, 2], ['Rômulo Siqueira', 8, 2], ['Luan Cardoso', 13, 3],
+          ['Renan Teixeira', 21, 1], ['Wesley Fonseca', 18, 1], ['Luan Souza', 10, 3], ['Felipe Cunha', 28, 1], ['Rodrigo Tavares', 7, 4], ['Ruan Carvalho', 33, 2],
+          ['Wallace Dias', 1, -2], ['Wallace Monteiro', 16, 0], ['Douglas Freitas', 38, -1], ['Everton Alves', 44, 0], ['Alex Silva', 25, 1], ['Gabriel Martins', 11, 1], ['Rogério Santos', 37, 2],
         ],
       },
       {
@@ -302,9 +302,9 @@ const REAL_LEAGUES_DATA = [
         att: 83, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Tricolor Carioca · Posesión elegante',
         stadium: 'Maracanã', altitudeM: 10,
         players: [
-          ['Fábio', 1, 2], ['Samuel Xavier', 2, 1], ['Thiago Silva', 3, 4], ['Ignácio', 4, 1], ['Fuentes', 12, 1],
-          ['Martinelli', 8, 1], ['Hércules', 35, 1], ['Ganso', 10, 3], ['Kevin Serna', 90, 1], ['Germán Cano', 14, 3], ['Agustín Canobbio', 17, 2],
-          ['Vitor Eudes', 98, -2], ['Freytes', 22, 0], ['Renê', 6, 0], ['Nonato', 16, 0], ['Facundo Bernal', 5, 0], ['Lima', 45, 0], ['Everaldo', 9, 1],
+          ['Fábio Campos', 1, 2], ['Gustavo Carvalho', 2, 1], ['Arthur Cunha', 3, 4], ['Pedro Moura', 4, 1], ['Davi Xavier', 12, 1],
+          ['Wesley Rocha', 8, 1], ['Rodrigo Almeida', 35, 1], ['Eduardo Siqueira', 10, 3], ['Rodrigo Mendes', 90, 1], ['Bernardo Lopes', 14, 3], ['João Rodrigues', 17, 2],
+          ['Everton Moreira', 98, -2], ['Rodrigo Teixeira', 22, 0], ['Otávio Dias', 6, 0], ['Yuri Melo', 16, 0], ['Cauã Tavares', 5, 0], ['Cauã Duarte', 45, 0], ['Danilo Santos', 9, 1],
         ],
       },
       {
@@ -312,9 +312,9 @@ const REAL_LEAGUES_DATA = [
         att: 84, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'Raposa · Ambición en el Mineirão',
         stadium: 'Mineirão', altitudeM: 850,
         players: [
-          ['Cássio', 1, 2], ['William', 12, 2], ['Fabrício Bruno', 15, 2], ['Lucas Villalba', 25, 1], ['Kaiki', 6, 1],
-          ['Lucas Romero', 29, 1], ['Matheus Henrique', 8, 2], ['Matheus Pereira', 10, 3], ['Dudu', 7, 2], ['Gabigol', 9, 3], ['Wanderson', 94, 1],
-          ['Léo Aragão', 41, -2], ['Jonathan Jesus', 34, -1], ['Fagner', 23, 0], ['Lucas Silva', 16, 0], ['Walace', 20, 0], ['Christian', 88, 1], ['Kaio Jorge', 19, 1],
+          ['Gustavo Almeida', 1, 2], ['André Araújo', 12, 2], ['Danilo Dias', 15, 2], ['Caio Correia', 25, 1], ['Leandro Rodrigues', 6, 1],
+          ['Gustavo Costa', 29, 1], ['Leonardo Pereira', 8, 2], ['Bruno Carvalho', 10, 3], ['André Lima', 7, 2], ['Heitor Teixeira', 9, 3], ['Felipe Souza', 94, 1],
+          ['Daniel Duarte', 41, -2], ['Bruno Siqueira', 34, -1], ['Daniel Gomes', 23, 0], ['Davi Ramos', 16, 0], ['Alex Pinto', 20, 0], ['Wesley Ribeiro', 88, 1], ['Arthur Pacheco', 19, 1],
         ],
       },
       {
@@ -322,9 +322,9 @@ const REAL_LEAGUES_DATA = [
         att: 84, mid: 83, def: 82, formation: '4-2-3-1', tagline: 'Colorado · Fuerza en Beira-Rio',
         stadium: 'Beira-Rio', altitudeM: 10,
         players: [
-          ['Sergio Rochet', 1, 2], ['Braian Aguirre', 35, 1], ['Vitão', 4, 2], ['Victor Gabriel', 41, 1], ['Alexandro Bernabei', 26, 2],
-          ['Fernando', 5, 2], ['Bruno Henrique', 8, 1], ['Alan Patrick', 10, 4], ['Wesley', 21, 2], ['Rafael Borré', 19, 3], ['Johan Carbonero', 7, 1],
-          ['Anthoni', 24, -1], ['Rogel', 18, 0], ['Ramon', 2, -1], ['Thiago Maia', 29, 1], ['Bruno Tabata', 17, 1], ['Vitinho', 28, 1], ['Enner Valencia', 13, 3],
+          ['Samuel Alves', 1, 2], ['Breno Nascimento', 35, 1], ['Thiago Campos', 4, 2], ['Erick Pinto', 41, 1], ['Talles Macedo', 26, 2],
+          ['Samuel Moreira', 5, 2], ['Cauã Fonseca', 8, 1], ['Heitor Duarte', 10, 4], ['Fábio Borges', 21, 2], ['Bernardo Xavier', 19, 3], ['João Siqueira', 7, 1],
+          ['Gustavo Lima', 24, -1], ['Alex Teixeira', 18, 0], ['Marcelo Pereira', 2, -1], ['Thiago Silva', 29, 1], ['André Rodrigues', 17, 1], ['Erick Pacheco', 28, 1], ['Rafael Almeida', 13, 3],
         ],
       },
       {
@@ -332,9 +332,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 81, def: 81, formation: '4-2-3-1', tagline: 'Imortal Tricolor · Garra gaúcha',
         stadium: 'Arena do Grêmio', altitudeM: 10,
         players: [
-          ['Tiago Volpi', 1, 1], ['João Pedro', 18, 1], ['Rodrigo Ely', 5, 1], ['Wágner Leonardo', 3, 2], ['Lucas Esteves', 25, 1],
-          ['Villasanti', 20, 2], ['Cuéllar', 6, 2], ['Franco Cristaldo', 10, 2], ['Cristian Olivera', 99, 2], ['Martin Braithwaite', 22, 3], ['Francis Amuzu', 9, 1],
-          ['Gabriel Grando', 12, -1], ['Jemerson', 28, 0], ['Viery', 44, -2], ['Edenilson', 8, 0], ['Dodi', 17, 0], ['Miguel Monsalve', 11, 1], ['Matías Arezo', 19, 1],
+          ['Douglas Gomes', 1, 1], ['Danilo Lopes', 18, 1], ['Bernardo Castro', 5, 1], ['Davi Ferreira', 3, 2], ['Márcio Araújo', 25, 1],
+          ['Erick Borges', 20, 2], ['Vitor Fonseca', 6, 2], ['Talles Pinto', 10, 2], ['Breno Azevedo', 99, 2], ['Danilo Nascimento', 22, 3], ['Otávio Silva', 9, 1],
+          ['Bernardo Campos', 12, -1], ['Rafael Macedo', 28, 0], ['Thiago Costa', 44, -2], ['Otávio Moura', 8, 0], ['Rogério Monteiro', 17, 0], ['Cauã Mendes', 11, 1], ['Rodrigo Pereira', 19, 1],
         ],
       },
     ],
@@ -350,9 +350,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 81, def: 80, formation: '4-2-3-1', tagline: 'Manya · Garra charrúa aurinegra',
         stadium: 'Campeón del Siglo', altitudeM: 25,
         players: [
-          ['Washington Aguerre', 1, 2], ['Pedro Milans', 20, 1], ['Mauricio Lemos', 4, 2], ['Nahuel Herrera', 2, 1], ['Maximiliano Olivera', 15, 1],
-          ['Jesús Trindade', 5, 1], ['Eric Remedi', 6, 1], ['Leo Fernández', 10, 4], ['Javier Cabrera', 7, 1], ['Matías Arezo', 9, 2], ['Jonathan Rodríguez', 11, 2],
-          ['Sebastián Britos', 12, 0], ['Franco Romero', 3, 0], ['Diego Laxalt', 93, 1], ['Eduardo Darias', 13, 0], ['Tomás Olase', 14, -1], ['Facundo Batista', 18, 1], ['Abel Hernández', 19, 2],
+          ['Bruno Navarro', 1, 2], ['Bautista Alonso', 20, 1], ['Bruno Bravo', 4, 2], ['Tomás Mendoza', 2, 1], ['Álvaro Villalba', 15, 1],
+          ['Mario Villar', 5, 1], ['Iker Montoya', 6, 1], ['Nicolás Vega', 10, 4], ['Alan Zamora', 7, 1], ['Sebastián Romero', 9, 2], ['Martín Sosa', 11, 2],
+          ['Gabriel Benítez', 12, 0], ['Ezequiel Ocampo', 3, 0], ['Hernán Ortega', 93, 1], ['Lautaro Guzmán', 13, 0], ['Lisandro Rojas', 14, -1], ['Renzo Peralta', 18, 1], ['Adrián Leiva', 19, 2],
         ],
       },
       {
@@ -360,9 +360,9 @@ const REAL_LEAGUES_DATA = [
         att: 81, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Bolso · Grandeza del Parque Central',
         stadium: 'Gran Parque Central', altitudeM: 30,
         players: [
-          ['Luis Mejía', 12, 2], ['Emiliano Ancheta', 22, 1], ['Agustín Rogel', 4, 2], ['Francisco Calvo', 3, 1], ['Camilo Cándido', 6, 1],
-          ['Bruno Zuculini', 5, 1], ['Luciano Boggio', 8, 1], ['Ruben Botta', 10, 2], ['Tomás Verón Lupi', 7, 1], ['Maximiliano Gómez', 9, 3], ['Maximiliano Silvera', 11, 1],
-          ['Ignacio Suárez', 25, -1], ['Nicolás Rodríguez', 2, -1], ['Gastón Martirena', 13, 1], ['Santiago Silva', 14, -1], ['Lucas Rodríguez', 16, 0], ['Alejandro Martínez', 17, 0], ['Tiziano Correa', 19, -1],
+          ['Tomás Paredes', 12, 2], ['Gael Carmona', 22, 1], ['Bautista Sánchez', 4, 2], ['Bautista Montoya', 3, 1], ['Iker Reyes', 6, 1],
+          ['Pablo Serrano', 5, 1], ['Nahuel Salazar', 8, 1], ['Maximiliano Bravo', 10, 2], ['Sebastián Pacheco', 7, 1], ['Santiago Correa', 9, 3], ['Joaquín Santana', 11, 1],
+          ['Lisandro Ibarra', 25, -1], ['Ignacio Vega', 2, -1], ['Raúl Peralta', 13, 1], ['Rubén Rojas', 14, -1], ['Agustín Tapia', 16, 0], ['Gabriel Ríos', 17, 0], ['Gael Ramírez', 19, -1],
         ],
       },
       {
@@ -370,8 +370,8 @@ const REAL_LEAGUES_DATA = [
         att: 75, mid: 76, def: 75, formation: '4-3-3', tagline: 'La Violeta · Cantera inagotable',
         stadium: 'Luis Franzini', altitudeM: 15,
         players: [
-          ['Kevin Dawson', 12, 1], ['Nahuel Furtado', 2, 0], ['Guillermo De los Santos', 4, 1], ['Juan Viacava', 3, 0], ['José Álvarez', 16, 0],
-          ['Agustín Soria', 5, 0], ['Francisco Barrios', 8, 0], ['Walter Montoya', 10, 1], ['Xavier Biscayzacú', 7, 0], ['Claudio Spinelli', 9, 1], ['Felipe Cadenazzi', 11, 0],
+          ['David Godoy', 12, 1], ['Maximiliano Palacios', 2, 0], ['Santiago Domínguez', 4, 1], ['Facundo Herrera', 3, 0], ['Martín Cabrera', 16, 0],
+          ['Thiago Santana', 5, 0], ['Santiago Reyes', 8, 0], ['Pablo Serrano', 10, 1], ['Nahuel Vargas', 7, 0], ['Martín Carmona', 9, 1], ['Héctor Ledesma', 11, 0],
         ],
       },
       {
@@ -379,8 +379,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'Negriazul · Toque y audacia',
         stadium: 'Belvedere', altitudeM: 25,
         players: [
-          ['Sebastián Lentinelly', 21, 1], ['Facundo Perdomo', 4, 0], ['Martín Rea', 2, 0], ['Nicolás Cabral', 24, 0], ['Enzo Castillo', 3, 0],
-          ['Martín Rabuñal', 5, 0], ['Hugo Quintana', 8, 1], ['Kevin Amaro', 10, 1], ['Renzo Machado', 7, 0], ['Abel Hernández', 9, 2], ['Nicolás Vallejo', 11, 0],
+          ['Julián Zamora', 21, 1], ['Ciro Reyes', 4, 0], ['Héctor Villalba', 2, 0], ['Mario Luna', 24, 0], ['Álvaro Alonso', 3, 0],
+          ['David Blanco', 5, 0], ['Ramiro Guerrero', 8, 1], ['Benjamín Ortega', 10, 1], ['Santiago Santana', 7, 0], ['Dante Castro', 9, 2], ['Cristian Lozano', 11, 0],
         ],
       },
       {
@@ -388,8 +388,8 @@ const REAL_LEAGUES_DATA = [
         att: 74, mid: 75, def: 75, formation: '4-4-2', tagline: 'La Franja · Escuela uruguaya',
         stadium: 'Jardines del Hipódromo', altitudeM: 35,
         players: [
-          ['Mauro Goicoechea', 1, 1], ['Matías González', 2, 0], ['Ramiro Brazionis', 4, 0], ['Mario Risso', 5, 0], ['Leandro Sosa', 3, 0],
-          ['Santiago Romero', 8, 0], ['Mateo Peralta', 6, 0], ['Nicolás Azambuja', 10, 0], ['Lucas Sanseviero', 7, 0], ['Sebastián Fernández', 9, 1], ['Sergio Núñez', 11, 0],
+          ['Lautaro Quintero', 1, 1], ['Federico Ortega', 2, 0], ['Kevin Galindo', 4, 0], ['Renzo Fuentes', 5, 0], ['Martín Núñez', 3, 0],
+          ['Milo Blanco', 8, 0], ['Mario Espinoza', 6, 0], ['Ezequiel Mendoza', 10, 0], ['Pablo Bravo', 7, 0], ['David Leiva', 9, 1], ['Pablo Díaz', 11, 0],
         ],
       },
     ],
@@ -405,9 +405,9 @@ const REAL_LEAGUES_DATA = [
         att: 83, mid: 82, def: 80, formation: '4-2-3-1', tagline: 'Verdolaga · Jerarquía paisa',
         stadium: 'Atanasio Girardot', altitudeM: 1495,
         players: [
-          ['David Ospina', 1, 2], ['Andrés Felipe Román', 6, 2], ['William Tesillo', 16, 2], ['César Haydar', 3, 1], ['Camilo Cándido', 20, 1],
-          ['Jorman Campuzano', 21, 1], ['Matheus Uribe', 8, 2], ['Edwin Cardona', 10, 2], ['Marlos Moreno', 7, 1], ['Alfredo Morelos', 9, 2], ['Andrés Sarmiento', 11, 1],
-          ['Luis Marquínez', 25, -1], ['Andrés Reyes', 4, 0], ['Samuel Velásquez', 13, -1], ['Elkin Rivero', 14, -1], ['Juan Manuel Rengifo', 18, 0], ['Ian Poveda', 17, 1], ['Cristian Arango', 19, 2],
+          ['Héctor Molina', 1, 2], ['Benjamín Rojas', 6, 2], ['Joaquín Vargas', 16, 2], ['Álvaro Ojeda', 3, 1], ['Thiago Suárez', 20, 1],
+          ['Agustín Hidalgo', 21, 1], ['Santiago Delgado', 8, 2], ['Cristian Villar', 10, 2], ['Maximiliano Alonso', 7, 1], ['Javier Ocampo', 9, 2], ['Nicolás Figueroa', 11, 1],
+          ['Iván Escobar', 25, -1], ['Gabriel Torres', 4, 0], ['Adrián Sosa', 13, -1], ['Facundo Godoy', 14, -1], ['Kevin Toledo', 18, 0], ['Alan Mendoza', 17, 1], ['Renzo Benítez', 19, 2],
         ],
       },
       {
@@ -415,9 +415,9 @@ const REAL_LEAGUES_DATA = [
         att: 80, mid: 80, def: 79, formation: '4-2-3-1', tagline: 'Embajador · Altura de El Campín',
         stadium: 'El Campín', altitudeM: 2640,
         players: [
-          ['Álvaro Montero', 31, 2], ['Delvin Alfonzo', 22, 1], ['Andrés Llinás', 26, 2], ['Juan Pablo Vargas', 4, 2], ['Danovis Banguero', 20, 1],
-          ['Juan Carlos Pereira', 21, 1], ['Daniel Giraldo', 8, 1], ['Daniel Cataño', 10, 2], ['Daniel Ruiz', 18, 1], ['Leonardo Castro', 23, 2], ['Jhon Córdoba', 15, 1],
-          ['Diego Novoa', 12, -1], ['Stiven Barreiro', 6, 1], ['Carlos Sarabia', 2, -2], ['Larry Vásquez', 5, 0], ['David Silva', 14, 1], ['Jader Valencia', 16, 0], ['Santiago Giordana', 32, 0],
+          ['Diego Morales', 31, 2], ['Cristian Aguirre', 22, 1], ['Rubén Correa', 26, 2], ['Cristian Gómez', 4, 2], ['Santiago Espinoza', 20, 1],
+          ['Andrés Suárez', 21, 1], ['Dante Sánchez', 8, 1], ['Mario Bravo', 10, 2], ['Gabriel Alonso', 18, 1], ['Valentín Torres', 23, 2], ['Franco Peralta', 15, 1],
+          ['Bruno Bustos', 12, -1], ['Lisandro Reyes', 6, 1], ['Bruno Pardo', 2, -2], ['Nicolás Serrano', 5, 0], ['Iker Palacios', 14, 1], ['David Núñez', 16, 0], ['Sebastián Acosta', 32, 0],
         ],
       },
       {
@@ -425,9 +425,9 @@ const REAL_LEAGUES_DATA = [
         att: 81, mid: 80, def: 78, formation: '4-2-3-1', tagline: 'La Mechita · Furia escarlata',
         stadium: 'Pascual Guerrero', altitudeM: 1000,
         players: [
-          ['Jorge Soto', 12, 1], ['Mateo Castillo', 2, 0], ['Daniel Bocanegra', 23, 1], ['Brayan Medina', 4, 0], ['Marcos Mina', 3, 0],
-          ['Rafael Carrascal', 15, 1], ['Éder Álvarez Balanta', 5, 1], ['Juan Fernando Quintero', 8, 3], ['Cristian Barrios', 7, 1], ['Rodrigo Holgado', 9, 2], ['Duván Vergara', 11, 2],
-          ['Santiago Silva', 1, -1], ['Jean Carlos Pestaña', 24, 0], ['Omar Bertel', 31, 0], ['Sebastián Navarro', 21, 0], ['Franco Leys', 19, 0], ['Felipe Gómez', 17, 0], ['Luis Ramos', 20, 1],
+          ['Facundo Correa', 12, 1], ['Valentín Ortega', 2, 0], ['Sebastián Blanco', 23, 1], ['Facundo Lozano', 4, 0], ['Nicolás Ferreira', 3, 0],
+          ['Gael Palacios', 15, 1], ['Hernán Figueroa', 5, 1], ['Lautaro Galindo', 8, 3], ['Pablo Salazar', 7, 1], ['Héctor Bravo', 9, 2], ['Benjamín Godoy', 11, 2],
+          ['Raúl Zamora', 1, -1], ['Joaquín Cabrera', 24, 0], ['Daniel Álvarez', 31, 0], ['Emiliano Reyes', 21, 0], ['Emiliano Pardo', 19, 0], ['Valentín Medina', 17, 0], ['Santiago Sosa', 20, 1],
         ],
       },
       {
@@ -435,8 +435,8 @@ const REAL_LEAGUES_DATA = [
         att: 80, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'Tiburón · Calor del Metropolitano',
         stadium: 'Metropolitano de Barranquilla', altitudeM: 20,
         players: [
-          ['Santiago Mele', 77, 2], ['Jhomier Guerrero', 3, 0], ['José Cuenú', 2, 0], ['Javier Báez', 4, 1], ['Yeferson Moreno', 26, 0],
-          ['Didier Moreno', 6, 1], ['Andrés Colorado', 5, 0], ['Yimmi Chará', 8, 2], ['José Enamorado', 99, 2], ['Carlos Bacca', 70, 2], ['Deiber Caicedo', 20, 1],
+          ['Emiliano Jiménez', 77, 2], ['Martín Figueroa', 3, 0], ['Milo Domínguez', 2, 0], ['Milo Villar', 4, 1], ['Ramiro Zamora', 26, 0],
+          ['Mario Pardo', 6, 1], ['Ignacio Romero', 5, 0], ['Adrián Duarte', 8, 2], ['Iker Pacheco', 99, 2], ['Milo Quintero', 70, 2], ['Óscar Salazar', 20, 1],
         ],
       },
       {
@@ -444,8 +444,8 @@ const REAL_LEAGUES_DATA = [
         att: 78, mid: 78, def: 79, formation: '4-4-2', tagline: 'El León · Garra en la altura capital',
         stadium: 'El Campín', altitudeM: 2640,
         players: [
-          ['Andrés Mosquera Marmolejo', 1, 1], ['Elvis Perlaza', 22, 0], ['Víctor Moreno', 3, 0], ['Emmanuel Olivera', 29, 1], ['Christian Mafla', 32, 0],
-          ['Daniel Torres', 16, 1], ['Jhojan Torres', 6, 0], ['Omar Fernández', 28, 1], ['Harold Mosquera', 23, 1], ['Hugo Rodallega', 11, 2], ['Ángelo Rodríguez', 9, 0],
+          ['Iván Díaz', 1, 1], ['Rubén Godoy', 22, 0], ['Gabriel Morales', 3, 0], ['Hugo Bravo', 29, 1], ['Rubén Peralta', 32, 0],
+          ['Alan Marín', 16, 1], ['Diego Cardozo', 6, 0], ['Sebastián Torres', 28, 1], ['Marcos Serrano', 23, 1], ['Thiago Correa', 11, 2], ['Ciro Ferreira', 9, 0],
         ],
       },
       {
@@ -453,8 +453,8 @@ const REAL_LEAGUES_DATA = [
         att: 78, mid: 78, def: 77, formation: '3-5-2', tagline: 'El Poderoso · Pasión de la montaña',
         stadium: 'Atanasio Girardot', altitudeM: 1495,
         players: [
-          ['Washington Aguerre', 29, 1], ['Léyser Chaverra', 17, 1], ['José Ortiz', 23, 0], ['Daniel Londoño', 33, 0], ['Francisco Chaverra', 13, 0],
-          ['Baldomero Perlaza', 14, 1], ['Homer Martínez', 18, 1], ['Diego Moreno', 31, 0], ['Brayan León', 27, 1], ['Luis Sandoval', 9, 1], ['Ménder García', 7, 0],
+          ['Federico Luna', 29, 1], ['Mateo Alonso', 17, 1], ['Milo Acosta', 23, 0], ['Maximiliano Pardo', 33, 0], ['Raúl Blanco', 13, 0],
+          ['Ezequiel Díaz', 14, 1], ['Sergio Pacheco', 18, 1], ['Álvaro Figueroa', 31, 0], ['Maximiliano Sosa', 27, 1], ['Santino Santana', 9, 1], ['Raúl Álvarez', 7, 0],
         ],
       },
     ],
@@ -470,9 +470,9 @@ const REAL_LEAGUES_DATA = [
         att: 81, mid: 81, def: 79, formation: '4-2-3-1', tagline: 'El Cacique · Fuerza en el Monumental',
         stadium: 'Monumental David Arellano', altitudeM: 570,
         players: [
-          ['Brayan Cortés', 1, 2], ['Mauricio Isla', 22, 1], ['Alan Saldivia', 4, 1], ['Sebastián Vegas', 6, 1], ['Erick Wiemberg', 21, 1],
-          ['Esteban Pavez', 8, 1], ['Arturo Vidal', 23, 3], ['Claudio Aquino', 10, 2], ['Lucas Cepeda', 32, 2], ['Javier Correa', 9, 2], ['Marcos Bolados', 11, 1],
-          ['Fernando de Paul', 30, 0], ['Emiliano Amor', 15, 0], ['Daniel Gutiérrez', 3, -1], ['Víctor Felipe Méndez', 5, 1], ['Vicente Pizarro', 34, 1], ['Leandro Hernández', 19, 0], ['Salomón Rodríguez', 18, 1],
+          ['Facundo Cortés', 1, 2], ['Lucas Guzmán', 22, 1], ['Rubén Acosta', 4, 1], ['Renzo Alonso', 6, 1], ['Hugo Navarro', 21, 1],
+          ['Ramiro Santana', 8, 1], ['Thiago Correa', 23, 3], ['Lorenzo Ibarra', 10, 2], ['Lucas Fuentes', 32, 2], ['Agustín Ocampo', 9, 2], ['Nicolás Montoya', 11, 1],
+          ['Renzo Castro', 30, 0], ['Benjamín Figueroa', 15, 0], ['Sergio Salazar', 3, -1], ['Benjamín Ledesma', 5, 1], ['Santiago Valdez', 34, 1], ['Álvaro Guerrero', 19, 0], ['Santino Peralta', 18, 1],
         ],
       },
       {
@@ -480,9 +480,9 @@ const REAL_LEAGUES_DATA = [
         att: 80, mid: 81, def: 79, formation: '4-3-3', tagline: 'El Bulla · Posesión y vértigo azul',
         stadium: 'Estadio Nacional', altitudeM: 570,
         players: [
-          ['Gabriel Castellón', 25, 1], ['Fabián Hormazábal', 17, 2], ['Matías Zaldivia', 22, 1], ['Igor Lichnovsky', 4, 1], ['Marcelo Morales', 14, 1],
-          ['Marcelo Díaz', 21, 1], ['Charles Aránguiz', 20, 3], ['Javier Altamirano', 19, 1], ['Maximiliano Guerrero', 7, 1], ['Eduardo Vargas', 11, 2], ['Juan Martín Lucero', 9, 2],
-          ['Cristopher Toselli', 1, 0], ['Nicolás Ramírez', 5, 0], ['Nicolás Fernández', 2, 0], ['Israel Poblete', 8, 1], ['Agustín Arce', 28, -1], ['Octavio Rivero', 18, 1], ['Ignacio Vásquez', 23, 0],
+          ['Mario Ledesma', 25, 1], ['Tomás Ferreira', 17, 2], ['Lisandro Jiménez', 22, 1], ['Andrés Montoya', 4, 1], ['Pablo Santana', 14, 1],
+          ['Iván Salazar', 21, 1], ['Iván Vega', 20, 3], ['Hernán Escobar', 19, 1], ['Iker Delgado', 7, 1], ['Pablo Valdez', 11, 2], ['Maximiliano Rojas', 9, 2],
+          ['Andrés Sosa', 1, 0], ['Julián Herrera', 5, 0], ['Ciro Ríos', 2, 0], ['Hernán Morales', 8, 1], ['Tomás Carmona', 28, -1], ['Maximiliano Pardo', 18, 1], ['Nicolás Alonso', 23, 0],
         ],
       },
       {
@@ -490,8 +490,8 @@ const REAL_LEAGUES_DATA = [
         att: 78, mid: 77, def: 76, formation: '4-4-2', tagline: 'Los Cruzados · Equilibrio y gol',
         stadium: 'Claro Arena', altitudeM: 650,
         players: [
-          ['Vicente Bernedo', 1, 0], ['Guillermo Soto', 24, 0], ['Daniel González', 2, 1], ['Branco Ampuero', 17, 0], ['Eugenio Mena', 3, 1],
-          ['Gary Medel', 17, 1], ['Alfred Canales', 19, 0], ['César Pinares', 10, 1], ['Cristian Cuevas', 15, 0], ['Fernando Zampedri', 9, 2], ['Diego Valencia', 30, 1],
+          ['Sergio Sánchez', 1, 0], ['Raúl Núñez', 24, 0], ['Alan Ojeda', 2, 1], ['Santiago Navarro', 17, 0], ['Hernán Mendoza', 3, 1],
+          ['Kevin Benítez', 17, 1], ['Agustín Molina', 19, 0], ['Alan Cortés', 10, 1], ['Gabriel Herrera', 15, 0], ['Tomás Luna', 9, 2], ['Raúl Díaz', 30, 1],
         ],
       },
       {
@@ -499,8 +499,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 76, def: 75, formation: '4-3-3', tagline: 'Los Árabes · Juego valiente',
         stadium: 'Municipal de La Cisterna', altitudeM: 580,
         players: [
-          ['Sebastián Pérez', 1, 1], ['Dilan Zúñiga', 28, 0], ['Cristian Suárez', 13, 0], ['Iván Román', 15, 1], ['Jason León', 3, 0],
-          ['Julián Fernández', 5, 0], ['Joe Abrigo', 14, 1], ['Bryan Carrasco', 7, 1], ['Jonathan Benítez', 11, 0], ['Junior Marabel', 9, 1], ['Gonzalo Tapia', 20, 0],
+          ['Ezequiel Quintero', 1, 1], ['Bruno Herrera', 28, 0], ['Santiago Benítez', 13, 0], ['Lucas Peralta', 15, 1], ['Pablo Romero', 3, 0],
+          ['Gael Hidalgo', 5, 0], ['Milo Delgado', 14, 1], ['Alan Espinoza', 7, 1], ['Pablo Marín', 11, 0], ['Daniel Salazar', 9, 1], ['Ezequiel Godoy', 20, 0],
         ],
       },
       {
@@ -508,8 +508,8 @@ const REAL_LEAGUES_DATA = [
         att: 75, mid: 75, def: 74, formation: '4-3-3', tagline: 'Furia Roja de Santa Laura',
         stadium: 'Santa Laura', altitudeM: 570,
         players: [
-          ['Franco Torgnascioli', 1, 0], ['Simón Ramírez', 16, 0], ['Valentín Vidal', 4, 0], ['Nicolás Díaz', 2, 0], ['Felipe Espinoza', 3, 0],
-          ['Bruno Jáuregui', 5, 0], ['Ariel Uribe', 10, 1], ['Pablo Aránguiz', 11, 1], ['Matías Marín', 8, 0], ['Ignacio Jeraldino', 9, 1], ['Fernando Ovelar', 7, 0],
+          ['Hugo Leiva', 1, 0], ['Gabriel Navarro', 16, 0], ['Ciro Ortega', 4, 0], ['Benjamín Molina', 2, 0], ['Sergio Bustos', 3, 0],
+          ['Joaquín Quiroga', 5, 0], ['Iván Duarte', 10, 1], ['Sebastián Ocampo', 11, 1], ['Álvaro Zamora', 8, 0], ['Iván Guerrero', 9, 1], ['Federico Morales', 7, 0],
         ],
       },
     ],
@@ -525,9 +525,9 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 78, def: 79, formation: '3-5-2', tagline: 'La U · Garra crema en el Monumental',
         stadium: 'Monumental de Lima', altitudeM: 150,
         players: [
-          ['Diego Romero', 21, 1], ['Aldo Corzo', 29, 1], ['Williams Riveros', 3, 1], ['Matías Di Benedetto', 5, 1], ['Andy Polo', 24, 2],
-          ['Rodrigo Ureña', 18, 1], ['Jairo Concha', 17, 1], ['Piero Quispe', 10, 2], ['Martín Pérez Guedes', 16, 1], ['Álex Valera', 20, 2], ['Edison Flores', 19, 2],
-          ['Miguel Vargas', 1, -1], ['Anderson Santamaría', 4, 1], ['José Carabalí', 27, 0], ['Horacio Calcaterra', 10, 0], ['Jesús Castillo', 6, 0], ['César Inga', 33, 0], ['Bryan Reyna', 11, 1],
+          ['Emiliano Álvarez', 21, 1], ['Hernán Ibarra', 29, 1], ['Nahuel Domínguez', 3, 1], ['Gabriel Hidalgo', 5, 1], ['Ciro Peralta', 24, 2],
+          ['Kevin Benítez', 18, 1], ['Óscar Sánchez', 17, 1], ['Hugo Vega', 10, 2], ['Adrián Sosa', 16, 1], ['Agustín Fuentes', 20, 2], ['Santino Rojas', 19, 2],
+          ['Rubén Espinoza', 1, -1], ['Héctor Castro', 4, 1], ['Lucas Molina', 27, 0], ['Benjamín Herrera', 10, 0], ['Javier Mendoza', 6, 0], ['Iván Escobar', 33, 0], ['Lucas Paredes', 11, 1],
         ],
       },
       {
@@ -535,9 +535,9 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 78, def: 77, formation: '4-3-3', tagline: 'Blanquiazul · Mística en Matute',
         stadium: 'Alejandro Villanueva', altitudeM: 120,
         players: [
-          ['Guillermo Viscarra', 23, 1], ['Luis Advíncula', 17, 2], ['Renzo Garcés', 6, 1], ['Carlos Zambrano', 5, 2], ['Miguel Trauco', 21, 1],
-          ['Pedro Aquino', 5, 1], ['Fernando Gaibor', 7, 1], ['Jairo Vélez', 10, 1], ['Eryc Castillo', 8, 1], ['Paolo Guerrero', 34, 2], ['Kevin Quevedo', 27, 1],
-          ['Alejandro Duarte', 1, 0], ['Gianfranco Chávez', 4, 0], ['Marco Huamán', 14, -1], ['Jesús Castillo', 16, 0], ['Esteban Pavez', 20, 1], ['Alan Cantero', 19, 0], ['Federico Girotti', 9, 1],
+          ['Facundo Toledo', 23, 1], ['Santino Romero', 17, 2], ['Javier Díaz', 6, 1], ['Nicolás Gómez', 5, 2], ['Sergio Luna', 21, 1],
+          ['Pablo Ojeda', 5, 1], ['Dante Cortés', 7, 1], ['Hugo Suárez', 10, 1], ['David Jiménez', 8, 1], ['Lisandro Hidalgo', 34, 2], ['Benjamín Sosa', 27, 1],
+          ['Óscar Reyes', 1, 0], ['Rubén Domínguez', 4, 0], ['Álvaro Álvarez', 14, -1], ['Javier Montoya', 16, 0], ['David Salazar', 20, 1], ['Gael Duarte', 19, 0], ['Mateo Godoy', 9, 1],
         ],
       },
       {
@@ -545,8 +545,8 @@ const REAL_LEAGUES_DATA = [
         att: 78, mid: 77, def: 75, formation: '4-3-3', tagline: 'Los Celestes · Ataque y frescura',
         stadium: 'Alberto Gallardo', altitudeM: 140,
         players: [
-          ['Diego Enríquez', 1, 0], ['Leandro Sosa', 27, 0], ['Franco Romero', 4, 0], ['Rafael Lutiger', 5, 0], ['Nicolás Pasquini', 28, 0],
-          ['Jesús Pretell', 6, 0], ['Jostin Alarcón', 30, 0], ['Christofer Gonzáles', 10, 1], ['Santiago González', 7, 1], ['Martín Cauteruccio', 9, 2], ['Maxloren Castro', 11, 1],
+          ['Alan Fuentes', 1, 0], ['Carlos Luna', 27, 0], ['Lorenzo Marín', 4, 0], ['Ramiro Delgado', 5, 0], ['Benjamín Villalba', 28, 0],
+          ['Pablo Mendoza', 6, 0], ['Santiago Serrano', 30, 0], ['Ezequiel Aguirre', 10, 1], ['Sergio Tapia', 7, 1], ['Lorenzo Núñez', 9, 2], ['Federico Zamora', 11, 1],
         ],
       },
       {
@@ -554,8 +554,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 76, def: 76, formation: '4-2-3-1', tagline: 'El Dominó · Fortaleza de Arequipa',
         stadium: 'UNSA Arequipa', altitudeM: 2335,
         players: [
-          ['Carlos Cáceda', 12, 1], ['Matías Lazo', 33, 0], ['Leonel González', 5, 1], ['Alejandro Ramos', 4, 0], ['Nelson Cabanillas', 27, 0],
-          ['Horacio Orzán', 28, 0], ['Walter Tandazo', 24, 0], ['Tomás Martínez', 10, 1], ['Kenji Cabrera', 26, 1], ['Bernardo Cuesta', 9, 1], ['Cristian Bordacahar', 7, 1],
+          ['Hugo Aguirre', 12, 1], ['Lisandro Santana', 33, 0], ['Lisandro Quintero', 5, 1], ['Julián Bravo', 4, 0], ['Renzo Ledesma', 27, 0],
+          ['Daniel Carmona', 28, 0], ['Franco Villalba', 24, 0], ['Hernán Molina', 10, 1], ['Bruno Alonso', 26, 1], ['Héctor Vargas', 9, 1], ['Santiago Torres', 7, 1],
         ],
       },
       {
@@ -563,8 +563,8 @@ const REAL_LEAGUES_DATA = [
         att: 75, mid: 75, def: 73, formation: '4-2-3-1', tagline: 'Papá de América · Altura de Cusco',
         stadium: 'Inca Garcilaso', altitudeM: 3399,
         players: [
-          ['Ignacio Barrios', 1, 0], ['Josué Estrada', 2, 0], ['Maximiliano Amondarain', 4, 0], ['Jimmy Valoyes', 3, 0], ['Alexis Cossío', 13, 0],
-          ['Claudio Torrejón', 6, 0], ['Alfredo Ramúa', 10, 1], ['Christian Cueva', 8, 1], ['Juan Romagnoli', 7, 0], ['Carlos Garcés', 9, 1], ['Gaspar Gentile', 11, 0],
+          ['Valentín Villar', 1, 0], ['Carlos Díaz', 2, 0], ['Tomás Suárez', 4, 0], ['Bruno Ramírez', 3, 0], ['Agustín Espinoza', 13, 0],
+          ['Ezequiel Cabrera', 6, 0], ['Facundo Guzmán', 10, 1], ['Gael Jiménez', 8, 1], ['Santiago Leiva', 7, 0], ['Milo Duarte', 9, 1], ['Nahuel Ortega', 11, 0],
         ],
       },
     ],
@@ -580,9 +580,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 83, def: 81, formation: '4-2-3-1', tagline: 'El Matagigantes · Cantera modelo',
         stadium: 'Banco Guayaquil', altitudeM: 2500,
         players: [
-          ['Guido Villar', 22, 1], ['Jhon Jairo Espinoza', 2, 1], ['Richard Schunke', 14, 2], ['Mateo Carabajal', 5, 1], ['Layan Loor', 15, 0],
-          ['Jordy Alcívar', 7, 1], ['Jhegson Méndez', 6, 2], ['Júnior Sornoza', 10, 2], ['Patrik Mercado', 11, 1], ['Carlos González', 9, 2], ['Aron Rodríguez', 8, 1],
-          ['Aldair Quintana', 1, 0], ['Luis Zárate', 4, 0], ['Gustavo Cortez', 3, 0], ['Juan Cazares', 16, 1], ['Youri Ochoa', 18, 0], ['Ronald Briones', 17, 0], ['Djorkaeff Reasco', 19, 1],
+          ['Diego Reyes', 22, 1], ['Ignacio Quiroga', 2, 1], ['Lucas Cortés', 14, 2], ['Santino Blanco', 5, 1], ['Bautista Cardozo', 15, 0],
+          ['Andrés Villalba', 7, 1], ['Mario Romero', 6, 2], ['Maximiliano Rojas', 10, 2], ['Pablo Bustos', 11, 1], ['Benjamín Navarro', 9, 2], ['Joaquín Ortega', 8, 1],
+          ['Álvaro Ibarra', 1, 0], ['Kevin Jiménez', 4, 0], ['Ignacio Sosa', 3, 0], ['Rubén Espinoza', 16, 1], ['Ciro Acosta', 18, 0], ['Martín Hidalgo', 17, 0], ['Kevin Álvarez', 19, 1],
         ],
       },
       {
@@ -590,9 +590,9 @@ const REAL_LEAGUES_DATA = [
         att: 82, mid: 80, def: 80, formation: '4-2-3-1', tagline: 'Rey de Copas · Casa Blanca en la altura',
         stadium: 'Rodrigo Paz Delgado', altitudeM: 2850,
         players: [
-          ['Alexander Domínguez', 22, 2], ['José Quintero', 14, 1], ['Ricardo Adé', 4, 2], ['Luis Segovia', 2, 1], ['Leonel Quiñónez', 33, 1],
-          ['Carlos Gruezo', 18, 1], ['Gabriel Villamil', 15, 1], ['Fernando Cornejo', 20, 1], ['Bryan Ramírez', 7, 1], ['Michael Estrada', 11, 2], ['Deyverson', 9, 2],
-          ['Gonzalo Valle', 1, 0], ['Gian Allala', 30, 0], ['Richard Mina', 3, 0], ['Marcelo Weigandt', 17, 0], ['José Carabalí', 25, 0], ['Lisandro Alzugaray', 8, 1], ['Jeison Medina', 19, 1],
+          ['Álvaro Ferreira', 22, 2], ['Sergio Torres', 14, 1], ['Ezequiel Godoy', 4, 2], ['Marcos Díaz', 2, 1], ['Sebastián Guerrero', 33, 1],
+          ['Óscar Delgado', 18, 1], ['Hernán Blanco', 15, 1], ['Sergio Lozano', 20, 1], ['Kevin Montoya', 7, 1], ['Emiliano Aguirre', 11, 2], ['Iker Toledo', 9, 2],
+          ['Raúl Ojeda', 1, 0], ['Sergio Ibarra', 30, 0], ['Santino Ríos', 3, 0], ['Diego Alonso', 17, 0], ['Franco Gómez', 25, 0], ['Lisandro Castro', 8, 1], ['Nicolás Villalba', 19, 1],
         ],
       },
       {
@@ -600,8 +600,8 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 78, def: 77, formation: '4-2-3-1', tagline: 'Ídolo del Astillero · Pasión amarilla',
         stadium: 'Monumental Banco Pichincha', altitudeM: 10,
         players: [
-          ['José Contreras', 1, 1], ['Byron Castillo', 26, 1], ['Xavier Arreaga', 3, 1], ['Álex Rangel', 14, 0], ['Aníbal Chalá', 6, 1],
-          ['Leonai Souza', 22, 1], ['Dixon Arroyo', 23, 0], ['Gabriel Cortez', 10, 1], ['Janner Corozo', 13, 1], ['Octavio Rivero', 29, 1], ['Braian Oyola', 30, 0],
+          ['Ignacio Galindo', 1, 1], ['Benjamín Salazar', 26, 1], ['Sebastián Lozano', 3, 1], ['Joaquín Cabrera', 14, 0], ['Agustín Ledesma', 6, 1],
+          ['Hernán Luna', 22, 1], ['Renzo Torres', 23, 0], ['Thiago Godoy', 10, 1], ['Rubén Herrera', 13, 1], ['Raúl Zamora', 29, 1], ['Héctor Escobar', 30, 0],
         ],
       },
       {
@@ -609,8 +609,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 75, def: 75, formation: '4-4-2', tagline: 'El Bombillo · Electricidad en Guayaquil',
         stadium: 'George Capwell', altitudeM: 10,
         players: [
-          ['Pedro Ortiz', 12, 1], ['Romario Caicedo', 14, 0], ['Luis Fernando León', 27, 1], ['Diogo Bagüí', 35, 0], ['Gustavo Cortez', 3, 0],
-          ['Roberto Garcés', 5, 0], ['Marcelo Meli', 8, 1], ['Maicon Solís', 10, 0], ['Washington Corozo', 11, 0], ['Facundo Castelli', 9, 1], ['Jaime Ayoví', 19, 1],
+          ['Joaquín Bustos', 12, 1], ['Javier Lozano', 14, 0], ['Sergio Villar', 27, 1], ['Benjamín Pardo', 35, 0], ['Gael Molina', 3, 0],
+          ['Sergio Alonso', 5, 0], ['Bruno Carmona', 8, 1], ['Kevin Espinoza', 10, 0], ['Federico Galindo', 11, 0], ['Iker Herrera', 9, 1], ['Nicolás Cabrera', 19, 1],
         ],
       },
       {
@@ -618,8 +618,8 @@ const REAL_LEAGUES_DATA = [
         att: 75, mid: 75, def: 74, formation: '4-2-3-1', tagline: 'Papá Aucas · Sur de Quito',
         stadium: 'Gonzalo Pozo Ripalda', altitudeM: 2850,
         players: [
-          ['Edson Reséndez', 1, 0], ['Daniel Patiño', 2, 0], ['Jhon Ontaneda', 4, 0], ['Johnathan Mina', 3, 0], ['Carlos Rolón', 5, 0],
-          ['Renny Jaramillo', 6, 0], ['Luis Cano', 10, 1], ['Michael Carcelén', 8, 0], ['Angelo Mina', 7, 0], ['Brian Montenegro', 9, 1], ['Ronald Briones', 11, 0],
+          ['Lorenzo Acosta', 1, 0], ['Hernán Luna', 2, 0], ['Mario Valdez', 4, 0], ['Hernán Montoya', 3, 0], ['Adrián Ojeda', 5, 0],
+          ['Kevin Herrera', 6, 0], ['Adrián Ibarra', 10, 1], ['Renzo Gómez', 8, 0], ['Hugo Cortés', 7, 0], ['Federico Vargas', 9, 1], ['Héctor Aguirre', 11, 0],
         ],
       },
     ],
@@ -635,9 +635,9 @@ const REAL_LEAGUES_DATA = [
         att: 81, mid: 80, def: 79, formation: '4-4-2', tagline: 'El Decano · Rey de Copas guaraní',
         stadium: 'Defensores del Chaco', altitudeM: 120,
         players: [
-          ['Gastón Olveira', 1, 2], ['Raúl Cáceres', 2, 1], ['Mateo Gamarra', 4, 1], ['Bryan Bentaberry', 5, 1], ['Alan Rodríguez', 3, 1],
-          ['Richard Ortiz', 6, 2], ['Richard Sánchez', 8, 2], ['Rubén Lezcano', 10, 1], ['Derlis González', 10, 2], ['Gabriel Ávalos', 9, 2], ['Sebastián Ferreira', 11, 1],
-          ['Lucas Verza', 12, -1], ['Juan Vera', 15, 0], ['Gustavo Vargas', 14, -1], ['Hugo Quintana', 16, 0], ['Rodney Redes', 11, 1], ['Iván Leguizamón', 17, 1], ['Fernando Cardozo', 18, 1],
+          ['Emiliano Leiva', 1, 2], ['Hernán Quiroga', 2, 1], ['Tomás Alonso', 4, 1], ['Lisandro Rojas', 5, 1], ['Carlos Romero', 3, 1],
+          ['Héctor Figueroa', 6, 2], ['Emiliano Ocampo', 8, 2], ['Marcos Peralta', 10, 1], ['Javier Blanco', 10, 2], ['Bautista Navarro', 9, 2], ['Óscar Toledo', 11, 1],
+          ['Dante Guzmán', 12, -1], ['Lucas Valdez', 15, 0], ['Iván Ferreira', 14, -1], ['Valentín Lozano', 16, 0], ['Matías Núñez', 11, 1], ['Federico Medina', 17, 1], ['Maximiliano Santana', 18, 1],
         ],
       },
       {
@@ -645,8 +645,8 @@ const REAL_LEAGUES_DATA = [
         att: 80, mid: 79, def: 78, formation: '4-2-3-1', tagline: 'El Ciclón · La Olla hirviendo',
         stadium: 'La Nueva Olla', altitudeM: 120,
         players: [
-          ['Roberto Fernández', 1, 2], ['Alan Benítez', 2, 1], ['Gustavo Velázquez', 4, 1], ['Guillermo Benítez', 3, 0], ['Diego León', 37, 1],
-          ['Robert Piris Da Motta', 5, 1], ['Jorge Morel', 6, 1], ['Federico Carrizo', 8, 2], ['Juan Iturbe', 11, 1], ['Jonathan Torres', 9, 1], ['Cecilio Domínguez', 10, 2],
+          ['Santiago Peralta', 1, 2], ['Óscar Correa', 2, 1], ['Alan Espinoza', 4, 1], ['Mario Reyes', 3, 0], ['Santino Morales', 37, 1],
+          ['Rubén Díaz', 5, 1], ['Emiliano Rojas', 6, 1], ['Agustín Mendoza', 8, 2], ['Julián Jiménez', 11, 1], ['Daniel Quiroga', 9, 1], ['Tomás Bustos', 10, 2],
         ],
       },
       {
@@ -654,8 +654,8 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 79, def: 78, formation: '4-3-3', tagline: 'El Gumarelo · Jerarquía y orden',
         stadium: 'Tigo La Huerta', altitudeM: 120,
         players: [
-          ['Rodrigo Morínigo', 1, 1], ['Iván Ramírez', 2, 0], ['Diego Viera', 5, 1], ['Néstor Giménez', 3, 1], ['Matías Espinoza', 17, 1],
-          ['Lucas Sanabria', 21, 1], ['Álvaro Campuzano', 8, 1], ['Hugo Fernández', 10, 1], ['Lorenzo Melgarejo', 10, 2], ['Óscar Cardozo', 7, 2], ['Roque Santa Cruz', 24, 1],
+          ['Lisandro Fuentes', 1, 1], ['Bautista Villar', 2, 0], ['Santino Quintero', 5, 1], ['Ignacio Duarte', 3, 1], ['Óscar Delgado', 17, 1],
+          ['Mateo Ledesma', 21, 1], ['Lisandro Navarro', 8, 1], ['Tomás Leiva', 10, 1], ['Álvaro Cardozo', 10, 2], ['Joaquín Marín', 7, 2], ['Hernán Aguirre', 24, 1],
         ],
       },
       {
@@ -663,8 +663,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 76, def: 75, formation: '4-4-2', tagline: 'El Aborigen · Tradición legendaria',
         stadium: 'Rogelio Livieres', altitudeM: 120,
         players: [
-          ['Gaspar Servio', 12, 1], ['Daniel Pérez', 2, 0], ['Mario López', 4, 0], ['Gustavo Vargas', 3, 0], ['Alexis Cantero', 13, 0],
-          ['Luis Martínez', 5, 0], ['Agustín Manzur', 8, 0], ['William Mendieta', 10, 1], ['Nicolás Maná', 7, 0], ['Fernando Fernández', 9, 1], ['Diego Fernández', 11, 0],
+          ['Kevin Díaz', 12, 1], ['Benjamín Galindo', 2, 0], ['Andrés Ríos', 4, 0], ['Alan Figueroa', 3, 0], ['Dante Duarte', 13, 0],
+          ['Lucas Navarro', 5, 0], ['Thiago Ibarra', 8, 0], ['Carlos Blanco', 10, 1], ['Diego Correa', 7, 0], ['Mateo Espinoza', 9, 1], ['Joaquín Lozano', 11, 0],
         ],
       },
       {
@@ -672,8 +672,8 @@ const REAL_LEAGUES_DATA = [
         att: 74, mid: 74, def: 74, formation: '4-4-2', tagline: 'Kure Luque · Aliento incondicional',
         stadium: 'Feliciano Cáceres', altitudeM: 120,
         players: [
-          ['Alfredo Aguilar', 1, 0], ['Rodi Ferreira', 2, 0], ['Pablo Aguilar', 23, 0], ['Alexis Villalba', 4, 0], ['Iván Torres', 3, 0],
-          ['Ángel Benítez', 5, 0], ['Rubén Ríos', 8, 0], ['Lautaro Comas', 10, 0], ['Elvio Vera', 7, 0], ['Marcelo Pérez', 9, 0], ['Guillermo Hauche', 11, 0],
+          ['Ezequiel Montoya', 1, 0], ['Renzo Díaz', 2, 0], ['Javier Sánchez', 23, 0], ['Bruno Alonso', 4, 0], ['Nahuel Torres', 3, 0],
+          ['Nicolás Guerrero', 5, 0], ['Santiago Reyes', 8, 0], ['Álvaro Vargas', 10, 0], ['Milo Molina', 7, 0], ['Matías Morales', 9, 0], ['Iván Gómez', 11, 0],
         ],
       },
     ],
@@ -689,9 +689,9 @@ const REAL_LEAGUES_DATA = [
         att: 79, mid: 79, def: 77, formation: '4-2-3-1', tagline: 'La Academia · Gigante de La Paz (3.640m)',
         stadium: 'Hernando Siles', altitudeM: 3640,
         players: [
-          ['Carlos Lampe', 1, 2], ['Jesús Sagredo', 2, 1], ['Xavier Arreaga', 4, 1], ['José Sagredo', 5, 1], ['Luis Paz', 3, 0],
-          ['Leonel Justiniano', 23, 1], ['Ervin Vaca', 6, 1], ['Patricio Rodríguez', 17, 2], ['Ramiro Vaca', 10, 2], ['Martín Cauteruccio', 9, 2], ['Carlos Melgar', 11, 1],
-          ['Diego Méndez', 12, -1], ['Santiago Echeverría', 15, 0], ['Leonardo Zabala', 14, -1], ['Robson Matheus', 8, 0], ['Erwin Saavedra', 26, 1], ['Jhon Velásquez', 7, 0], ['Dorny Romero', 19, 1],
+          ['Dante Benítez', 1, 2], ['Emiliano Marín', 2, 1], ['Ciro Pardo', 4, 1], ['Kevin Ledesma', 5, 1], ['Ezequiel Reyes', 3, 0],
+          ['Thiago Salazar', 23, 1], ['Kevin Ferreira', 6, 1], ['David Villar', 17, 2], ['Valentín Vargas', 10, 2], ['Hernán Álvarez', 9, 2], ['Raúl Suárez', 11, 1],
+          ['Héctor Ortega', 12, -1], ['Nahuel Santana', 15, 0], ['Lisandro Aguirre', 14, -1], ['Milo Escobar', 8, 0], ['Rubén Ocampo', 26, 1], ['Iker Molina', 7, 0], ['Esteban Serrano', 19, 1],
         ],
       },
       {
@@ -699,8 +699,8 @@ const REAL_LEAGUES_DATA = [
         att: 77, mid: 77, def: 76, formation: '4-2-3-1', tagline: 'El Tigre · Fuerza aurinegra en altura',
         stadium: 'Hernando Siles', altitudeM: 3640,
         players: [
-          ['Rodrigo Banegas', 1, 1], ['Fran Supayabe', 2, 0], ['Adrián Jusino', 5, 1], ['Pablo Pedraza', 4, 0], ['Tobías Moriceau', 3, 0],
-          ['Álvaro Quiroga', 6, 0], ['Luciano Ursino', 8, 1], ['Jaime Arrascaita', 10, 1], ['Joel Amoroso', 7, 1], ['Enrique Triverio', 11, 2], ['Juan Godoy', 9, 1],
+          ['Esteban Hidalgo', 1, 1], ['Ezequiel Figueroa', 2, 0], ['Kevin Lozano', 5, 1], ['Lucas Benítez', 4, 0], ['Sergio Vega', 3, 0],
+          ['Hernán Cabrera', 6, 0], ['Pablo Suárez', 8, 1], ['Julián Alonso', 10, 1], ['Kevin Montoya', 7, 1], ['Gael Guerrero', 11, 2], ['Gael Ferreira', 9, 1],
         ],
       },
       {
@@ -708,8 +708,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 75, def: 74, formation: '4-3-3', tagline: 'El Alto · El estadio más alto (4.090m)',
         stadium: 'Municipal de Villa Ingenio', altitudeM: 4090,
         players: [
-          ['Alain Baroja', 1, 1], ['Diego Medina', 2, 1], ['Marcelo Suárez', 4, 1], ['Alex Rambal', 5, 0], ['Héctor Cuéllar', 3, 0],
-          ['Fernando Saucedo', 6, 1], ['Adalid Terrazas', 8, 1], ['Moisés Paniagua', 10, 1], ['Darío Torrico', 7, 0], ['Wesley Da Silva', 9, 1], ['Héctor Bobadilla', 11, 0],
+          ['Santino Pacheco', 1, 1], ['Martín Sosa', 2, 1], ['Carlos Guzmán', 4, 1], ['Benjamín Villar', 5, 0], ['Franco Serrano', 3, 0],
+          ['Tomás Duarte', 6, 1], ['Santino Herrera', 8, 1], ['Facundo Vargas', 10, 1], ['Maximiliano Bravo', 7, 0], ['Iván Montoya', 9, 1], ['Kevin Hidalgo', 11, 0],
         ],
       },
       {
@@ -717,8 +717,8 @@ const REAL_LEAGUES_DATA = [
         att: 73, mid: 73, def: 72, formation: '4-4-2', tagline: 'El Aviador · Cochabamba (2.558m)',
         stadium: 'Félix Capriles', altitudeM: 2558,
         players: [
-          ['Arnaldo Giménez', 1, 1], ['Robson dos Santos', 2, 0], ['Gonzalo Castillo', 4, 0], ['Santiago Echeverría', 5, 0], ['Marvin Bejarano', 3, 0],
-          ['Cristhian Machado', 6, 0], ['Alejandro Chumacero', 8, 1], ['Rudy Cardozo', 10, 0], ['Rodrigo Amaral', 7, 0], ['Ariel Nahuelpán', 9, 1], ['Héctor Bobadilla', 11, 0],
+          ['Andrés Fuentes', 1, 1], ['Kevin Bravo', 2, 0], ['Kevin Ferreira', 4, 0], ['Emiliano Benítez', 5, 0], ['Iván Herrera', 3, 0],
+          ['Sebastián Espinoza', 6, 0], ['Héctor Carmona', 8, 1], ['Joaquín Santana', 10, 0], ['Sergio Paredes', 7, 0], ['Tomás Mendoza', 9, 1], ['Nahuel Ocampo', 11, 0],
         ],
       },
       {
@@ -726,8 +726,8 @@ const REAL_LEAGUES_DATA = [
         att: 74, mid: 74, def: 73, formation: '4-2-3-1', tagline: 'Academia cruceña · Velocidad oriental',
         stadium: 'Tahuichi Aguilera', altitudeM: 416,
         players: [
-          ['Braulio Uraezaña', 1, 0], ['Miguel Becerra', 2, 0], ['Richet Gómez', 4, 0], ['Santiago Etchebarne', 5, 0], ['Denilson Durán', 3, 0],
-          ['Richard Spenhay', 6, 0], ['Moisés Villarroel', 8, 1], ['Martín Alaniz', 10, 1], ['Juan Carlos Arce', 17, 0], ['Guido Vadalá', 9, 1], ['César Menacho', 11, 0],
+          ['Bruno Vargas', 1, 0], ['Martín Ramírez', 2, 0], ['Daniel Marín', 4, 0], ['Andrés Santana', 5, 0], ['David Morales', 3, 0],
+          ['Álvaro Castro', 6, 0], ['Maximiliano Ledesma', 8, 1], ['Maximiliano Tapia', 10, 1], ['Martín Bravo', 17, 0], ['Renzo Duarte', 9, 1], ['Joaquín Paredes', 11, 0],
         ],
       },
     ],
@@ -743,9 +743,9 @@ const REAL_LEAGUES_DATA = [
         att: 77, mid: 76, def: 75, formation: '4-2-3-1', tagline: 'Carrusel Aurinegro · Pueblo Nuevo',
         stadium: 'Pueblo Nuevo', altitudeM: 860,
         players: [
-          ['Alejandro Araque', 1, 1], ['Nelson Hernández', 2, 0], ['Guillermo Fratta', 4, 1], ['Juan Sánchez', 5, 0], ['Lautaro Lusnig', 3, 0],
-          ['Oscar Hernández', 6, 0], ['Carlos Calzadilla', 8, 0], ['Carlos Sosa', 10, 1], ['Brayan Palmezano', 7, 1], ['Rodrigo Pollero', 9, 1], ['Adalberto Peñaranda', 11, 1],
-          ['Eduardo Vargas', 12, -1], ['Delvin Alfonzo', 13, 0], ['Pablo Camacho', 14, -1], ['Agustín Pérez', 15, 0], ['Gustavo Lozano', 16, -1], ['Jose Balza', 17, 0], ['Valentín Adamo', 18, 0],
+          ['Ezequiel Domínguez', 1, 1], ['Rubén Lozano', 2, 0], ['Gael Ibarra', 4, 1], ['Benjamín Fuentes', 5, 0], ['Andrés Díaz', 3, 0],
+          ['Pablo Alonso', 6, 0], ['Rubén Molina', 8, 0], ['Lisandro Hidalgo', 10, 1], ['Marcos Salazar', 7, 1], ['Raúl Galindo', 9, 1], ['Lucas Suárez', 11, 1],
+          ['Facundo Escobar', 12, -1], ['Esteban Mendoza', 13, 0], ['Martín Castro', 14, -1], ['Carlos Romero', 15, 0], ['Marcos Tapia', 16, -1], ['Diego Ortega', 17, 0], ['David Cardozo', 18, 0],
         ],
       },
       {
@@ -753,8 +753,8 @@ const REAL_LEAGUES_DATA = [
         att: 76, mid: 75, def: 75, formation: '4-2-3-1', tagline: 'Los Rojos del Ávila · Máximo campeón',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
-          ['Wuilker Fariñez', 1, 2], ['Luis Casiani', 2, 0], ['Francisco La Mantía', 4, 0], ['Rubert Quijada', 5, 1], ['Jesús Yendis', 3, 0],
-          ['Leslie Heráldez', 6, 0], ['Vicente Rodríguez', 8, 0], ['Ender Echenique', 10, 1], ['Edwuin Pernía', 7, 1], ['Jeriel De Santis', 9, 1], ['José Hernández', 11, 0],
+          ['Ramiro Sosa', 1, 2], ['Julián Valdez', 2, 0], ['Iván Ortega', 4, 0], ['Marcos Bravo', 5, 1], ['Ezequiel Tapia', 3, 0],
+          ['Bautista Marín', 6, 0], ['Rubén Herrera', 8, 0], ['Carlos Peralta', 10, 1], ['Dante Guzmán', 7, 1], ['Pablo Figueroa', 9, 1], ['Diego Cardozo', 11, 0],
         ],
       },
       {
@@ -762,8 +762,8 @@ const REAL_LEAGUES_DATA = [
         att: 75, mid: 75, def: 75, formation: '4-3-3', tagline: 'El Granate · Presión organizada',
         stadium: 'Misael Delgado', altitudeM: 480,
         players: [
-          ['Lucas Bruera', 1, 1], ['Marcel Guaramato', 2, 0], ['Ezequiel Neira', 4, 0], ['Leonardo Aponte', 5, 0], ['Miguel Pernía', 3, 0],
-          ['Gustavo González', 6, 0], ['Juan Camilo Pérez', 8, 0], ['Carlos Ramos', 10, 0], ['Edson Tortolero', 7, 1], ['Flabián Londoño', 9, 1], ['Robert Hernández', 11, 0],
+          ['Cristian Medina', 1, 1], ['Ignacio Torres', 2, 0], ['Joaquín Acosta', 4, 0], ['Iván Espinoza', 5, 0], ['Ezequiel Escobar', 3, 0],
+          ['Federico Quiroga', 6, 0], ['Iván Fuentes', 8, 0], ['Héctor Ríos', 10, 0], ['David Sánchez', 7, 1], ['Julián Santana', 9, 1], ['Gabriel Galindo', 11, 0],
         ],
       },
       {
@@ -771,8 +771,8 @@ const REAL_LEAGUES_DATA = [
         att: 74, mid: 74, def: 74, formation: '4-2-3-1', tagline: 'El Naranja · Juventud y toque',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
-          ['Cristopher Varela', 1, 0], ['Eduardo Fereira', 2, 0], ['Carlos Rivero', 4, 0], ['Richard Peralta', 5, 0], ['Jorge Gutiérrez', 3, 0],
-          ['Carlos Rojas', 6, 0], ['Rommell Ibarra', 8, 0], ['Keiber Lamadrid', 10, 0], ['José Ali Meza', 7, 0], ['Anthony Uribe', 9, 1], ['Yackson Rivas', 11, 0],
+          ['Ignacio Bravo', 1, 0], ['Alan Álvarez', 2, 0], ['Iker Ríos', 4, 0], ['Facundo Serrano', 5, 0], ['Lucas Toledo', 3, 0],
+          ['Agustín Guzmán', 6, 0], ['Ezequiel Mendoza', 8, 0], ['Nahuel Delgado', 10, 0], ['Bautista Paredes', 7, 0], ['Franco Peralta', 9, 1], ['Matías Guerrero', 11, 0],
         ],
       },
       {
@@ -780,8 +780,8 @@ const REAL_LEAGUES_DATA = [
         att: 74, mid: 73, def: 73, formation: '4-3-3', tagline: 'Los Violetas · Intensidad capitalina',
         stadium: 'Olímpico de la UCV', altitudeM: 900,
         players: [
-          ['Álvaro Villete', 1, 0], ['Néstor Cova', 2, 0], ['Steven Pabón', 4, 0], ['Andrés Ferro', 5, 0], ['Ely Valderrey', 3, 0],
-          ['George Ayine', 6, 0], ['Walter Araujo', 8, 0], ['Christian Larotonda', 10, 0], ['Felipe Cifuentes', 7, 0], ['Nicolás Fedor', 9, 1], ['Jayson Martínez', 11, 0],
+          ['Lautaro Aguirre', 1, 0], ['Ramiro Morales', 2, 0], ['Raúl Peralta', 4, 0], ['Diego Quiroga', 5, 0], ['Benjamín Romero', 3, 0],
+          ['David Sosa', 6, 0], ['Nicolás Correa', 8, 0], ['Nicolás Lozano', 10, 0], ['Javier Ortega', 7, 0], ['Javier Benítez', 9, 1], ['Martín Ramírez', 11, 0],
         ],
       },
     ],
@@ -800,32 +800,32 @@ const EUROPE_LEAGUES_DATA = [
         name: 'Manchester Blue', short: 'MCI', shirt: '#6cabdd', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 91, mid: 92, def: 89, formation: '4-2-3-1', tagline: 'Posesión y élite inglesa', stadium: 'Etihad Stadium', altitudeM: 38,
         players: [
-          ['Ederson Moraes', 31, 3], ['Kyle Walker', 2, 1], ['Rúben Dias', 3, 4], ['Manuel Akanji', 25, 2], ['Joško Gvardiol', 24, 3],
-          ['Rodri Hernández', 16, 5], ['Bernardo Silva', 20, 4], ['Kevin De Bruyne', 17, 5], ['Phil Foden', 47, 4], ['Erling Haaland', 9, 6], ['Jérémy Doku', 11, 2],
+          ['Freddie Smith', 31, 3], ['Freddie Evans', 2, 1], ['William Morgan', 3, 4], ['Henry Mitchell', 25, 2], ['Ethan Baker', 24, 3],
+          ['Charlie Moore', 16, 5], ['Elliot Murphy', 20, 4], ['Caleb Green', 17, 5], ['Mason Collins', 47, 4], ['Callum Thompson', 9, 6], ['Lewis Bailey', 11, 2],
         ],
       },
       {
         name: 'North London Red', short: 'ARS', shirt: '#dc2626', accent: '#f8fafc', pattern: 'sleeves', shape: 'shield',
         att: 89, mid: 90, def: 90, formation: '4-3-3', tagline: 'Juego vertical en Londres', stadium: 'Emirates Stadium', altitudeM: 25,
         players: [
-          ['David Raya', 22, 3], ['Ben White', 4, 2], ['William Saliba', 2, 4], ['Gabriel Magalhães', 6, 3], ['Jurriën Timber', 12, 2],
-          ['Declan Rice', 41, 4], ['Martin Ødegaard', 8, 4], ['Mikel Merino', 23, 2], ['Bukayo Saka', 7, 5], ['Kai Havertz', 29, 2], ['Gabriel Martinelli', 11, 3],
+          ['Mason Cooper', 22, 3], ['Harry Young', 4, 2], ['Nathan Williams', 2, 4], ['Oliver Howard', 6, 3], ['Henry Hall', 12, 2],
+          ['Noah Brooks', 41, 4], ['Ryan Richardson', 8, 4], ['James Cox', 23, 2], ['Lewis Evans', 7, 5], ['Joshua Bell', 29, 2], ['Oliver Nelson', 11, 3],
         ],
       },
       {
         name: 'Merseyside Red', short: 'LIV', shirt: '#c8102e', accent: '#f8fafc', pattern: 'solid', shape: 'shield',
         att: 91, mid: 89, def: 89, formation: '4-3-3', tagline: 'Ritmo frenético en Anfield', stadium: 'Anfield', altitudeM: 35,
         players: [
-          ['Alisson Becker', 1, 4], ['Trent Alexander-Arnold', 66, 4], ['Virgil van Dijk', 4, 5], ['Ibrahima Konaté', 5, 3], ['Andrew Robertson', 26, 2],
-          ['Ryan Gravenberch', 38, 3], ['Alexis Mac Allister', 10, 4], ['Dominik Szoboszlai', 8, 3], ['Mohamed Salah', 11, 5], ['Darwin Núñez', 9, 2], ['Luis Díaz', 7, 3],
+          ['Ethan Green', 1, 4], ['Cole Cook', 66, 4], ['Luke Bell', 4, 5], ['Dylan Lewis', 5, 3], ['Kieran Murphy', 26, 2],
+          ['James Thompson', 38, 3], ['Oscar Allen', 10, 4], ['Reece Miller', 8, 3], ['Marcus Richardson', 11, 5], ['Luke Morgan', 9, 2], ['Jake Carter', 7, 3],
         ],
       },
       {
         name: 'West London Blue', short: 'CHE', shirt: '#034694', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 87, mid: 87, def: 85, formation: '4-2-3-1', tagline: 'Talento joven de élite', stadium: 'Stamford Bridge', altitudeM: 18,
         players: [
-          ['Robert Sánchez', 1, 1], ['Reece James', 24, 3], ['Levi Colwill', 6, 2], ['Wesley Fofana', 29, 1], ['Marc Cucurella', 3, 2],
-          ['Moisés Caicedo', 25, 3], ['Enzo Fernández', 8, 3], ['Cole Palmer', 20, 5], ['Noni Madueke', 11, 2], ['Nicolas Jackson', 15, 2], ['Pedro Neto', 7, 2],
+          ['Rory Turner', 1, 1], ['Alfie Young', 24, 3], ['Daniel Smith', 6, 2], ['Caleb Evans', 29, 1], ['Charlie Lewis', 3, 2],
+          ['Kyle Carter', 25, 3], ['Logan Adams', 8, 3], ['Connor Martin', 20, 5], ['Elliot Howard', 11, 2], ['Cole Thomas', 15, 2], ['Ryan Reed', 7, 2],
         ],
       },
       { name: 'Manchester Red', short: 'MUN', shirt: '#da291c', accent: '#f8fafc', pattern: 'solid', shape: 'shield', att: 84, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Tradición en Old Trafford', stadium: 'Old Trafford', altitudeM: 32 },
@@ -852,32 +852,32 @@ const EUROPE_LEAGUES_DATA = [
         name: 'Madrid Blanco', short: 'RMA', shirt: '#f8fafc', accent: '#f59e0b', pattern: 'solid', shape: 'round',
         att: 93, mid: 92, def: 89, formation: '4-3-3', tagline: 'Rey de Europa en el Bernabéu', stadium: 'Santiago Bernabéu', altitudeM: 667,
         players: [
-          ['Thibaut Courtois', 1, 5], ['Dani Carvajal', 2, 3], ['Éder Militão', 3, 3], ['Antonio Rüdiger', 22, 4], ['Ferland Mendy', 23, 2],
-          ['Aurélien Tchouaméni', 14, 3], ['Federico Valverde', 8, 4], ['Jude Bellingham', 5, 5], ['Rodrygo Goes', 11, 3], ['Kylian Mbappé', 9, 6], ['Vinícius Jr', 7, 6],
+          ['Alan Galindo', 1, 5], ['Bautista Guerrero', 2, 3], ['Joaquín Paredes', 3, 3], ['Sebastián Ledesma', 22, 4], ['Thiago Bustos', 23, 2],
+          ['Pablo Marín', 14, 3], ['Gael Salazar', 8, 4], ['Álvaro Quiroga', 5, 5], ['Raúl Acosta', 11, 3], ['Nicolás Romero', 9, 6], ['Benjamín Molina', 7, 6],
         ],
       },
       {
         name: 'Catalunya Azulgrana', short: 'BAR', shirt: '#a50044', accent: '#004d98', pattern: 'stripes', shape: 'shield',
         att: 91, mid: 91, def: 87, formation: '4-3-3', tagline: 'Fútbol total y cantera', stadium: 'Spotify Camp Nou', altitudeM: 25,
         players: [
-          ['Marc-André ter Stegen', 1, 4], ['Jules Koundé', 23, 3], ['Pau Cubarsí', 2, 2], ['Ronald Araújo', 4, 3], ['Alejandro Balde', 3, 2],
-          ['Frenkie de Jong', 21, 3], ['Pedri González', 8, 5], ['Dani Olmo', 20, 3], ['Lamine Yamal', 19, 5], ['Robert Lewandowski', 9, 4], ['Raphinha', 11, 4],
+          ['Santino Pardo', 1, 4], ['Lucas Hidalgo', 23, 3], ['Gabriel Peralta', 2, 2], ['Hernán Escobar', 4, 3], ['Héctor Carmona', 3, 2],
+          ['Diego Gómez', 21, 3], ['Thiago Tapia', 8, 5], ['Marcos Molina', 20, 3], ['Kevin Sosa', 19, 5], ['Iván Quintero', 9, 4], ['Ezequiel Blanco', 11, 4],
         ],
       },
       {
         name: 'Madrid Rojiblanco', short: 'ATM', shirt: '#cb3524', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 88, mid: 87, def: 88, formation: '4-4-2', tagline: 'Intensidad y bloque de hierro', stadium: 'Metropolitano', altitudeM: 650,
         players: [
-          ['Jan Oblak', 13, 4], ['Marcos Llorente', 14, 3], ['José Giménez', 2, 3], ['Robin Le Normand', 24, 2], ['Javi Galán', 21, 1],
-          ['Rodrigo De Paul', 5, 3], ['Koke Resurrección', 6, 2], ['Conor Gallagher', 4, 2], ['Antoine Griezmann', 7, 4], ['Julián Álvarez', 19, 4], ['Alexander Sørloth', 9, 2],
+          ['Marcos Ortega', 13, 4], ['Óscar Rojas', 14, 3], ['Adrián Salazar', 2, 3], ['Mateo Ledesma', 24, 2], ['Julián Romero', 21, 1],
+          ['Martín Galindo', 5, 3], ['Lucas Ramírez', 6, 2], ['Lautaro Fuentes', 4, 2], ['Esteban Santana', 7, 4], ['Lautaro Cardozo', 19, 4], ['Lucas Espinoza', 9, 2],
         ],
       },
       {
         name: 'Bilbao Rojiblanco', short: 'ATH', shirt: '#dc2626', accent: '#f8fafc', pattern: 'stripes', shape: 'shield',
         att: 85, mid: 85, def: 85, formation: '4-2-3-1', tagline: 'Garra vasca en San Mamés', stadium: 'San Mamés', altitudeM: 20,
         players: [
-          ['Unai Simón', 1, 4], ['Óscar De Marcos', 18, 1], ['Dani Vivian', 3, 2], ['Yeray Álvarez', 5, 2], ['Yuri Berchiche', 17, 1],
-          ['Oihan Sancet', 8, 3], ['Ruiz de Galarreta', 16, 2], ['Iñaki Williams', 9, 3], ['Nico Williams', 10, 4], ['Gorka Guruzeta', 12, 2], ['Álex Berenguer', 7, 2],
+          ['Carlos Delgado', 1, 4], ['Ignacio Aguirre', 18, 1], ['Héctor Leiva', 3, 2], ['Federico Núñez', 5, 2], ['Valentín Cabrera', 17, 1],
+          ['Thiago Tapia', 8, 3], ['Emiliano Torres', 16, 2], ['Dante Vargas', 9, 3], ['Alan Vega', 10, 4], ['Nahuel Fuentes', 12, 2], ['Kevin Galindo', 7, 2],
         ],
       },
       { name: 'San Sebastián Azul', short: 'RSO', shirt: '#0067b1', accent: '#f8fafc', pattern: 'stripes', shape: 'shield', att: 83, mid: 84, def: 83, formation: '4-3-3', tagline: 'Calidad de Zubieta', stadium: 'Reale Arena', altitudeM: 15 },
@@ -904,32 +904,32 @@ const EUROPE_LEAGUES_DATA = [
         name: 'Milano Nerazzurri', short: 'INT', shirt: '#0068a8', accent: '#111827', pattern: 'stripes', shape: 'round',
         att: 90, mid: 90, def: 89, formation: '3-5-2', tagline: 'Solidez táctica nerazzurra', stadium: 'San Siro', altitudeM: 120,
         players: [
-          ['Yann Sommer', 1, 3], ['Benjamin Pavard', 28, 3], ['Francesco Acerbi', 15, 2], ['Alessandro Bastoni', 95, 4], ['Federico Dimarco', 32, 3],
-          ['Hakan Çalhanoğlu', 20, 4], ['Nicolò Barella', 23, 4], ['Henrikh Mkhitaryan', 22, 2], ['Denzel Dumfries', 2, 2], ['Lautaro Martínez', 10, 5], ['Marcus Thuram', 9, 4],
+          ['Stefano Rizzo', 1, 3], ['Enrico Marino', 28, 3], ['Simone Martini', 15, 2], ['Fabio Mariani', 95, 4], ['Jacopo Villa', 32, 3],
+          ['Pietro Coppola', 20, 4], ['Paolo Grasso', 23, 4], ['Mirko Gentile', 22, 2], ['Alessio D’Angelo', 2, 2], ['Cristian Fabbri', 10, 5], ['Tommaso Ferraro', 9, 4],
         ],
       },
       {
         name: 'Milano Rossoneri', short: 'MIL', shirt: '#b91c1c', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 87, mid: 86, def: 85, formation: '4-2-3-1', tagline: 'Historia europea rossonera', stadium: 'San Siro', altitudeM: 120,
         players: [
-          ['Mike Maignan', 16, 4], ['Davide Calabria', 2, 1], ['Fikayo Tomori', 23, 2], ['Strahinja Pavlović', 31, 2], ['Theo Hernández', 19, 4],
-          ['Youssouf Fofana', 29, 2], ['Tijjani Reijnders', 14, 3], ['Christian Pulisic', 11, 3], ['Rafael Leão', 10, 4], ['Álvaro Morata', 7, 2], ['Samuel Chukwueze', 21, 1],
+          ['Gabriele Lombardi', 16, 4], ['Cristian Vitale', 2, 1], ['Gianluca Serra', 23, 2], ['Claudio Romano', 31, 2], ['Francesco De Luca', 19, 4],
+          ['Matteo Esposito', 29, 2], ['Raffaele Fontana', 14, 3], ['Fabio Lombardo', 11, 3], ['Matteo Ferraro', 10, 4], ['Vincenzo Rizzo', 7, 2], ['Gabriele Marino', 21, 1],
         ],
       },
       {
         name: 'Torino Bianconeri', short: 'JUV', shirt: '#f8fafc', accent: '#111827', pattern: 'stripes', shape: 'shield',
         att: 86, mid: 87, def: 87, formation: '4-2-3-1', tagline: 'Tradición bianconera', stadium: 'Allianz Stadium', altitudeM: 240,
         players: [
-          ['Michele Di Gregorio', 29, 2], ['Andrea Cambiaso', 27, 2], ['Gleison Bremer', 3, 4], ['Federico Gatti', 4, 2], ['Danilo Luiz', 6, 1],
-          ['Manuel Locatelli', 5, 2], ['Teun Koopmeiners', 8, 3], ['Kenan Yildiz', 10, 3], ['Francisco Conceição', 7, 2], ['Dušan Vlahović', 9, 3], ['Nicolás González', 11, 2],
+          ['Luca Serra', 29, 2], ['Edoardo D’Angelo', 27, 2], ['Claudio Moretti', 3, 4], ['Paolo Martinelli', 4, 2], ['Alessandro Rossi', 6, 1],
+          ['Carmine Parisi', 5, 2], ['Diego Gallo', 8, 3], ['Mattia Caruso', 10, 3], ['Samuele Gentile', 7, 2], ['Elia Marino', 9, 3], ['Tommaso Lombardi', 11, 2],
         ],
       },
       {
         name: 'Napoli Azzurri', short: 'NAP', shirt: '#0ea5e9', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 86, mid: 86, def: 85, formation: '4-3-3', tagline: 'Pasión del sur de Italia', stadium: 'Diego Maradona', altitudeM: 20,
         players: [
-          ['Alex Meret', 1, 2], ['Giovanni Di Lorenzo', 22, 3], ['Amir Rrahmani', 13, 2], ['Alessandro Buongiorno', 4, 3], ['Mathías Olivera', 17, 2],
-          ['Stanislav Lobotka', 68, 3], ['Scott McTominay', 8, 3], ['Frank Anguissa', 99, 2], ['Matteo Politano', 21, 2], ['Romelu Lukaku', 11, 3], ['Khvicha Kvaratskhelia', 77, 4],
+          ['Claudio Leone', 1, 2], ['Gianluca Lombardi', 22, 3], ['Pietro Martinelli', 13, 2], ['Alessio Mancini', 4, 3], ['Samuele D’Angelo', 17, 2],
+          ['Raffaele Giordano', 68, 3], ['Giulio Gallo', 8, 3], ['Lorenzo Ferrari', 99, 2], ['Dario Moretti', 21, 2], ['Filippo Bianchi', 11, 3], ['Andrea Rossi', 77, 4],
         ],
       },
       { name: 'Bergamo Nerazzurri', short: 'ATA', shirt: '#1d4ed8', accent: '#111827', pattern: 'stripes', shape: 'round', att: 87, mid: 86, def: 84, formation: '3-4-2-1', tagline: 'Presión hombre a hombre', stadium: 'Gewiss Stadium', altitudeM: 250 },
@@ -956,32 +956,32 @@ const EUROPE_LEAGUES_DATA = [
         name: 'München Rot', short: 'BAY', shirt: '#dc2626', accent: '#f8fafc', pattern: 'solid', shape: 'round',
         att: 92, mid: 90, def: 88, formation: '4-2-3-1', tagline: 'Gigante bávaro de Europa', stadium: 'Allianz Arena', altitudeM: 519,
         players: [
-          ['Manuel Neuer', 1, 3], ['Joshua Kimmich', 6, 4], ['Dayot Upamecano', 2, 3], ['Kim Min-jae', 3, 3], ['Alphonso Davies', 19, 3],
-          ['Aleksandar Pavlović', 45, 2], ['Leon Goretzka', 8, 2], ['Jamal Musiala', 42, 5], ['Michael Olise', 17, 3], ['Harry Kane', 9, 5], ['Serge Gnabry', 7, 2],
+          ['Konstantin Krüger', 1, 3], ['Konstantin Zimmermann', 6, 4], ['Bennet Bauer', 2, 3], ['Elias Braun', 3, 3], ['Bennet Peters', 19, 3],
+          ['Timo Möller', 45, 2], ['Lennard Wagner', 8, 2], ['Sven Richter', 42, 5], ['Paul Walter', 17, 3], ['Moritz Schäfer', 9, 5], ['Kilian Jung', 7, 2],
         ],
       },
       {
         name: 'Leverkusen Werkself', short: 'LEV', shirt: '#111827', accent: '#dc2626', pattern: 'band', shape: 'shield',
         att: 88, mid: 89, def: 87, formation: '3-4-2-1', tagline: 'Precisión y juego dinámico', stadium: 'BayArena', altitudeM: 43,
         players: [
-          ['Lukáš Hrádecký', 1, 2], ['Edmond Tapsoba', 12, 3], ['Jonathan Tah', 4, 3], ['Piero Hincapié', 3, 3], ['Álex Grimaldo', 20, 4],
-          ['Granit Xhaka', 34, 4], ['Exequiel Palacios', 25, 3], ['Florian Wirtz', 10, 5], ['Jeremie Frimpong', 30, 3], ['Victor Boniface', 22, 3], ['Martin Terrier', 11, 2],
+          ['Luca Braun', 1, 2], ['Jannik Schwarz', 12, 3], ['Max Hofmann', 4, 3], ['Julian Neumann', 3, 3], ['Elias Hahn', 20, 4],
+          ['Lukas Schulze', 34, 4], ['Lukas Möller', 25, 3], ['Niklas Schulz', 10, 5], ['Dominik Schmitz', 30, 3], ['Paul Walter', 22, 3], ['Anton Schröder', 11, 2],
         ],
       },
       {
         name: 'Dortmund Gelb', short: 'BVB', shirt: '#facc15', accent: '#111827', pattern: 'solid', shape: 'round',
         att: 87, mid: 85, def: 84, formation: '4-2-3-1', tagline: 'El muro amarillo', stadium: 'Signal Iduna Park', altitudeM: 86,
         players: [
-          ['Gregor Kobel', 1, 4], ['Julian Ryerson', 26, 2], ['Nico Schlotterbeck', 4, 3], ['Waldemar Anton', 3, 2], ['Ramy Bensebaini', 5, 1],
-          ['Emre Can', 23, 2], ['Marcel Sabitzer', 20, 2], ['Julian Brandt', 10, 3], ['Karim Adeyemi', 27, 2], ['Serhou Guirassy', 9, 3], ['Jamie Gittens', 43, 2],
+          ['Hannes Hartmann', 1, 4], ['Tobias Schröder', 26, 2], ['Marco Schmid', 4, 3], ['Christian Schulze', 3, 2], ['Julian Mayer', 5, 1],
+          ['Kilian Weber', 23, 2], ['Jonas Koch', 20, 2], ['Christian Lange', 10, 3], ['Robin Maier', 27, 2], ['Bastian Scholz', 9, 3], ['Maximilian Walter', 43, 2],
         ],
       },
       {
         name: 'Leipzig Rot-Weiß', short: 'RBL', shirt: '#f8fafc', accent: '#dc2626', pattern: 'sash', shape: 'shield',
         att: 86, mid: 85, def: 84, formation: '4-4-2', tagline: 'Transición veloz alemana', stadium: 'Red Bull Arena', altitudeM: 113,
         players: [
-          ['Péter Gulácsi', 1, 2], ['Benjamin Henrichs', 39, 2], ['Willi Orbán', 4, 3], ['Castello Lukeba', 23, 2], ['David Raum', 22, 2],
-          ['Amadou Haidara', 8, 2], ['Xaver Schlager', 24, 2], ['Xavi Simons', 10, 4], ['Antonio Nusa', 7, 2], ['Loïs Openda', 11, 3], ['Benjamin Šeško', 30, 3],
+          ['Konstantin Krüger', 1, 2], ['Konstantin Koch', 39, 2], ['Anton Weiß', 4, 3], ['Kilian Zimmermann', 23, 2], ['Julian Schmitz', 22, 2],
+          ['Dominik Schmitt', 8, 2], ['Dominik Lehmann', 24, 2], ['Matthias Braun', 10, 4], ['Stefan Meier', 7, 2], ['Florian Hofmann', 11, 3], ['Daniel Schulz', 30, 3],
         ],
       },
       { name: 'Stuttgart Weiß-Rot', short: 'VFB', shirt: '#f8fafc', accent: '#dc2626', pattern: 'band', shape: 'shield', att: 84, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Presión alta y toque', stadium: 'MHP Arena', altitudeM: 220 },
@@ -1008,32 +1008,32 @@ const EUROPE_LEAGUES_DATA = [
         name: 'Paris Bleu', short: 'PSG', shirt: '#004170', accent: '#da291c', pattern: 'band', shape: 'round',
         att: 90, mid: 89, def: 87, formation: '4-3-3', tagline: 'Dominio total en París', stadium: 'Parc des Princes', altitudeM: 35,
         players: [
-          ['Gianluigi Donnarumma', 1, 4], ['Achraf Hakimi', 2, 4], ['Marquinhos', 5, 4], ['Willian Pacho', 51, 3], ['Nuno Mendes', 25, 3],
-          ['Vitinha', 17, 4], ['João Neves', 87, 3], ['Warren Zaïre-Emery', 33, 3], ['Ousmane Dembélé', 10, 4], ['Bradley Barcola', 29, 3], ['Gonçalo Ramos', 9, 2],
+          ['Jules Simon', 1, 4], ['Samir Petit', 2, 4], ['Baptiste Gautier', 5, 4], ['Liam Morel', 51, 3], ['Adrien Michel', 25, 3],
+          ['Quentin Francois', 17, 4], ['Yanis Clement', 87, 3], ['Samir Rousseau', 33, 3], ['Gabriel Bertrand', 10, 4], ['Liam Muller', 29, 3], ['Pierre Laurent', 9, 2],
         ],
       },
       {
         name: 'Principauté Rouge', short: 'MON', shirt: '#e11d48', accent: '#f8fafc', pattern: 'sash', shape: 'shield',
         att: 85, mid: 84, def: 83, formation: '4-2-3-1', tagline: 'Elegancia en el Principado', stadium: 'Stade Louis II', altitudeM: 12,
         players: [
-          ['Radosław Majecki', 1, 1], ['Vanderson', 2, 2], ['Thilo Kehrer', 5, 2], ['Wilfried Singo', 17, 2], ['Caio Henrique', 12, 2],
-          ['Denis Zakaria', 6, 3], ['Lamine Camara', 15, 2], ['Aleksandr Golovin', 10, 3], ['Maghnes Akliouche', 11, 2], ['Folarin Balogun', 9, 2], ['Eliesse Ben Seghir', 7, 2],
+          ['Jules Michel', 1, 1], ['Sacha Dupont', 2, 2], ['Gabriel Morin', 5, 2], ['Yanis Bonnet', 17, 2], ['Alexandre Thomas', 12, 2],
+          ['Florian Dubois', 6, 3], ['Sofiane Robert', 15, 2], ['Adrien Mercier', 10, 3], ['Alexandre Lefevre', 11, 2], ['Maël Durand', 9, 2], ['Benoît Clement', 7, 2],
         ],
       },
       {
         name: 'Marseille Blanc', short: 'OM', shirt: '#f8fafc', accent: '#0ea5e9', pattern: 'solid', shape: 'shield',
         att: 85, mid: 84, def: 82, formation: '4-2-3-1', tagline: 'Fuego del Vélodrome', stadium: 'Orange Vélodrome', altitudeM: 16,
         players: [
-          ['Gerónimo Rulli', 1, 2], ['Michael Murillo', 62, 1], ['Leonardo Balerdi', 5, 2], ['Lilian Brassier', 20, 1], ['Quentin Merlin', 29, 1],
-          ['Pierre-Emile Højbjerg', 23, 3], ['Adrien Rabiot', 25, 3], ['Mason Greenwood', 10, 3], ['Amine Harit', 11, 2], ['Elye Wahi', 9, 2], ['Luis Henrique', 44, 1],
+          ['Adrien Petit', 1, 2], ['Ibrahim Leroy', 62, 1], ['Pierre Roux', 5, 2], ['Rayan Roussel', 20, 1], ['Arthur Guerin', 29, 1],
+          ['Baptiste Bernard', 23, 3], ['Samir Francois', 25, 3], ['Bilal Chevalier', 10, 3], ['Maël Thomas', 11, 2], ['Dylan Moreau', 9, 2], ['Tom Garnier', 44, 1],
         ],
       },
       {
         name: 'Lille Métropole', short: 'LIL', shirt: '#dc2626', accent: '#0f172a', pattern: 'band', shape: 'hex',
         att: 84, mid: 83, def: 83, formation: '4-2-3-1', tagline: 'Cantera y orden táctico', stadium: 'Pierre-Mauroy', altitudeM: 22,
         players: [
-          ['Lucas Chevalier', 30, 3], ['Thomas Meunier', 12, 1], ['Bafodé Diakité', 18, 2], ['Alexsandro', 4, 2], ['Gabriel Gudmundsson', 5, 1],
-          ['Benjamin André', 21, 2], ['Ayyoub Bouaddi', 32, 1], ['Edon Zhegrova', 23, 3], ['Angel Gomes', 8, 2], ['Jonathan David', 9, 3], ['Osame Sahraoui', 11, 1],
+          ['Sofiane Morin', 30, 3], ['Louis Roussel', 12, 1], ['Jules Muller', 18, 2], ['Alexandre Masson', 4, 2], ['Damien Faure', 5, 1],
+          ['Rayan Blanc', 21, 2], ['Damien Bonnet', 32, 1], ['Hugo Girard', 23, 3], ['Ibrahim Nicolas', 8, 2], ['Damien Durand', 9, 3], ['Ibrahim Laurent', 11, 1],
         ],
       },
       { name: 'Lyon Blanc', short: 'OL', shirt: '#f8fafc', accent: '#1d4ed8', pattern: 'band', shape: 'shield', att: 83, mid: 82, def: 81, formation: '4-3-3', tagline: 'Cantera histórica francesa', stadium: 'Groupama Stadium', altitudeM: 185 },
@@ -1205,11 +1205,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.72, pressing: 0.78, tempo: 0.85, line: 0.65 },
     tagline: 'La Albiceleste · Magia y gambeta',
     realPlayers: [
-      ['Nicolás Sarmiento', 1, 2], ['Maximiliano Rescia', 2, 2], ['Lucas Taborda', 4, 2], ['Santiago Basile', 5, 2],
-      ['Alan Brandi', 3, 3], ['Matías Rosa', 6, 2], ['Ángel Claudino', 8, 2], ['Luciano Gauna', 10, 4],
-      ['Kevin Arrieta', 7, 3], ['Cristian Borruto', 9, 4], ['Constantino Vaporaki', 11, 3],
-      ['Matías Starna', 12, 1], ['Sebastián Corso', 14, 1], ['Lucas Tripodi', 15, 1], ['Agustín Plaza', 16, 1],
-      ['Tomás Pescio', 17, 1], ['Lucas Flores', 18, 1], ['Nicolás Lachaga', 19, 1],
+      ['Gael Figueroa', 1, 2], ['Tomás Romero', 2, 2], ['Andrés Lozano', 4, 2], ['Maximiliano Blanco', 5, 2],
+      ['Rubén Ojeda', 3, 3], ['Joaquín Espinoza', 6, 2], ['Esteban Aguirre', 8, 2], ['Iker Ibarra', 10, 4],
+      ['Bautista Peralta', 7, 3], ['Tomás Paredes', 9, 4], ['Milo Correa', 11, 3],
+      ['Diego Vargas', 12, 1], ['Diego Palacios', 14, 1], ['Ciro Quiroga', 15, 1], ['Rubén Gómez', 16, 1],
+      ['Thiago Pacheco', 17, 1], ['Hugo Ferreira', 18, 1], ['Lisandro Suárez', 19, 1],
     ],
   },
   {
@@ -1224,11 +1224,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 2, width: 0.78, depth: 0.74, pressing: 0.80, tempo: 0.90, line: 0.68 },
     tagline: 'A Seleção · Joga Bonito y fantasía',
     realPlayers: [
-      ['Guitta Mendes', 1, 3], ['Marlon Araújo', 2, 2], ['Neguinho Oliveira', 4, 2], ['Rafa Santos', 5, 2],
-      ['Dyego Zuffo', 3, 4], ['Arthur Guilherme', 6, 3], ['Felipe Valério', 8, 3], ['Marcel Marques', 10, 5],
-      ['Leandro Lino', 7, 4], ['Ferrão Silva', 9, 4], ['Pito Rocha', 11, 5],
-      ['Willian Dorn', 12, 2], ['Marcênio Ribeiro', 14, 2], ['Lucas Gomes', 15, 2], ['Bruno Taffy', 16, 2],
-      ['Gadeia Alves', 17, 2], ['Rodrigo Hardy', 18, 2], ['Matheus Rodrigues', 19, 1],
+      ['Arthur Vieira', 1, 3], ['Alex Lima', 2, 2], ['Erick Campos', 4, 2], ['Leonardo Moura', 5, 2],
+      ['Luan Gomes', 3, 4], ['Bruno Cardoso', 6, 3], ['Bernardo Barros', 8, 3], ['Bruno Carvalho', 10, 5],
+      ['Renan Ferreira', 7, 4], ['Gustavo Fernandes', 9, 4], ['Daniel Siqueira', 11, 5],
+      ['Igor Almeida', 12, 2], ['Davi Moreira', 14, 2], ['Everton Pinto', 15, 2], ['Pedro Macedo', 16, 2],
+      ['Matheus Teixeira', 17, 2], ['Bruno Duarte', 18, 2], ['Vitor Freitas', 19, 1],
     ],
   },
   {
@@ -1243,11 +1243,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-2-3-1', mentality: 0, width: 0.68, depth: 0.68, pressing: 0.82, tempo: 0.78, line: 0.62 },
     tagline: 'La Celeste · Garra charrúa en el parqué',
     realPlayers: [
-      ['Mathías Fernández', 1, 2], ['Maximiliano Navarro', 2, 1], ['Ignacio Salgués', 4, 2], ['Nicolás Lamas', 5, 1],
-      ['Agustín Sosa', 3, 2], ['Brandon Díaz', 6, 2], ['Richard Catardo', 8, 2], ['Nicolás Martínez', 10, 3],
-      ['Leandro Ataídes', 7, 2], ['Diego Defiore', 9, 2], ['Camilo García', 11, 2],
-      ['Christian Gaitán', 12, 1], ['Franco Duque', 14, 1], ['Mateo Silva', 15, 1], ['Lucas Rodríguez', 16, 1],
-      ['Facundo Labarthe', 17, 1], ['Joaquín Varietti', 18, 1], ['Sebastián Castro', 19, 1],
+      ['Ignacio Díaz', 1, 2], ['Federico Ortega', 2, 1], ['Tomás Palacios', 4, 2], ['Diego Delgado', 5, 1],
+      ['Kevin Villalba', 3, 2], ['David Ríos', 6, 2], ['Nahuel Serrano', 8, 2], ['Daniel Rojas', 10, 3],
+      ['David Jiménez', 7, 2], ['Nahuel Morales', 9, 2], ['Alan Lozano', 11, 2],
+      ['Alan Guerrero', 12, 1], ['David Gómez', 14, 1], ['Franco Galindo', 15, 1], ['Héctor Sosa', 16, 1],
+      ['Sergio Hidalgo', 17, 1], ['Sergio Correa', 18, 1], ['Renzo Marín', 19, 1],
     ],
   },
   {
@@ -1262,11 +1262,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.76, tempo: 0.86, line: 0.64 },
     tagline: 'La Tricolor · Ritmo, taco y caño',
     realPlayers: [
-      ['José Sánchez', 1, 2], ['Felipe Echavarría', 2, 2], ['Julián Pardo', 4, 2], ['Jorge Abril', 5, 2],
-      ['Camilo Reyes', 3, 2], ['Harrison Santos', 6, 2], ['Yulián Díaz', 8, 2], ['Angellot Caro', 10, 4],
-      ['Jorge Cuervo', 7, 3], ['Jhonatan Toro', 9, 2], ['Eduardo Riaño', 11, 3],
-      ['Andrés Matos', 12, 1], ['Luis Posada', 14, 1], ['Sebastián Sánchez', 15, 1], ['Kevin Mejía', 16, 1],
-      ['Brayan Zapata', 17, 1], ['Cristian Neme', 18, 1], ['Wilmar Ramírez', 19, 1],
+      ['Facundo Cortés', 1, 2], ['Lucas Guzmán', 2, 2], ['Rubén Acosta', 4, 2], ['Renzo Alonso', 5, 2],
+      ['Hugo Navarro', 3, 2], ['Ramiro Santana', 6, 2], ['Thiago Correa', 8, 2], ['Lorenzo Ibarra', 10, 4],
+      ['Lucas Fuentes', 7, 3], ['Agustín Ocampo', 9, 2], ['Nicolás Montoya', 11, 3],
+      ['Renzo Castro', 12, 1], ['Benjamín Figueroa', 14, 1], ['Sergio Salazar', 15, 1], ['Benjamín Ledesma', 16, 1],
+      ['Santiago Valdez', 17, 1], ['Álvaro Guerrero', 18, 1], ['Santino Peralta', 19, 1],
     ],
   },
   {
@@ -1281,11 +1281,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.68, pressing: 0.80, tempo: 0.82, line: 0.62 },
     tagline: 'La Roja · Baby fútbol de barrio y garra',
     realPlayers: [
-      ['Bastián Farías', 1, 2], ['Bernardo Araya', 2, 2], ['Javier Fuentealba', 4, 2], ['Diego Chacón', 5, 1],
-      ['Nicolás Lagos', 3, 2], ['Eduardo Martínez-Conde', 6, 2], ['Sebastián Figueroa', 8, 2], ['Joshua Barrios', 10, 3],
-      ['Alan Morán', 7, 2], ['Renato Martínez', 9, 2], ['Christian Palacios', 11, 2],
-      ['Martín Toledo', 12, 1], ['Cristian Arredondo', 14, 1], ['Matías Toledo', 15, 1], ['Braulio Jara', 16, 1],
-      ['Fabián Vásquez', 17, 1], ['Ignacio Herrera', 18, 1], ['Tomás Reyes', 19, 1],
+      ['Cristian Reyes', 1, 2], ['Federico Sánchez', 2, 2], ['Ramiro Guerrero', 4, 2], ['Thiago Galindo', 5, 1],
+      ['Rubén Vega', 3, 2], ['Raúl Correa', 6, 2], ['Matías Castro', 8, 2], ['Andrés Valdez', 10, 3],
+      ['Óscar Gómez', 7, 2], ['Ezequiel Guzmán', 9, 2], ['Ezequiel Aguirre', 11, 2],
+      ['Sebastián Salazar', 12, 1], ['Sergio Ortega', 14, 1], ['Matías Núñez', 15, 1], ['Iván Domínguez', 16, 1],
+      ['Agustín Marín', 17, 1], ['Federico Palacios', 18, 1], ['Gael Álvarez', 19, 1],
     ],
   },
   {
@@ -1300,11 +1300,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.78, tempo: 0.84, line: 0.60 },
     tagline: 'La Tri · Velocidad pura en transición',
     realPlayers: [
-      ['Andrés Chica', 1, 2], ['Bryan Salazar', 2, 1], ['Steven Soria', 4, 2], ['Jhonny Meza', 5, 1],
-      ['Jordan Mercado', 3, 2], ['Dalember Segura', 6, 2], ['Jimmy Espinales', 8, 2], ['Jorge Portocarrero', 10, 3],
-      ['Alejandro Nazareno', 7, 2], ['Edisson Serrano', 9, 2], ['Felipe Arteaga', 11, 2],
-      ['Carlos Mendoza', 12, 1], ['Diego Quiñónez', 14, 1], ['Kevin Paredes', 15, 1], ['Luis Alcívar', 16, 1],
-      ['Marcos Montaño', 17, 1], ['Anthony Vélez', 18, 1], ['Erick Zambrano', 19, 1],
+      ['Álvaro Toledo', 1, 2], ['Cristian Montoya', 2, 1], ['Iker Suárez', 4, 2], ['Federico Santana', 5, 1],
+      ['Nahuel Serrano', 3, 2], ['David Aguirre', 6, 2], ['Mateo Delgado', 8, 2], ['Federico Ocampo', 10, 3],
+      ['Óscar Ríos', 7, 2], ['Hugo Valdez', 9, 2], ['Benjamín Galindo', 11, 2],
+      ['Lucas Ferreira', 12, 1], ['Mario Fuentes', 14, 1], ['Tomás Lozano', 15, 1], ['Facundo Reyes', 16, 1],
+      ['Marcos Peralta', 17, 1], ['Adrián Tapia', 18, 1], ['Kevin Torres', 19, 1],
     ],
   },
   {
@@ -1319,11 +1319,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-2-3-1', mentality: 0, width: 0.70, depth: 0.66, pressing: 0.74, tempo: 0.80, line: 0.58 },
     tagline: 'La Blanquirroja · Chocolate y pisada',
     realPlayers: [
-      ['Eder Pérez', 1, 2], ['Jorge Aguilar', 2, 1], ['Toni Alvarado', 4, 2], ['Xavier Tavera', 5, 2],
-      ['Hugo Barrantes', 3, 2], ['Sebastián Obando', 6, 2], ['Luis Ramos', 8, 2], ['Renzo Ramírez', 10, 3],
-      ['Jordi Rivera', 7, 2], ['Johnny Rodríguez', 9, 2], ['Paolo Ulloa', 11, 2],
-      ['Alonso Tizón', 12, 1], ['Juan Saravia', 14, 1], ['Junior Ulloa', 15, 1], ['Alexánder Aguirre', 16, 1],
-      ['Denilson Zegarra', 17, 1], ['Marcos Canto', 18, 1], ['Ángel Angulo', 19, 1],
+      ['Daniel Vargas', 1, 2], ['Lorenzo Torres', 2, 1], ['Óscar Santana', 4, 2], ['Facundo Medina', 5, 2],
+      ['Daniel Ibarra', 3, 2], ['Marcos Marín', 6, 2], ['Kevin Quiroga', 8, 2], ['Facundo Leiva', 10, 3],
+      ['Nicolás Domínguez', 7, 2], ['Ezequiel Pacheco', 9, 2], ['Facundo Tapia', 11, 2],
+      ['Martín Peralta', 12, 1], ['Héctor Quintero', 14, 1], ['Sebastián Carmona', 15, 1], ['David Lozano', 16, 1],
+      ['Joaquín Correa', 17, 1], ['Daniel Ramírez', 18, 1], ['Ignacio Díaz', 19, 1],
     ],
   },
   {
@@ -1338,11 +1338,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.72, depth: 0.70, pressing: 0.84, tempo: 0.86, line: 0.65 },
     tagline: 'La Albirroja · Potencia histórica de sala',
     realPlayers: [
-      ['Giovanni González', 1, 3], ['Damián Mareco', 2, 2], ['Julio Mareco', 4, 2], ['Emerson Méndez', 5, 2],
-      ['Francisco Martínez', 3, 2], ['Pedro Pascottini', 6, 2], ['Alan Rojas', 8, 2], ['Javier Salas', 10, 4],
-      ['Arnaldo Báez', 7, 3], ['Richard Rejala', 9, 3], ['Jorge Espinoza', 11, 3],
-      ['Igor Insfrán', 12, 1], ['Aldo Amarilla', 14, 1], ['Hugo Martínez', 15, 1], ['Iván González', 16, 1],
-      ['Daniel Ozuna', 17, 1], ['Vander Salas', 18, 1], ['Rodrigo Ayala', 19, 1],
+      ['Facundo Rojas', 1, 3], ['Valentín Ramírez', 2, 2], ['Marcos Correa', 4, 2], ['Carlos Galindo', 5, 2],
+      ['Daniel Pacheco', 3, 2], ['Lucas Romero', 6, 2], ['Bautista Godoy', 8, 2], ['Thiago Suárez', 10, 4],
+      ['Ezequiel Herrera', 7, 3], ['Valentín Bustos', 9, 3], ['Milo Luna', 11, 3],
+      ['Federico Alonso', 12, 1], ['Lautaro Navarro', 14, 1], ['Diego Gómez', 15, 1], ['Andrés Ríos', 16, 1],
+      ['Mateo Paredes', 17, 1], ['Hernán Guzmán', 18, 1], ['Nahuel Cardozo', 19, 1],
     ],
   },
   {
@@ -1357,11 +1357,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-3-3', mentality: 1, width: 0.74, depth: 0.70, pressing: 0.80, tempo: 0.85, line: 0.64 },
     tagline: 'La Vinotinto · Picante y desborde',
     realPlayers: [
-      ['José Villalobos', 1, 2], ['Carlos Sanz', 2, 2], ['Greydelvid Terán', 4, 2], ['Jean Trujillo', 5, 2],
-      ['Víctor Carreño', 3, 2], ['Kevin Briceño', 6, 2], ['Rafael Morillo', 8, 3], ['Jesús Viamonte', 10, 3],
-      ['Wilmer Cabarcas', 7, 3], ['Milton Francia', 9, 2], ['Maikel Torres', 11, 3],
-      ['Freddy Chacín', 12, 1], ['Carlos Vento', 14, 1], ['Andrés Terán', 15, 1], ['Oscar Fernández', 16, 1],
-      ['Saimond Francia', 17, 1], ['Enzo Valbuena', 18, 1], ['Henry Gutiérrez', 19, 1],
+      ['Cristian Navarro', 1, 2], ['Maximiliano Montoya', 2, 2], ['Mario Escobar', 4, 2], ['Lautaro Medina', 5, 2],
+      ['Iker Alonso', 3, 2], ['Agustín Sánchez', 6, 2], ['Joaquín Pardo', 8, 3], ['Mario Tapia', 10, 3],
+      ['Lucas Ocampo', 7, 3], ['Hernán Marín', 9, 2], ['Iker Fuentes', 11, 3],
+      ['Bautista Figueroa', 12, 1], ['Raúl Benítez', 14, 1], ['Santiago Lozano', 15, 1], ['Cristian Díaz', 16, 1],
+      ['Federico Luna', 17, 1], ['Javier Peralta', 18, 1], ['Marcos Ibarra', 19, 1],
     ],
   },
   {
@@ -1376,11 +1376,11 @@ const SA_FUTSAL_DEFS = [
     style: { formation: '4-2-3-1', mentality: 0, width: 0.68, depth: 0.66, pressing: 0.78, tempo: 0.80, line: 0.58 },
     tagline: 'La Verde · Ritmo incansable de altura',
     realPlayers: [
-      ['Ramiro Mendivil', 1, 2], ['Carlos Ramos', 2, 1], ['Saúl Gareca', 4, 2], ['Juan Carlos Wende', 5, 1],
-      ['Bruno Tecos', 3, 2], ['Miguel Padilla', 6, 2], ['Joel Guzmán', 8, 2], ['Yderf Yucra', 10, 3],
-      ['Alejandro Choqueticlla', 7, 2], ['Horacio Miranda', 9, 2], ['Alan Valda', 11, 2],
-      ['Fabián Mendoza', 12, 1], ['Luis Herrera', 14, 1], ['Kevin Magne', 15, 1], ['Roberto Guerrero', 16, 1],
-      ['Iván Quispe', 17, 1], ['Mauricio Portales', 18, 1], ['Marcos Salazar', 19, 1],
+      ['Dante Benítez', 1, 2], ['Emiliano Marín', 2, 1], ['Ciro Pardo', 4, 2], ['Kevin Ledesma', 5, 1],
+      ['Ezequiel Reyes', 3, 2], ['Thiago Salazar', 6, 2], ['Kevin Ferreira', 8, 2], ['David Villar', 10, 3],
+      ['Valentín Vargas', 7, 2], ['Hernán Álvarez', 9, 2], ['Raúl Suárez', 11, 2],
+      ['Héctor Ortega', 12, 1], ['Nahuel Santana', 14, 1], ['Lisandro Aguirre', 15, 1], ['Milo Escobar', 16, 1],
+      ['Rubén Ocampo', 17, 1], ['Iker Molina', 18, 1], ['Esteban Serrano', 19, 1],
     ],
   },
 ];

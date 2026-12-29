@@ -1411,11 +1411,40 @@ export class Figures {
         this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
       }
 
+      // Manga de compresión personalizada
+      if (!lowDetail && look.armSleeve && look.armSleeve !== 'none' && (
+        look.armSleeve === 'both'
+        || (side > 0 && look.armSleeve === 'left')
+        || (side < 0 && look.armSleeve === 'right')
+      )) {
+        const asc = typeof look.armSleeveColor === 'string' && look.armSleeveColor.startsWith('#') ? hexToRgb(look.armSleeveColor) : sl;
+        M.translate(T, K, 0, -0.105 * h, 0);
+        M.scale(T, T, 0.068 * h * bw, 0.21 * h, 0.066 * h * bw);
+        this.boxes.push(T, asc[0], asc[1], asc[2]);
+      }
+
+      // Brazalete de capitán personalizado (brazo izq.)
+      if (!lowDetail && side > 0 && look.captainBand && look.captainBand !== 'none') {
+        const cbHex = look.captainBand === 'gold' ? '#eab308' : look.captainBand === 'black' ? '#111827' : look.captainBand === 'blue' ? '#0284c7' : look.captainBand === 'red' ? '#dc2626' : '#ec4899';
+        const cbCol = hexToRgb(cbHex);
+        M.translate(T, K, 0, -0.025 * h, 0);
+        M.scale(T, T, 0.072 * h * bw, 0.056 * h, 0.070 * h * bw);
+        this.boxes.push(T, cbCol[0], cbCol[1], cbCol[2]);
+      }
+
       if (!lowDetail && !look.gloves && look.wristMask && (side > 0 ? (look.wristMask & 1) : (look.wristMask & 2))) {
         const wc = look.wristCol || [0.95, 0.96, 0.98];
         M.translate(T, K, 0, -0.205 * h, 0);
         M.scale(T, T, 0.068 * h * bw, 0.048 * h, 0.062 * h * bw);
         this.boxes.push(T, wc[0], wc[1], wc[2]);
+      }
+
+      // Guantes de campo / frío (cuando no es arquero)
+      if (!lowDetail && !look.gloves && typeof look.glovesField === 'string' && look.glovesField.startsWith('#')) {
+        const fg = hexToRgb(look.glovesField);
+        M.translate(T, K, 0, -0.268 * h, 0);
+        M.scale(T, T, 0.058 * h * bw, 0.062 * h, 0.054 * h * bw);
+        this.boxes.push(T, fg[0], fg[1], fg[2]);
       }
 
       // Reloj 3D equipado en la muñeca izquierda (visible sobre piel o muñequera)
@@ -1529,10 +1558,16 @@ export class Figures {
       M.translate(K, J, 0, -thighL, 0);
       M.scale(T, K, 0.068 * h * bw, 0.066 * h, 0.068 * h * bw);
       S.push(T, sk[0], sk[1], sk[2]);
-      // Vendaje de rodilla opcional
-      if (look.kneeTape && !lowDetail && side > 0) {
-        M.scale(T, K, 0.118 * h * bw, 0.068 * h, 0.122 * h * bw);
-        this.boxes.push(T, 0.94, 0.95, 0.97);
+      // Vendaje / rodillera opcional (aleatorio o personalizado)
+      const hasCustomKnee = look.kneeBrace && look.kneeBrace !== 'none' && (
+        look.kneeBrace === 'both'
+        || (side > 0 && look.kneeBrace === 'left')
+        || (side < 0 && look.kneeBrace === 'right')
+      );
+      if ((hasCustomKnee || (look.kneeTape && side > 0)) && !lowDetail) {
+        const kbCol = hasCustomKnee ? [0.12, 0.14, 0.18] : [0.94, 0.95, 0.97];
+        M.scale(T, K, 0.122 * h * bw, hasCustomKnee ? 0.088 * h : 0.068 * h, 0.126 * h * bw);
+        this.boxes.push(T, kbCol[0], kbCol[1], kbCol[2]);
       }
       M.rotateX(K, K, kn);
       if (sockFrac < 0.99 && !lowDetail) {
@@ -1552,12 +1587,22 @@ export class Figures {
         M.scale(T, K, 0.066 * h * bw, calfL, 0.068 * h * bw);
         this.calves.push(T, so[0], so[1], so[2]);
       }
+      // Tobillera / vendaje personalizado sobre la bota
+      const ankleHex = typeof look.ankleTapeColor === 'string' && look.ankleTapeColor.startsWith('#')
+        ? look.ankleTapeColor
+        : (typeof look.ankleTape === 'string' && look.ankleTape.startsWith('#') ? look.ankleTape : null);
+      if (ankleHex && !lowDetail) {
+        const at = hexToRgb(ankleHex);
+        M.translate(T, K, 0, -calfL * 0.88, 0);
+        M.scale(T, T, 0.098 * h * bw, 0.052 * h, 0.102 * h * bw);
+        this.boxes.push(T, at[0], at[1], at[2]);
+      }
       if (look.accent && !lowDetail && sockFrac >= 0.9) {
         M.translate(T, K, 0, -0.042 * h * ll, 0);
         M.scale(T, T, 0.132 * h * bw, 0.032 * h, 0.134 * h * bw);
         this.boxes.push(T, look.accent[0], look.accent[1], look.accent[2]);
       }
-      if ((look.ankleTape || sockStyle === 'taped') && !lowDetail) {
+      if (!ankleHex && (look.ankleTape === true || sockStyle === 'taped') && !lowDetail) {
         M.translate(T, K, 0, -calfL * 0.86, 0);
         M.scale(T, T, 0.092 * h * bw, 0.042 * h, 0.098 * h * bw);
         this.boxes.push(T, 0.96, 0.96, 0.98);

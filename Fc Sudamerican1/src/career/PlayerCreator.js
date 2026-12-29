@@ -248,6 +248,94 @@ export const BACK_TATTOO_OPTIONS = [
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
+// 10 nuevas personalizaciones de jugador para el Modo Carrera
+export const ARM_SLEEVE_OPTIONS = [
+  { id: 'none', label: 'Sin manga' },
+  { id: 'left', label: 'Brazo izq.' },
+  { id: 'right', label: 'Brazo der.' },
+  { id: 'both', label: 'Ambos brazos' },
+];
+
+export const ARM_SLEEVE_COLORS = [
+  { id: 'team', label: 'Del club' },
+  { id: '#111827', label: 'Negro' },
+  { id: '#f8fafc', label: 'Blanco' },
+  { id: '#dc2626', label: 'Rojo' },
+  { id: '#0284c7', label: 'Azul' },
+  { id: '#eab308', label: 'Dorado' },
+  { id: '#16a34a', label: 'Verde' },
+  { id: '#a855f7', label: 'Violeta' },
+];
+
+export const KNEE_BRACE_OPTIONS = [
+  { id: 'none', label: 'Sin rodillera' },
+  { id: 'left', label: 'Rodilla izq.' },
+  { id: 'right', label: 'Rodilla der.' },
+  { id: 'both', label: 'Ambas rodillas' },
+];
+
+export const ANKLE_TAPE_OPTIONS = [
+  { id: 'none', label: 'Sin tobillera' },
+  { id: '#f8fafc', label: 'Blanca' },
+  { id: '#111827', label: 'Negra' },
+  { id: '#eab308', label: 'Dorada' },
+  { id: '#dc2626', label: 'Roja' },
+  { id: '#06b6d4', label: 'Cian' },
+];
+
+export const JERSEY_COLLAR_OPTIONS = [
+  { id: 'crew', label: 'Redondo' },
+  { id: 'vneck', label: 'Cuello en V' },
+  { id: 'polo', label: 'Polo' },
+  { id: 'raised', label: 'Cuello alto' },
+];
+
+export const UNDERSHIRT_COLORS = [
+  { id: 'none', label: 'Ninguna' },
+  { id: '#111827', label: 'Negra' },
+  { id: '#f8fafc', label: 'Blanca' },
+  { id: '#dc2626', label: 'Roja' },
+  { id: '#0284c7', label: 'Azul' },
+  { id: '#eab308', label: 'Dorada' },
+  { id: '#16a34a', label: 'Verde' },
+];
+
+export const CAPTAIN_BAND_OPTIONS = [
+  { id: 'none', label: 'Sin brazalete' },
+  { id: 'gold', label: 'Capitán Oro' },
+  { id: 'black', label: 'Negro Pro' },
+  { id: 'blue', label: 'Azul Élite' },
+  { id: 'red', label: 'Rojo Fuego' },
+  { id: 'rainbow', label: 'Edición Élite' },
+];
+
+export const EARRING_OPTIONS = [
+  { id: 'none', label: 'Sin aretes' },
+  { id: 'diamond_stud', label: 'Diamante' },
+  { id: 'gold_stud', label: 'Oro' },
+  { id: 'gold_hoop', label: 'Aro Oro' },
+  { id: 'silver_hoop', label: 'Aro Plata' },
+  { id: 'cross_drop', label: 'Cruz Colgante' },
+];
+
+export const MOUTHGUARD_OPTIONS = [
+  { id: 'none', label: 'Ninguno' },
+  { id: '#f8fafc', label: 'Blanco' },
+  { id: '#111827', label: 'Negro' },
+  { id: '#facc15', label: 'Oro' },
+  { id: '#dc2626', label: 'Rojo' },
+  { id: '#06b6d4', label: 'Cian' },
+];
+
+export const FIELD_GLOVES_OPTIONS = [
+  { id: 'none', label: 'Sin guantes' },
+  { id: '#111827', label: 'Negros Pro' },
+  { id: '#f8fafc', label: 'Blancos' },
+  { id: '#dc2626', label: 'Rojos' },
+  { id: '#1d4ed8', label: 'Azules' },
+  { id: '#eab308', label: 'Dorados' },
+];
+
 export const BOOT_COLORS = [
   { id: '#111827', label: 'Negro Ónix' },
   { id: '#0b0f19', label: 'Negro Mate' },
@@ -573,6 +661,16 @@ export function defaultCreatorDraft(teamId = null) {
       customBoot: '',
       sockStyle: 'high',
       shirtFit: 'fitted',
+      armSleeve: 'none',
+      armSleeveColor: '#111827',
+      kneeBrace: 'none',
+      ankleTape: 'none',
+      jerseyCollar: 'crew',
+      undershirtColor: 'none',
+      captainBand: 'none',
+      earrings: 'none',
+      mouthguard: 'none',
+      glovesField: 'none',
       celebration: 1,
     },
   };
@@ -687,6 +785,16 @@ export function toMatchPlayerData(player) {
     sockStyle: ap.sockStyle || 'high',
     sockColor: ap.sockColor || 'team',
     shirtFit: ap.shirtFit || 'fitted',
+    armSleeve: ap.armSleeve || 'none',
+    armSleeveColor: ap.armSleeveColor || '#111827',
+    kneeBrace: ap.kneeBrace || 'none',
+    ankleTape: ap.ankleTape || 'none',
+    jerseyCollar: ap.jerseyCollar || 'crew',
+    undershirtColor: ap.undershirtColor || 'none',
+    captainBand: ap.captainBand || 'none',
+    earrings: ap.earrings || 'none',
+    mouthguard: ap.mouthguard || 'none',
+    glovesField: ap.glovesField || 'none',
     celebration: ap.celebration ?? 0,
     attrs: { ...player.attrs },
     isCareerPro: true,
