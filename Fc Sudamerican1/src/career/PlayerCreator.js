@@ -234,18 +234,40 @@ export const TATTOO_ZONES = [
 
 export const CHEST_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'lion_roses', label: 'León y Rosas', img: '/src/assets/images/tattoo_chest_lion_1798563353906.jpg' },
-  { id: 'eagle_wings', label: 'Águila y Alas', img: '/src/assets/images/tattoo_chest_wings_1798563354913.jpg' },
-  { id: 'compass_watch', label: 'Brújula y Reloj', img: '/src/assets/images/tattoo_chest_compass_1798563354283.jpg' },
+  { id: 'lion_roses', label: 'León y Rosas', img: '/src/assets/tattoos/pecho/leon_y_rosas.png' },
+  { id: 'eagle_wings', label: 'Águila y Alas', img: '/src/assets/tattoos/pecho/aguila_y_alas.png' },
+  { id: 'compass_watch', label: 'Brújula y Reloj', img: '/src/assets/tattoos/pecho/brujula_y_reloj.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
 export const BACK_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'guardian_angel', label: 'Ángel Guardián', img: '/src/assets/images/tattoo_back_angel_1798563354266.jpg' },
-  { id: 'oriental_dragon', label: 'Dragón Oriental', img: '/src/assets/images/tattoo_back_dragon_1798563354327.jpg' },
-  { id: 'samurai_oni', label: 'Samurái Guerrero', img: '/src/assets/images/tattoo_back_samurai_1798563354681.jpg' },
+  { id: 'guardian_angel', label: 'Ángel Guardián', img: '/src/assets/tattoos/espalda/angel_guardian.png' },
+  { id: 'oriental_dragon', label: 'Dragón Oriental', img: '/src/assets/tattoos/espalda/dragon_oriental.png' },
+  { id: 'samurai_oni', label: 'Samurái Guerrero', img: '/src/assets/tattoos/espalda/samurai_guerrero.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
+];
+
+export const ARM_TATTOO_OPTIONS = [
+  { id: 'none', label: 'Sin tatuaje', img: '' },
+  { id: 'wolf_forest', label: 'Lobo y Bosque', img: '/src/assets/tattoos/brazos/lobo_bosque.png' },
+  { id: 'clock_roses', label: 'Reloj y Rosas', img: '/src/assets/tattoos/brazos/reloj_rosas.png' },
+  { id: 'snake_flowers', label: 'Serpiente y Flores', img: '/src/assets/tattoos/brazos/serpiente_flores.png' },
+  { id: 'custom', label: 'Tu dibujo', img: '' },
+];
+
+export const LEG_TATTOO_OPTIONS = [
+  { id: 'none', label: 'Sin tatuaje', img: '' },
+  { id: 'tiger_bamboo', label: 'Tigre Realista', img: '/src/assets/tattoos/piernas/tigre_realista.png' },
+  { id: 'aztec_warrior', label: 'Guerrero Azteca', img: '/src/assets/tattoos/piernas/guerrero_azteca.png' },
+  { id: 'koi_lotus', label: 'Carpa Koi', img: '/src/assets/tattoos/piernas/carpa_koi.png' },
+  { id: 'custom', label: 'Tu dibujo', img: '' },
+];
+
+export const TATTOO_LIMB_SIDES = [
+  { id: 'both', label: 'Ambos' },
+  { id: 'left', label: 'Izquierdo' },
+  { id: 'right', label: 'Derecho' },
 ];
 
 // 10 nuevas personalizaciones de jugador para el Modo Carrera
@@ -731,6 +753,16 @@ export function defaultCreatorDraft(teamId = null) {
       backTattoo: 'none',
       chestTattooOpacity: 0.86,
       backTattooOpacity: 0.86,
+      armTattoo: 'none',
+      armTattooSide: 'both',
+      armTattooLeft: 'none',
+      armTattooRight: 'none',
+      armTattooOpacity: 0.88,
+      legTattoo: 'none',
+      legTattooSide: 'both',
+      legTattooLeft: 'none',
+      legTattooRight: 'none',
+      legTattooOpacity: 0.88,
       customTattoo: '',
       customHair: '',
       bootPrimary: '#06b6d4',
@@ -867,6 +899,14 @@ export function toMatchPlayerData(player) {
     tattooZone: ap.tattooZone || 'arm_l',
     chestTattoo: ap.chestTattoo || 'none',
     backTattoo: ap.backTattoo || 'none',
+    armTattoo: ap.armTattoo || 'none',
+    armTattooSide: ap.armTattooSide || 'both',
+    armTattooLeft: ap.armTattooLeft !== undefined ? ap.armTattooLeft : ((ap.armTattoo && ap.armTattoo !== 'none' && (ap.armTattooSide || 'both') !== 'right') ? ap.armTattoo : 'none'),
+    armTattooRight: ap.armTattooRight !== undefined ? ap.armTattooRight : ((ap.armTattoo && ap.armTattoo !== 'none' && (ap.armTattooSide || 'both') !== 'left') ? ap.armTattoo : 'none'),
+    legTattoo: ap.legTattoo || 'none',
+    legTattooSide: ap.legTattooSide || 'both',
+    legTattooLeft: ap.legTattooLeft !== undefined ? ap.legTattooLeft : ((ap.legTattoo && ap.legTattoo !== 'none' && (ap.legTattooSide || 'both') !== 'right') ? ap.legTattoo : 'none'),
+    legTattooRight: ap.legTattooRight !== undefined ? ap.legTattooRight : ((ap.legTattoo && ap.legTattoo !== 'none' && (ap.legTattooSide || 'both') !== 'left') ? ap.legTattoo : 'none'),
     bootPrimary: ap.bootPrimary || '#06b6d4',
     bootAccent: ap.bootAccent || '#f8fafc',
     bootSole: ap.bootSole || 'chrome',

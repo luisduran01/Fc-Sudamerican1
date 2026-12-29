@@ -116,6 +116,82 @@ export class UI {
     });
     window.addEventListener('pointerup', () => { this.dragSlider = null; });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    this.mountQuickVolume();
+  }
+
+  mountQuickVolume() {
+    if (typeof document === 'undefined' || document.getElementById('qvol-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'qvol-wrap';
+    wrap.className = 'qvol-wrap';
+    const curMaster = () => Math.round(clamp(Number(this.game.save.settings.master ?? 0.35), 0, 1) * 100);
+    const iconFor = (pct) => (pct <= 0 ? '🔇' : pct < 40 ? '🔈' : pct < 75 ? '🔉' : '🔊');
+    const pct0 = curMaster();
+    wrap.innerHTML = `
+      <button type="button" class="qvol-btn" id="qvol-toggle" aria-label="Control de volumen" title="Volumen">
+        <span id="qvol-ico">${iconFor(pct0)}</span>
+      </button>
+      <div class="qvol-panel" id="qvol-panel" hidden>
+        <div class="qvol-row">
+          <span class="qvol-lbl">VOL</span>
+          <input type="range" min="0" max="100" step="5" value="${pct0}" id="qvol-slider" aria-label="Volumen general">
+          <b id="qvol-val">${pct0}%</b>
+        </div>
+        <div class="qvol-actions">
+          <button type="button" class="qvol-mini" data-qv="down">−10%</button>
+          <button type="button" class="qvol-mini" data-qv="mute">Silenciar</button>
+          <button type="button" class="qvol-mini" data-qv="up">+10%</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    const panel = wrap.querySelector('#qvol-panel');
+    const slider = wrap.querySelector('#qvol-slider');
+    const valEl = wrap.querySelector('#qvol-val');
+    const icoEl = wrap.querySelector('#qvol-ico');
+    const toggle = wrap.querySelector('#qvol-toggle');
+    let lastNonZero = pct0 > 0 ? pct0 : 35;
+
+    const applyPct = (pct) => {
+      const p = clamp(Math.round(Number(pct) || 0), 0, 100);
+      if (p > 0) lastNonZero = p;
+      this.game.save.setSetting('master', Math.round(p) / 100);
+      this.game.applySettings();
+      slider.value = String(p);
+      valEl.textContent = `${p}%`;
+      icoEl.textContent = iconFor(p);
+    };
+    this._syncQuickVol = () => {
+      const p = curMaster();
+      slider.value = String(p);
+      valEl.textContent = `${p}%`;
+      icoEl.textContent = iconFor(p);
+    };
+
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._syncQuickVol();
+      panel.hidden = !panel.hidden;
+    });
+    slider.addEventListener('input', (e) => {
+      e.stopPropagation();
+      applyPct(slider.value);
+    });
+    wrap.addEventListener('pointerdown', (e) => e.stopPropagation());
+    wrap.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-qv]');
+      if (!b) return;
+      e.stopPropagation();
+      const act = b.dataset.qv;
+      const now = curMaster();
+      if (act === 'down') applyPct(now - 10);
+      else if (act === 'up') applyPct(now + 10);
+      else if (act === 'mute') applyPct(now > 0 ? 0 : lastNonZero);
+    });
+    document.addEventListener('click', (e) => {
+      if (!panel.hidden && !wrap.contains(e.target)) panel.hidden = true;
+    });
   }
 
   get visible() {
@@ -2194,7 +2270,7 @@ export class UI {
       repSpd: (d) => { const cur = Number(s.replaySpeed) || 0.75; const i = Math.max(0, repIds.indexOf(cur)); g.save.setSetting('replaySpeed', repIds[(i + Number(d) + repIds.length) % repIds.length]); g.applySettings(); redraw(); },
     };
     for (const k of ['master', 'music', 'sfx', 'crowd']) {
-      acts[`v:${k}`] = (d) => { g.save.setSetting(k, clamp(Math.round((s[k] + Number(d) * 0.1) * 10) / 10, 0, 1)); g.applySettings(); g.audio.ui('move'); redraw(); };
+      acts[`v:${k}`] = (d) => { g.save.setSetting(k, clamp(Math.round((s[k] + Number(d) * 0.1) * 10) / 10, 0, 1)); g.applySettings(); this._syncQuickVol?.(); g.audio.ui('move'); redraw(); };
     }
     acts['t:radar'] = () => { g.save.setSetting('radar', !s.radar); g.applySettings(); redraw(); };
     acts['t:voiceCommentary'] = () => { g.save.setSetting('voiceCommentary', !s.voiceCommentary); redraw(); };

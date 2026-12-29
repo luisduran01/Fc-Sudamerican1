@@ -300,7 +300,9 @@ export class Game {
       u.lang = (esVoice && esVoice.lang) || 'es-ES';
       u.rate = 1.12;
       u.pitch = 1.02;
-      u.volume = Math.min(1, Math.max(0.1, this.save.settings.master ?? 0.8));
+      const mv = Number(this.save.settings.master ?? 0.35);
+      if (mv <= 0.01) return;
+      u.volume = Math.min(0.65, Math.max(0, mv * 0.65));
       window.speechSynthesis.speak(u);
     } catch { /* síntesis no disponible */ }
   }

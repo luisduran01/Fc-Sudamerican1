@@ -1436,6 +1436,16 @@ export class Figures {
         this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
       }
 
+      const sideArmTat = side > 0
+        ? (look.armTattooLeft && look.armTattooLeft !== 'none' ? look.armTattooLeft : (look.armTattoo && look.armTattoo !== 'none' && (look.armTattooSide || 'both') !== 'right' ? look.armTattoo : 'none'))
+        : (look.armTattooRight && look.armTattooRight !== 'none' ? look.armTattooRight : (look.armTattoo && look.armTattoo !== 'none' && (look.armTattooSide || 'both') !== 'left' ? look.armTattoo : 'none'));
+      if (!lowDetail && sideArmTat !== 'none' && !look.longSleeve) {
+        const tatCol = look.tattooInk || [0.14, 0.16, 0.22];
+        M.translate(T, K, 0, -0.105 * h, 0);
+        M.scale(T, T, 0.064 * h * bw, 0.145 * h, 0.062 * h * bw);
+        this.boxes.push(T, tatCol[0], tatCol[1], tatCol[2]);
+      }
+
       // Manga de compresión personalizada
       if (!lowDetail && look.armSleeve && look.armSleeve !== 'none' && (
         look.armSleeve === 'both'
@@ -1610,9 +1620,12 @@ export class Figures {
         M.scale(T, T, 0.067 * h * bw, calfL * sockFrac, 0.069 * h * bw);
         this.calves.push(T, so[0], so[1], so[2]);
         // Tatuaje en pantorrilla visible cuando la media no cubre todo
-        if (look.tattoo === 'full_tribal' || (side > 0 && look.tattoo === 'calf_l') || (side < 0 && look.tattoo === 'calf_r')) {
+        const sideLegTat = side > 0
+          ? (look.legTattooLeft && look.legTattooLeft !== 'none' ? look.legTattooLeft : (look.legTattoo && look.legTattoo !== 'none' && (look.legTattooSide || 'both') !== 'right' ? look.legTattoo : 'none'))
+          : (look.legTattooRight && look.legTattooRight !== 'none' ? look.legTattooRight : (look.legTattoo && look.legTattoo !== 'none' && (look.legTattooSide || 'both') !== 'left' ? look.legTattoo : 'none'));
+        if (sideLegTat !== 'none' || look.tattoo === 'full_tribal' || (side > 0 && look.tattoo === 'calf_l') || (side < 0 && look.tattoo === 'calf_r')) {
           M.translate(T, K, 0, -calfL * 0.28, 0);
-          M.scale(T, T, 0.084 * h * bw, 0.095 * h, 0.086 * h * bw);
+          M.scale(T, T, 0.084 * h * bw, 0.115 * h, 0.086 * h * bw);
           this.boxes.push(T, 0.15, 0.17, 0.21);
         }
       } else {

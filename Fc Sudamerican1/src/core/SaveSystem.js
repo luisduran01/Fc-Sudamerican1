@@ -32,7 +32,8 @@ export const ACHIEVEMENTS = [
 function defaults() {
   return {
     settings: {
-      master: 0.8, music: 0.6, sfx: 0.9, crowd: 0.7,
+      master: 0.35, music: 0.3, sfx: 0.55, crowd: 0.35,
+      audioCalibratedV2: true,
       radar: true,
       quality: 'auto', fps: 60, camera: 'tv', showFps: false,
       halfMinutes: 5, stadiumWeather: 'soleado', night: false, difficulty: 'normal',
@@ -77,6 +78,13 @@ export class SaveSystem {
         const s = JSON.parse(raw);
         if (s && typeof s === 'object') {
           if (s.settings && typeof s.settings === 'object' && !Array.isArray(s.settings)) Object.assign(d.settings, s.settings);
+          if (!s.settings || !s.settings.audioCalibratedV2) {
+            d.settings.master = Math.min(Number(d.settings.master ?? 0.35), 0.35);
+            d.settings.music = Math.min(Number(d.settings.music ?? 0.3), 0.3);
+            d.settings.sfx = Math.min(Number(d.settings.sfx ?? 0.55), 0.55);
+            d.settings.crowd = Math.min(Number(d.settings.crowd ?? 0.35), 0.35);
+            d.settings.audioCalibratedV2 = true;
+          }
           if (s.last && typeof s.last === 'object' && !Array.isArray(s.last)) Object.assign(d.last, s.last);
           if (s.progress && typeof s.progress === 'object' && !Array.isArray(s.progress)) Object.assign(d.progress, s.progress);
           const hm = Number(d.settings.halfMinutes);

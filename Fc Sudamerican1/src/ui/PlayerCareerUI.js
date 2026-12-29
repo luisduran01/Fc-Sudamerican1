@@ -11,6 +11,7 @@ import {
   BUILD_OPTIONS, HEADBAND_OPTIONS, SLEEVE_STYLES, WRIST_ACC_OPTIONS, WRIST_COLORS,
   WATCH_OPTIONS, CHAIN_OPTIONS, RING_OPTIONS,
   TATTOO_OPTIONS, TATTOO_INK_COLORS, TATTOO_ZONES, CHEST_TATTOO_OPTIONS, BACK_TATTOO_OPTIONS,
+  ARM_TATTOO_OPTIONS, LEG_TATTOO_OPTIONS, TATTOO_LIMB_SIDES,
   ARM_SLEEVE_OPTIONS, ARM_SLEEVE_COLORS, KNEE_BRACE_OPTIONS, ANKLE_TAPE_OPTIONS,
   JERSEY_COLLAR_OPTIONS, UNDERSHIRT_COLORS, CAPTAIN_BAND_OPTIONS,
   EARRING_OPTIONS, MOUTHGUARD_OPTIONS, FIELD_GLOVES_OPTIONS,
@@ -278,6 +279,73 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         ${tatImg ? `<div class="pc-torso-tat-clip ${isBack ? 'is-back' : 'is-chest'}">
           <img src="${esc(tatImg)}" alt="Tatuaje realista de ${isBack ? 'espalda' : 'pecho'}" class="pc-torso-tat-img" style="opacity:${inkOp.toFixed(2)}" referrerpolicy="no-referrer"/>
         </div>` : `<div class="pc-torso-empty-hint">${isBack ? 'Elige un tatuaje de espalda' : 'Elige un tatuaje de pecho'}</div>`}
+      </div>
+    `;
+  }
+  if (zoom === 'tattoo' || zoom === 'legs') {
+    const isLegs = zoom === 'legs';
+    const optsList = isLegs ? LEG_TATTOO_OPTIONS : ARM_TATTOO_OPTIONS;
+    const legacyId = isLegs ? (ap.legTattoo || 'none') : (ap.armTattoo || 'none');
+    const legacySide = isLegs ? (ap.legTattooSide || 'both') : (ap.armTattooSide || 'both');
+    const idL = isLegs
+      ? (ap.legTattooLeft !== undefined ? ap.legTattooLeft : (legacyId !== 'none' && legacySide !== 'right' ? legacyId : 'none'))
+      : (ap.armTattooLeft !== undefined ? ap.armTattooLeft : (legacyId !== 'none' && legacySide !== 'right' ? legacyId : 'none'));
+    const idR = isLegs
+      ? (ap.legTattooRight !== undefined ? ap.legTattooRight : (legacyId !== 'none' && legacySide !== 'left' ? legacyId : 'none'))
+      : (ap.armTattooRight !== undefined ? ap.armTattooRight : (legacyId !== 'none' && legacySide !== 'left' ? legacyId : 'none'));
+    const imgFor = (id) => (id === 'custom' ? (ap.customTattoo || '') : (optsList.find((o) => o.id === id)?.img || ''));
+    const imgL = imgFor(idL);
+    const imgR = imgFor(idR);
+    const tatOpacity = Math.max(0.35, Math.min(0.98, Number(isLegs ? (ap.legTattooOpacity ?? 0.88) : (ap.armTattooOpacity ?? 0.88)) || 0.88));
+    const shortCol = kit.shorts || '#0f172a';
+    const shortAcc = kit.accent || '#e2e8f0';
+    return `
+      <div class="pc-torso-tat-stage is-${isLegs ? 'legs' : 'arms'}" aria-label="Vista previa de tatuaje en ${isLegs ? 'piernas' : 'brazos'}">
+        <span class="pc-torso-side-pill">${isLegs ? 'PIERNAS' : 'BRAZOS'}</span>
+        <svg class="pc-torso-tat-svg" viewBox="0 0 220 262">
+          <defs>
+            <linearGradient id="ls_${gid}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="${skinDeep}"/>
+              <stop offset="28%" stop-color="${skinLit}"/>
+              <stop offset="68%" stop-color="${skin}"/>
+              <stop offset="100%" stop-color="${skinDeep}"/>
+            </linearGradient>
+          </defs>
+          ${isLegs ? `
+            <!-- Short superior -->
+            <rect x="44" y="2" width="132" height="36" rx="6" fill="${shortCol}"/>
+            <rect x="44" y="32" width="132" height="6" fill="${shortAcc}" opacity="0.8"/>
+            <line x1="110" y1="10" x2="110" y2="38" stroke="rgba(0,0,0,0.34)" stroke-width="3"/>
+            <!-- Piernas anatómicas -->
+            <path d="M56 36 Q52 104 59 156 Q62 192 64 222 L92 222 Q95 190 98 156 Q102 102 99 36 Z" fill="url(#ls_${gid})"/>
+            <path d="M121 36 Q118 102 122 156 Q125 190 128 222 L156 222 Q158 192 161 156 Q168 104 164 36 Z" fill="url(#ls_${gid})"/>
+            <!-- Relieve de gemelos y rodillas -->
+            <ellipse cx="78" cy="112" rx="11" ry="8" fill="${skinDeep}" opacity="0.18"/>
+            <ellipse cx="142" cy="112" rx="11" ry="8" fill="${skinDeep}" opacity="0.18"/>
+            <!-- Medias bajas / tobillos -->
+            <rect x="61" y="218" width="33" height="24" rx="4" fill="${kit.socks || '#f8fafc'}"/>
+            <rect x="126" y="218" width="33" height="24" rx="4" fill="${kit.socks || '#f8fafc'}"/>
+            <rect x="57" y="240" width="41" height="14" rx="5" fill="${bootP}"/>
+            <rect x="122" y="240" width="41" height="14" rx="5" fill="${bootP}"/>
+          ` : `
+            <!-- Manga corta superior -->
+            <rect x="48" y="20" width="48" height="36" rx="10" fill="${kit.shirt}"/>
+            <rect x="124" y="20" width="48" height="36" rx="10" fill="${kit.shirt}"/>
+            <rect x="48" y="48" width="48" height="7" fill="${kit.accent}" opacity="0.88"/>
+            <rect x="124" y="48" width="48" height="7" fill="${kit.accent}" opacity="0.88"/>
+            <!-- Brazos anatómicos -->
+            <path d="M56 54 Q52 96 56 140 Q60 184 62 222 L88 222 Q92 184 94 140 Q96 96 92 54 Z" fill="url(#ls_${gid})"/>
+            <path d="M128 54 Q124 96 126 140 Q128 184 132 222 L158 222 Q160 184 164 140 Q168 96 164 54 Z" fill="url(#ls_${gid})"/>
+            <ellipse cx="75" cy="134" rx="12" ry="6" fill="${skinDeep}" opacity="0.18"/>
+            <ellipse cx="145" cy="134" rx="12" ry="6" fill="${skinDeep}" opacity="0.18"/>
+            <!-- Manos / puños -->
+            <rect x="61" y="220" width="28" height="26" rx="10" fill="url(#ls_${gid})"/>
+            <rect x="131" y="220" width="28" height="26" rx="10" fill="url(#ls_${gid})"/>
+          `}
+        </svg>
+        ${imgL ? `<div class="pc-limb-tat-clip ${isLegs ? 'is-leg-l' : 'is-arm-l'}"><img src="${esc(imgL)}" alt="Tatuaje ${isLegs ? 'pierna' : 'brazo'} izquierdo" class="pc-limb-tat-img" style="opacity:${tatOpacity.toFixed(2)}" referrerpolicy="no-referrer"/></div>` : ''}
+        ${imgR ? `<div class="pc-limb-tat-clip ${isLegs ? 'is-leg-r' : 'is-arm-r'}"><img src="${esc(imgR)}" alt="Tatuaje ${isLegs ? 'pierna' : 'brazo'} derecho" class="pc-limb-tat-img" style="opacity:${tatOpacity.toFixed(2)}" referrerpolicy="no-referrer"/></div>` : ''}
+        ${!imgL && !imgR ? `<div class="pc-torso-empty-hint">${isLegs ? 'Elige un tatuaje de pierna' : 'Elige un tatuaje de brazo'}</div>` : ''}
       </div>
     `;
   }
@@ -690,6 +758,20 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         ${showArmTatL ? (tat === 'custom' && customTat ? customImg(armX_L + 1, 122, armW - 2, 42) : renderTattooMotif(tat, tatInk, armX_L + 1, 122, armW - 2, 40, `${gid}l`) + (tat !== 'custom' && customTat && (tatZone === 'arm_l' || tatZone === 'both_arms') ? customImg(armX_L + 1, 122, armW - 2, 40) : '')) : ''}
         ${showArmTatR ? (tat === 'custom' && customTat ? customImg(armX_R + 1, 122, armW - 2, 42) : renderTattooMotif(tat, tatInk, armX_R + 1, 122, armW - 2, 40, `${gid}r`) + (tat !== 'custom' && customTat && (tatZone === 'arm_r' || tatZone === 'both_arms') ? customImg(armX_R + 1, 122, armW - 2, 40) : '')) : ''}
         ${(() => {
+          if (isLong) return '';
+          const aLeg = ap.armTattoo || 'none';
+          const aLegSide = ap.armTattooSide || 'both';
+          const aL = ap.armTattooLeft !== undefined ? ap.armTattooLeft : (aLeg !== 'none' && aLegSide !== 'right' ? aLeg : 'none');
+          const aR = ap.armTattooRight !== undefined ? ap.armTattooRight : (aLeg !== 'none' && aLegSide !== 'left' ? aLeg : 'none');
+          const imgFor = (id) => (id === 'custom' ? (ap.customTattoo || '') : (ARM_TATTOO_OPTIONS.find((o) => o.id === id)?.img || ''));
+          const iL = imgFor(aL);
+          const iR = imgFor(aR);
+          if (!iL && !iR) return '';
+          const aOp = Math.max(0.35, Math.min(0.98, Number(ap.armTattooOpacity ?? 0.88) || 0.88));
+          return `${iL ? `<image href="${esc(iL)}" x="${armX_L + 0.5}" y="122" width="${armW - 1}" height="46" preserveAspectRatio="xMidYMid slice" style="mix-blend-mode:multiply;opacity:${aOp.toFixed(2)}"/>` : ''}
+            ${iR ? `<image href="${esc(iR)}" x="${armX_R + 0.5}" y="122" width="${armW - 1}" height="46" preserveAspectRatio="xMidYMid slice" style="mix-blend-mode:multiply;opacity:${aOp.toFixed(2)}"/>` : ''}`;
+        })()}
+        ${(() => {
           const slv = ap.armSleeve || 'none';
           if (slv === 'none') return '';
           const sc = ap.armSleeveColor && ap.armSleeveColor !== 'team' ? ap.armSleeveColor : (kit.accent || '#111827');
@@ -720,6 +802,19 @@ export function renderPlayerAvatarSVG(draftOrPlayer, club, opts = {}) {
         <rect x="85" y="198" width="21" height="66" rx="7" fill="url(#skin_${gid})"/>
         <rect x="114" y="198" width="21" height="66" rx="7" fill="url(#skin_${gid})"/>
         ${calfTat ? (tat === 'custom' && customTat ? `${customImg(86, 212, 19, 30)}${customImg(115, 212, 19, 30)}` : `${renderTattooMotif(tat, tatInk, 87, 212, 17, 28, `${gid}cl`)}${renderTattooMotif(tat, tatInk, 116, 212, 17, 28, `${gid}cr`)}`) : ''}
+        ${(() => {
+          const lLeg = ap.legTattoo || 'none';
+          const lLegSide = ap.legTattooSide || 'both';
+          const lL = ap.legTattooLeft !== undefined ? ap.legTattooLeft : (lLeg !== 'none' && lLegSide !== 'right' ? lLeg : 'none');
+          const lR = ap.legTattooRight !== undefined ? ap.legTattooRight : (lLeg !== 'none' && lLegSide !== 'left' ? lLeg : 'none');
+          const imgFor = (id) => (id === 'custom' ? (ap.customTattoo || '') : (LEG_TATTOO_OPTIONS.find((o) => o.id === id)?.img || ''));
+          const iL = imgFor(lL);
+          const iR = imgFor(lR);
+          if (!iL && !iR) return '';
+          const lOp = Math.max(0.35, Math.min(0.98, Number(ap.legTattooOpacity ?? 0.88) || 0.88));
+          return `${iL ? `<image href="${esc(iL)}" x="86" y="204" width="19" height="44" preserveAspectRatio="xMidYMid slice" style="mix-blend-mode:multiply;opacity:${lOp.toFixed(2)}"/>` : ''}
+            ${iR ? `<image href="${esc(iR)}" x="115" y="204" width="19" height="44" preserveAspectRatio="xMidYMid slice" style="mix-blend-mode:multiply;opacity:${lOp.toFixed(2)}"/>` : ''}`;
+        })()}
         ${(() => {
           const kb = ap.kneeBrace || 'none';
           if (kb === 'none') return '';
@@ -1176,7 +1271,71 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       </label>
     </div>
     <div class="pc-sec">
-      <h4>MANGAS, CUELLO Y GEMELOS</h4>
+      <div class="pc-tat-sec-head">
+        <h4>TATUAJES REALISTAS — BRAZOS (MANGA)</h4>
+        <button type="button" class="pc-chip${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Ver Brazos</button>
+      </div>
+      ${(() => {
+        const aEdit = ui.state.armTatEditSide || 'left';
+        const aLeg = draft.appearance.armTattoo || 'none';
+        const aLegS = draft.appearance.armTattooSide || 'both';
+        const aL = draft.appearance.armTattooLeft !== undefined ? draft.appearance.armTattooLeft : (aLeg !== 'none' && aLegS !== 'right' ? aLeg : 'none');
+        const aR = draft.appearance.armTattooRight !== undefined ? draft.appearance.armTattooRight : (aLeg !== 'none' && aLegS !== 'left' ? aLeg : 'none');
+        const curA = aEdit === 'right' ? aR : aEdit === 'left' ? aL : (aL === aR ? aL : '');
+        const lbl = (id) => (ARM_TATTOO_OPTIONS.find((o) => o.id === id)?.label || 'Ninguno');
+        return `
+          <div style="margin-bottom:6px">
+            <span class="pc-sub">APLICAR EN (PUEDES COMBINAR DIFERENTES):</span>
+            ${optionChips(TATTOO_LIMB_SIDES, aEdit, 'setArmTatSide')}
+            <div style="font-size:0.7em;color:#cbd5e1;margin-top:4px">IZQ: <b>${esc(lbl(aL))}</b> · DER: <b>${esc(lbl(aR))}</b></div>
+          </div>
+          <div class="pc-tat-grid">
+            ${ARM_TATTOO_OPTIONS.map((o) => `
+              <button type="button" class="pc-tat-card${curA === o.id ? ' on' : ''}" data-act="setArmTat" data-arg="${esc(o.id)}">
+                ${o.img ? `<img src="${esc(o.img)}" alt="${esc(o.label)}" class="pc-tat-thumb" referrerpolicy="no-referrer">` : `<span class="pc-tat-thumb pc-tat-thumb-empty">${o.id === 'custom' ? '✏️' : '∅'}</span>`}
+                <b>${esc(o.label)}</b>
+              </button>
+            `).join('')}
+          </div>`;
+      })()}
+      <label class="cr-field" style="margin-top:6px">INTENSIDAD BRAZOS: ${Math.round((draft.appearance.armTattooOpacity ?? 0.88) * 100)}%
+        <input type="range" min="35" max="98" value="${Math.round((draft.appearance.armTattooOpacity ?? 0.88) * 100)}" data-input="armTatOpacity">
+      </label>
+    </div>
+    <div class="pc-sec">
+      <div class="pc-tat-sec-head">
+        <h4>TATUAJES REALISTAS — PIERNAS / GEMELOS</h4>
+        <button type="button" class="pc-chip${zoom === 'legs' ? ' on' : ''}" data-act="setZoom" data-arg="legs">Ver Piernas</button>
+      </div>
+      ${(() => {
+        const lEdit = ui.state.legTatEditSide || 'left';
+        const lLeg = draft.appearance.legTattoo || 'none';
+        const lLegS = draft.appearance.legTattooSide || 'both';
+        const lL = draft.appearance.legTattooLeft !== undefined ? draft.appearance.legTattooLeft : (lLeg !== 'none' && lLegS !== 'right' ? lLeg : 'none');
+        const lR = draft.appearance.legTattooRight !== undefined ? draft.appearance.legTattooRight : (lLeg !== 'none' && lLegS !== 'left' ? lLeg : 'none');
+        const curL = lEdit === 'right' ? lR : lEdit === 'left' ? lL : (lL === lR ? lL : '');
+        const lbl = (id) => (LEG_TATTOO_OPTIONS.find((o) => o.id === id)?.label || 'Ninguno');
+        return `
+          <div style="margin-bottom:6px">
+            <span class="pc-sub">APLICAR EN (PUEDES COMBINAR DIFERENTES):</span>
+            ${optionChips(TATTOO_LIMB_SIDES, lEdit, 'setLegTatSide')}
+            <div style="font-size:0.7em;color:#cbd5e1;margin-top:4px">IZQ: <b>${esc(lbl(lL))}</b> · DER: <b>${esc(lbl(lR))}</b></div>
+          </div>
+          <div class="pc-tat-grid">
+            ${LEG_TATTOO_OPTIONS.map((o) => `
+              <button type="button" class="pc-tat-card${curL === o.id ? ' on' : ''}" data-act="setLegTat" data-arg="${esc(o.id)}">
+                ${o.img ? `<img src="${esc(o.img)}" alt="${esc(o.label)}" class="pc-tat-thumb" referrerpolicy="no-referrer">` : `<span class="pc-tat-thumb pc-tat-thumb-empty">${o.id === 'custom' ? '✏️' : '∅'}</span>`}
+                <b>${esc(o.label)}</b>
+              </button>
+            `).join('')}
+          </div>`;
+      })()}
+      <label class="cr-field" style="margin-top:6px">INTENSIDAD PIERNAS: ${Math.round((draft.appearance.legTattooOpacity ?? 0.88) * 100)}%
+        <input type="range" min="35" max="98" value="${Math.round((draft.appearance.legTattooOpacity ?? 0.88) * 100)}" data-input="legTatOpacity">
+      </label>
+    </div>
+    <div class="pc-sec">
+      <h4>MANGAS, CUELLO Y GEMELOS (TRAZOS RÁPIDOS)</h4>
       ${optionChips(TATTOO_OPTIONS, draft.appearance.tattoo, 'setTattoo')}
       <div class="pc-grid2">
         <div><span class="pc-sub">ZONA DEL CUERPO</span>${optionChips(TATTOO_ZONES, draft.appearance.tattooZone, 'setTatZone')}</div>
@@ -1377,6 +1536,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
           <button type="button" class="pc-zoom-btn${zoom === 'bling' ? ' on' : ''}" data-act="setZoom" data-arg="bling">Joyas</button>
           <button type="button" class="pc-zoom-btn${zoom === 'hand' ? ' on' : ''}" data-act="setZoom" data-arg="hand">Mano</button>
           <button type="button" class="pc-zoom-btn${zoom === 'tattoo' ? ' on' : ''}" data-act="setZoom" data-arg="tattoo">Brazo</button>
+          <button type="button" class="pc-zoom-btn${zoom === 'legs' ? ' on' : ''}" data-act="setZoom" data-arg="legs">Piernas</button>
           <button type="button" class="pc-zoom-btn${zoom === 'boots' ? ' on' : ''}" data-act="setZoom" data-arg="boots">Botas</button>
         </div>
         <div id="pc-preview-stage" class="pc-preview-stage">
@@ -1525,6 +1685,34 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       draft.appearance.backTattooOpacity = Math.max(0.35, Math.min(0.98, Number(v) / 100));
       const stage = document.getElementById('pc-preview-stage');
       if (stage && ui.state.pcZoom === 'back') stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: 'back' });
+    },
+    setArmTat: (v) => {
+      const target = ui.state.armTatEditSide || 'left';
+      if (target === 'left' || target === 'both') draft.appearance.armTattooLeft = v;
+      if (target === 'right' || target === 'both') draft.appearance.armTattooRight = v;
+      draft.appearance.armTattoo = (draft.appearance.armTattooLeft && draft.appearance.armTattooLeft !== 'none') ? draft.appearance.armTattooLeft : (draft.appearance.armTattooRight || 'none');
+      ui.state.pcZoom = 'tattoo';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    setArmTatSide: (v) => { ui.state.armTatEditSide = v; ui.state.pcZoom = 'tattoo'; renderPlayerCreator(ui, editingCareer); },
+    armTatOpacity: (v) => {
+      draft.appearance.armTattooOpacity = Math.max(0.35, Math.min(0.98, Number(v) / 100));
+      const stage = document.getElementById('pc-preview-stage');
+      if (stage && ui.state.pcZoom === 'tattoo') stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: 'tattoo' });
+    },
+    setLegTat: (v) => {
+      const target = ui.state.legTatEditSide || 'left';
+      if (target === 'left' || target === 'both') draft.appearance.legTattooLeft = v;
+      if (target === 'right' || target === 'both') draft.appearance.legTattooRight = v;
+      draft.appearance.legTattoo = (draft.appearance.legTattooLeft && draft.appearance.legTattooLeft !== 'none') ? draft.appearance.legTattooLeft : (draft.appearance.legTattooRight || 'none');
+      ui.state.pcZoom = 'legs';
+      renderPlayerCreator(ui, editingCareer);
+    },
+    setLegTatSide: (v) => { ui.state.legTatEditSide = v; ui.state.pcZoom = 'legs'; renderPlayerCreator(ui, editingCareer); },
+    legTatOpacity: (v) => {
+      draft.appearance.legTattooOpacity = Math.max(0.35, Math.min(0.98, Number(v) / 100));
+      const stage = document.getElementById('pc-preview-stage');
+      if (stage && ui.state.pcZoom === 'legs') stage.innerHTML = renderPlayerAvatarSVG(draft, club, { zoom: 'legs' });
     },
     setTatInk: (v) => { draft.appearance.tattooInk = v; tatSt.color = v; renderPlayerCreator(ui, editingCareer); },
     setArmSleeve: (v) => { draft.appearance.armSleeve = v; ui.state.pcZoom = 'body'; renderPlayerCreator(ui, editingCareer); },

@@ -6,7 +6,7 @@ const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
 export class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.vol = { master: 0.8, music: 0.6, sfx: 0.9, crowd: 0.7 };
+    this.vol = { master: 0.35, music: 0.3, sfx: 0.55, crowd: 0.35 };
     this.track = null;
     this.timer = null;
     this.crowdLevel = 0;
@@ -119,10 +119,10 @@ export class AudioEngine {
   applyVolumes() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.master.gain.setTargetAtTime(this.vol.master, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.vol.music * 1.5, t, 0.05);
-    this.sfxBus.gain.setTargetAtTime(this.vol.sfx * 1.8, t, 0.05);
-    this.crowdBus.gain.setTargetAtTime(this.vol.crowd * 1.7, t, 0.05);
+    this.master.gain.setTargetAtTime(this.vol.master * 0.52, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.vol.music * 0.72, t, 0.05);
+    this.sfxBus.gain.setTargetAtTime(this.vol.sfx * 0.85, t, 0.05);
+    this.crowdBus.gain.setTargetAtTime(this.vol.crowd * 0.65, t, 0.05);
   }
 
   // ---------------------------------------------------------------- utilidades
