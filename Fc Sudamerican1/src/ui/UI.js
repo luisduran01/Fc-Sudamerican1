@@ -624,13 +624,20 @@ export class UI {
     const teamCard = (side, selectedId) => SA_FUTSAL_TEAMS.map((t) => {
       const sel = t.id === selectedId;
       const other = side === 'home' ? fs.awayId : fs.homeId;
+      const isOther = t.id === other;
+      const badge = sel
+        ? '<span class="fs-badge fs-badge-sel">✓</span>'
+        : isOther
+          ? `<span class="fs-badge fs-badge-other">${side === 'home' ? 'VISITA' : 'LOCAL'}</span>`
+          : '';
       return `
-        <button class="fs-team${sel ? ' sel' : ''}${t.id === other ? ' other' : ''}" data-nav data-act="pick-${side}" data-arg="${t.id}" data-id="${t.id}">
+        <button class="fs-team${sel ? ' sel' : ''}${isOther ? ' other' : ''}" data-nav data-act="pick-${side}" data-arg="${t.id}" data-id="${t.id}" aria-pressed="${sel ? 'true' : 'false'}">
           <img class="fs-crest" src="${crestURL(t)}" alt="">
           <span class="fs-tinfo">
             <b>${esc(t.flag || '')} ${esc(t.name)}</b>
             <em>OVR ${avgOvr(t)} · REG ${avgReg(t)}</em>
           </span>
+          ${badge}
         </button>`;
     }).join('');
 
@@ -655,33 +662,39 @@ export class UI {
           <div class="fs-hero-ov">
             <span class="fs-eyebrow">${fs.local2p ? '2 JUGADORES LOCAL · MISMO TECLADO · 5v5' : 'SOLO SELECCIONES DE SUDAMÉRICA · 5v5 · BABY FÚTBOL'}</span>
             <h2>FÚTBOL SALA <em>${fs.local2p ? '1 vs 1 LOCAL' : 'CONMEBOL'}</em></h2>
-            <p>${fs.local2p ? 'J1 (WASD + Espacio/E) vs J2 (Flechas + K/L) · Parquet indoor · Rebote en vallas · 6ª falta = Doble penalti' : 'Cancha indoor de parquet · Zapatos de baby fútbol · Rebote en vallas · Sin fuera de juego · Mucho regate'}</p>
+            <p>${fs.local2p ? 'J1 (WASD + Espacio/E) vs J2 (Flechas + K/L) · Parquet indoor · Rebote en vallas · 6ª falta = Doble penalti' : 'Elige un equipo para Local y otro para Visitante · Si tocas el equipo del rival, se intercambian automáticamente'}</p>
           </div>
         </header>
 
         <div class="fs-vs">
-          <div class="fs-side">
+          <div class="fs-side fs-side-home">
             <div class="fs-side-head">
               <img class="fs-big-crest" src="${crestURL(home)}" alt="">
-              <div>
-                <small>LOCAL</small>
+              <div class="fs-side-meta">
+                <small>LOCAL · OVR ${avgOvr(home)} · REG ${avgReg(home)}</small>
                 <strong>${esc(home.flag || '')} ${esc(home.name)}</strong>
                 <span>${esc(home.stadium)}</span>
               </div>
-              <button class="btn sm" data-nav data-act="homeKit">${fs.homeKit === 'home' ? 'Titular' : 'Suplente'}</button>
+              <button class="btn sm fs-kit-btn" data-nav data-act="homeKit">${fs.homeKit === 'home' ? 'Titular' : 'Suplente'}</button>
             </div>
             <div class="fs-teams-grid">${teamCard('home', fs.homeId)}</div>
           </div>
 
-          <div class="fs-side">
+          <div class="fs-swap-col">
+            <span class="fs-vs-pill">VS</span>
+            <button class="fs-swap-btn" data-nav data-act="swapSides" title="Intercambiar local y visitante" aria-label="Intercambiar local y visitante">⇄</button>
+            <button class="fs-swap-btn" data-nav data-act="randomTeams" title="Elegir cruce al azar" aria-label="Elegir cruce al azar">🎲</button>
+          </div>
+
+          <div class="fs-side fs-side-away">
             <div class="fs-side-head">
               <img class="fs-big-crest" src="${crestURL(away)}" alt="">
-              <div>
-                <small>VISITANTE</small>
+              <div class="fs-side-meta">
+                <small>VISITANTE · OVR ${avgOvr(away)} · REG ${avgReg(away)}</small>
                 <strong>${esc(away.flag || '')} ${esc(away.name)}</strong>
                 <span>${esc(away.stadium)}</span>
               </div>
-              <button class="btn sm" data-nav data-act="awayKit">${fs.awayKit === 'auto' ? 'Auto' : fs.awayKit === 'home' ? 'Titular' : 'Suplente'}</button>
+              <button class="btn sm fs-kit-btn" data-nav data-act="awayKit">${fs.awayKit === 'auto' ? 'Auto' : fs.awayKit === 'home' ? 'Titular' : 'Suplente'}</button>
             </div>
             <div class="fs-teams-grid">${teamCard('away', fs.awayId)}</div>
           </div>
@@ -740,6 +753,28 @@ export class UI {
         if (!id) return;
         if (id === fs.homeId) fs.homeId = fs.awayId;
         fs.awayId = id;
+        fs.awayTactics = null;
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      swapSides: () => {
+        const tmpId = fs.homeId;
+        fs.homeId = fs.awayId;
+        fs.awayId = tmpId;
+        const tmpTac = fs.homeTactics;
+        fs.homeTactics = fs.awayTactics;
+        fs.awayTactics = tmpTac;
+        g.audio.ui('ok');
+        this.futsalSetup();
+      },
+      randomTeams: () => {
+        if (SA_FUTSAL_TEAMS.length < 2) return;
+        let a = Math.floor(Math.random() * SA_FUTSAL_TEAMS.length);
+        let b = Math.floor(Math.random() * (SA_FUTSAL_TEAMS.length - 1));
+        if (b >= a) b += 1;
+        fs.homeId = SA_FUTSAL_TEAMS[a].id;
+        fs.awayId = SA_FUTSAL_TEAMS[b].id;
+        fs.homeTactics = null;
         fs.awayTactics = null;
         g.audio.ui('ok');
         this.futsalSetup();
@@ -1826,12 +1861,13 @@ export class UI {
     const benchList = inMatch && tObj
       ? tObj.bench
       : team.squad.filter((p) => !activeLineup.some((e) => e.player.id === p.id));
-    const subsLeft = inMatch && tObj ? Math.max(0, tObj.maxSubs - tObj.subsUsed) : null;
+    const isFlying = !!(inMatch && tObj && tObj.isFutsal);
+    const subsLeft = inMatch && tObj ? (isFlying ? Infinity : Math.max(0, tObj.maxSubs - tObj.subsUsed)) : null;
 
     const doSwap = (starterId, benchId) => {
       if (!starterId || !benchId) return;
       if (inMatch && tObj) {
-        if (subsLeft <= 0) {
+        if (!isFlying && subsLeft <= 0) {
           this.state.tacMsg = 'No quedan sustituciones disponibles en este partido.';
           g.audio.ui('move');
           redraw();
@@ -1950,7 +1986,7 @@ export class UI {
             </div>
             <div class="bench-meta">
               ${starterSelObj && !benchDisabled && recBenchId ? `<button type="button" class="tac-quick-sub" data-nav data-act="quick-sub">△ CAMBIO RÁPIDO</button>` : ''}
-              ${inMatch ? `<span class="bench-subs${subsLeft <= 0 ? ' empty' : ''}">CAMBIOS: ${subsLeft} / ${tObj.maxSubs}</span>` : ''}
+              ${inMatch ? `<span class="bench-subs${!isFlying && subsLeft <= 0 ? ' empty' : ''}">CAMBIOS: ${isFlying ? 'LIBRES (∞)' : `${subsLeft} / ${tObj.maxSubs}`}</span>` : ''}
               ${hasCustomLineup ? `<button type="button" class="tac-reset" data-nav data-act="reset-xi">RESTABLECER XI</button>` : ''}
             </div>
           </div>
@@ -2591,7 +2627,8 @@ export class UI {
     const user = !!(m.userTeam || isOnline);
     const mySide = g.networkMode === 'guest' ? 1 : 0;
     const myTeam = g.networkMode ? m.teams[mySide] : m.userTeam;
-    const subsLeft = myTeam ? Math.max(0, (myTeam.maxSubs || 5) - (myTeam.subsUsed || 0)) : 0;
+    const isFlying = !!(myTeam && m.isFutsal);
+    const subsLeft = myTeam ? (isFlying ? Infinity : Math.max(0, (myTeam.maxSubs || 5) - (myTeam.subsUsed || 0))) : 0;
     const poss = m.possessionPct ? m.possessionPct() : [50, 50];
     const [ht, at] = m.teams;
     const showLiveMini = !m.training && !m.targetMode && !m.freekickMode && !m.gkChallengeMode;
@@ -2601,7 +2638,7 @@ export class UI {
         <span><b>${ht.stats.shots}-${at.stats.shots}</b> TIROS</span>
         <span><b>${ht.stats.onTarget}-${at.stats.onTarget}</b> PUERTA</span>
         <span><b>${ht.stats.passesOk}-${at.stats.passesOk}</b> PASES</span>
-        <span><b>${ht.stats.fouls}-${at.stats.fouls}</b> FALTAS</span>
+        <span><b>${m.isFutsal ? `${ht.stats.periodFouls || 0}-${at.stats.periodFouls || 0}` : `${ht.stats.fouls}-${at.stats.fouls}`}</b> ${m.isFutsal ? 'ACUM. (5=DP)' : 'FALTAS'}</span>
       </div>` : '';
     this.render('pause', `
       <div class="pause">
@@ -2612,7 +2649,8 @@ export class UI {
         <nav class="menu compact">
           <button class="mi" data-nav data-act="resume" data-default><span class="mi-t">REANUDAR</span></button>
           ${user ? '<button class="mi" data-nav data-act="tactics"><span class="mi-t">FORMACIÓN Y TÁCTICA</span></button>' : ''}
-          ${(myTeam && !m.training) ? `<button class="mi" data-nav data-act="subs"><span class="mi-t">SUSTITUCIONES (${subsLeft} RESTANTES)</span></button>` : ''}
+          ${(myTeam && !m.training) ? `<button class="mi" data-nav data-act="subs"><span class="mi-t">SUSTITUCIONES (${isFlying ? 'LIBRES · ∞' : `${subsLeft} RESTANTES`})</span></button>` : ''}
+          ${(myTeam && m.isFutsal && !m.training) ? `<button class="mi" data-nav data-act="powerPlay"><span class="mi-t">PORTERO-JUGADOR: ${myTeam.powerPlay ? 'ACTIVO (5v4)' : 'OFF'}</span></button>` : ''}
           <button class="mi" data-nav data-act="replay"><span class="mi-t">VER ÚLTIMA JUGADA (I / F9)</span></button>
           ${m.training ? '<button class="mi" data-nav data-act="trFk"><span class="mi-t">PRÁCTICA: TIRO LIBRE</span></button><button class="mi" data-nav data-act="trPen"><span class="mi-t">PRÁCTICA: PENALTI</span></button><button class="mi" data-nav data-act="trOpen"><span class="mi-t">PRÁCTICA: ATAQUE ABIERTO</span></button>' : ''}
           <button class="mi" data-nav data-act="controls"><span class="mi-t">CONTROLES</span></button>
@@ -2625,6 +2663,13 @@ export class UI {
       resume: () => g.resume(),
       tactics: () => this.tactics(true, () => this.pause()),
       subs: () => this.subs(() => this.pause()),
+      powerPlay: () => {
+        if (myTeam && typeof m.togglePowerPlay === 'function') {
+          m.togglePowerPlay(myTeam.side);
+          g.audio.ui('ok');
+          this.pause();
+        }
+      },
       replay: () => { g.resume(); g.startReplay('chance', true); },
       trFk: () => { g.resume(); g.setTrainingDrill('freekick'); },
       trPen: () => { g.resume(); g.setTrainingDrill('penalty'); },
@@ -2642,19 +2687,22 @@ export class UI {
     const g = this.game, m = g.match;
     const mySide = g.networkMode === 'guest' ? 1 : (m.userTeam ? m.userTeam.side : 0);
     const team = m.teams[mySide];
-    const maxSubs = team.maxSubs || 5;
+    const isFlying = !!m.isFutsal;
+    const maxSubs = isFlying ? Infinity : (team.maxSubs || 5);
     const used = team.subsUsed || 0;
-    const left = Math.max(0, maxSubs - used);
+    const left = isFlying ? Infinity : Math.max(0, maxSubs - used);
     const selOut = this.state.subOut || null;
     const subMsg = this.state.subMsg || '';
     const canSubNow = m.state !== STATE.FULL_TIME && m.state !== STATE.SHOOTOUT;
-    const subbedHtml = (team.subbedOut && team.subbedOut.length)
+    const subbedHtml = (!isFlying && team.subbedOut && team.subbedOut.length)
       ? `<p class="mute sm">Cambios realizados (${used}/${maxSubs}): ${team.subbedOut.map((x) => esc(x.short || x.name)).join(', ')}</p>`
-      : '';
+      : (isFlying && used > 0)
+        ? `<p class="mute sm">Cambios volantes realizados: ${used} · Los jugadores descansan en el banquillo y pueden volver a entrar.</p>`
+        : '';
     this.render('subs', `
-      <header class="head"><span class="head-step">CAMBIOS · ${used}/${maxSubs}</span><h1>SUSTITUCIONES (${left} RESTANTES)</h1>
+      <header class="head"><span class="head-step">${isFlying ? `CAMBIOS VOLANTES · ${used}` : `CAMBIOS · ${used}/${maxSubs}`}</span><h1>${isFlying ? 'SUSTITUCIONES ILIMITADAS (∞)' : `SUSTITUCIONES (${left} RESTANTES)`}</h1>
         <div class="head-team"><img src="${crestURL(team.data, 96)}" alt=""><b>${esc(team.name)}</b></div></header>
-      <p class="mute sm">${subMsg ? esc(subMsg) : (left <= 0 ? `Ya agotaste los ${maxSubs} cambios reglamentarios.` : (selOut ? 'Elige ahora el jugador del banquillo que entrará al 100% de frescura.' : 'Selecciona primero un jugador del campo para sustituirlo.'))}</p>
+      <p class="mute sm">${subMsg ? esc(subMsg) : (!isFlying && left <= 0 ? `Ya agotaste los ${maxSubs} cambios reglamentarios.` : (selOut ? 'Elige ahora el jugador del banquillo que entrará a la cancha.' : 'Selecciona primero un jugador del campo para sustituirlo.'))}</p>
       ${subbedHtml}
       <div class="subs-grid">
         <div class="subs-col">
@@ -2671,18 +2719,21 @@ export class UI {
         </div>
         <div class="subs-col">
           <h3>BANQUILLO (${team.bench.length})</h3>
-          ${team.bench.length ? team.bench.map((b) => `<button class="sub-row" data-nav data-act="pickIn" data-arg="${esc(b.id)}" ${!selOut || left <= 0 || !canSubNow ? 'disabled' : ''}>
+          ${team.bench.length ? team.bench.map((b) => {
+            const bStam = Number.isFinite(b._restStamina) ? Math.round(b._restStamina * 100) : 100;
+            return `<button class="sub-row" data-nav data-act="pickIn" data-arg="${esc(b.id)}" ${!selOut || (!isFlying && left <= 0) || !canSubNow ? 'disabled' : ''}>
             <b>#${b.number} ${esc(b.short)}</b>
-            <span>${POS_LABEL[b.pos] || b.pos} · ${b.ovr} MED · FRESCO</span>
-            <em>100%</em>
-          </button>`).join('') : '<p class="mute sm">No quedan jugadores en el banquillo.</p>'}
+            <span>${POS_LABEL[b.pos] || b.pos} · ${b.ovr} MED · ${bStam >= 92 ? 'FRESCO' : 'DESCANSANDO'}</span>
+            <em class="${bStam < 45 ? 'low' : ''}">${bStam}%</em>
+          </button>`;
+          }).join('') : '<p class="mute sm">No quedan jugadores en el banquillo.</p>'}
         </div>
       </div>
       <div class="foot"><button class="btn go" data-nav data-default data-act="back">VOLVER</button></div>
     `, {
       pickOut: (id) => { this.state.subOut = id; this.state.subMsg = ''; this.subs(onBack); },
       pickIn: (id) => {
-        if (!selOut || left <= 0 || !canSubNow) return;
+        if (!selOut || (!isFlying && left <= 0) || !canSubNow) return;
         const outP = team.players.find((p) => p.data.id === selOut && !p.sentOff);
         const inB = team.bench.find((b) => b.id === id);
         const ok = g.substitute(mySide, selOut, id);
@@ -2692,7 +2743,9 @@ export class UI {
             : `No se pudo realizar el cambio (máximo ${maxSubs} cambios).`;
           g.audio.ui('move');
         } else {
-          this.state.subMsg = `Cambio: entra ${inB?.short || 'suplente'} (100% fresco) por ${outP?.data.short || 'titular'}.`;
+          this.state.subMsg = isFlying
+            ? `Cambio volante: entra ${inB?.short || 'suplente'} por ${outP?.data.short || 'titular'} (vuelve al banquillo).`
+            : `Cambio: entra ${inB?.short || 'suplente'} (100% fresco) por ${outP?.data.short || 'titular'}.`;
           g.audio.ui('ok');
         }
         this.state.subOut = null;

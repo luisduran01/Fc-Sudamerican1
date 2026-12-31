@@ -845,10 +845,30 @@ export class Game {
         hud.banner(d.scored ? '¡GOL DE PENALTI!' : '¡FALLADO / PARADO!', '', 1.6, d.scored ? '' : 'alert');
         break;
       case 'foul': {
-        const title = d.penalty ? '¡PENALTI!' : d.nearBox ? '¡FALTA PELIGROSA!' : d.tactical ? 'FALTA TÁCTICA' : 'FALTA';
-        hud.banner(title, `${d.offenderShort} (${m.teams[d.offenderSide].short})`, 2.4, d.penalty || d.nearBox ? 'alert' : '');
+        const pf = d.periodFouls ?? m.teams[d.offenderSide]?.stats?.periodFouls ?? 0;
+        const title = d.doublePenalty
+          ? '¡DOBLE PENALTI! (10m)'
+          : d.penalty
+            ? '¡PENALTI!'
+            : d.nearBox
+              ? '¡FALTA PELIGROSA!'
+              : d.tactical
+                ? 'FALTA TÁCTICA'
+                : 'FALTA';
+        const subExtra = m.isFutsal ? ` · Acum: ${pf}${d.doublePenalty ? ' (≥6ª)' : '/5'}` : '';
+        hud.banner(title, `${d.offenderShort} (${m.teams[d.offenderSide].short})${subExtra}`, d.doublePenalty ? 3.0 : 2.4, d.penalty || d.nearBox ? 'alert' : '');
         const mySide = this.networkMode === 'guest' ? 1 : 0;
         if (d.offenderSide !== mySide) a.boo(d.penalty ? 1 : 0.5); else a.ooh(0.3);
+        break;
+      }
+      case 'powerPlay': {
+        const tm = m.teams[d.side];
+        hud.banner(
+          d.active ? '¡PORTERO-JUGADOR!' : 'PORTERO AL ARCO',
+          tm ? `${tm.short} · ${d.active ? '5 en ataque (power-play)' : 'Vuelve al sistema normal'}` : '',
+          2.2,
+          d.active ? 'alert' : '',
+        );
         break;
       }
       case 'card':

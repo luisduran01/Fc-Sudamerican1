@@ -395,7 +395,7 @@ export class MatchRules {
         protester.setState('gesture', 1.45, -2);
       }
     }
-    if (penalty) {
+    if (penalty && !doublePenalty) {
       const penVar = evaluateVARReview(m, 'penalty', { teamSide: victim.team.side });
       if (penVar && penVar.overturned) {
         penalty = false;
@@ -804,16 +804,19 @@ export class MatchRules {
       players: cands,
       cx, cz,
       ang: Math.atan2(wz, wx),
-      len: Math.max(1.2, (cands.length - 1) * 0.58 + 0.75),
+      len: Math.max(m.isFutsal ? 0.95 : 1.2, (cands.length - 1) * 0.58 + 0.75),
+      dist: wallDist,
+      height: m.isFutsal ? (F.WALL_H || 1.15) : 1.85,
     };
   }
 
   wallJump(defTeam, shouldJump = true) {
     if (!shouldJump) return;
+    const isF = !!this.m.isFutsal;
     for (const q of defTeam.players) {
       if (q.ai.wall && q.state === 'free') {
-        q.jumpH = 0.38 + this.m.rng.next() * 0.1;
-        q.setState('jump', 0.54 + this.m.rng.next() * 0.1, 0);
+        q.jumpH = isF ? (0.18 + this.m.rng.next() * 0.08) : (0.38 + this.m.rng.next() * 0.1);
+        q.setState('jump', isF ? 0.38 : (0.54 + this.m.rng.next() * 0.1), 0);
       }
     }
   }
@@ -906,14 +909,17 @@ export class MatchRules {
     sp.taker = taker;
     if (m.isFutsal) {
       const F = FUTSAL_PITCH;
-      opp.gk.place(F.HL * dir - dir * 0.25, 0, dir > 0 ? Math.PI : 0);
+      // En doble penalti (10m) el portero puede adelantarse hasta 5m de la línea de gol
+      const gkAdv = sp.doublePenalty ? 2.6 : 0.25;
+      opp.gk.place(F.HL * dir - dir * gkAdv, 0, dir > 0 ? Math.PI : 0);
       team.gk.place((-F.HL + 2.5) * dir, 0, dir > 0 ? 0 : Math.PI);
       const others = [];
       for (const T of m.teams) for (const p of T.players) if (!p.isGK && p !== taker) others.push(p);
       const n = others.length;
+      const spotU = sp.doublePenalty ? F.HL - F.PEN2_SPOT : F.HL - F.PEN_SPOT;
       others.forEach((p, i) => {
         const v = (i - (n - 1) / 2) * 2.15;
-        const u = clamp(F.HL - F.PEN2_SPOT - 4.2 - (i % 2) * 1.5, -F.HL + 4, F.HL - F.PEN2_SPOT - 3.2);
+        const u = clamp(spotU - 3.6 - (i % 2) * 1.4, -F.HL + 4, spotU - 2.6);
         p.place(u * dir, clamp(v, -F.HW + 2, F.HW - 2), Math.atan2(-v, bx - u * dir));
       });
     } else {

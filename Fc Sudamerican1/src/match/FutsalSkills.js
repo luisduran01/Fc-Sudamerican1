@@ -275,11 +275,103 @@ function pickFromCat(catId, cycle, maxStars = 5) {
   return list[Math.abs(cycle) % list.length];
 }
 
+/** Contrarrestos y lectura táctica por categoría de regate de Fútbol Sala. */
+export const SKILL_CATEGORY_COUNTERS = {
+  suela:      { beats: 'backing',   counterBy: 'close_press', stunMul: 1.06, pannaBonus: 0.02, readRate: 0.34 },
+  croqueta:   { beats: 'committed', counterBy: 'patient',     stunMul: 1.12, pannaBonus: 0.04, readRate: 0.30 },
+  elastico:   { beats: 'square',    counterBy: 'backing',     stunMul: 1.18, pannaBonus: 0.06, readRate: 0.28 },
+  bicicleta:  { beats: 'backing',   counterBy: 'close_press', stunMul: 1.10, pannaBonus: 0.03, readRate: 0.40 },
+  giro:       { beats: 'behind',    counterBy: 'wide',        stunMul: 1.14, pannaBonus: 0.02, readRate: 0.26 },
+  cano:       { beats: 'committed', counterBy: 'closed_legs', stunMul: 1.24, pannaBonus: 0.22, readRate: 0.38 },
+  aereo:      { beats: 'slide',     counterBy: 'standing',    stunMul: 1.08, pannaBonus: 0.04, readRate: 0.32 },
+  fantasia:   { beats: 'square',    counterBy: 'physical',    stunMul: 1.16, pannaBonus: 0.08, readRate: 0.36 },
+  acrobatico: { beats: 'committed', counterBy: 'physical',    stunMul: 1.22, pannaBonus: 0.06, readRate: 0.34 },
+};
+
+/** Registra si un defensor mordió o leyó una categoría de regate para que se adapte en el partido. */
+export function recordDefenderFeintMemory(defender, cat, bit = true) {
+  if (!defender || !cat) return;
+  const mem = defender._feintMemory || (defender._feintMemory = {});
+  const cur = mem[cat] || { seen: 0, bitten: 0, lastAt: 0 };
+  cur.seen += 1;
+  if (bit) cur.bitten += 1;
+  cur.lastAt = (defender._clockRef || 0);
+  mem[cat] = cur;
+  defender._lastFeintCat = cat;
+}
+
+/** Evalúa el duelo específico regate vs lectura/postura del defensor (con memoria de amagues). */
+export function evaluateFutsalSkillMatchup(skill, defender, now = 0) {
+  if (!skill || !defender) {
+    return { readPenalty: 0, stunMul: 1, pannaBonus: 0, counterTag: 'neutral', adapted: false };
+  }
+  const cfg = SKILL_CATEGORY_COUNTERS[skill.cat] || SKILL_CATEGORY_COUNTERS.suela;
+  const mem = defender._feintMemory && defender._feintMemory[skill.cat];
+  const sameAsLast = defender._lastFeintCat === skill.cat;
+  const seenCount = mem ? mem.seen : 0;
+  // Si el atacante repite la misma categoría, el defensor anticipa mejor
+  const defSmart = Math.max(0.45, Math.min(1.15, (defender.a?.defensa || 72) / 80));
+  const adapted = seenCount >= 2 || sameAsLast;
+  const readPenalty = Math.max(-0.08, Math.min(0.32, (seenCount * 0.065 + (sameAsLast ? 0.09 : 0)) * defSmart * (cfg.readRate / 0.32)));
+
+  // Estado postural del defensor respecto al atacante
+  const sp = Math.hypot(defender.vx || 0, defender.vz || 0);
+  const lunging = defender.state === 'slide' || defender.state === 'tackle' || sp > 4.6;
+  const backing = sp < 2.2;
+  let counterTag = 'neutral';
+  let bonusMul = 1.0;
+  let extraPanna = 0;
+
+  if (cfg.beats === 'committed' && lunging) {
+    counterTag = 'perfect';
+    bonusMul = 1.18;
+    extraPanna = 0.12;
+  } else if (cfg.beats === 'slide' && (defender.state === 'slide' || defender.state === 'tackle')) {
+    counterTag = 'perfect';
+    bonusMul = 1.24;
+  } else if (cfg.beats === 'backing' && backing) {
+    counterTag = 'good';
+    bonusMul = 1.10;
+  } else if (adapted) {
+    counterTag = 'read';
+    bonusMul = Math.max(0.62, 1 - readPenalty * 1.15);
+  }
+  if (defender._clockRef !== undefined) defender._clockRef = now;
+  return {
+    readPenalty,
+    stunMul: cfg.stunMul * bonusMul,
+    pannaBonus: cfg.pannaBonus + extraPanna - (adapted ? 0.08 : 0),
+    counterTag,
+    adapted,
+  };
+}
+
+function pickBestCategoryForDefender(candidates, cycle, defender) {
+  if (!defender || !candidates.length) return candidates[Math.abs(cycle) % candidates.length];
+  const sp = Math.hypot(defender.vx || 0, defender.vz || 0);
+  const lunging = defender.state === 'slide' || defender.state === 'tackle' || sp > 4.6;
+  const mem = defender._feintMemory || {};
+  let best = candidates[0], bestScore = -1e9;
+  for (let i = 0; i < candidates.length; i++) {
+    const cat = candidates[i];
+    const cfg = SKILL_CATEGORY_COUNTERS[cat] || {};
+    const seen = mem[cat]?.seen || 0;
+    const repeatPen = (defender._lastFeintCat === cat ? 0.55 : 0) + seen * 0.22;
+    let sc = 1.0 - repeatPen + (i === (Math.abs(cycle) % candidates.length) ? 0.28 : 0);
+    if (cfg.beats === 'committed' && lunging) sc += 0.65;
+    if (cfg.beats === 'slide' && defender.state === 'slide') sc += 0.85;
+    if (cfg.beats === 'backing' && sp < 2.2) sc += 0.35;
+    if (cfg.beats === 'square' && sp >= 2.0 && sp <= 4.4) sc += 0.28;
+    if (sc > bestScore) { bestScore = sc; best = cat; }
+  }
+  return best;
+}
+
 /**
- * Selecciona uno de los 40 regates de fútbol sala según modificador, ángulo relativo,
- * proximidad al defensor, velocidad y contador cíclico para evitar repeticiones.
+ * Selecciona uno de los 40 regates de fútbol sala leyendo el rival (orientación,
+ * velocidad de cierre, historial de amagues mordidos), ángulo relativo y velocidad.
  */
-export function pickFutsalSkill(p, { relAng = 0, hasDir = false, nd = 9, speed = 0, mod = '', cycle = 0 } = {}) {
+export function pickFutsalSkill(p, { relAng = 0, hasDir = false, nd = 9, speed = 0, mod = '', cycle = 0, defender = null, backToGoal = false } = {}) {
   const reg = p?.a?.regate ?? 75;
   const maxStars = reg >= 82 ? 5 : reg >= 70 ? 4 : 3;
   const absRel = Math.abs(relAng);
@@ -288,41 +380,45 @@ export function pickFutsalSkill(p, { relAng = 0, hasDir = false, nd = 9, speed =
     return pickFromCat('acrobatico', cycle, 5);
   }
   if (mod === 'switch') {
-    if (nd < 2.35 && absRel < 0.9) return pickFromCat('cano', cycle, maxStars);
-    return pickFromCat('elastico', cycle, maxStars);
+    if (nd < 2.35 && absRel < 0.9) {
+      const cat = pickBestCategoryForDefender(['cano', 'elastico', 'croqueta'], cycle, defender);
+      return pickFromCat(cat, cycle, maxStars);
+    }
+    return pickFromCat(pickBestCategoryForDefender(['elastico', 'fantasia'], cycle, defender), cycle, maxStars);
   }
   if (mod === 'shield') {
-    if (absRel > 1.35 || !hasDir) return pickFromCat('fantasia', cycle, maxStars);
-    return pickFromCat('aereo', cycle, maxStars);
+    if (backToGoal || absRel > 1.35 || !hasDir) {
+      return pickFromCat(pickBestCategoryForDefender(['giro', 'suela', 'fantasia'], cycle, defender), cycle, maxStars);
+    }
+    return pickFromCat(pickBestCategoryForDefender(['aereo', 'suela'], cycle, defender), cycle, maxStars);
   }
   if (mod === 'feint' || mod === 'sprint') {
     if (speed > 4.2 && cycle % 2 === 1) return pickFromCat('acrobatico', cycle, 5);
-    if (absRel > 1.45) return pickFromCat('giro', cycle, maxStars);
-    return pickFromCat('bicicleta', cycle, maxStars);
+    if (absRel > 1.45 || backToGoal) return pickFromCat('giro', cycle, maxStars);
+    return pickFromCat(pickBestCategoryForDefender(['bicicleta', 'elastico', 'croqueta'], cycle, defender), cycle, maxStars);
   }
 
-  // Modo automático / Stick Derecho sin modificador: mapea los 8 sectores y contextos
-  if (absRel > 2.15) return pickFromCat('giro', cycle, maxStars);
+  // Modo automático / lectura contextual del defensor
+  if (backToGoal || absRel > 2.15) {
+    return pickFromCat(pickBestCategoryForDefender(['giro', 'suela', 'fantasia'], cycle, defender), cycle, maxStars);
+  }
   if (hasDir && absRel > 1.35) {
-    return (cycle % 2 === 0 || speed < 4.0)
-      ? pickFromCat('suela', cycle, maxStars)
-      : pickFromCat('giro', cycle, maxStars);
+    const cat = pickBestCategoryForDefender(speed < 4.0 ? ['suela', 'giro', 'croqueta'] : ['giro', 'croqueta', 'elastico'], cycle, defender);
+    return pickFromCat(cat, cycle, maxStars);
   }
   if (nd < 1.95 && absRel < 0.48) {
-    const pickOrder = ['cano', 'fantasia', 'aereo', 'elastico'];
-    return pickFromCat(pickOrder[cycle % pickOrder.length], Math.floor(cycle / 2), maxStars);
+    const cat = pickBestCategoryForDefender(['cano', 'fantasia', 'elastico', 'aereo'], cycle, defender);
+    return pickFromCat(cat, Math.floor(cycle / 2), maxStars);
   }
   if (nd < 2.8 && hasDir && absRel > 0.55) {
-    return cycle % 3 === 2
-      ? pickFromCat('elastico', cycle, maxStars)
-      : pickFromCat('croqueta', cycle, maxStars);
+    const cat = pickBestCategoryForDefender(['croqueta', 'elastico', 'cano'], cycle, defender);
+    return pickFromCat(cat, cycle, maxStars);
   }
   if (speed > 3.6) {
-    return cycle % 2 === 0
-      ? pickFromCat('bicicleta', cycle, maxStars)
-      : pickFromCat('croqueta', cycle, maxStars);
+    const cat = pickBestCategoryForDefender(['bicicleta', 'croqueta', 'elastico'], cycle, defender);
+    return pickFromCat(cat, cycle, maxStars);
   }
-  return cycle % 2 === 0
-    ? pickFromCat('suela', cycle, maxStars)
-    : pickFromCat('croqueta', cycle, maxStars);
+  const cat = pickBestCategoryForDefender(['suela', 'croqueta', 'bicicleta'], cycle, defender);
+  return pickFromCat(cat, cycle, maxStars);
 }
+

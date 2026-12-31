@@ -315,16 +315,33 @@ export class GoalkeeperAI {
         }
       }
     } else if (!(ballU > 0 && m.possession === team)) {
-      // No abandonar el área salvo con el equipo volcado (en fútbol sala el arquero puede jugar libremente más adelantado)
+      // No abandonar el área salvo con el equipo volcado (en fútbol sala el arquero puede jugar libremente más adelantado o como portero-jugador)
       if (m.isFutsal) {
-        const u = clamp(tx * dir, -F.HL + 0.55, m.possession === team ? 4 : -F.HL + F.BOX_R + 4.5);
-        tx = u * dir;
-        tz = clamp(tz, m.possession === team ? -F.HW + 1.5 : -F.GOAL_HW - 2.8, m.possession === team ? F.HW - 1.5 : F.GOAL_HW + 2.8);
+        if (team.powerPlay) {
+          // Power-play (portero-jugador): con posesión sube como 5.º jugador; sin posesión repliega a toda velocidad
+          const atkPP = m.possession === team || (ball.x * dir > -4 && !ball.owner);
+          const u = atkPP
+            ? clamp(Math.max(ballU - 7.5, -2.5), -F.HL + 2.5, 11.5)
+            : clamp(tx * dir, -F.HL + 0.65, -F.HL + F.BOX_R + 2.2);
+          tx = u * dir;
+          tz = atkPP ? clamp(ball.z * 0.48, -6.5, 6.5) : clamp(tz, -F.GOAL_HW - 1.8, F.GOAL_HW + 1.8);
+          sprint = !atkPP;
+        } else {
+          const u = clamp(tx * dir, -F.HL + 0.55, m.possession === team ? 4 : -F.HL + F.BOX_R + 4.5);
+          tx = u * dir;
+          tz = clamp(tz, m.possession === team ? -F.HW + 1.5 : -F.GOAL_HW - 2.8, m.possession === team ? F.HW - 1.5 : F.GOAL_HW + 2.8);
+        }
       } else {
         const u = clamp(tx * dir, -HL + 0.6, -HL + BOX_D - 1);
         tx = u * dir;
         tz = clamp(tz, -BOX_HW + 2, BOX_HW - 2);
       }
+    } else if (m.isFutsal && team.powerPlay) {
+      // Con el equipo atacando en campo rival, el portero-jugador fija posición de apoyo central alta
+      const u = clamp(Math.max(ballU - 7.0, 0.5), 0.5, 13.0);
+      tx = u * dir;
+      tz = clamp(ball.z * 0.35, -5.2, 5.2);
+      sprint = Math.hypot(tx - p.x, tz - p.z) > 4.5;
     }
     const dx = tx - p.x, dz = tz - p.z;
     const d = Math.hypot(dx, dz);
@@ -748,7 +765,18 @@ export class GoalkeeperAI {
           if (s > fu) { fu = s; far = t; }
         }
       }
-      if (!feet) {
+      if (m.isFutsal) {
+        // En pabellón indoor se sale siempre raso o con lanzamiento bajo de mano (evita balones al techo)
+        const farDist = far ? Math.hypot(far.x - p.x, far.z - p.z) : 12;
+        if (!feet && farDist < 22) {
+          Act.gkThrow(m, p, { target: far, power: clamp(farDist / 26, 0.35, 0.68) });
+        } else {
+          ball.held = false;
+          ball.y = 0.098;
+          ball.x = p.x + p.dirX * 0.5; ball.z = p.z + p.dirZ * 0.5;
+          Act.pass(m, p, { target: far, power: clamp(farDist / 28, 0.42, 0.78), driven: true });
+        }
+      } else if (!feet) {
         Act.dropKick(m, p, { target: far, power: 0.85 });
       } else {
         ball.held = false;

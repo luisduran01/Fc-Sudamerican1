@@ -1,7 +1,7 @@
 // El balón: objeto físico independiente. Cuando un jugador lo conduce no va
 // "pegado": se le empuja por delante con toques y puede perderse en los giros.
 
-import { BALL, PITCH } from '../core/Config.js';
+import { BALL, PITCH, FUTSAL_PITCH, getBallProfile } from '../core/Config.js';
 import { stepBall, collideGoal, predictTrajectory, applyPostBounceSpinRecovery } from './Physics.js';
 import { solvePassGuidanceArr } from './PhysicsBridge.js';
 import { computeDribbleTouchOffset } from './BallPhysics.js';
@@ -12,12 +12,14 @@ const PRED_DT = 0.1;
 const _guidOut = new Float64Array(3);
 
 export class Ball {
-  constructor() {
+  constructor(isFutsal = false) {
     this.pred = { n: PRED_N, dt: PRED_DT, x: new Float32Array(PRED_N), y: new Float32Array(PRED_N), z: new Float32Array(PRED_N) };
     this.predTick = -1;
     this.kickId = 0;
     this.surface = 'soleado';
     this.turf = 'auto';
+    this.isFutsal = !!isFutsal;
+    this.profile = getBallProfile(this.isFutsal);
     this.wind = { x: 0, z: 0, phase: 0 };
     this.altitudeKm = 0;
     this.tempC = 20;
@@ -28,8 +30,17 @@ export class Ball {
     this.reset(0, 0);
   }
 
+  setFutsalMode(flag) {
+    this.isFutsal = !!flag;
+    this.profile = getBallProfile(this.isFutsal);
+    if (this.isFutsal) {
+      this.turf = 'parquet';
+      this.wetness = 0;
+    }
+  }
+
   reset(x, z) {
-    this.x = x; this.y = R; this.z = z;
+    this.x = x; this.y = (this.profile ? this.profile.R : R); this.z = z;
     this.vx = 0; this.vy = 0; this.vz = 0;
     this.wx = 0; this.wy = 0; this.wz = 0;
     this.spinY = 0; this.lift = 0;
@@ -88,21 +99,25 @@ export class Ball {
     const h = dt / n;
     const gScale = clampGravity(this.gravityScale);
     const rScale = this.radiusScale > 0 ? this.radiusScale : 1;
-    const effR = R * rScale;
-    const limX = PITCH.HL + PITCH.MARGIN_X - 0.6, limZ = PITCH.HW + PITCH.MARGIN_Z - 0.6;
+    const baseR = this.profile ? this.profile.R : R;
+    const effR = baseR * rScale;
+    const FP = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    const limX = FP.HL + FP.MARGIN_X - 0.6, limZ = FP.HW + FP.MARGIN_Z - 0.6;
     const onNetHit = match && match.onBallNetImpact
       ? (hx, hy, hz, hvx, hvy, hvz, ripple) => match.onBallNetImpact(hx, hy, hz, hvx, hvy, hvz, ripple)
       : null;
-    // Absorción progresiva de agua en lluvia (más peso efectivo y menos rebote con el partido avanzado)
-    const isRain = this.surface === 'lluvia';
+    // Absorción progresiva de agua en lluvia (en futsal indoor siempre 0)
+    const isRain = !this.isFutsal && this.surface === 'lluvia';
     const matchProg = match && match.clock ? Math.min(1, match.clock / 180) : 0;
     const prevWet = this.wetness || 0;
-    this.wetness = isRain
-      ? Math.min(1, Math.max(prevWet + dt / 240, matchProg * 0.65))
-      : Math.max(0, prevWet - dt / 180);
+    this.wetness = this.isFutsal
+      ? 0
+      : isRain
+        ? Math.min(1, Math.max(prevWet + dt / 240, matchProg * 0.65))
+        : Math.max(0, prevWet - dt / 180);
     for (let i = 0; i < n; i++) {
       const px = this.x, py = this.y, pz = this.z;
-      let bounce = stepBall(this, h, this.surface, this.turf, this.wind);
+      let bounce = stepBall(this, h, this.surface, this.turf, this.wind, this.isFutsal);
       if (gScale !== 1 && this.y > effR + 0.01) {
         this.vy += (1 - gScale) * 9.81 * h;
       }
@@ -116,7 +131,7 @@ export class Ball {
         }
       }
       const sp = this.stylePhysics;
-      const altKm = this.altitudeKm || 0;
+      const altKm = this.isFutsal ? 0 : (this.altitudeKm || 0);
       const altFactor = altKm >= 1.8 ? Math.min(0.24, (altKm - 1.5) * 0.085) : 0;
       if ((sp && sp.dragMul !== 1) || altFactor > 0) {
         if (this.y > effR + 0.04) {
@@ -132,7 +147,7 @@ export class Ball {
       if (sp && bounce > 0.6 && sp.bounceMul !== 1 && this.vy > 0) {
         this.vy = Math.min(28, this.vy * sp.bounceMul);
       }
-      if (bounce > 0.6) applyPostBounceSpinRecovery(this, bounce, this.surface, this.turf);
+      if (bounce > 0.6) applyPostBounceSpinRecovery(this, bounce, this.surface, this.turf, this.isFutsal);
       if (bounce > 2.2) match.onBallBounce(bounce);
       const g = collideGoal(this, px, py, pz, onNetHit);
       if (g) match.onBallFrame(g, this.hit);

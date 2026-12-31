@@ -12,20 +12,24 @@ const R = BALL.R;
  * Devuelve un perfil legible de cómo el clima y el césped afectan al bote,
  * la fricción de rodadura y el agarre aerodinámico del balón.
  */
-export function getSurfacePhysicsProfile(weather = 'soleado', turfMode = 'auto') {
-  const turf = resolveTurf(turfMode, weather);
-  const moisture = turf.moisture ?? (weather === 'lluvia' ? 0.85 : weather === 'nieve' ? 0.45 : 0.14);
-  const label = weather === 'lluvia'
-    ? 'HÚMEDO · Bote rápido y bajo'
-    : weather === 'nieve'
-      ? 'PESADO · Mayor fricción'
-      : turfMode === 'seco'
-        ? 'SECO · Fricción media-alta'
-        : turfMode === 'humedo'
-          ? 'REGADO · Rodadura veloz'
-          : 'ÓPTIMO · Bote equilibrado';
+export function getSurfacePhysicsProfile(weather = 'soleado', turfMode = 'auto', isFutsal = false) {
+  const turf = resolveTurf(turfMode, weather, isFutsal);
+  const indoor = !!turf.indoor || isFutsal || turfMode === 'parquet';
+  const moisture = indoor ? 0 : (turf.moisture ?? (weather === 'lluvia' ? 0.85 : weather === 'nieve' ? 0.45 : 0.14));
+  const label = indoor
+    ? 'PARQUET · Rodadura veloz y bote controlado'
+    : weather === 'lluvia'
+      ? 'HÚMEDO · Bote rápido y bajo'
+      : weather === 'nieve'
+        ? 'PESADO · Mayor fricción'
+        : turfMode === 'seco'
+          ? 'SECO · Fricción media-alta'
+          : turfMode === 'humedo'
+            ? 'REGADO · Rodadura veloz'
+            : 'ÓPTIMO · Bote equilibrado';
   return {
     moisture,
+    indoor,
     restitution: turf.rest ?? 0.62,
     rollDrag: turf.rollA ?? BALL.ROLL_A,
     bounceFriction: turf.bounceFric ?? 0.14,
@@ -172,8 +176,33 @@ export const TURF_GRID_ROWS = 14;
  * - Solo las celdas realmente pisadas/castigadas durante el partido desvían el balón
  *   usando el desgaste acumulado y su gradiente local respecto a las celdas vecinas.
  */
-export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto', turfWear = null) {
+export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto', turfWear = null, isFutsal = false) {
   if (!ball || ball.owner || ball.frozen || ball.held) return false;
+  const indoor = isFutsal || !!ball.isFutsal || turfMode === 'parquet';
+  if (indoor) {
+    // Parquet liso de Fútbol Sala: cero desgaste ni charcos; efecto arrastre raso tras pases fuertes
+    const sp = Math.hypot(ball.vx, ball.vz);
+    if (ball.y <= 0.24 && sp > 5.0) {
+      const isGroundPass = ball.kickType === 'pass' || ball.kickType === 'through' || ball.kickType === 'clear';
+      if (isGroundPass) {
+        // Conserva velocidad horizontal con sutil efecto arrastre y aplasta mini-botes en madera pulida
+        ball.vx *= 1.0018;
+        ball.vz *= 1.0018;
+        if (ball.vy > 0.1 && ball.vy < 1.35) ball.vy *= 0.82;
+      }
+      // Sutil mordida lateral del efecto sobre el barniz
+      const spin = ball.spinY || 0;
+      if (Math.abs(spin) > 0.08) {
+        const tx = -ball.vz / sp;
+        const tz = ball.vx / sp;
+        const skid = clamp(spin * 0.022, -0.045, 0.045);
+        ball.vx += tx * skid;
+        ball.vz += tz * skid;
+      }
+      return true;
+    }
+    return false;
+  }
   if (ball.y > 0.26) return false;
   const sp = Math.hypot(ball.vx, ball.vz);
   if (sp < 4.5) return false;

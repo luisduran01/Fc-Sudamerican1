@@ -264,12 +264,20 @@ export class TeamAI {
       let v = s.w * F.HW * this.wide + this.vShift * (1 - Math.abs(s.w) * 0.25);
       if (A > 0.5) {
         const k = (A - 0.5) * 2;
-        if (line === 'ATT') u = Math.max(u, clamp(this.ballU + 5.5, -F.HL + 10, F.HL - 6.0));
+        if (line === 'ATT') {
+          ai.isPivot = true;
+          // Pívot clásico de sala: fijado entre líneas cerca del área para recibir de espaldas y descargar pared
+          u = Math.max(u, clamp(this.ballU + 6.5, 4.5, F.HL - 5.8));
+          v = lerp(v, clamp(this.ballV * 0.22, -5.2, 5.2), 0.55 * k);
+        } else {
+          ai.isPivot = false;
+        }
         if (line === 'MID') u = Math.max(u, this.ballU - 4.5 + s.d * 3.5);
         if (line === 'DEF') u = clamp(u + k * 2.5, -F.HL + 7.5, Math.min(3.5, this.ballU - 4.5));
         // Alas se mantienen abiertas a una distancia segura de las vallas
         if (Math.abs(s.w) > 0.35) v = lerp(v, Math.sign(s.w) * Math.min(F.HW - 3.6, 8.2), k * 0.35);
       } else {
+        ai.isPivot = line === 'ATT';
         // Bloque defensivo compacto protegiendo el carril central frente al arco
         v *= 0.78;
         if (this.ballU < -F.HL + 12) {

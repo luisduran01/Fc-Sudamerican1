@@ -1,7 +1,7 @@
 // IA individual: qué hace el jugador con balón (pasar, tirar, regatear, centrar,
 // despejar) y cómo defiende al poseedor (acosar, temporizar, entrar).
 
-import { clamp, pointSeg } from '../core/MathUtils.js';
+import { clamp, pointSeg, angDiff } from '../core/MathUtils.js';
 import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
@@ -244,7 +244,13 @@ export function decide(m, p, tai, press) {
     if (u > F.HL - (isF ? 9 : 16) && Math.abs(v) > (isF ? 4.5 : 8) && tu > F.HL - (isF ? 11.5 : 20) && Math.abs(tv) < (isF ? 5.5 : 9.5) && open > 0.3 && lr < 0.45) {
       s += 0.32;
     }
-    if (t.isGK) s -= 0.25 + (press < 0.5 ? 0.4 : 0);
+    if (t.isGK) s -= (isF && team.powerPlay) ? -0.18 : (0.25 + (press < 0.5 ? 0.4 : 0));
+    // Pívot de espaldas a portería en fútbol sala: prioriza pared rápida con el ala/cierre que llega de cara
+    const toGoalAngP = Math.atan2(-p.z, F.HL * dir - p.x);
+    const pivotHold = isF && (p.ai?.isPivot || p.role === 'ST' || p.role === 'CF') && u > 4 && Math.abs(angDiff(p.facing || 0, toGoalAngP)) > 1.55;
+    if (pivotHold && t.u < u + 1.5 && t.u > u - 14 && lr < 0.42 && open > 0.25) {
+      s += 0.34;
+    }
     if (tu - u < (isF ? -3.5 : -5)) s -= 0.06 * tac.tempo;
     if (p.ai.from === t && p.ai.holdT < (isF ? 1.2 : 2)) s -= 0.18;
     // Offside activo vs pasivo: solo penaliza al receptor objetivo si está adelantado y va hacia el balón
@@ -253,7 +259,7 @@ export function decide(m, p, tai, press) {
     const offside = offsidePos && !retreating;
     if (offside) s -= prof.offsideDiscipline;
     else if (offsidePos && retreating) s -= prof.offsideDiscipline * 0.35;
-    consider(s, { type: 'pass', t });
+    consider(s, { type: 'pass', t, pivotWall: pivotHold });
     if (!isF && d > 26 && lr > 0.6 && open > 0.7 && !offside && !t.isGK) {
       // Cambio de juego por arriba: solo en fútbol 11
       consider(0.2 + gain * 1.1 + open * 0.12 - (1 - p.a.pase / 100) * 0.3 + (press > 0.8 ? 0.1 : 0), { type: 'lob', t });
@@ -371,9 +377,9 @@ export function carrierAI(m, p, tai, dt) {
       case 'chip': Act.chip(m, p, {}); return;
       case 'pass': {
         const dPass = Math.hypot(act.t.x - p.x, act.t.z - p.z);
-        const pow = clamp(0.18 + dPass / 46, 0.18, 0.72);
-        const driven = dPass > 14.5 && p.a.pase >= 72 && Act.laneRisk(p.team, p.x, p.z, act.t.x, act.t.z, 17) > 0.20;
-        const oneTwo = p.u > -10 && prof.vision > 0.74 && act.t.u > p.u - 2 && rng.chance(0.24);
+        const pow = clamp(0.18 + dPass / (m.isFutsal ? 34 : 46), 0.18, 0.72);
+        const driven = dPass > (m.isFutsal ? 8.5 : 14.5) && p.a.pase >= 72 && Act.laneRisk(p.team, p.x, p.z, act.t.x, act.t.z, m.isFutsal ? 15 : 17) > 0.20;
+        const oneTwo = !!act.pivotWall || (p.u > (m.isFutsal ? 2 : -10) && prof.vision > 0.72 && act.t.u > p.u - 3 && rng.chance(m.isFutsal ? 0.36 : 0.24));
         Act.pass(m, p, { target: act.t, power: pow, driven, oneTwo });
         ai.lastPassTo = act.t;
         return;
@@ -391,16 +397,18 @@ export function carrierAI(m, p, tai, dt) {
         ai.dribZ = act.dz;
         ai.dribMode = act.mode || 'orient';
         ai.dribSprint = ai.dribMode === 'burst' || (act.sprint && ai.dribMode !== 'tight');
-        if (ai.dribMode === 'tight') {
+        const isPivotBack = m.isFutsal && (p.ai?.isPivot || p.role === 'ST' || p.role === 'CF') && p.u > 4
+          && Math.abs(angDiff(p.facing || 0, Math.atan2(-p.z, FUTSAL_PITCH.HL * p.team.dir - p.x))) > 1.5;
+        if (ai.dribMode === 'tight' || (isPivotBack && press > 0.42)) {
           p.softTouchT = Math.max(p.softTouchT || 0, 0.28);
-          p.shielding = press > 0.78 && p.a.fuerza >= 68;
+          p.shielding = (press > 0.78 || isPivotBack) && p.a.fuerza >= 64;
         } else {
           p.shielding = false;
         }
-        if (m.isFutsal && p.cooldownFeint <= 0 && rng.chance(0.55 + p.a.regate / 240)) {
+        if (m.isFutsal && p.cooldownFeint <= 0 && rng.chance(isPivotBack ? 0.72 : (0.55 + p.a.regate / 240))) {
           const side = rng.chance(0.5) ? 1 : -1;
           const sx = act.dx - act.dz * 0.75 * side, sz = act.dz + act.dx * 0.75 * side;
-          Act.skillMove(m, p, sx, sz);
+          Act.skillMove(m, p, sx, sz, isPivotBack ? { mod: 'shield' } : {});
         } else if (ai.dribMode === 'burst' && p.a.ritmo >= 76 && p.stamina > 0.38 && p.knockOnT <= 0 && Math.abs(p.u) < (m.isFutsal ? FUTSAL_PITCH.HL - 7 : HL - 16) && rng.chance(0.24)) {
           // Regate de ruptura: primer toque largo para arrancar
           Act.knockOn(m, p, act.dx, act.dz);

@@ -47,7 +47,8 @@ export class Team {
     this.stats = emptyStats();
     this.dismissed = [];
     this.subsUsed = 0;
-    this.maxSubs = this.isFutsal ? 12 : 5;
+    this.maxSubs = this.isFutsal ? Infinity : 5;
+    this.powerPlay = false;
     this.subbedOut = [];
     const fallbackForm = this.isFutsal ? '1-2-1' : '4-3-3';
     const baseFormation = this.tactics.formation === 'PERSONALIZADA' ? (this.tactics.baseFormation || fallbackForm) : this.tactics.formation;
@@ -102,7 +103,7 @@ export class Team {
   }
 
   substitute(outPlayerId, benchPlayerId) {
-    if (this.subsUsed >= this.maxSubs) return null;
+    if (!this.isFutsal && this.subsUsed >= this.maxSubs) return null;
     const out = this.players.find((p) => p.data.id === outPlayerId && !p.sentOff);
     const bi = this.bench.findIndex((b) => b.id === benchPlayerId);
     if (!out || bi < 0) return null;
@@ -114,20 +115,33 @@ export class Team {
     const [inData] = this.bench.splice(bi, 1);
     const outData = out.data;
     const outFatigue = out.fatigue || 0;
+    const outStamina = out.stamina ?? 1;
     const benchLookIdx = this.initialBench.findIndex((b) => b.id === benchPlayerId);
-    this.subbedOut.push({
+    const subRecord = {
       ...outData,
       role: out.role,
       fatigue: outFatigue,
+      stamina: outStamina,
       minutesPlayed: out.minutesPlayed || 0,
       yellow: out.yellow || 0,
       sentOff: !!out.sentOff,
       matchRating: Number.isFinite(out.matchRating) ? out.matchRating : 6.0,
       matchStats: { ...(out.matchStats || {}) },
-    });
+    };
+    this.subbedOut.push(subRecord);
+    if (this.isFutsal) {
+      // Cambios volantes ilimitados: el jugador que sale vuelve al banquillo y se recupera para reingresar
+      this.bench.push({ ...outData, _restStamina: outStamina, _restFatigue: outFatigue });
+    }
     this.subsUsed++;
+    const prevBenchStam = Number.isFinite(inData._restStamina) ? inData._restStamina : 1;
+    const prevBenchFat = Number.isFinite(inData._restFatigue) ? inData._restFatigue : 0;
     out.replaceWith(inData, benchLookIdx);
-    return { player: out, outData, inData, outFatigue, subsUsed: this.subsUsed, benchLookIdx };
+    if (this.isFutsal) {
+      out.stamina = Math.max(0.25, Math.min(1, prevBenchStam));
+      out.fatigue = Math.max(0, Math.min(0.85, prevBenchFat));
+    }
+    return { player: out, outData, inData, outFatigue, freshStamina: out.stamina, subsUsed: this.subsUsed, benchLookIdx, flying: this.isFutsal };
   }
 
   remove(player) {

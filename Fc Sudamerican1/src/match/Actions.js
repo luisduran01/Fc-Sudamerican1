@@ -18,7 +18,7 @@ import {
   evalSkillMoveOutcomeArr,
   solveClearanceSafetyProArr,
 } from './PhysicsBridge.js';
-import { pickFutsalSkill } from './FutsalSkills.js';
+import { pickFutsalSkill, evaluateFutsalSkillMatchup, recordDefenderFeintMemory } from './FutsalSkills.js';
 import { applyPreferredFootCurve, applyStrikeSpinProfile } from './BallPhysics.js';
 import {
   getStaminaImpact,
@@ -1062,12 +1062,12 @@ export function header(match, p, mode, opts = {}) {
       baseAng, pow, contestPress, p.a.fuerza || 74, _headOut,
       impactRelY, jumpBoost,
     );
-    const speed = (11.2 + p.a.fisico * 0.065 + pow * 2.8) * jumpBoost * (contested ? 0.91 : 1) * (0.82 + 0.18 * tq);
-    const targetY = pow > 0.52 ? 0.16 : 0.72; // cabezazo picado al césped o colocado
+    const speed = (11.2 + p.a.fisico * 0.065 + pow * 2.8) * jumpBoost * (contested ? 0.91 : 1) * (0.82 + 0.18 * tq) * (match.isFutsal ? 0.84 : 1);
+    const targetY = match.isFutsal ? 0.22 : (pow > 0.52 ? 0.16 : 0.72); // cabezazo picado al suelo/césped
     const sol = solveShot(D, speed, targetY, 0, b.y);
     const sigma = 0.065 * (1.55 - p.a.tiro / 180 - p.a.fisico / 260) * p.team.profile.shotError * (contested ? 1.4 : 1) * (1.45 - 0.45 * tq);
     const ang = baseAng + rng.gauss() * sigma;
-    const elev = sol.elev + rng.gauss() * sigma * 0.45;
+    const elev = match.isFutsal ? Math.min(0.06, sol.elev + rng.gauss() * sigma * 0.45) : (sol.elev + rng.gauss() * sigma * 0.45);
     vx = lerp(Math.cos(ang) * Math.cos(elev) * speed, _headOut[0], 0.50);
     vy = clamp(lerp(Math.sin(elev) * speed, _headOut[1], 0.55), -3.8, 1.85);
     vz = lerp(Math.sin(ang) * Math.cos(elev) * speed, _headOut[2], 0.50);
@@ -1334,11 +1334,16 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
   const side = nearest ? Math.sign(Math.sin(mv - Math.atan2(nearest.z - p.z, nearest.x - p.x)) || 1) : (Math.sign(relAng) || 1);
   const quality = clamp((p.a.regate * 0.65 + p.a.control * 0.35) / 100, 0.25, 1);
 
+  const futsal = !!match.isFutsal;
+  const F = futsal ? FUTSAL_PITCH : PITCH;
+  const toGoalAng = Math.atan2(-p.z, F.HL * p.team.dir - p.x);
+  const backToGoal = Math.abs(angDiff(p.facing, toGoalAng)) > 1.75;
   const cycle = p._skillCycle || 0;
   const skill = pickFutsalSkill(p, {
-    relAng, hasDir, nd, speed: p.speed, mod: opts.mod || '', cycle,
+    relAng, hasDir, nd, speed: p.speed, mod: opts.mod || '', cycle, defender: nearest, backToGoal,
   });
   p._skillCycle = (cycle + 1) % 64;
+  const matchup = evaluateFutsalSkillMatchup(skill, nearest, match.clock || 0);
 
   evalSkillMoveOutcomeArr(
     skill.aux || 1,
@@ -1349,14 +1354,18 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     clamp(1 - Math.max(0, nd - 0.8) / 2.6, 0.2, 1),
     _skillOut,
   );
-  const futsal = !!match.isFutsal;
   const starPenalty = Math.max(0, (skill.stars - 3) * (futsal ? 0.012 : 0.035));
-  const difficulty = nearest ? clamp((_skillOut[3] + starPenalty) * (futsal ? 0.38 : 0.9), 0.02, futsal ? 0.24 : 0.62) : 0;
-  if (difficulty > 0 && match.rng.next() < difficulty * (1.02 - quality * (futsal ? 0.58 : 0.42))) {
+  const difficulty = nearest ? clamp((_skillOut[3] + starPenalty + matchup.readPenalty) * (futsal ? 0.46 : 0.9), 0.02, futsal ? 0.42 : 0.65) : 0;
+  if (difficulty > 0 && match.rng.next() < difficulty * (1.02 - quality * (futsal ? 0.56 : 0.42))) {
+    if (nearest) recordDefenderFeintMemory(nearest, skill.cat, false);
     p.stamina = Math.max(0, p.stamina - (futsal ? 0.012 : 0.028));
     p.cooldownControl = futsal ? 0.22 : 0.38;
     p.setState('stun', futsal ? 0.16 : 0.26, 0);
-    match.emit('feint', { player: p, kind: 'failed', label: 'Fallo de regate', fromUser: !!opts.fromUser });
+    match.emit('feint', {
+      player: p, kind: 'failed',
+      label: matchup.adapted ? '¡Regate leído!' : 'Fallo de regate',
+      cat: skill.cat, counterTag: matchup.counterTag, fromUser: !!opts.fromUser,
+    });
     return false;
   }
 
@@ -1369,20 +1378,21 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     angle = p.facing + side * (skill.turnBias || Math.PI * 0.75);
   }
 
-  // Intento real de caño (panna) si el regate es de túnel o fantasía con rival enfrente
+  // Intento real de caño (panna) ajustado por la postura y memoria del defensor
   let pannaHit = false;
   if ((skill.panna || (futsal && nd < 1.95 && match.rng.chance(0.28))) && nearest && !nearest.isGK && nearest.state === 'free' && nd < 2.35) {
     const fx = Math.cos(angle), fz = Math.sin(angle);
     const along = (nearest.x - p.x) * fx + (nearest.z - p.z) * fz;
     const perp = Math.abs((nearest.x - p.x) * fz - (nearest.z - p.z) * fx);
-    const pannaChance = clamp(Math.max((futsal ? 0.58 : 0.42) + (p.a.regate - nearest.a.defensa) * 0.014, _skillOut[1]), 0.32, 0.92);
+    const pannaChance = clamp(Math.max((futsal ? 0.56 : 0.42) + (p.a.regate - nearest.a.defensa) * 0.014, _skillOut[1]) + matchup.pannaBonus, 0.24, 0.94);
     if (along > 0.3 && along < 2.25 && perp < (futsal ? 0.95 : 0.85) && match.rng.next() < pannaChance) {
       nearest.cooldownControl = futsal ? 0.56 : 0.48;
-      nearest.setState('stun', Math.max(futsal ? 0.54 : 0.44, _skillOut[0]), 0);
+      nearest.setState('stun', Math.max(futsal ? 0.54 : 0.44, _skillOut[0] * matchup.stunMul), 0);
       match.emit('nutmeg', { victim: nearest, passer: p, skill: skill.id });
       pannaHit = true;
     }
   }
+  if (nearest) recordDefenderFeintMemory(nearest, skill.cat, true);
 
   const burst = (skill.burst || 4.6) * (0.9 + quality * 0.18) * (pannaHit ? 1.12 : 1) * (futsal ? 1.1 : 1) * clamp(_skillOut[2], 0.94, 1.15);
   p.vx = Math.cos(angle) * Math.min(p.topSpeed() * (futsal ? 1.18 : 1.1), p.speed * 0.35 + burst);
@@ -1398,14 +1408,16 @@ export function skillMove(match, p, dirx, dirz, opts = {}) {
     : Math.max(0.72, 1.32 - p.a.regate * 0.0042);
   p.stamina = Math.max(0, p.stamina - (futsal ? 0.012 : 0.03));
   p.aux = skill.aux;
-  stunCloseDefenders(match, p, skill.stunR || (futsal ? 2.55 : 2.25), Math.max(skill.stunT || 0.36, _skillOut[0] * 0.72) * (futsal ? 1.18 : 1), futsal ? 0.68 : 0.56);
+  stunCloseDefenders(match, p, skill.stunR || (futsal ? 2.55 : 2.25), Math.max(skill.stunT || 0.36, _skillOut[0] * 0.72) * (futsal ? 1.14 : 1) * matchup.stunMul, futsal ? 0.68 : 0.56);
+  const tagSuffix = pannaHit ? ' · ¡CAÑO!' : matchup.counterTag === 'perfect' ? ' · ¡LECTURA!' : '';
   match.emit('feint', {
     player: p,
     kind: skill.id,
-    label: pannaHit ? `${skill.name} · ¡CAÑO!` : skill.name,
+    label: `${skill.name}${tagSuffix}`,
     cat: skill.cat,
+    counterTag: matchup.counterTag,
     fx: skill.fx || '',
-    aerial: !!skill.aerial,
+    aerial: !!skill.aerial && !futsal,
     futsal,
     fromUser: !!opts.fromUser,
   });

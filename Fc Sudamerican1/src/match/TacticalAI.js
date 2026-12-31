@@ -231,11 +231,12 @@ export function evaluateAdaptiveCoachPlan(teamAI) {
  * (nunca reemplaza al jugador bloqueado en Modo Carrera de Jugador).
  */
 export function tryAdaptiveCoachSubstitution(match, team, plan) {
-  if (!match || !team || !plan || !plan.wantsFreshWinger) return null;
-  if (!Array.isArray(team.bench) || !team.bench.length || (team.subsUsed || 0) >= 5) return null;
-  if (team.players.length <= 7) return null;
+  if (!match || !team || !plan || (!plan.wantsFreshWinger && !match.isFutsal)) return null;
+  const maxSubs = match.isFutsal ? Infinity : (team.maxSubs || 5);
+  if (!Array.isArray(team.bench) || !team.bench.length || (team.subsUsed || 0) >= maxSubs) return null;
+  if (!match.isFutsal && team.players.length <= 7) return null;
   if (!team._adaptiveSubStage) team._adaptiveSubStage = {};
-  if (team._adaptiveSubStage[plan.mode]) return null;
+  if (!match.isFutsal && team._adaptiveSubStage[plan.mode]) return null;
 
   // Buscar el atacante/extremo/medio más cansado que no sea el pro ni el portero
   let outP = null;

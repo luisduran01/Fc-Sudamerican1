@@ -88,18 +88,19 @@ export function computeFootBallContact(player, ball, aimAng, speed, elev, opts =
 /**
  * Avanza el estado del balón un paso dt usando los solvers C++20 #1 y #42.
  */
-export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = null) {
-  const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface);
-  const sc = turf.moisture > 0.7 ? 1 : (typeof surface === 'string' ? surfaceCode(surface) : 0);
+export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = null, isFutsal = false) {
+  const indoor = !!isFutsal || !!s.isFutsal || turfMode === 'parquet';
+  const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface, indoor);
+  const sc = indoor ? 0 : (turf.moisture > 0.7 ? 1 : (typeof surface === 'string' ? surfaceCode(surface) : 0));
   if (s.wx === undefined || s.wy === undefined || s.wz === undefined) syncSpin3D(s);
 
   solveWeatherBallAeroArr(
     sc,
-    s.altitudeKm || 0,
-    s.tempC ?? 20,
-    wind ? (wind.x || 0) : 0,
-    wind ? (wind.z || 0) : 0,
-    wind ? (wind.phase || 0) : 0,
+    indoor ? 0 : (s.altitudeKm || 0),
+    indoor ? 21 : (s.tempC ?? 20),
+    indoor ? 0 : (wind ? (wind.x || 0) : 0),
+    indoor ? 0 : (wind ? (wind.z || 0) : 0),
+    indoor ? 0 : (wind ? (wind.phase || 0) : 0),
     _aeroOut,
   );
 
@@ -108,10 +109,15 @@ export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = n
   _ballBuf[6] = s.spinY || 0; _ballBuf[7] = s.lift || 0;
   _ballBuf[12] = s.wx || 0; _ballBuf[13] = s.wy || 0; _ballBuf[14] = s.wz || 0;
 
-  const wet = Math.max(0, Math.min(1, s.wetness || 0));
-  const localRest = (turf.rest ? (turf.rest / (sc === 1 ? 0.92 : sc === 2 ? 0.78 : 1)) : 1) * (1 - wet * 0.20);
-  const localDrag = (turf.bounceFric ? (turf.bounceFric / (sc === 1 ? 1.12 : sc === 2 ? 0.84 : 1)) : 1) * (1 - wet * 0.06);
-  const localRoll = (turf.rollA ? (turf.rollA / (sc === 1 ? 0.78 : sc === 2 ? 1.48 : 1)) : 1) * (1 + wet * 0.08);
+  const wet = indoor ? 0 : Math.max(0, Math.min(1, s.wetness || 0));
+  // Ratios físicos específicos: balón futsal (tamaño 4, low-bounce) + parquet (menor rodadura, deslizamiento limpio)
+  const bp = indoor && s.profile ? s.profile : null;
+  const baseRest = bp ? (bp.REST / BALL.REST) : 1;
+  const baseDrag = bp ? (bp.BOUNCE_FRICTION / BALL.BOUNCE_FRICTION) : 1;
+  const baseRoll = bp ? (bp.ROLL_A / BALL.ROLL_A) : 1;
+  const localRest = (turf.rest ? (turf.rest / (sc === 1 ? 0.92 : sc === 2 ? 0.78 : 1)) : 1) * baseRest * (1 - wet * 0.20);
+  const localDrag = (turf.bounceFric ? (turf.bounceFric / (sc === 1 ? 1.12 : sc === 2 ? 0.84 : 1)) : 1) * baseDrag * (1 - wet * 0.06);
+  const localRoll = (turf.rollA ? (turf.rollA / (sc === 1 ? 0.78 : sc === 2 ? 1.48 : 1)) : 1) * baseRoll * (1 + wet * 0.08);
 
   const bounce = stepBallArr(_ballBuf, dt, sc, _aeroOut[3], _aeroOut[4], _aeroOut[0], localRest, localDrag, localRoll);
 
@@ -125,12 +131,13 @@ export function stepBall(s, dt, surface = 'soleado', turfMode = 'auto', wind = n
 /**
  * Intercambio realista de giro/deslizamiento tras un bote significativo (C++20 #50).
  */
-export function applyPostBounceSpinRecovery(b, bounceVy, surface = 'soleado', turfMode = 'auto') {
+export function applyPostBounceSpinRecovery(b, bounceVy, surface = 'soleado', turfMode = 'auto', isFutsal = false) {
   if (bounceVy <= 0.6) return;
-  const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface);
-  const wear = bridgeTurfWearAt(b.x, b.z);
-  const moisture = turf.moisture ?? (surface === 'lluvia' ? 0.85 : surface === 'nieve' ? 0.45 : 0.12);
-  const eRest = turf.rest ?? 0.62;
+  const indoor = !!isFutsal || !!b.isFutsal || turfMode === 'parquet';
+  const turf = typeof surface === 'object' && surface ? surface : resolveTurf(turfMode, surface, indoor);
+  const wear = indoor ? 0 : bridgeTurfWearAt(b.x, b.z);
+  const moisture = indoor ? 0 : (turf.moisture ?? (surface === 'lluvia' ? 0.85 : surface === 'nieve' ? 0.45 : 0.12));
+  const eRest = indoor ? ((b.profile?.REST ?? 0.36) * (turf.rest ?? 0.72)) : (turf.rest ?? 0.62);
   solveBallSpinRecoveryArr(
     b.vx, -Math.abs(bounceVy), b.vz,
     b.wx || 0, b.wy || 0, b.wz || 0,

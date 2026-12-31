@@ -169,10 +169,10 @@ export class Match {
     this.weatherDynamic = rawWeather === 'dinamico';
     const weather = this.weatherDynamic ? 'tarde' : rawWeather;
     this.currentWeather = weather;
-    this.turf = o.turfCondition || 'auto';
-    this.weatherCode = surfaceCode(weather);
-    this.windBaseX = weather === 'lluvia' ? 2.1 : weather === 'nieve' ? -1.4 : 0.6;
-    this.windBaseZ = weather === 'lluvia' ? 1.5 : weather === 'nieve' ? 1.9 : 0.4;
+    this.turf = this.isFutsal ? 'parquet' : (o.turfCondition || 'auto');
+    this.weatherCode = this.isFutsal ? 0 : surfaceCode(weather);
+    this.windBaseX = this.isFutsal ? 0 : (weather === 'lluvia' ? 2.1 : weather === 'nieve' ? -1.4 : 0.6);
+    this.windBaseZ = this.isFutsal ? 0 : (weather === 'lluvia' ? 1.5 : weather === 'nieve' ? 1.9 : 0.4);
     this.crowdIntensity = 0.52;
     this.urgencyMul = 1;
     this.gkGoUpCorner = false;
@@ -184,20 +184,20 @@ export class Match {
       }
     }
     this.active = [...this.teams[0].players, ...this.teams[1].players];
-    this.ball = new Ball();
+    this.ball = new Ball(this.isFutsal);
     this.ball.surface = weather;
     this.ball.turf = this.turf;
     this.ball.wind.x = this.windBaseX;
     this.ball.wind.z = this.windBaseZ;
-    this.altitudeM = Math.max(0, Number(o.home?.altitudeM) || 50);
-    this.isHighAltitude = this.altitudeM >= 2000;
-    this.ball.altitudeKm = this.altitudeM / 1000;
+    this.altitudeM = this.isFutsal ? 50 : Math.max(0, Number(o.home?.altitudeM) || 50);
+    this.isHighAltitude = !this.isFutsal && this.altitudeM >= 2000;
+    this.ball.altitudeKm = this.isFutsal ? 0 : (this.altitudeM / 1000);
     this.ball.gravityScale = this.isLowGrav ? 0.46 : 1;
     this.ball.radiusScale = this.isGiantBall ? 2.2 : 1;
     this.ball.stylePhysics = this.isFutsal
-      ? { spinMul: 1.18, dragMul: 0.88, bounceMul: 0.62, powerMul: 1.06 }
+      ? { spinMul: 1.14, dragMul: 0.92, bounceMul: 1.0, powerMul: 1.05 }
       : { ...getBallDef(this.ballStyle).physics };
-    this.ball.isFutsal = this.isFutsal;
+    this.ball.setFutsalMode(this.isFutsal);
     this.chemistry = [this.computeChemistry(this.teams[0]), this.computeChemistry(this.teams[1])];
     this.playerCareerMode = !!o.playerCareerMode;
     this.playerCareerCamera = this.playerCareerMode;
@@ -1048,10 +1048,11 @@ export class Match {
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       const head = 1.78 * (p.data.height || 1) + p.y;
       const maxReach = jumping ? head + 0.34 : head + 0.04;
-      const minH = jumping ? 1.32 : 1.58;
+      const minH = jumping ? (this.isFutsal ? 1.56 : 1.32) : (this.isFutsal ? 1.72 : 1.58);
       const reachDist = jumping ? (p.speed > 3.2 ? 0.96 : 0.88) : 0.76;
+      const indoorSuppressed = this.isFutsal && Math.abs(b.x) < FUTSAL_PITCH.HL - 9.5 && !hasManualHead;
 
-      if (d < reachDist && b.y >= minH && b.y <= maxReach && b.vy < 4.5) {
+      if (!indoorSuppressed && d < reachDist && b.y >= minH && b.y <= maxReach && b.vy < (this.isFutsal ? 2.6 : 4.5)) {
         // Cero cabezazos automáticos para el jugador humano: requiere pulsar acción aérea / X;
         // si no pulsa nada, el balón baja y lo recibe de pecho en updateControl().
         if (isHuman && !hasManualHead) continue;
@@ -1077,8 +1078,8 @@ export class Match {
         } else if (s > rs) {
           rs = s; runnerUp = p;
         }
-      } else if (pred && p.state === 'free' && !isHuman) {
-        // Solo la IA salta por iniciativa propia a disputar balones altos
+      } else if (!this.isFutsal && pred && p.state === 'free' && !isHuman) {
+        // Solo la IA salta por iniciativa propia a disputar balones altos (en fútbol sala el juego aéreo es mínimo)
         const y3 = pred.y[3], y4 = pred.y[4];
         const near3 = y3 > 1.70 && y3 < 2.9 && Math.hypot(pred.x[3] - p.x, pred.z[3] - p.z) < 1.35;
         const near4 = y4 > 1.74 && y4 < 2.9 && Math.hypot(pred.x[4] - p.x, pred.z[4] - p.z) < 1.25;
@@ -1660,7 +1661,19 @@ export class Match {
   subsRemaining(side) {
     const t = this.teams[side];
     if (!t) return 0;
-    return Math.max(0, (t.maxSubs || (this.isFutsal ? 12 : 5)) - (t.subsUsed || 0));
+    if (this.isFutsal) return Infinity;
+    return Math.max(0, (t.maxSubs || 5) - (t.subsUsed || 0));
+  }
+
+  togglePowerPlay(side, force) {
+    if (!this.isFutsal) return false;
+    const t = this.teams[side];
+    if (!t) return false;
+    const next = force !== undefined ? !!force : !t.powerPlay;
+    if (t.powerPlay === next) return next;
+    t.powerPlay = next;
+    this.emit('powerPlay', { side, active: next, team: t });
+    return next;
   }
 
   substitute(side, outPlayerId, benchPlayerId) {
@@ -1670,11 +1683,12 @@ export class Match {
     const res = t.substitute(outPlayerId, benchPlayerId);
     if (!res) return null;
     const slotIndex = this.roster.indexOf(res.player);
-    const subsLeft = Math.max(0, (t.maxSubs || (this.isFutsal ? 12 : 5)) - res.subsUsed);
+    const subsLeft = this.isFutsal ? Infinity : Math.max(0, (t.maxSubs || 5) - res.subsUsed);
     this.emit('sub', {
       side, team: t, outPlayer: res.outData, inPlayer: res.inData,
       slotIndex, benchLookIdx: res.benchLookIdx, subsUsed: res.subsUsed,
-      subsLeft, outFatigue: res.outFatigue ?? res.outData?.fatigue ?? 0, freshStamina: 1,
+      subsLeft, outFatigue: res.outFatigue ?? res.outData?.fatigue ?? 0,
+      freshStamina: res.freshStamina ?? 1, flying: !!this.isFutsal,
     });
     return { ...res, slotIndex, subsLeft };
   }
@@ -2757,8 +2771,23 @@ export class Match {
 
     if (this.state === STATE.PLAYING) {
       resolveBallBodyDeflections(this);
-      tickProgressiveTurfWear(this, dt);
-      applyTurfWearDeflection(b, this.currentWeather, this.turf, ensureRealismState(this).turfWear);
+      if (!this.isFutsal) tickProgressiveTurfWear(this, dt);
+      applyTurfWearDeflection(b, this.currentWeather, this.turf, this.isFutsal ? null : ensureRealismState(this).turfWear, this.isFutsal);
+      if (this.isFutsal) {
+        // Recuperación gradual de suplentes sentados en el banquillo (cambios volantes) + IA Power-Play
+        const hlNow = this.currentHalfLen ? this.currentHalfLen() : this.halfLen;
+        const lateTrailing = this.half >= 2 && this.time >= hlNow * 0.70;
+        for (const t of this.teams) {
+          for (const bp of (t.bench || [])) {
+            if (Number.isFinite(bp._restStamina)) bp._restStamina = Math.min(1, bp._restStamina + dt * 0.045);
+            if (Number.isFinite(bp._restFatigue)) bp._restFatigue = Math.max(0, bp._restFatigue - dt * 0.025);
+          }
+          if ((!this.userTeam || t !== this.userTeam) && (!this.remoteTeam || t !== this.remoteTeam)) {
+            const wantPP = lateTrailing && t.score < t.opponent.score;
+            if (wantPP !== !!t.powerPlay) this.togglePowerPlay(t.side, wantPP);
+          }
+        }
+      }
       tickInMatchInjuryRisk(this, dt);
       recordPlayerHeatmapSample(this, dt);
       if (this.combo.count > 0 && this.clock > this.combo.expiresAt) {
