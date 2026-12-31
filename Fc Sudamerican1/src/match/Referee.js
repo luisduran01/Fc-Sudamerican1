@@ -72,12 +72,19 @@ export class Referee {
     this.strictness = match.rng ? 0.36 + match.rng.next() * 0.46 : 0.56;
     this.teamFouls = [0, 0];
     this.teamYellows = [0, 0];
+    this.advantagesPlayed = 0;
+    this.advantagesRecalled = 0;
   }
 
   recordFoul(teamSide, isYellow = false) {
     const idx = teamSide === 1 ? 1 : 0;
     this.teamFouls[idx]++;
     if (isYellow) this.teamYellows[idx]++;
+  }
+
+  recordAdvantage(recalled = false) {
+    if (recalled) this.advantagesRecalled++;
+    else this.advantagesPlayed++;
   }
 
   /** El árbitro corre hacia un punto y hace un gesto al llegar. */

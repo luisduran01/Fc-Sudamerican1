@@ -5,10 +5,10 @@ import { TEAMS, getTeam, ATTR_KEYS } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
 
 export const PLAYER_CAREER_ASSETS = {
-  lockerBanner: '/src/assets/images/player_career_locker_1797799471216.jpg',
-  creatorBackdrop: '/src/assets/images/player_creator_backdrop_1797799471181.jpg',
-  trainingBanner: '/src/assets/images/training_pitch_banner_1797799472220.jpg',
-  transferBanner: '/src/assets/images/transfer_desk_banner_1797799471713.jpg',
+  lockerBanner: './src/assets/images/player_career_locker_1797799471216.jpg',
+  creatorBackdrop: './src/assets/images/player_creator_backdrop_1797799471181.jpg',
+  trainingBanner: './src/assets/images/training_pitch_banner_1797799472220.jpg',
+  transferBanner: './src/assets/images/transfer_desk_banner_1797799471713.jpg',
   // Placeholders extensibles para integrar sprites/retratos externos gratuitos en el futuro
   portraitFallback: null,
   bootsTexturePack: null,
@@ -234,33 +234,33 @@ export const TATTOO_ZONES = [
 
 export const CHEST_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'lion_roses', label: 'León y Rosas', img: '/src/assets/tattoos/pecho/leon_y_rosas.png' },
-  { id: 'eagle_wings', label: 'Águila y Alas', img: '/src/assets/tattoos/pecho/aguila_y_alas.png' },
-  { id: 'compass_watch', label: 'Brújula y Reloj', img: '/src/assets/tattoos/pecho/brujula_y_reloj.png' },
+  { id: 'lion_roses', label: 'León y Rosas', img: './src/assets/tattoos/pecho/leon_y_rosas.png' },
+  { id: 'eagle_wings', label: 'Águila y Alas', img: './src/assets/tattoos/pecho/aguila_y_alas.png' },
+  { id: 'compass_watch', label: 'Brújula y Reloj', img: './src/assets/tattoos/pecho/brujula_y_reloj.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
 export const BACK_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'guardian_angel', label: 'Ángel Guardián', img: '/src/assets/tattoos/espalda/angel_guardian.png' },
-  { id: 'oriental_dragon', label: 'Dragón Oriental', img: '/src/assets/tattoos/espalda/dragon_oriental.png' },
-  { id: 'samurai_oni', label: 'Samurái Guerrero', img: '/src/assets/tattoos/espalda/samurai_guerrero.png' },
+  { id: 'guardian_angel', label: 'Ángel Guardián', img: './src/assets/tattoos/espalda/angel_guardian.png' },
+  { id: 'oriental_dragon', label: 'Dragón Oriental', img: './src/assets/tattoos/espalda/dragon_oriental.png' },
+  { id: 'samurai_oni', label: 'Samurái Guerrero', img: './src/assets/tattoos/espalda/samurai_guerrero.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
 export const ARM_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'wolf_forest', label: 'Lobo y Bosque', img: '/src/assets/tattoos/brazos/lobo_bosque.png' },
-  { id: 'clock_roses', label: 'Reloj y Rosas', img: '/src/assets/tattoos/brazos/reloj_rosas.png' },
-  { id: 'snake_flowers', label: 'Serpiente y Flores', img: '/src/assets/tattoos/brazos/serpiente_flores.png' },
+  { id: 'wolf_forest', label: 'Lobo y Bosque', img: './src/assets/tattoos/brazos/lobo_bosque.png' },
+  { id: 'clock_roses', label: 'Reloj y Rosas', img: './src/assets/tattoos/brazos/reloj_rosas.png' },
+  { id: 'snake_flowers', label: 'Serpiente y Flores', img: './src/assets/tattoos/brazos/serpiente_flores.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 
 export const LEG_TATTOO_OPTIONS = [
   { id: 'none', label: 'Sin tatuaje', img: '' },
-  { id: 'tiger_bamboo', label: 'Tigre Realista', img: '/src/assets/tattoos/piernas/tigre_realista.png' },
-  { id: 'aztec_warrior', label: 'Guerrero Azteca', img: '/src/assets/tattoos/piernas/guerrero_azteca.png' },
-  { id: 'koi_lotus', label: 'Carpa Koi', img: '/src/assets/tattoos/piernas/carpa_koi.png' },
+  { id: 'tiger_bamboo', label: 'Tigre Realista', img: './src/assets/tattoos/piernas/tigre_realista.png' },
+  { id: 'aztec_warrior', label: 'Guerrero Azteca', img: './src/assets/tattoos/piernas/guerrero_azteca.png' },
+  { id: 'koi_lotus', label: 'Carpa Koi', img: './src/assets/tattoos/piernas/carpa_koi.png' },
   { id: 'custom', label: 'Tu dibujo', img: '' },
 ];
 

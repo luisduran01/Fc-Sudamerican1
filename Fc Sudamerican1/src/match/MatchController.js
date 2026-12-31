@@ -3,31 +3,120 @@
 // el marcador televisivo y el HUD de XP/calificación del Modo Carrera de Jugador.
 
 import { clamp } from '../core/MathUtils.js';
-import { getSurfacePhysicsProfile } from './BallPhysics.js';
+import { getSurfacePhysicsProfile, TURF_GRID_COLS, TURF_GRID_ROWS } from './BallPhysics.js';
 import { getMentalityProfile } from './TacticalAI.js';
+import { evalStaminaRecoveryBudgetArr } from './PhysicsBridge.js';
+
+const _budgetOut = new Float64Array(3);
 
 /**
  * Conecta resistencia/fatiga/calambre con velocidad, dispersión de precisión,
- * estabilidad física y riesgo de lesión muscular.
+ * estabilidad física y riesgo de lesión muscular usando eval_fatigue_step
+ * (player.crampRiskRate) y eval_stamina_recovery_budget.
  */
-export function getStaminaImpact(player) {
+export function getStaminaImpact(player, match = null) {
   if (!player) {
-    return { speedMul: 1, errorMul: 1, balanceMul: 1, injuryRisk: 0 };
+    return { speedMul: 1, errorMul: 1, balanceMul: 1, injuryRisk: 0, recoveryDeficit: 0 };
   }
   const st = clamp(player.stamina ?? 1, 0, 1);
   const fat = clamp(player.fatigue ?? 0, 0, 1);
   const cramp = player.crampT > 0 ? 1 : 0;
 
+  let timeNorm = 0.5;
+  let scoreDiff = 0;
+  let pressing = 0.5;
+  if (match) {
+    const hl = match.currentHalfLen ? match.currentHalfLen() : 300;
+    timeNorm = clamp(((match.half - 1) * 0.5) + ((match.time || 0) / Math.max(1, hl)) * 0.5, 0, 1.35);
+    if (player.team && player.team.opponent) {
+      scoreDiff = (player.team.score || 0) - (player.team.opponent.score || 0);
+      pressing = player.team.tactics?.pressing ?? 0.5;
+    }
+  }
+  evalStaminaRecoveryBudgetArr(st, fat, timeNorm, scoreDiff, st, pressing, 0, 0, _budgetOut);
+  const recoveryDeficit = clamp(_budgetOut[2], 0, 1);
+  const fatigueStepRate = Math.max(0, player.crampRiskRate || 0);
+  const sprintFactor = player.intent?.sprint ? 1.25 : 0.45;
+  const resistNorm = clamp((player.a?.resistencia ?? 72) / 100, 0.45, 0.99);
+
   const speedMul = clamp((0.8 + 0.2 * Math.pow(st, 0.55)) * (1 - 0.1 * fat) * (cramp ? 0.72 : 1), 0.55, 1.05);
   const errorMul = clamp(1 + (1 - st) * 0.34 + fat * 0.28 + cramp * 0.45, 1, 2.1);
   const balanceMul = clamp(1 - (1 - st) * 0.24 - fat * 0.2, 0.52, 1);
-  const injuryRisk = (st < 0.2 && fat > 0.65 && player.intent?.sprint) ? (0.002 + (fat - 0.65) * 0.009) : 0;
-  return { speedMul, errorMul, balanceMul, injuryRisk };
+  const injuryRisk = clamp(
+    (fatigueStepRate * 1.15 + Math.max(0, recoveryDeficit - 0.48) * 0.014 + Math.max(0, fat - 0.62) * 0.012)
+      * sprintFactor * (1.28 - resistNorm * 0.48),
+    0,
+    0.045,
+  );
+  return { speedMul, errorMul, balanceMul, injuryRisk, recoveryDeficit };
 }
 
 /**
- * Evalúa durante el partido si un jugador exhausto sufre un tirón o calambre real.
- * Emite el evento `cramp` para aviso/audio sin romper los guardados de carrera.
+ * Evalúa lesión física acoplada a:
+ *  - fatiga acumulada y tasa de eval_fatigue_step (player.crampRiskRate)
+ *  - déficit de recuperación de eval_stamina_recovery_budget
+ *  - intensidad real del duelo de solve_tackle_duel_pro (severity, relativeSpeed, slide, behind, late)
+ */
+export function evaluateDuelInjury(match, victim, duel = {}) {
+  if (!match || !victim || victim.isGK || victim.sentOff) {
+    return { injured: false, risk: 0, severity: null, kind: null, durationSec: 0 };
+  }
+  const imp = getStaminaImpact(victim, match);
+  const fat = clamp(victim.fatigue ?? 0, 0, 1);
+  const mf = clamp(victim._muscleFatigue ?? 0, 0, 1);
+  const sev = clamp(Number(duel.cardSeverity) || 1, 1, 3);
+  const relSp = clamp(Number(duel.relativeSpeed) || 0, 0, 12);
+  const slideBoost = duel.slide ? 0.28 : 0.08;
+  const behindBoost = duel.behind ? 0.22 : 0;
+  const lateBoost = duel.late ? 0.14 : 0;
+  const strNorm = clamp((victim.a?.fuerza ?? 72) / 100, 0.45, 0.99);
+  const duelIntensity = clamp((sev - 1) * 0.30 + (relSp / 9.5) * 0.42 + slideBoost + behindBoost + lateBoost, 0, 1.45);
+  const fatigueMult = 0.55 + fat * 1.15 + mf * 0.65 + imp.recoveryDeficit * 0.85;
+  const loadGain = duelIntensity * fatigueMult * (1.22 - strNorm * 0.35) * 0.42;
+  victim._injuryLoad = clamp((victim._injuryLoad || 0) + loadGain, 0, 2.2);
+
+  // Probabilidad final acoplada (cero si no hay ni carga ni duelo fuerte)
+  const risk = clamp((duelIntensity * 0.14 + Math.max(0, victim._injuryLoad - 0.55) * 0.24) * fatigueMult * (1.18 - strNorm * 0.32), 0, 0.62);
+  const canRoll = !match.training && !match.targetMode && victim.crampCd <= 0;
+  const triggered = canRoll && (duelIntensity >= 0.42 || victim._injuryLoad >= 0.72) && match.rng.chance(risk);
+
+  if (!triggered) {
+    return { injured: false, risk, severity: null, kind: null, durationSec: 0 };
+  }
+
+  const isSevere = sev >= 3 && (fat > 0.45 || victim._injuryLoad > 0.95);
+  const isMod = !isSevere && (sev >= 2 || victim._injuryLoad > 0.75 || relSp > 5.8);
+  const severity = isSevere ? 'grave' : (isMod ? 'moderada' : 'leve');
+  const kind = duel.slide ? 'contusion' : (fat > 0.6 ? 'distension' : 'sobrecarga');
+  const durationSec = isSevere ? 42 : (isMod ? 30 : 20);
+
+  victim.crampT = Math.max(victim.crampT || 0, isSevere ? 8.5 : 5.5);
+  victim.crampCd = 42;
+  victim._minorInjuryT = Math.max(victim._minorInjuryT || 0, durationSec);
+  victim._subRequested = true;
+  victim.balance = Math.max(0.2, (victim.balance ?? 1) - (isSevere ? 0.35 : 0.22));
+
+  const rs = ensureRealismState(match);
+  rs.minorInjuries++;
+  if (!Array.isArray(rs.injuriesLog)) rs.injuriesLog = [];
+  rs.injuriesLog.push({
+    min: match.minute ? match.minute() : 0,
+    player: victim.data?.short || victim.role,
+    teamSide: victim.team?.side ?? 0,
+    severity,
+    kind,
+    cause: 'duel',
+    fatiguePct: Math.round(fat * 100),
+    duelIntensity: +duelIntensity.toFixed(2),
+  });
+  match.emit('injury', { player: victim, team: victim.team, severity, kind, cause: 'duel', durationSec, minorInjury: !isSevere });
+  match.emit('cramp', { player: victim, team: victim.team, minorInjury: true, severity, cause: 'duel' });
+  return { injured: true, risk, severity, kind, durationSec };
+}
+
+/**
+ * Evalúa durante el partido si un jugador exhausto sufre sobrecarga/calambre real
+ * basado en eval_fatigue_step + eval_stamina_recovery_budget + _injuryLoad acumulado.
  */
 export function tickInMatchInjuryRisk(match, dt) {
   if (!match || match.training || match.targetMode || (match.tick & 31) !== 0) return;
@@ -36,16 +125,38 @@ export function tickInMatchInjuryRisk(match, dt) {
   for (let i = 0; i < all.length; i++) {
     const p = all[i];
     if (p.isGK || p.sentOff || p.crampT > 0 || p.crampCd > 0) continue;
-    const imp = getStaminaImpact(p);
-    if (imp.injuryRisk <= 0) continue;
-    if (match.rng.chance(imp.injuryRisk * effDt)) {
-      p.crampT = 5.5 + match.rng.next() * 4.5;
+    const imp = getStaminaImpact(p, match);
+    if (p.intent?.sprint && p.fatigue > 0.45) {
+      p._injuryLoad = clamp((p._injuryLoad || 0) + (imp.recoveryDeficit * 0.012 + (p.crampRiskRate || 0) * 0.8) * effDt, 0, 2.2);
+    }
+    const loadBoost = Math.max(0, (p._injuryLoad || 0) - 0.5) * 0.02;
+    const totalRisk = imp.injuryRisk + loadBoost;
+    if (totalRisk <= 0.0005) continue;
+    if (match.rng.chance(totalRisk * effDt)) {
+      const isOverload = (p._injuryLoad || 0) >= 0.72 || p.fatigue > 0.74;
+      const severity = isOverload ? 'moderada' : 'leve';
+      const kind = isOverload ? 'sobrecarga' : 'calambre';
+      const durationSec = isOverload ? 28 + match.rng.next() * 18 : 18 + match.rng.next() * 12;
+      p.crampT = 5.5 + match.rng.next() * 4.0;
       p.crampCd = 45;
-      p._minorInjuryT = Math.max(p._minorInjuryT || 0, 26 + match.rng.next() * 24);
+      p._minorInjuryT = Math.max(p._minorInjuryT || 0, durationSec);
       p._subRequested = true;
       p.balance = Math.max(0.25, (p.balance ?? 1) - 0.25);
-      ensureRealismState(match).minorInjuries++;
-      match.emit('cramp', { player: p, team: p.team, minorInjury: true });
+      const rs = ensureRealismState(match);
+      rs.minorInjuries++;
+      if (!Array.isArray(rs.injuriesLog)) rs.injuriesLog = [];
+      rs.injuriesLog.push({
+        min: match.minute ? match.minute() : 0,
+        player: p.data?.short || p.role,
+        teamSide: p.team?.side ?? 0,
+        severity,
+        kind,
+        cause: 'overload',
+        fatiguePct: Math.round((p.fatigue || 0) * 100),
+        duelIntensity: 0,
+      });
+      match.emit('injury', { player: p, team: p.team, severity, kind, cause: 'overload', durationSec, minorInjury: true });
+      match.emit('cramp', { player: p, team: p.team, minorInjury: true, severity, cause: 'overload' });
     }
   }
 }
@@ -233,7 +344,17 @@ export function ensureRealismState(match) {
       varChecks: [],
       crowdSilenceCount: 0,
       crowdRoarCount: 0,
-      turfWear: { center: 0.04, homeBox: 0.06, awayBox: 0.06, acc: 0 },
+      turfWear: {
+        center: 0.04,
+        homeBox: 0.06,
+        awayBox: 0.06,
+        acc: 0,
+        cols: TURF_GRID_COLS,
+        rows: TURF_GRID_ROWS,
+        grid: new Float32Array(TURF_GRID_COLS * TURF_GRID_ROWS),
+        events: 0,
+      },
+      injuriesLog: [],
     };
   }
   return match._realism;
@@ -348,26 +469,55 @@ export function getMuscleMemoryImpact(player, match = null) {
   return { accelMul, speedMul, errorMul, limping };
 }
 
-/** Actualiza el desgaste progresivo del césped en centro y ambas áreas según el tráfico real. */
+/** Registra desgaste puntual por pisada brusca, entrada, barrida o duelo físico. */
+export function recordTurfEvent(match, x, z, amount = 0.06) {
+  if (!match || match.training || match.targetMode) return;
+  const rs = ensureRealismState(match);
+  const tw = rs.turfWear;
+  if (!tw.grid) {
+    tw.cols = TURF_GRID_COLS;
+    tw.rows = TURF_GRID_ROWS;
+    tw.grid = new Float32Array(TURF_GRID_COLS * TURF_GRID_ROWS);
+  }
+  const wetMul = match.currentWeather === 'lluvia' ? 1.85 : match.currentWeather === 'nieve' ? 1.45 : 1.0;
+  const gx = clamp(Math.floor(((x + 52.5) / 105) * tw.cols), 0, tw.cols - 1);
+  const gz = clamp(Math.floor(((z + 34) / 68) * tw.rows), 0, tw.rows - 1);
+  const idx = gz * tw.cols + gx;
+  tw.grid[idx] = Math.min(1, tw.grid[idx] + amount * wetMul);
+  tw.events = (tw.events || 0) + 1;
+}
+
+/** Actualiza el desgaste progresivo real del césped celda por celda según pisadas, sprints y duelos. */
 export function tickProgressiveTurfWear(match, dt) {
   if (!match || match.training || match.targetMode) return;
   const rs = ensureRealismState(match);
   const tw = rs.turfWear;
+  if (!tw.grid) {
+    tw.cols = TURF_GRID_COLS;
+    tw.rows = TURF_GRID_ROWS;
+    tw.grid = new Float32Array(TURF_GRID_COLS * TURF_GRID_ROWS);
+  }
   tw.acc += dt;
-  if (tw.acc < 0.5) return;
+  if (tw.acc < 0.35) return;
   const step = tw.acc;
   tw.acc = 0;
 
   let cHits = 0, hHits = 0, aHits = 0;
+  const wetMul = match.currentWeather === 'lluvia' ? 1.85 : match.currentWeather === 'nieve' ? 1.45 : 1.0;
   const all = match.active || [];
   for (let i = 0; i < all.length; i++) {
     const p = all[i];
     if (p.speed < 2.2) continue;
+    const gx = clamp(Math.floor(((p.x + 52.5) / 105) * tw.cols), 0, tw.cols - 1);
+    const gz = clamp(Math.floor(((p.z + 34) / 68) * tw.rows), 0, tw.rows - 1);
+    const idx = gz * tw.cols + gx;
+    const sprintMul = p.sprintBlend > 0.5 ? 1.75 : (p.state === 'slide' ? 3.2 : (p.state === 'tackle' ? 2.1 : 1.0));
+    const wearDelta = 0.0042 * step * sprintMul * wetMul;
+    tw.grid[idx] = Math.min(1, tw.grid[idx] + wearDelta);
     if (p.x < -36 && Math.abs(p.z) < 18) hHits++;
     else if (p.x > 36 && Math.abs(p.z) < 18) aHits++;
     else if (Math.hypot(p.x, p.z) < 11) cHits++;
   }
-  const wetMul = match.currentWeather === 'lluvia' ? 1.85 : match.currentWeather === 'nieve' ? 1.45 : 1.0;
   tw.center = clamp(tw.center + cHits * 0.0022 * step * wetMul, 0, 1);
   tw.homeBox = clamp(tw.homeBox + hHits * 0.0026 * step * wetMul, 0, 1);
   tw.awayBox = clamp(tw.awayBox + aHits * 0.0026 * step * wetMul, 0, 1);

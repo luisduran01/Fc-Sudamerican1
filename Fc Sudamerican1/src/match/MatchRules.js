@@ -125,6 +125,21 @@ export class MatchRules {
   /**
    * Un jugador toca el balón. Devuelve true si se ha pitado fuera de juego.
    */
+  /** Determina si un jugador en posición ilegal interfiere activamente en la jugada (evita pitar offside pasivo). */
+  isOffsideInterfering(entry, receiver, ball) {
+    if (!entry || !entry.p) return false;
+    const op = entry.p;
+    // Participación directa: toca o recibe el balón
+    if (op === receiver) return true;
+    // Interferencia en la línea de tiro/pase o estorbo inmediato al portero o defensor cercano
+    if (ball.passTarget === op && Math.hypot(ball.x - op.x, ball.z - op.z) < 4.5) return true;
+    const dBall = Math.hypot(ball.x - op.x, ball.z - op.z);
+    if (dBall < 2.2) return true;
+    const oppGk = op.team?.opponent?.gk;
+    if (oppGk && ball.kickType === 'shot' && Math.hypot(oppGk.x - op.x, oppGk.z - op.z) < 3.6) return true;
+    return false;
+  }
+
   onTouch(p) {
     const m = this.m, ball = m.ball, off = ball.offside;
     if (m.isFutsal || !off) return false;
@@ -139,11 +154,19 @@ export class MatchRules {
       ball.lastPassOffsideClose = false;
       return false;
     }
+    let passiveCount = 0;
     for (const e of off.set) {
-      if (e.p === p) {
-        this.offside(p, e.x, e.z, e.margin ?? 0.6, e.lineX ?? off.lineX ?? e.x, e.defender || '');
+      if (this.isOffsideInterfering(e, p, ball)) {
+        this.offside(e.p, e.x, e.z, e.margin ?? 0.6, e.lineX ?? off.lineX ?? e.x, e.defender || '');
         return true;
       }
+      passiveCount++;
+    }
+    if (passiveCount > 0) {
+      off.passive = true;
+      ball.offside = null;
+      ball.lastPassOffsideClose = false;
+      m.emit('offsidePassive', { receiver: p, team: p.team, count: passiveCount, lineX: off.lineX });
     }
     return false;
   }
@@ -306,19 +329,31 @@ export class MatchRules {
         if (d < minOpp) minOpp = d;
         if (d < 14) nearbyDef++;
       }
-      const carrier = (b.owner && b.owner.team === victim.team && b.owner !== victim) ? b.owner : victim;
+      const mateHasBall = !!(b.owner && b.owner.team === victim.team && b.owner !== victim);
+      const victimKeeps = b.owner === victim && sevRaw < 2.25 && !info.behind;
+      const carrier = mateHasBall ? b.owner : victim;
       const dangerZone = clamp((x * victim.team.dir + HL) / (2 * HL), 0, 1);
+      // En el tercio ofensivo cerca del área penal, penalizar menos la ventaja si hay compañero libre
+      const fkDanger = (x * victim.team.dir > HL - 28 && Math.abs(z) < 20) ? 0.65 : (dangerZone * 0.25);
       evalAdvantagePlayProArr(
         x, z, victim.team.dir, carrier.vx, carrier.vz, sevRaw,
-        dangerZone, nearbyAtk, nearbyDef, minOpp, timeNorm, _advOut,
+        fkDanger, nearbyAtk, nearbyDef, minOpp, timeNorm, _advOut,
       );
-      const keepsBall = (b.owner && b.owner.team === victim.team && b.owner !== victim) || (!b.owner && minMate < 4.5 && minMate + 0.95 < minOpp);
+      const looseAdvantage = !b.owner && minMate < 5.0 && minMate + 0.85 < minOpp;
+      const keepsBall = mateHasBall || victimKeeps || looseAdvantage;
       if (keepsBall && _advOut[0] > 0.5) {
-        victim.setState('stun', 0.48, 2);
+        if (!victimKeeps) victim.setState('stun', 0.48, 2);
+        else victim.balance = Math.max(0.35, (victim.balance ?? 1) - 0.18);
         const advDur = clamp(_advOut[1], 1.8, Math.max(2.6, _refOut[2] || 3.1));
-        m.advantage = { offender, victim, card, penalty: false, tactical, hard, x, z, t: advDur, team: victim.team };
-        m.referee.signal(GESTURE.advantage, 2.0);
-        m.emit('advantage', { team: victim.team, offender, victim });
+        m.advantage = {
+          offender, victim, card, penalty: false, tactical, hard,
+          x, z, t: advDur, team: victim.team,
+        };
+        if (m.referee) {
+          m.referee.recordAdvantage(false);
+          m.referee.signal(GESTURE.advantage, 2.0);
+        }
+        m.emit('advantage', { team: victim.team, offender, victim, value: _advOut[2], duration: advDur });
         return;
       }
     }
@@ -328,6 +363,7 @@ export class MatchRules {
 
   triggerAdvantageFoul(adv) {
     if (!adv || this.m.state !== STATE.PLAYING) return;
+    if (this.m.referee) this.m.referee.recordAdvantage(true);
     this.applyFoulStop(adv.offender, adv.victim, adv.card, false, adv.x, adv.z, adv.offender.team, !!adv.tactical, !!adv.hard);
   }
 

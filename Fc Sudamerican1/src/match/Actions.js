@@ -20,7 +20,15 @@ import {
 } from './PhysicsBridge.js';
 import { pickFutsalSkill } from './FutsalSkills.js';
 import { applyPreferredFootCurve, applyStrikeSpinProfile } from './BallPhysics.js';
-import { getStaminaImpact, evaluatePlayerComposure, evaluateHumanError, getMuscleMemoryImpact, evaluateKickTechniqueProfile } from './MatchController.js';
+import {
+  getStaminaImpact,
+  evaluatePlayerComposure,
+  evaluateHumanError,
+  getMuscleMemoryImpact,
+  evaluateKickTechniqueProfile,
+  evaluateDuelInjury,
+  recordTurfEvent,
+} from './MatchController.js';
 import { ensureFIFA16Stats, tuneFIFA16DrivenPass, tuneFIFA16Finishing } from './FIFA16Gameplay.js';
 import {
   tuneStunningAction,
@@ -96,15 +104,42 @@ export function nearestOpponentDist(team, x, z) {
 export function laneRisk(team, ax, az, bx, bz, ballSpeed = 15) {
   const opp = team.opponent.players;
   const n = Math.min(opp.length, 12);
+  const segX = bx - ax, segZ = bz - az;
+  const len = Math.hypot(segX, segZ);
+  const len2 = Math.max(1e-6, len * len);
+  const safeSp = Math.max(4, ballSpeed);
+  let predRisk = 0;
   for (let i = 0; i < n; i++) {
     const o = opp[i];
+    const down = (o.state === 'down' || o.state === 'slide') ? 1 : 0;
     _oppBuf4[i * 4] = o.x;
     _oppBuf4[i * 4 + 1] = o.z;
     _oppBuf4[i * 4 + 2] = o.topSpeed();
-    _oppBuf4[i * 4 + 3] = (o.state === 'down' || o.state === 'slide') ? 1 : 0;
+    _oppBuf4[i * 4 + 3] = down;
+    if (down || len < 1.5) continue;
+    // Cono de interceptación con velocidad: proyecta dónde estará el rival al tiempo de vuelo del pase
+    const tProj = clamp(((o.x - ax) * segX + (o.z - az) * segZ) / len2, 0.06, 0.96);
+    const along = tProj * len;
+    const tb = along / safeSp;
+    const react = 0.14;
+    const effT = Math.max(0, tb - react);
+    const ovx = o.vx || 0, ovz = o.vz || 0;
+    const px = ax + segX * tProj, pz = az + segZ * tProj;
+    const predX = o.x + ovx * effT;
+    const predZ = o.z + ovz * effT;
+    const dPred = Math.hypot(px - predX, pz - predZ);
+    const dNow = Math.hypot(px - o.x, pz - o.z);
+    // Componente de velocidad del rival acercándose a la línea de pase
+    const toLineX = (px - o.x) / (dNow || 1);
+    const toLineZ = (pz - o.z) / (dNow || 1);
+    const closingSp = Math.max(0, ovx * toLineX + ovz * toLineZ);
+    const maxReach = Math.max(0.95, 0.9 + (o.topSpeed() * 0.72 + closingSp * 0.28) * effT);
+    const margin = (Math.min(dPred, dNow) - maxReach) / Math.max(3.5, o.topSpeed() * 0.65);
+    const k = margin < 0 ? 1 : margin < 0.42 ? 1 - margin / 0.42 : 0;
+    if (k > predRisk) predRisk = k;
   }
   evalPassLaneTensorArr(ax, az, bx, bz, ballSpeed, _oppBuf4, n, _laneOut);
-  return _laneOut[0];
+  return Math.max(_laneOut[0], predRisk);
 }
 
 /** Calidad de una ocasión de tiro desde la posición del jugador vía C++20 #4. */
@@ -1525,11 +1560,17 @@ export function resolveTackle(match, p) {
       p.cooldownControl = slide ? 0.45 : 0.15;
     }
     match.emit('tackle', { player: p, victim: c, clean: true, slide, shoulder: !slide && p.aux === 1, hook, shotBlock });
+    recordTurfEvent(match, p.x, p.z, slide ? 0.14 : 0.05);
+    if (slide || cardSeverity >= 2 || relativeSpeed > 4.6) {
+      evaluateDuelInjury(match, c, { cardSeverity, relativeSpeed, slide, behind, late, ballFirst, clean: true });
+    }
   } else if (rng.chance(foulP)) {
     const pushK = clamp((p.mass || 72) / ((p.mass || 72) + (c.mass || 72)), 0.35, 0.7);
     c.impulseX += Math.cos(p.tackleDir) * (slide ? 4.4 : 2.8) * pushK;
     c.impulseZ += Math.sin(p.tackleDir) * (slide ? 4.4 : 2.8) * pushK;
     c.balance = Math.max(0.1, (c.balance ?? 1) - 0.65);
+    recordTurfEvent(match, c.x, c.z, slide ? 0.18 : 0.08);
+    evaluateDuelInjury(match, c, { cardSeverity, relativeSpeed, slide, behind, late, ballFirst, foul: true });
     match.rules.foul(p, c, { slide, behind, late, relativeSpeed, ballFirst, cardSeverity });
   } else {
     const slipped = weatherCode > 0 && (slide || relativeSpeed > 3.2);

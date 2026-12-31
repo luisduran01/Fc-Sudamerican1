@@ -163,10 +163,14 @@ export function evaluateFirstTouchProfile(player, ball, pressureLevel = 0, recei
   };
 }
 
+export const TURF_GRID_COLS = 21;
+export const TURF_GRID_ROWS = 14;
+
 /**
- * Lluvia y zonas desgastadas del césped alteran trayectorias rasas:
+ * Lluvia y desgaste REAL acumulado por celda de grid alteran trayectorias rasas:
  * - Césped húmedo acelera el bote raso (skid) al deslizar.
- * - Parches gastados introducen un leve bote irregular y desvío lateral.
+ * - Solo las celdas realmente pisadas/castigadas durante el partido desvían el balón
+ *   usando el desgaste acumulado y su gradiente local respecto a las celdas vecinas.
  */
 export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'auto', turfWear = null) {
   if (!ball || ball.owner || ball.frozen || ball.held) return false;
@@ -176,15 +180,6 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
 
   const wet = weather === 'lluvia' || turfMode === 'humedo';
   const heavy = weather === 'nieve' || turfMode === 'pesado';
-  // Desgaste progresivo en zonas críticas (centro y áreas)
-  const inHomeBox = ball.x < -36 && Math.abs(ball.z) < 18;
-  const inAwayBox = ball.x > 36 && Math.abs(ball.z) < 18;
-  const inCenter = Math.hypot(ball.x, ball.z) < 11;
-  const dynWear = turfWear
-    ? (inHomeBox ? (turfWear.homeBox || 0) : inAwayBox ? (turfWear.awayBox || 0) : inCenter ? (turfWear.center || 0) : 0)
-    : 0;
-  const baseWear = (inHomeBox || inAwayBox) ? 0.22 : inCenter ? 0.18 : 0.05;
-  const wear = clamp(baseWear + dynWear * 0.45, 0.05, 0.78);
 
   if (wet) {
     // El balón se desliza más rápido y bajo sobre césped mojado
@@ -196,15 +191,59 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
     ball.vz *= 0.9968;
   }
 
-  if (wear > 0.15 && sp > 7.0) {
-    // Leve bote irregular determinista-rápido que empeora con el césped castigado
-    const jitter = Math.sin(ball.x * 1.9 + ball.z * 2.3) * 0.055 * wear;
+  let wear = 0;
+  let gradX = 0;
+  let gradZ = 0;
+  let diagDiff = 0;
+  let eventPhase = 0;
+  if (turfWear && turfWear.grid && turfWear.grid.length > 0) {
+    const cols = turfWear.cols || TURF_GRID_COLS;
+    const rows = turfWear.rows || TURF_GRID_ROWS;
+    const grid = turfWear.grid;
+    const gx = clamp(Math.floor(((ball.x + 52.5) / 105) * cols), 0, cols - 1);
+    const gz = clamp(Math.floor(((ball.z + 34) / 68) * rows), 0, rows - 1);
+    const gxL = Math.max(0, gx - 1);
+    const gxR = Math.min(cols - 1, gx + 1);
+    const gzU = Math.max(0, gz - 1);
+    const gzD = Math.min(rows - 1, gz + 1);
+    wear = clamp(grid[gz * cols + gx] || 0, 0, 1);
+    const wL = grid[gz * cols + gxL] || 0;
+    const wR = grid[gz * cols + gxR] || 0;
+    const wU = grid[gzU * cols + gx] || 0;
+    const wD = grid[gzD * cols + gx] || 0;
+    const wNW = grid[gzU * cols + gxL] || 0;
+    const wNE = grid[gzU * cols + gxR] || 0;
+    const wSW = grid[gzD * cols + gxL] || 0;
+    const wSE = grid[gzD * cols + gxR] || 0;
+    gradX = wR - wL;
+    gradZ = wD - wU;
+    diagDiff = (wSE - wNW) - (wSW - wNE);
+    const evt = turfWear.events || 0;
+    eventPhase = ((evt & 1) ? 1 : -1) * Math.min(1, evt / 40);
+  } else if (turfWear) {
+    // Respaldo compatible si se recibe un objeto turfWear antiguo sin grid
+    const inHomeBox = ball.x < -36 && Math.abs(ball.z) < 18;
+    const inAwayBox = ball.x > 36 && Math.abs(ball.z) < 18;
+    const inCenter = Math.hypot(ball.x, ball.z) < 11;
+    wear = clamp(
+      inHomeBox ? (turfWear.homeBox || 0) : inAwayBox ? (turfWear.awayBox || 0) : inCenter ? (turfWear.center || 0) : 0,
+      0,
+      0.78,
+    );
+  }
+
+  if (wear > 0.08 && sp > 7.0) {
     const tx = -ball.vz / sp;
     const tz = ball.vx / sp;
-    ball.vx += tx * jitter;
-    ball.vz += tz * jitter;
+    // Desvío lateral guiado únicamente por el historial real de desgaste del partido
+    const gradProj = gradX * tx + gradZ * tz;
+    const lateral = (gradProj * 0.095 + diagDiff * 0.04 + eventPhase * 0.012 * wear) * wear;
+    ball.vx += tx * lateral;
+    ball.vz += tz * lateral;
     const isGroundPass = ball.kickType === 'pass' || ball.kickType === 'through' || ball.kickType === 'lob' || ball.kickType === 'cross';
-    if (!isGroundPass && ball.vy <= 0.12 && Math.abs(jitter) > 0.007) ball.vy += 0.2 * wear;
+    if (!isGroundPass && ball.vy <= 0.12 && wear > 0.20) {
+      ball.vy += 0.16 * wear * (0.5 + Math.min(1, (Math.hypot(gradX, gradZ) + Math.abs(diagDiff)) * 2.5));
+    }
     return true;
   }
   return wet || heavy;

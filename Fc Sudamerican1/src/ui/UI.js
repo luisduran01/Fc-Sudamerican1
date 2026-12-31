@@ -651,7 +651,7 @@ export class UI {
     this.render('futsal', `
       <div class="panel fs-panel">
         <header class="fs-hero">
-          <img src="/src/assets/images/futsal_mode_banner_1798244301253.jpg" alt="Cancha de Fútbol Sala Sudamericana">
+          <img src="./src/assets/images/futsal_mode_banner_1798244301253.jpg" alt="Cancha de Fútbol Sala Sudamericana">
           <div class="fs-hero-ov">
             <span class="fs-eyebrow">${fs.local2p ? '2 JUGADORES LOCAL · MISMO TECLADO · 5v5' : 'SOLO SELECCIONES DE SUDAMÉRICA · 5v5 · BABY FÚTBOL'}</span>
             <h2>FÚTBOL SALA <em>${fs.local2p ? '1 vs 1 LOCAL' : 'CONMEBOL'}</em></h2>
@@ -949,7 +949,7 @@ export class UI {
       const club = TEAMS[idx];
       this.render('cup', `
         <div class="copa-hero-row">
-          <img class="copa-trophy-art" src="/src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
+          <img class="copa-trophy-art" src="./src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
           <header class="head"><span class="head-step">TORNEO · 10 LIGAS</span><h1>COPA SUDAMERICANA</h1></header>
         </div>
         <div class="cup-setup">
@@ -1029,7 +1029,7 @@ export class UI {
 
     this.render('cup', `
       <div class="copa-hero-row">
-        <img class="copa-trophy-art" src="/src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
+        <img class="copa-trophy-art" src="./src/assets/images/copa_trophy_hero_1797715629104.jpg" alt="Copa Sudamericana" referrerpolicy="no-referrer">
         <header class="head"><span class="head-step">COPA</span><h1>CUADRO DE ELIMINATORIAS</h1></header>
       </div>
       <div class="mp-notice">${esc(statusText)}</div>
@@ -2642,18 +2642,26 @@ export class UI {
     const g = this.game, m = g.match;
     const mySide = g.networkMode === 'guest' ? 1 : (m.userTeam ? m.userTeam.side : 0);
     const team = m.teams[mySide];
-    const left = Math.max(0, (team.maxSubs || 5) - (team.subsUsed || 0));
+    const maxSubs = team.maxSubs || 5;
+    const used = team.subsUsed || 0;
+    const left = Math.max(0, maxSubs - used);
     const selOut = this.state.subOut || null;
+    const subMsg = this.state.subMsg || '';
+    const canSubNow = m.state !== STATE.FULL_TIME && m.state !== STATE.SHOOTOUT;
+    const subbedHtml = (team.subbedOut && team.subbedOut.length)
+      ? `<p class="mute sm">Cambios realizados (${used}/${maxSubs}): ${team.subbedOut.map((x) => esc(x.short || x.name)).join(', ')}</p>`
+      : '';
     this.render('subs', `
-      <header class="head"><span class="head-step">CAMBIOS</span><h1>SUSTITUCIONES (${left} RESTANTES)</h1>
+      <header class="head"><span class="head-step">CAMBIOS · ${used}/${maxSubs}</span><h1>SUSTITUCIONES (${left} RESTANTES)</h1>
         <div class="head-team"><img src="${crestURL(team.data, 96)}" alt=""><b>${esc(team.name)}</b></div></header>
-      <p class="mute sm">${selOut ? 'Elige ahora el jugador del banquillo que entrará al campo.' : 'Selecciona primero un jugador del campo para sustituirlo.'}</p>
+      <p class="mute sm">${subMsg ? esc(subMsg) : (left <= 0 ? `Ya agotaste los ${maxSubs} cambios reglamentarios.` : (selOut ? 'Elige ahora el jugador del banquillo que entrará al 100% de frescura.' : 'Selecciona primero un jugador del campo para sustituirlo.'))}</p>
+      ${subbedHtml}
       <div class="subs-grid">
         <div class="subs-col">
           <h3>EN EL CAMPO</h3>
           ${team.players.map((p) => {
             const stam = Math.round(p.stamina * 100);
-            const badges = `${p.yellow ? ' 🟨' : ''}${p.crampT > 0 ? ' · CALAMBRE' : ''}`;
+            const badges = `${p.yellow ? ' 🟨' : ''}${p._minorInjuryT > 0 ? ' · 🚑 LESIÓN' : (p.crampT > 0 ? ' · CALAMBRE' : (p._subRequested ? ' · FATIGA' : ''))}`;
             return `<button class="sub-row${selOut === p.data.id ? ' on' : ''}" data-nav data-act="pickOut" data-arg="${esc(p.data.id)}">
               <b>#${p.data.number} ${esc(p.data.short)}</b>
               <span>${POS_LABEL[p.role] || p.role} · ${p.data.ovr}${badges}</span>
@@ -2663,24 +2671,35 @@ export class UI {
         </div>
         <div class="subs-col">
           <h3>BANQUILLO (${team.bench.length})</h3>
-          ${team.bench.length ? team.bench.map((b) => `<button class="sub-row" data-nav data-act="pickIn" data-arg="${esc(b.id)}" ${!selOut || left <= 0 ? 'disabled' : ''}>
+          ${team.bench.length ? team.bench.map((b) => `<button class="sub-row" data-nav data-act="pickIn" data-arg="${esc(b.id)}" ${!selOut || left <= 0 || !canSubNow ? 'disabled' : ''}>
             <b>#${b.number} ${esc(b.short)}</b>
-            <span>${POS_LABEL[b.pos] || b.pos} · ${b.ovr} MED</span>
+            <span>${POS_LABEL[b.pos] || b.pos} · ${b.ovr} MED · FRESCO</span>
             <em>100%</em>
           </button>`).join('') : '<p class="mute sm">No quedan jugadores en el banquillo.</p>'}
         </div>
       </div>
       <div class="foot"><button class="btn go" data-nav data-default data-act="back">VOLVER</button></div>
     `, {
-      pickOut: (id) => { this.state.subOut = id; this.subs(onBack); },
+      pickOut: (id) => { this.state.subOut = id; this.state.subMsg = ''; this.subs(onBack); },
       pickIn: (id) => {
-        if (!selOut || left <= 0) return;
-        g.substitute(mySide, selOut, id);
+        if (!selOut || left <= 0 || !canSubNow) return;
+        const outP = team.players.find((p) => p.data.id === selOut && !p.sentOff);
+        const inB = team.bench.find((b) => b.id === id);
+        const ok = g.substitute(mySide, selOut, id);
+        if (!ok) {
+          this.state.subMsg = outP?.isGK && inB?.role !== 'GK'
+            ? 'Para sustituir al portero debes elegir otro portero del banquillo.'
+            : `No se pudo realizar el cambio (máximo ${maxSubs} cambios).`;
+          g.audio.ui('move');
+        } else {
+          this.state.subMsg = `Cambio: entra ${inB?.short || 'suplente'} (100% fresco) por ${outP?.data.short || 'titular'}.`;
+          g.audio.ui('ok');
+        }
         this.state.subOut = null;
         this.subs(onBack);
       },
-      back: () => { this.state.subOut = null; onBack(); },
-    }, () => { this.state.subOut = null; onBack(); });
+      back: () => { this.state.subOut = null; this.state.subMsg = ''; onBack(); },
+    }, () => { this.state.subOut = null; this.state.subMsg = ''; onBack(); });
   }
 
   scoreLine(m) {
@@ -3342,7 +3361,7 @@ export class UI {
         </div>
       </header>
       <div class="club-hero-banner">
-        <img src="/src/assets/images/club_hub_banner_1797715627827.jpg" alt="Centro del Club" referrerpolicy="no-referrer">
+        <img src="./src/assets/images/club_hub_banner_1797715627827.jpg" alt="Centro del Club" referrerpolicy="no-referrer">
         <div>
           <span class="eyebrow">TEMPORADA CONMEBOL 2026</span>
           <h2>MISIONES, TIENDA Y ÁLBUM</h2>

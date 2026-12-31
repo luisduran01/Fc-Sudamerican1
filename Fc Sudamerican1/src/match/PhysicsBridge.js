@@ -566,119 +566,140 @@ function jsComputeReception(inBuf, out) {
 
 function jsResolvePlayerCollisions(pBuf, count, outPairs, maxPairs) {
   const S = 16;
+  const ITERS = 4;
+  const SLOP = 0.015;
   let pairCount = 0;
   for (let i = 0; i < count; i++) {
     const o = i * S;
     pBuf[o + 13] = 0; pBuf[o + 14] = 0; pBuf[o + 15] = 0;
   }
-  for (let i = 0; i < count; i++) {
-    const oa = i * S;
-    const rA = pBuf[oa + 5], hA = pBuf[oa + 6], mA = Math.max(45, pBuf[oa + 7]);
-    const fixA = pBuf[oa + 9] > 0.5;
-    for (let j = i + 1; j < count; j++) {
-      const ob = j * S;
-      const rB = pBuf[ob + 5], hB = pBuf[ob + 6], mB = Math.max(45, pBuf[ob + 7]);
-      const fixB = pBuf[ob + 9] > 0.5;
-      const yA = pBuf[oa + 1], yB = pBuf[ob + 1];
-      if (yA > yB + hB || yB > yA + hA) continue;
-      const dx = pBuf[ob] - pBuf[oa];
-      const dz = pBuf[ob + 2] - pBuf[oa + 2];
-      const rSum = rA + rB;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= rSum * rSum || d2 < 1e-8) continue;
-      const d = Math.sqrt(d2);
-      const nx = dx / d, nz = dz / d;
-      const pen = rSum - d;
-      const invA = fixA ? 0 : 1 / mA;
-      const invB = fixB ? 0 : 1 / mB;
-      const invSum = invA + invB;
-      if (invSum <= 0) continue;
+  for (let iter = 0; iter < ITERS; iter++) {
+    const relax = iter === 0 ? 1.0 : 0.78;
+    let anyOverlap = false;
+    for (let i = 0; i < count; i++) {
+      const oa = i * S;
+      const rA = pBuf[oa + 5], hA = pBuf[oa + 6], mA = Math.max(45, pBuf[oa + 7]);
+      const fixA = pBuf[oa + 9] > 0.5;
+      for (let j = i + 1; j < count; j++) {
+        const ob = j * S;
+        const rB = pBuf[ob + 5], hB = pBuf[ob + 6], mB = Math.max(45, pBuf[ob + 7]);
+        const fixB = pBuf[ob + 9] > 0.5;
+        const yA = pBuf[oa + 1], yB = pBuf[ob + 1];
+        if (yA > yB + hB || yB > yA + hA) continue;
+        const dx = pBuf[ob] - pBuf[oa];
+        const dz = pBuf[ob + 2] - pBuf[oa + 2];
+        const rSum = rA + rB;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= rSum * rSum) continue;
+        let nx, nz, d;
+        if (d2 < 1e-8) {
+          const ang = i * 2.3999632 + j * 1.1;
+          nx = Math.cos(ang);
+          nz = Math.sin(ang);
+          d = 0;
+        } else {
+          d = Math.sqrt(d2);
+          nx = dx / d;
+          nz = dz / d;
+        }
+        const pen = rSum - d;
+        if (pen <= SLOP && iter > 0) continue;
+        anyOverlap = true;
+        const invA = fixA ? 0 : 1 / mA;
+        const invB = fixB ? 0 : 1 / mB;
+        const invSum = invA + invB;
+        if (invSum <= 0) continue;
 
-      const sepBiasA = invA / invSum, sepBiasB = invB / invSum;
-      pBuf[oa] -= nx * pen * sepBiasA;
-      pBuf[oa + 2] -= nz * pen * sepBiasA;
-      pBuf[ob] += nx * pen * sepBiasB;
-      pBuf[ob + 2] += nz * pen * sepBiasB;
+        const sepBiasA = invA / invSum, sepBiasB = invB / invSum;
+        const corr = (iter === 0 ? pen : Math.max(0, pen - SLOP)) * relax;
+        pBuf[oa] -= nx * corr * sepBiasA;
+        pBuf[oa + 2] -= nz * corr * sepBiasA;
+        pBuf[ob] += nx * corr * sepBiasB;
+        pBuf[ob + 2] += nz * corr * sepBiasB;
 
-      const rvx = pBuf[ob + 3] - pBuf[oa + 3];
-      const rvz = pBuf[ob + 4] - pBuf[oa + 4];
-      const vn = rvx * nx + rvz * nz;
-      const rivals = (pBuf[oa + 10] | 0) !== (pBuf[ob + 10] | 0);
+        if (iter > 0) continue;
 
-      if (rivals && !fixA && !fixB && pen > 0.08 && vn > -0.85) {
-        const strA0 = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78);
-        const strB0 = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78);
-        const pushA = clamp(strB0 / (strA0 + strB0), 0.18, 0.82);
-        const pushB = 1 - pushA;
-        const shove = Math.min(1.4, pen * 3.8);
-        pBuf[oa + 14] -= nx * shove * pushA;
-        pBuf[oa + 15] -= nz * shove * pushA;
-        pBuf[ob + 14] += nx * shove * pushB;
-        pBuf[ob + 15] += nz * shove * pushB;
-        pBuf[oa + 13] = Math.max(pBuf[oa + 13], clamp(pen * 0.24 * pushA, 0, 0.16));
-        pBuf[ob + 13] = Math.max(pBuf[ob + 13], clamp(pen * 0.24 * pushB, 0, 0.16));
-      }
+        const rvx = pBuf[ob + 3] - pBuf[oa + 3];
+        const rvz = pBuf[ob + 4] - pBuf[oa + 4];
+        const vn = rvx * nx + rvz * nz;
+        const rivals = (pBuf[oa + 10] | 0) !== (pBuf[ob + 10] | 0);
 
-      if (vn < 0) {
-        const rest = rivals ? 0.40 : 0.20;
-        const jNorm = -(1 + rest) * vn / invSum;
-
-        pBuf[oa + 3] -= jNorm * invA * nx;
-        pBuf[oa + 4] -= jNorm * invA * nz;
-        pBuf[ob + 3] += jNorm * invB * nx;
-        pBuf[ob + 4] += jNorm * invB * nz;
-
-        const tx = -nz, tz = nx;
-        const vt = rvx * tx + rvz * tz;
-        const mu = rivals ? 0.22 : 0.13;
-        const maxTan = jNorm * mu;
-        const jTan = clamp(-vt / invSum, -maxTan, maxTan);
-        pBuf[oa + 3] -= jTan * invA * tx;
-        pBuf[oa + 4] -= jTan * invA * tz;
-        pBuf[ob + 3] += jTan * invB * tx;
-        pBuf[ob + 4] += jTan * invB * tz;
-
-        if (rivals && -vn > 1.35 && Math.abs(vt) < 1.5) {
-          const glanceSign = vt >= 0 ? 1 : -1;
-          const glance = Math.min(1.45, (-vn - 1.0) * 0.30) * glanceSign;
-          pBuf[oa + 3] -= tx * glance * sepBiasA;
-          pBuf[oa + 4] -= tz * glance * sepBiasA;
-          pBuf[ob + 3] += tx * glance * sepBiasB;
-          pBuf[ob + 4] += tz * glance * sepBiasB;
+        if (rivals && !fixA && !fixB && pen > 0.08 && vn > -0.85) {
+          const strA0 = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78);
+          const strB0 = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78);
+          const pushA = clamp(strB0 / (strA0 + strB0), 0.18, 0.82);
+          const pushB = 1 - pushA;
+          const shove = Math.min(1.4, pen * 3.8);
+          pBuf[oa + 14] -= nx * shove * pushA;
+          pBuf[oa + 15] -= nz * shove * pushA;
+          pBuf[ob + 14] += nx * shove * pushB;
+          pBuf[ob + 15] += nz * shove * pushB;
+          pBuf[oa + 13] = Math.max(pBuf[oa + 13], clamp(pen * 0.24 * pushA, 0, 0.16));
+          pBuf[ob + 13] = Math.max(pBuf[ob + 13], clamp(pen * 0.24 * pushB, 0, 0.16));
         }
 
-        if (rivals && !fixA && !fixB && -vn > 0.85) {
-          const momA = Math.max(0, pBuf[oa + 3] * nx + pBuf[oa + 4] * nz) * mA;
-          const momB = Math.max(0, -(pBuf[ob + 3] * nx + pBuf[ob + 4] * nz)) * mB;
-          const strA = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78) + momA * 0.075;
-          const strB = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78) + momB * 0.075;
-          const impact = -vn;
-          const ratioA = clamp(strB / (strA + strB), 0.14, 0.86);
-          const ratioB = 1 - ratioA;
-          const imbScale = 0.11 + Math.min(0.08, impact * 0.012);
-          const imbA = clamp((impact - 0.8) * imbScale * ratioA, 0, 0.58);
-          const imbB = clamp((impact - 0.8) * imbScale * ratioB, 0, 0.58);
-          if (imbA > 0.04) {
-            pBuf[oa + 13] = Math.max(pBuf[oa + 13], imbA);
-            pBuf[oa + 14] -= nx * impact * ratioA * 0.68;
-            pBuf[oa + 15] -= nz * impact * ratioA * 0.68;
+        if (vn < 0) {
+          const rest = -vn < 0.9 ? 0.0 : (rivals ? 0.36 : 0.16);
+          const jNorm = Math.min(18.0, -(1 + rest) * vn / invSum);
+
+          pBuf[oa + 3] -= jNorm * invA * nx;
+          pBuf[oa + 4] -= jNorm * invA * nz;
+          pBuf[ob + 3] += jNorm * invB * nx;
+          pBuf[ob + 4] += jNorm * invB * nz;
+
+          const tx = -nz, tz = nx;
+          const vt = rvx * tx + rvz * tz;
+          const mu = rivals ? 0.22 : 0.13;
+          const maxTan = jNorm * mu;
+          const jTan = clamp(-vt / invSum, -maxTan, maxTan);
+          pBuf[oa + 3] -= jTan * invA * tx;
+          pBuf[oa + 4] -= jTan * invA * tz;
+          pBuf[ob + 3] += jTan * invB * tx;
+          pBuf[ob + 4] += jTan * invB * tz;
+
+          if (rivals && -vn > 1.35 && Math.abs(vt) < 1.5) {
+            const glanceSign = vt >= 0 ? 1 : -1;
+            const glance = Math.min(1.45, (-vn - 1.0) * 0.30) * glanceSign;
+            pBuf[oa + 3] -= tx * glance * sepBiasA;
+            pBuf[oa + 4] -= tz * glance * sepBiasA;
+            pBuf[ob + 3] += tx * glance * sepBiasB;
+            pBuf[ob + 4] += tz * glance * sepBiasB;
           }
-          if (imbB > 0.04) {
-            pBuf[ob + 13] = Math.max(pBuf[ob + 13], imbB);
-            pBuf[ob + 14] += nx * impact * ratioB * 0.68;
-            pBuf[ob + 15] += nz * impact * ratioB * 0.68;
-          }
-          let spill = 0;
-          if (pBuf[oa + 11] > 0.5 && imbA > 0.24 && ratioA > 0.51 && impact > 3.2) spill = 1;
-          else if (pBuf[ob + 11] > 0.5 && imbB > 0.24 && ratioB > 0.51 && impact > 3.2) spill = 2;
-          if (pairCount < maxPairs && impact > 1.75) {
-            const po = pairCount * 4;
-            outPairs[po] = i; outPairs[po + 1] = j; outPairs[po + 2] = impact; outPairs[po + 3] = spill;
-            pairCount++;
+
+          if (rivals && !fixA && !fixB && -vn > 0.85) {
+            const momA = Math.max(0, pBuf[oa + 3] * nx + pBuf[oa + 4] * nz) * mA;
+            const momB = Math.max(0, -(pBuf[ob + 3] * nx + pBuf[ob + 4] * nz)) * mB;
+            const strA = Math.max(30, pBuf[oa + 8]) * (pBuf[oa + 12] > 0.5 ? 1.32 : 1) * (mA / 78) + momA * 0.075;
+            const strB = Math.max(30, pBuf[ob + 8]) * (pBuf[ob + 12] > 0.5 ? 1.32 : 1) * (mB / 78) + momB * 0.075;
+            const impact = -vn;
+            const ratioA = clamp(strB / (strA + strB), 0.14, 0.86);
+            const ratioB = 1 - ratioA;
+            const imbScale = 0.11 + Math.min(0.08, impact * 0.012);
+            const imbA = clamp((impact - 0.8) * imbScale * ratioA, 0, 0.58);
+            const imbB = clamp((impact - 0.8) * imbScale * ratioB, 0, 0.58);
+            if (imbA > 0.04) {
+              pBuf[oa + 13] = Math.max(pBuf[oa + 13], imbA);
+              pBuf[oa + 14] -= nx * impact * ratioA * 0.68;
+              pBuf[oa + 15] -= nz * impact * ratioA * 0.68;
+            }
+            if (imbB > 0.04) {
+              pBuf[ob + 13] = Math.max(pBuf[ob + 13], imbB);
+              pBuf[ob + 14] += nx * impact * ratioB * 0.68;
+              pBuf[ob + 15] += nz * impact * ratioB * 0.68;
+            }
+            let spill = 0;
+            if (pBuf[oa + 11] > 0.5 && imbA > 0.24 && ratioA > 0.51 && impact > 3.2) spill = 1;
+            else if (pBuf[ob + 11] > 0.5 && imbB > 0.24 && ratioB > 0.51 && impact > 3.2) spill = 2;
+            if (pairCount < maxPairs && impact > 1.75) {
+              const po = pairCount * 4;
+              outPairs[po] = i; outPairs[po + 1] = j; outPairs[po + 2] = impact; outPairs[po + 3] = spill;
+              pairCount++;
+            }
           }
         }
       }
     }
+    if (!anyOverlap) break;
   }
   return pairCount;
 }

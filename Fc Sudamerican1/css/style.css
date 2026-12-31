@@ -2074,7 +2074,7 @@ kbd {
 .s-main {
   background:
     linear-gradient(96deg, rgba(4, 10, 22, 0.94) 0%, rgba(6, 15, 32, 0.80) 46%, rgba(6, 15, 32, 0.34) 100%),
-    url('/src/assets/images/stadium_hero_bg_1797715628128.jpg') center/cover no-repeat !important;
+    url('../src/assets/images/stadium_hero_bg_1797715628128.jpg') center/cover no-repeat !important;
 }
 .s-teams,
 .s-setup,
@@ -2082,7 +2082,7 @@ kbd {
 .s-loading {
   background:
     linear-gradient(180deg, rgba(4, 10, 22, 0.82) 0%, rgba(6, 14, 28, 0.72) 50%, rgba(4, 10, 22, 0.92) 100%),
-    url('/src/assets/images/match_tunnel_bg_1797715628279.jpg') center/cover no-repeat !important;
+    url('../src/assets/images/match_tunnel_bg_1797715628279.jpg') center/cover no-repeat !important;
 }
 
 .club-hero-banner {
@@ -2171,7 +2171,7 @@ kbd {
 .s-club {
   background:
     linear-gradient(180deg, rgba(4, 10, 22, 0.86) 0%, rgba(6, 14, 28, 0.82) 55%, rgba(4, 10, 22, 0.94) 100%),
-    url('/src/assets/images/stadium_ads_strip_1797716254448.jpg') center/cover no-repeat !important;
+    url('../src/assets/images/stadium_ads_strip_1797716254448.jpg') center/cover no-repeat !important;
 }
 
 /* ------------------------------------------- Panel de suplentes en Formación y Táctica */
@@ -5743,11 +5743,17 @@ kbd {
   opacity: 0;
   animation: vcineBusPlayerExit 1.15s cubic-bezier(0.22, 1, 0.36, 1) 1.65s forwards;
 }
-.vcine-ch-player-svg {
+.vcine-bus-player-svg {
+  height: 100%;
+  width: auto;
+  display: flex;
+  align-items: flex-end;
+  filter: drop-shadow(0 14px 20px rgba(0,0,0,0.65));
+}
+.vcine-bus-player-svg > svg {
   height: 100%;
   width: auto;
   display: block;
-  filter: drop-shadow(0 14px 20px rgba(0,0,0,0.65));
 }
 @keyframes vcineBusPullIn {
   from { transform: translateX(-58%) scale(0.96); opacity: 0.25; }

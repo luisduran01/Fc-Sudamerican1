@@ -106,14 +106,19 @@ export class Team {
     const out = this.players.find((p) => p.data.id === outPlayerId && !p.sentOff);
     const bi = this.bench.findIndex((b) => b.id === benchPlayerId);
     if (!out || bi < 0) return null;
-    if (!this.isFutsal && out.isGK && this.bench[bi].role !== 'GK' && this.bench.some((b) => b.role === 'GK')) return null;
+    const inEntry = this.bench[bi];
+    const inIsGK = inEntry.role === 'GK' || inEntry.pos === 'GK' || inEntry.pos === 'POR';
+    const hasBenchGK = this.bench.some((b) => b.role === 'GK' || b.pos === 'GK' || b.pos === 'POR');
+    if (!this.isFutsal && out.isGK && !inIsGK && hasBenchGK) return null;
+    if (!this.isFutsal && !out.isGK && inIsGK) return null;
     const [inData] = this.bench.splice(bi, 1);
     const outData = out.data;
+    const outFatigue = out.fatigue || 0;
     const benchLookIdx = this.initialBench.findIndex((b) => b.id === benchPlayerId);
     this.subbedOut.push({
       ...outData,
       role: out.role,
-      fatigue: out.fatigue,
+      fatigue: outFatigue,
       minutesPlayed: out.minutesPlayed || 0,
       yellow: out.yellow || 0,
       sentOff: !!out.sentOff,
@@ -122,7 +127,7 @@ export class Team {
     });
     this.subsUsed++;
     out.replaceWith(inData, benchLookIdx);
-    return { player: out, outData, inData, subsUsed: this.subsUsed, benchLookIdx };
+    return { player: out, outData, inData, outFatigue, subsUsed: this.subsUsed, benchLookIdx };
   }
 
   remove(player) {

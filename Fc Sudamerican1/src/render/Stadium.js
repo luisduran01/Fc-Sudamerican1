@@ -113,7 +113,7 @@ export function buildStadium(r, scene, opts) {
   const pitchSize = opts.pitchSize || (quality >= 1 ? 2048 : 1024);
   const aniso = opts.aniso ?? (quality >= 0.9 ? 8 : quality >= 0.6 ? 4 : 2);
   const pitchTex = r.texture(pitchTexture(pitchSize, weather), { aniso });
-  const grassDetail = r.loadImageTexture('/src/assets/images/pitch_grass_tile_1797716250562.jpg', {
+  const grassDetail = r.loadImageTexture('./src/assets/images/pitch_grass_tile_1797716250562.jpg', {
     repeat: true, aniso: Math.min(4, aniso), fallbackColor: [40, 110, 52, 255],
   });
   scene.add({
@@ -483,7 +483,7 @@ export function buildStadium(r, scene, opts) {
 
   // ----------------------------------------- Banderas / Tifos ondulantes en GPU
   if (opts.tifo !== false) {
-    const tifoTex = r.loadImageTexture('/src/assets/images/crowd_tifo_banner_1797716253301.jpg', {
+    const tifoTex = r.loadImageTexture('./src/assets/images/crowd_tifo_banner_1797716253301.jpg', {
       mip: true, aniso: Math.min(2, aniso), fallbackColor: [24, 92, 180, 255],
     });
     const tifoGeo = r.geometry(billboardQuad());
@@ -645,7 +645,7 @@ export function buildFutsalArena(r, scene, opts) {
   const courtSize = opts.pitchSize || (quality >= 1 ? 2048 : 1024);
   const aniso = opts.aniso ?? (quality >= 0.9 ? 8 : quality >= 0.6 ? 4 : 2);
   const courtTex = r.texture(futsalCourtTexture(courtSize), { aniso });
-  const parquetDetail = r.loadImageTexture('/src/assets/images/futsal_parquet_tile_1798244303441.jpg', {
+  const parquetDetail = r.loadImageTexture('./src/assets/images/futsal_parquet_tile_1798244303441.jpg', {
     repeat: true, aniso: Math.min(4, aniso), fallbackColor: [188, 134, 68, 255],
   });
   scene.add({

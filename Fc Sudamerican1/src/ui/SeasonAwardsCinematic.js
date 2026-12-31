@@ -9,9 +9,9 @@ import { crestURL } from '../render/Crests.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const ASSETS = {
-  trophy: '/src/assets/images/copa_trophy_hero_1797715629104.jpg',
-  stadium: '/src/assets/images/stadium_hero_bg_1797715628128.jpg',
-  tunnel: '/src/assets/images/match_tunnel_bg_1797715628279.jpg',
+  trophy: './src/assets/images/copa_trophy_hero_1797715629104.jpg',
+  stadium: './src/assets/images/stadium_hero_bg_1797715628128.jpg',
+  tunnel: './src/assets/images/match_tunnel_bg_1797715628279.jpg',
 };
 
 export const AWARD_META = {

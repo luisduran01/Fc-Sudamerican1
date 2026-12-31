@@ -165,7 +165,7 @@ export class MatchView {
     this.scene.add({ geo: this.billGeo, batch: this.bills, mat: { map: this.markTex, blend: 'alpha', unlit: true, noShadow: true, doubleSided: true, noDepth: true } });
 
     // Ondas de impacto cinéticas aditivas (asset kick_burst_fx) para tiros, paradas, entradas y regates
-    const burstTex = r.loadImageTexture('/src/assets/images/kick_burst_fx_1797716253728.jpg', {
+    const burstTex = r.loadImageTexture('./src/assets/images/kick_burst_fx_1797716253728.jpg', {
       mip: true, aniso: 1, fallbackColor: [0, 0, 0, 255],
     });
     this.burstCap = 36;
@@ -183,7 +183,7 @@ export class MatchView {
     this.netActiveT = 0;
 
     // Flecha luminosa de dirección de pase y tiro (asset pass_direction_arrow sobre negro puro)
-    const aimTex = r.loadImageTexture('/src/assets/images/pass_direction_arrow_1797718171071.jpg', {
+    const aimTex = r.loadImageTexture('./src/assets/images/pass_direction_arrow_1797718171071.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.aimBatch = r.batch(this.quadGeo, 6);
@@ -194,7 +194,7 @@ export class MatchView {
     });
 
     // Efectos aditivos exclusivos del arquero (assets gk_save_burst y gk_dive_trail sobre negro puro)
-    const gkSaveTex = r.loadImageTexture('/src/assets/images/gk_save_burst_1797719805609.jpg', {
+    const gkSaveTex = r.loadImageTexture('./src/assets/images/gk_save_burst_1797719805609.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.gkSaveCap = 10;
@@ -209,7 +209,7 @@ export class MatchView {
     }));
     this.gkSaveHead = 0;
 
-    const gkTrailTex = r.loadImageTexture('/src/assets/images/gk_dive_trail_1797719807209.jpg', {
+    const gkTrailTex = r.loadImageTexture('./src/assets/images/gk_dive_trail_1797719807209.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.gkTrailCap = 10;
@@ -225,7 +225,7 @@ export class MatchView {
     this.gkTrailHead = 0;
 
     // Assets aditivos gratuitos de balón parado: diana de penalti, spray, onda de golpeo, zona de córner y nodos curvos
-    const penTargetTex = r.loadImageTexture('/src/assets/images/setpiece_target_ring_1797720434478.jpg', {
+    const penTargetTex = r.loadImageTexture('./src/assets/images/setpiece_target_ring_1797720434478.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.penTargetBatch = r.batch(this.billGeo, 4);
@@ -235,7 +235,7 @@ export class MatchView {
       mat: { map: penTargetTex, blend: 'add', unlit: true, noShadow: true, doubleSided: true, noDepth: true },
     });
 
-    const sprayTex = r.loadImageTexture('/src/assets/images/setpiece_spray_glow_1797720433637.jpg', {
+    const sprayTex = r.loadImageTexture('./src/assets/images/setpiece_spray_glow_1797720433637.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.sprayBatch = r.batch(this.quadGeo, 6);
@@ -245,7 +245,7 @@ export class MatchView {
       mat: { map: sprayTex, blend: 'add', unlit: true, noShadow: true, offset: true },
     });
 
-    const spRingTex = r.loadImageTexture('/src/assets/images/setpiece_kick_ring_1797720435241.jpg', {
+    const spRingTex = r.loadImageTexture('./src/assets/images/setpiece_kick_ring_1797720435241.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.spRingCap = 8;
@@ -260,7 +260,7 @@ export class MatchView {
     }));
     this.spRingHead = 0;
 
-    const dropZoneTex = r.loadImageTexture('/src/assets/images/corner_zone_pulse_1797720434603.jpg', {
+    const dropZoneTex = r.loadImageTexture('./src/assets/images/corner_zone_pulse_1797720434603.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.dropZoneBatch = r.batch(this.quadGeo, 4);
@@ -270,7 +270,7 @@ export class MatchView {
       mat: { map: dropZoneTex, blend: 'add', unlit: true, noShadow: true, offset: true },
     });
 
-    const arcDotTex = r.loadImageTexture('/src/assets/images/setpiece_arc_dot_1797720435236.jpg', {
+    const arcDotTex = r.loadImageTexture('./src/assets/images/setpiece_arc_dot_1797720435236.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.arcDotBatch = r.batch(this.billGeo, 20);
@@ -282,7 +282,7 @@ export class MatchView {
 
     // === 9 NUEVOS ASSETS GRATUITOS DE PULIDO VISUAL (6 raster + 3 procedurales) ===
     // #1 Confeti y fuegos artificiales luminosos de gol
-    const goalFlareTex = r.loadImageTexture('/src/assets/images/goal_confetti_flare_1797737537731.jpg', {
+    const goalFlareTex = r.loadImageTexture('./src/assets/images/goal_confetti_flare_1797737537731.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.goalFlareCap = 6;
@@ -298,7 +298,7 @@ export class MatchView {
     this.goalFlareHead = 0;
 
     // #2 Estelas aerodinámicas de Turbo Sprint
-    const speedLineTex = r.loadImageTexture('/src/assets/images/sprint_speed_lines_1797737535890.jpg', {
+    const speedLineTex = r.loadImageTexture('./src/assets/images/sprint_speed_lines_1797737535890.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.speedLineCap = 12;
@@ -314,7 +314,7 @@ export class MatchView {
     this.speedLineHead = 0;
 
     // #3 Onda de impacto de entradas/barridas
-    const tackleTex = r.loadImageTexture('/src/assets/images/tackle_turf_blast_1797737535871.jpg', {
+    const tackleTex = r.loadImageTexture('./src/assets/images/tackle_turf_blast_1797737535871.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.tackleCap = 10;
@@ -330,7 +330,7 @@ export class MatchView {
     this.tackleHead = 0;
 
     // #4 Destello starburst para tarjetas amarillas/rojas y VAR
-    const cardFlashTex = r.loadImageTexture('/src/assets/images/card_flash_emblem_1797737536796.jpg', {
+    const cardFlashTex = r.loadImageTexture('./src/assets/images/card_flash_emblem_1797737536796.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.cardFlashCap = 6;
@@ -346,7 +346,7 @@ export class MatchView {
     this.cardFlashHead = 0;
 
     // #5 Haces anamórficos de reflectores nocturnos del estadio
-    const floodFlareTex = r.loadImageTexture('/src/assets/images/stadium_flood_flare_1797737537642.jpg', {
+    const floodFlareTex = r.loadImageTexture('./src/assets/images/stadium_flood_flare_1797737537642.jpg', {
       mip: true, aniso: 1, fallbackColor: [0, 0, 0, 255],
     });
     this.floodFlareBatch = r.batch(this.billGeo, 6);
@@ -357,7 +357,7 @@ export class MatchView {
     });
 
     // #6 Aura energética de disparo potente / balón en llamas / jugador en racha
-    const powerAuraTex = r.loadImageTexture('/src/assets/images/ball_power_aura_1797737537390.jpg', {
+    const powerAuraTex = r.loadImageTexture('./src/assets/images/ball_power_aura_1797737537390.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.powerAuraBatch = r.batch(this.billGeo, 14);
@@ -401,7 +401,7 @@ export class MatchView {
 
     // === 9 NUEVOS ASSETS GRATUITOS ADICIONALES (6 raster VFX + 3 procedurales) ===
     // #N1 Onda hexagonal luminosa de impacto en la red
-    const netRippleTex = r.loadImageTexture('/src/assets/images/net_ripple_glow_1797738017128.jpg', {
+    const netRippleTex = r.loadImageTexture('./src/assets/images/net_ripple_glow_1797738017128.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.netRippleCap = 6;
@@ -417,7 +417,7 @@ export class MatchView {
     this.netRippleHead = 0;
 
     // #N2 Haz láser de fuera de juego estilo retransmisión
-    const offsideBeamTex = r.loadImageTexture('/src/assets/images/offside_flag_beam_1797738021504.jpg', {
+    const offsideBeamTex = r.loadImageTexture('./src/assets/images/offside_flag_beam_1797738021504.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.offsideBeamCap = 3;
@@ -433,7 +433,7 @@ export class MatchView {
     this.offsideBeamHead = 0;
 
     // #N3 Halo dorado de saque inicial e intro en el círculo central
-    const kickoffHaloTex = r.loadImageTexture('/src/assets/images/kickoff_halo_ring_1797738021530.jpg', {
+    const kickoffHaloTex = r.loadImageTexture('./src/assets/images/kickoff_halo_ring_1797738021530.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.kickoffHaloBatch = r.batch(this.quadGeo, 2);
@@ -444,7 +444,7 @@ export class MatchView {
     });
 
     // #N4 Anillo de energía con chevrones para power-ups, racha e intercepciones
-    const staminaRingTex = r.loadImageTexture('/src/assets/images/stamina_pulse_ring_1797738022472.jpg', {
+    const staminaRingTex = r.loadImageTexture('./src/assets/images/stamina_pulse_ring_1797738022472.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.staminaRingCap = 10;
@@ -460,7 +460,7 @@ export class MatchView {
     this.staminaRingHead = 0;
 
     // #N5 Chispas metálicas incandescentes al impactar palo o larguero
-    const postSparkTex = r.loadImageTexture('/src/assets/images/post_clang_spark_1797738022846.jpg', {
+    const postSparkTex = r.loadImageTexture('./src/assets/images/post_clang_spark_1797738022846.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.postSparkCap = 6;
@@ -476,7 +476,7 @@ export class MatchView {
     this.postSparkHead = 0;
 
     // #N6 Ondas acústicas expansivas del silbato arbitral
-    const whistleWaveTex = r.loadImageTexture('/src/assets/images/whistle_sound_wave_1797738023460.jpg', {
+    const whistleWaveTex = r.loadImageTexture('./src/assets/images/whistle_sound_wave_1797738023460.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.whistleWaveCap = 6;
@@ -539,7 +539,7 @@ export class MatchView {
     });
 
     // === VFX DE TÉCNICAS ESPECIALES GENÉRICAS (Cometa Descendente & Cañón del Rugido) ===
-    const cometTex = r.loadImageTexture('/src/assets/images/curve_drop_trail_1797799472210.jpg', {
+    const cometTex = r.loadImageTexture('./src/assets/images/curve_drop_trail_1797799472210.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.cometCap = 12;
@@ -554,7 +554,7 @@ export class MatchView {
     }));
     this.cometHead = 0;
 
-    const roarTex = r.loadImageTexture('/src/assets/images/roar_cannon_blast_1797799473269.jpg', {
+    const roarTex = r.loadImageTexture('./src/assets/images/roar_cannon_blast_1797799473269.jpg', {
       mip: true, aniso: 2, fallbackColor: [0, 0, 0, 255],
     });
     this.roarCap = 10;

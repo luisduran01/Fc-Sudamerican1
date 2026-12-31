@@ -105,10 +105,17 @@ módulos ES y establecer conexiones WebRTC se debe abrir mediante un servidor
 local (`python -m http.server`) o un sitio servido por HTTPS; no se recomienda
 abrir el HTML con `file://`.
 
+## Sistemas de realismo integrados
+
+- **Sustituciones (5 cambios / 12 en futsal):** los 7 suplentes pueden ingresar en partido desde el panel de cambios con validación del límite de sustituciones, regla de portero por portero, bloqueo en `FULL_TIME`/`SHOOTOUT` e impulso temporal de frescura (`freshSubT`) y energía restaurada.
+- **Lesiones acopladas a física:** la probabilidad de lesión y calambre depende de la fatiga acumulada (`eval_fatigue_step`), el déficit de recuperación (`eval_stamina_recovery_budget`) y la intensidad del duelo (`solve_tackle_duel_pro`), registrando historial en `injuriesLog`.
+- **Prórroga y penaltis en eliminatorias:** los partidos con `knockout: true` o `tiebreaker: 'extra_penalties'` pasan automáticamente a prórroga y tanda de penaltis en caso de empate; la IA utiliza `solve_penalty_mindgame` para decidir dirección, altura y potencia.
+- **Ley de ventaja (`eval_advantage_play_pro`):** `MatchRules` evalúa ventaja tanto si un compañero mantiene la posesión como si la víctima conserva el balón tras una falta leve/moderada, llevando conteo en `Referee` (`advantagesPlayed` y `advantagesRecalled`).
+- **Desgaste real del césped por grid:** `BallPhysics.applyTurfWearDeflection` dejó de usar ruido determinista (`Math.sin`) y consulta una malla 2D (`21×14`) alimentada por pisadas, sprints, barridas y duelos reales durante el partido.
+- **Colisiones multi-cuerpo iterativas:** `resolve_player_collisions` ejecuta 4 pasadas de relajación posicional con separación determinista ante solapamiento exacto para evitar vibraciones o superposiciones con 3 o más jugadores en el área.
+
 ## Pendiente
 
-- Sustituciones (los 7 suplentes existen en los datos, pero aún no se pueden cambiar).
-- Prórroga y tanda de penaltis, ley de la ventaja y lesiones.
 - Animaciones por captura de movimiento y modelos más detallados.
 
 El **Modo Carrera de Jugador** incluye creación y personalización del futbolista,

@@ -3143,6 +3143,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           ballStyle: g.save.data?.meta?.equippedBall || 'clasico',
           playerCareerMode: true,
           knockout: !!ev.knockout,
+          tiebreaker: ev.knockout ? 'extra_penalties' : 'none',
         });
       };
       const myNatTeam = getNationalTeam(ev.myTeamId || nt.teamId || nt.country);

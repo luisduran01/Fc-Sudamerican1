@@ -670,6 +670,8 @@ inline void compute_reception(const double* in, double* out, int inLen = 14, int
 
 inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, int maxPairs) {
   constexpr int S = 16;
+  constexpr int ITERS = 4;
+  constexpr double SLOP = 0.015;
   int pairCount = 0;
 
   for (int i = 0; i < count; ++i) {
@@ -677,122 +679,145 @@ inline int resolve_player_collisions(double* pBuf, int count, double* outPairs, 
     a[13] = 0.0; a[14] = 0.0; a[15] = 0.0;
   }
 
-  for (int i = 0; i < count; ++i) {
-    double* a = pBuf + i * S;
-    const double xA = a[0], yA = a[1], zA = a[2];
-    const double rA = a[5], hA = a[6], mA = std::max(45.0, a[7]);
-    const bool fixA = a[9] > 0.5;
+  for (int iter = 0; iter < ITERS; ++iter) {
+    const double relax = (iter == 0) ? 1.0 : 0.78;
+    bool anyOverlap = false;
 
-    for (int j = i + 1; j < count; ++j) {
-      double* b = pBuf + j * S;
-      const double xB = b[0], yB = b[1], zB = b[2];
-      const double rB = b[5], hB = b[6], mB = std::max(45.0, b[7]);
-      const bool fixB = b[9] > 0.5;
+    for (int i = 0; i < count; ++i) {
+      double* a = pBuf + i * S;
+      const double yA = a[1], rA = a[5], hA = a[6], mA = std::max(45.0, a[7]);
+      const bool fixA = a[9] > 0.5;
 
-      if (yA > yB + hB || yB > yA + hA) continue;
-      const double dx = xB - xA, dz = zB - zA;
-      const double rSum = rA + rB;
-      const double d2 = dx * dx + dz * dz;
-      if (d2 >= rSum * rSum || d2 < 1e-8) continue;
+      for (int j = i + 1; j < count; ++j) {
+        double* b = pBuf + j * S;
+        const double yB = b[1], rB = b[5], hB = b[6], mB = std::max(45.0, b[7]);
+        const bool fixB = b[9] > 0.5;
 
-      const double d = std::sqrt(d2);
-      const double nx = dx / d, nz = dz / d;
-      const double pen = rSum - d;
+        if (yA > yB + hB || yB > yA + hA) continue;
+        const double dx = b[0] - a[0], dz = b[2] - a[2];
+        const double rSum = rA + rB;
+        const double d2 = dx * dx + dz * dz;
+        if (d2 >= rSum * rSum) continue;
 
-      const double invA = fixA ? 0.0 : (1.0 / mA);
-      const double invB = fixB ? 0.0 : (1.0 / mB);
-      const double invSum = invA + invB;
-      if (invSum <= 0.0) continue;
-
-      const double sepBiasA = invA / invSum;
-      const double sepBiasB = invB / invSum;
-      a[0] -= nx * pen * sepBiasA;
-      a[2] -= nz * pen * sepBiasA;
-      b[0] += nx * pen * sepBiasB;
-      b[2] += nz * pen * sepBiasB;
-
-      const double rvx = b[3] - a[3];
-      const double rvz = b[4] - a[4];
-      const double vn = rvx * nx + rvz * nz;
-      const bool rivals = static_cast<int>(a[10]) != static_cast<int>(b[10]);
-
-      // Shoulder-to-shoulder active push even when bodies press side-by-side (small vn)
-      if (rivals && !fixA && !fixB && pen > 0.08 && vn > -0.85) {
-        const double strA0 = std::max(30.0, a[8]) * (a[12] > 0.5 ? 1.32 : 1.0) * (mA / 78.0);
-        const double strB0 = std::max(30.0, b[8]) * (b[12] > 0.5 ? 1.32 : 1.0) * (mB / 78.0);
-        const double pushA = std::clamp(strB0 / (strA0 + strB0), 0.18, 0.82);
-        const double pushB = 1.0 - pushA;
-        const double shove = std::min(1.4, pen * 3.8);
-        a[14] -= nx * shove * pushA;
-        a[15] -= nz * shove * pushA;
-        b[14] += nx * shove * pushB;
-        b[15] += nz * shove * pushB;
-        a[13] = std::max(a[13], std::clamp(pen * 0.24 * pushA, 0.0, 0.16));
-        b[13] = std::max(b[13], std::clamp(pen * 0.24 * pushB, 0.0, 0.16));
-      }
-
-      if (vn < 0.0) {
-        const double rest = rivals ? 0.40 : 0.20;
-        const double jNorm = -(1.0 + rest) * vn / invSum;
-
-        a[3] -= jNorm * invA * nx; a[4] -= jNorm * invA * nz;
-        b[3] += jNorm * invB * nx; b[4] += jNorm * invB * nz;
-
-        const double tx = -nz, tz = nx;
-        const double vt = rvx * tx + rvz * tz;
-        const double mu = rivals ? 0.22 : 0.13;
-        const double maxTan = jNorm * mu;
-        const double jTan = std::clamp(-vt / invSum, -maxTan, maxTan);
-
-        a[3] -= jTan * invA * tx; a[4] -= jTan * invA * tz;
-        b[3] += jTan * invB * tx; b[4] += jTan * invB * tz;
-
-        if (rivals && -vn > 1.35 && std::abs(vt) < 1.5) {
-          const double glanceSign = (vt >= 0.0 ? 1.0 : -1.0);
-          const double glance = std::min(1.45, (-vn - 1.0) * 0.30) * glanceSign;
-          a[3] -= tx * glance * sepBiasA; a[4] -= tz * glance * sepBiasA;
-          b[3] += tx * glance * sepBiasB; b[4] += tz * glance * sepBiasB;
+        double nx = 0.0, nz = 0.0, d = 0.0;
+        if (d2 < 1e-8) {
+          // Deterministic golden-angle fallback so exact overlaps never stick permanently
+          const double ang = static_cast<double>(i) * 2.3999632 + static_cast<double>(j) * 1.1;
+          nx = std::cos(ang);
+          nz = std::sin(ang);
+          d = 0.0;
+        } else {
+          d = std::sqrt(d2);
+          nx = dx / d;
+          nz = dz / d;
         }
 
-        if (rivals && !fixA && !fixB && -vn > 0.85) {
-          const double momA = std::max(0.0, a[3] * nx + a[4] * nz) * mA;
-          const double momB = std::max(0.0, -(b[3] * nx + b[4] * nz)) * mB;
-          const double strA = std::max(30.0, a[8]) * (a[12] > 0.5 ? 1.32 : 1.0) * (mA / 78.0) + momA * 0.075;
-          const double strB = std::max(30.0, b[8]) * (b[12] > 0.5 ? 1.32 : 1.0) * (mB / 78.0) + momB * 0.075;
-          const double impact = -vn;
+        const double pen = rSum - d;
+        if (pen <= SLOP && iter > 0) continue;
+        anyOverlap = true;
 
-          const double ratioA = std::clamp(strB / (strA + strB), 0.14, 0.86);
-          const double ratioB = 1.0 - ratioA;
-          const double imbScale = 0.11 + std::min(0.08, impact * 0.012);
-          const double imbA = std::clamp((impact - 0.8) * imbScale * ratioA, 0.0, 0.58);
-          const double imbB = std::clamp((impact - 0.8) * imbScale * ratioB, 0.0, 0.58);
+        const double invA = fixA ? 0.0 : (1.0 / mA);
+        const double invB = fixB ? 0.0 : (1.0 / mB);
+        const double invSum = invA + invB;
+        if (invSum <= 0.0) continue;
 
-          if (imbA > 0.04) {
-            a[13] = std::max(a[13], imbA);
-            a[14] -= nx * impact * ratioA * 0.68;
-            a[15] -= nz * impact * ratioA * 0.68;
+        const double sepBiasA = invA / invSum;
+        const double sepBiasB = invB / invSum;
+        const double corr = (iter == 0 ? pen : std::max(0.0, pen - SLOP)) * relax;
+        a[0] -= nx * corr * sepBiasA;
+        a[2] -= nz * corr * sepBiasA;
+        b[0] += nx * corr * sepBiasB;
+        b[2] += nz * corr * sepBiasB;
+
+        // Impulse, friction, imbalance & event logging run once on pass 0 to avoid multi-body jitter
+        if (iter > 0) continue;
+
+        const double rvx = b[3] - a[3];
+        const double rvz = b[4] - a[4];
+        const double vn = rvx * nx + rvz * nz;
+        const bool rivals = static_cast<int>(a[10]) != static_cast<int>(b[10]);
+
+        // Shoulder-to-shoulder active push even when bodies press side-by-side (small vn)
+        if (rivals && !fixA && !fixB && pen > 0.08 && vn > -0.85) {
+          const double strA0 = std::max(30.0, a[8]) * (a[12] > 0.5 ? 1.32 : 1.0) * (mA / 78.0);
+          const double strB0 = std::max(30.0, b[8]) * (b[12] > 0.5 ? 1.32 : 1.0) * (mB / 78.0);
+          const double pushA = std::clamp(strB0 / (strA0 + strB0), 0.18, 0.82);
+          const double pushB = 1.0 - pushA;
+          const double shove = std::min(1.4, pen * 3.8);
+          a[14] -= nx * shove * pushA;
+          a[15] -= nz * shove * pushA;
+          b[14] += nx * shove * pushB;
+          b[15] += nz * shove * pushB;
+          a[13] = std::max(a[13], std::clamp(pen * 0.24 * pushA, 0.0, 0.16));
+          b[13] = std::max(b[13], std::clamp(pen * 0.24 * pushB, 0.0, 0.16));
+        }
+
+        if (vn < 0.0) {
+          // Persistent low-speed contacts (crowded corners/free kicks) use zero restitution to kill jitter
+          const double rest = (-vn < 0.9) ? 0.0 : (rivals ? 0.36 : 0.16);
+          const double jNorm = std::min(18.0, -(1.0 + rest) * vn / invSum);
+
+          a[3] -= jNorm * invA * nx; a[4] -= jNorm * invA * nz;
+          b[3] += jNorm * invB * nx; b[4] += jNorm * invB * nz;
+
+          const double tx = -nz, tz = nx;
+          const double vt = rvx * tx + rvz * tz;
+          const double mu = rivals ? 0.22 : 0.13;
+          const double maxTan = jNorm * mu;
+          const double jTan = std::clamp(-vt / invSum, -maxTan, maxTan);
+
+          a[3] -= jTan * invA * tx; a[4] -= jTan * invA * tz;
+          b[3] += jTan * invB * tx; b[4] += jTan * invB * tz;
+
+          if (rivals && -vn > 1.35 && std::abs(vt) < 1.5) {
+            const double glanceSign = (vt >= 0.0 ? 1.0 : -1.0);
+            const double glance = std::min(1.45, (-vn - 1.0) * 0.30) * glanceSign;
+            a[3] -= tx * glance * sepBiasA; a[4] -= tz * glance * sepBiasA;
+            b[3] += tx * glance * sepBiasB; b[4] += tz * glance * sepBiasB;
           }
-          if (imbB > 0.04) {
-            b[13] = std::max(b[13], imbB);
-            b[14] += nx * impact * ratioB * 0.68;
-            b[15] += nz * impact * ratioB * 0.68;
-          }
 
-          double spillFlag = 0.0;
-          if (a[11] > 0.5 && imbA > 0.24 && ratioA > 0.51 && impact > 3.2) spillFlag = 1.0;
-          else if (b[11] > 0.5 && imbB > 0.24 && ratioB > 0.51 && impact > 3.2) spillFlag = 2.0;
+          if (rivals && !fixA && !fixB && -vn > 0.85) {
+            const double momA = std::max(0.0, a[3] * nx + a[4] * nz) * mA;
+            const double momB = std::max(0.0, -(b[3] * nx + b[4] * nz)) * mB;
+            const double strA = std::max(30.0, a[8]) * (a[12] > 0.5 ? 1.32 : 1.0) * (mA / 78.0) + momA * 0.075;
+            const double strB = std::max(30.0, b[8]) * (b[12] > 0.5 ? 1.32 : 1.0) * (mB / 78.0) + momB * 0.075;
+            const double impact = -vn;
 
-          if (pairCount < maxPairs && impact > 1.75) {
-            double* op = outPairs + pairCount * 4;
-            op[0] = static_cast<double>(i);
-            op[1] = static_cast<double>(j);
-            op[2] = impact;
-            op[3] = spillFlag;
-            ++pairCount;
+            const double ratioA = std::clamp(strB / (strA + strB), 0.14, 0.86);
+            const double ratioB = 1.0 - ratioA;
+            const double imbScale = 0.11 + std::min(0.08, impact * 0.012);
+            const double imbA = std::clamp((impact - 0.8) * imbScale * ratioA, 0.0, 0.58);
+            const double imbB = std::clamp((impact - 0.8) * imbScale * ratioB, 0.0, 0.58);
+
+            if (imbA > 0.04) {
+              a[13] = std::max(a[13], imbA);
+              a[14] -= nx * impact * ratioA * 0.68;
+              a[15] -= nz * impact * ratioA * 0.68;
+            }
+            if (imbB > 0.04) {
+              b[13] = std::max(b[13], imbB);
+              b[14] += nx * impact * ratioB * 0.68;
+              b[15] += nz * impact * ratioB * 0.68;
+            }
+
+            double spillFlag = 0.0;
+            if (a[11] > 0.5 && imbA > 0.24 && ratioA > 0.51 && impact > 3.2) spillFlag = 1.0;
+            else if (b[11] > 0.5 && imbB > 0.24 && ratioB > 0.51 && impact > 3.2) spillFlag = 2.0;
+
+            if (pairCount < maxPairs && impact > 1.75) {
+              double* op = outPairs + pairCount * 4;
+              op[0] = static_cast<double>(i);
+              op[1] = static_cast<double>(j);
+              op[2] = impact;
+              op[3] = spillFlag;
+              ++pairCount;
+            }
           }
         }
       }
     }
+
+    if (!anyOverlap) break;
   }
   return pairCount;
 }

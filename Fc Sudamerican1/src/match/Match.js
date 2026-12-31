@@ -22,7 +22,7 @@ import {
   tickInMatchInjuryRisk, buildLiveMatchStats,
   recordPlayerHeatmapSample, recordMatchKeyAction, buildPlayerHeatmapReport,
   evaluatePlayerComposure, evaluateHumanError,
-  tickProgressiveTurfWear, ensureRealismState,
+  tickProgressiveTurfWear, ensureRealismState, recordTurfEvent,
   evaluateVARReview, buildRealismReport,
 } from './MatchController.js';
 import {
@@ -49,6 +49,7 @@ import {
   solveWeatherBallAeroArr,
   evalSwitchPlayerPriorityArr,
   solveInjuryTimeUrgencyArr,
+  solvePenaltyMindgameArr,
   surfaceCode,
 } from './PhysicsBridge.js';
 
@@ -62,6 +63,7 @@ const _momOut = new Float64Array(3);
 const _wxOut = new Float64Array(5);
 const _swOut = new Float64Array(2);
 const _injOut = new Float64Array(4);
+const _soPenOut = new Float64Array(4);
 const _MAX_COLL_P = 32;
 const _MAX_PAIRS = 48;
 const _pBuf = new Float64Array(_MAX_COLL_P * 16);
@@ -100,7 +102,9 @@ export class Match {
     this.bus = new EventBus();
     this.halfLen = (o.halfMinutes ?? 5) * 60;
     this.external = !!o.external; // hay un Game que gestiona repeticiones y pausas
-    this.tiebreaker = o.tiebreaker || 'none';
+    this.tiebreaker = (o.tiebreaker && o.tiebreaker !== 'none')
+      ? o.tiebreaker
+      : (o.knockout ? 'extra_penalties' : 'none');
     this.startMode = o.startMode || 'match';
     this.arcadeMode = o.arcadeMode || 'classic';
     this.isFutsal = !!o.isFutsal || this.arcadeMode === 'futsal';
@@ -1206,6 +1210,7 @@ export class Match {
         }
       }
       if (impact > 3.2 && all[idxA] && all[idxB]) {
+        recordTurfEvent(this, (all[idxA].x + all[idxB].x) * 0.5, (all[idxA].z + all[idxB].z) * 0.5, Math.min(0.12, impact * 0.018));
         this.emit('bodyDuel', { a: all[idxA], b: all[idxB], impact, spill });
       }
     }
@@ -1649,17 +1654,26 @@ export class Match {
   // -------------------------------------------------------------------------
   // Tácticas en directo, sustituciones y entrenamiento
   // -------------------------------------------------------------------------
+  subsRemaining(side) {
+    const t = this.teams[side];
+    if (!t) return 0;
+    return Math.max(0, (t.maxSubs || (this.isFutsal ? 12 : 5)) - (t.subsUsed || 0));
+  }
+
   substitute(side, outPlayerId, benchPlayerId) {
+    if (this.state === STATE.FULL_TIME || this.state === STATE.SHOOTOUT) return null;
     const t = this.teams[side];
     if (!t) return null;
     const res = t.substitute(outPlayerId, benchPlayerId);
     if (!res) return null;
     const slotIndex = this.roster.indexOf(res.player);
+    const subsLeft = Math.max(0, (t.maxSubs || (this.isFutsal ? 12 : 5)) - res.subsUsed);
     this.emit('sub', {
       side, team: t, outPlayer: res.outData, inPlayer: res.inData,
       slotIndex, benchLookIdx: res.benchLookIdx, subsUsed: res.subsUsed,
+      subsLeft, outFatigue: res.outFatigue ?? res.outData?.fatigue ?? 0, freshStamina: 1,
     });
-    return { ...res, slotIndex };
+    return { ...res, slotIndex, subsLeft };
   }
 
   adjustMentality(side, delta) {
@@ -2436,8 +2450,22 @@ export class Match {
       const limit = userTakes ? 15 : 1.5;
       if (so.phaseT >= limit) {
         const zLim = this.isFutsal ? FUTSAL_PITCH.GOAL_HW - 0.35 : 3.15;
-        const z = (this.rng.chance(0.5) ? 1 : -1) * Math.min(zLim, (this.isFutsal ? 1.1 : 1.7) + this.rng.next() * (this.isFutsal ? 0.85 : 1.45));
-        this.takeShootoutKick(so.taker, { power: 0.45 + this.rng.next() * 0.34, aimZ: z, aimY: 0.35 + this.rng.next() * (this.isFutsal ? 1.05 : 1.45), sigmaMul: 0.65 });
+        const yLim = this.isFutsal ? FUTSAL_PITCH.GOAL_H - 0.25 : 1.88;
+        const taker = so.taker;
+        const gk = so.keeper || so.team.opponent?.gk;
+        const penStat = taker?.a?.tiro ?? taker?.a?.shot ?? 75;
+        const compStat = Math.round(((taker?._composure ?? 0.85) * 100) * 0.55 + (taker?.a?.pase ?? 72) * 0.45);
+        const gkRefl = gk?.a?.porteria ?? gk?.a?.gk ?? 72;
+        const gkRead = gk?.a?.defensa ?? gk?.a?.porteria ?? 70;
+        const pressure = clamp(0.45 + (so.suddenDeath ? 0.50 : so.round * 0.09), 0.45, 1.0);
+        const stutter = (taker?.a?.regate ?? 70) >= 78 && this.rng.chance(0.32) ? 1 : 0;
+        solvePenaltyMindgameArr(penStat, compStat, gkRefl, gkRead, pressure, stutter, 0, this.rng.next(), _soPenOut);
+        const zScale = this.isFutsal ? zLim / (PITCH.GOAL_HW - 0.42) : 1;
+        const aimZ = clamp(_soPenOut[0] * zScale, -zLim, zLim);
+        const aimY = clamp(_soPenOut[1], 0.28, yLim);
+        const power = clamp(((_soPenOut[2] - 0.82) / 0.32) * 0.46 + 0.40, 0.42, 0.88);
+        so.gkFakeBias = _soPenOut[3];
+        this.takeShootoutKick(taker, { power, aimZ, aimY, sigmaMul: 0.65, mindgame: true });
       }
       return;
     }

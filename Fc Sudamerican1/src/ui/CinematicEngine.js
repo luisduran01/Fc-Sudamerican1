@@ -475,7 +475,7 @@ export function playCarArrivalAnimation(ui, career, onDone = () => {}) {
   const accent = customCarCfg?.paintColor || clubAccent;
   const stadiumName = club?.stadium || `Estadio de ${club.name}`;
   const gear = getEquippedGearBadges(career.player);
-  const stadiumBg = '/src/assets/images/stadium_hero_bg_1797715628128.jpg';
+  const stadiumBg = './src/assets/images/stadium_hero_bg_1797715628128.jpg';
   const vehicleHTML = customCarCfg
     ? `<div class="car-arr-custom-wrap">${renderCustomCarSVG(customCarCfg)}</div>`
     : renderSportCarSVG(accent);

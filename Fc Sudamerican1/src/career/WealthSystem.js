@@ -59,7 +59,7 @@ export const CHAIN_PENDANTS = [
   { id: 'lion', name: 'León Imperial', costK: 21 },
   { id: 'anchor', name: 'Ancla Náutica', costK: 11 },
   { id: 'globe', name: 'Globo Mundial', costK: 24 },
-  { id: 'gothic_cross', name: 'Cruz Gótica CH', costK: 18 },
+  { id: 'gothic_cross', name: 'Cruz Gótica', costK: 18 },
 ];
 
 export const RING_METALS = [

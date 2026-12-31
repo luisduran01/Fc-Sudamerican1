@@ -89,8 +89,11 @@ export class Player {
     this._muscleFatigue = 0;
     this._sprintBursts = 0;
     this._minorInjuryT = 0;
+    this._injuryLoad = 0;
     this._subRequested = false;
     this._composure = 0.85;
+    this.freshSubT = 0;
+    this.crampRiskRate = 0;
     this.benchLookIdx = -1;
     this.onFire = 0;
     this._fireStreak = 0;
@@ -129,11 +132,14 @@ export class Player {
     this.sentOff = false;
     this.crampT = 0;
     this.crampCd = 0;
+    this.crampRiskRate = 0;
     this._muscleFatigue = 0;
     this._sprintBursts = 0;
     this._minorInjuryT = 0;
+    this._injuryLoad = 0;
     this._subRequested = false;
     this._composure = 0.85;
+    this.freshSubT = 14;
     this.cooldownControl = 0;
     this.cooldownTackle = 0;
     this.cooldownFeint = 0;
@@ -183,11 +189,12 @@ export class Player {
     const turboMul = this.powerup && this.powerup.kind === 'turbo' ? 1.18 : 1;
     const legendMul = this.legendActive ? 1.15 : 1;
     const evMul = this.eventTurbo ? 1.15 : 1;
-    return base * surface * cramp * limp * (1 - nlFatiguePen) * fireMul * turboMul * legendMul * evMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.62));
+    const freshMul = this.freshSubT > 0 ? 1.03 : 1;
+    return base * surface * cramp * limp * (1 - nlFatiguePen) * fireMul * turboMul * legendMul * evMul * freshMul * (this.rushPace || 1) * (0.82 + 0.18 * Math.pow(this.stamina, 0.62));
   }
 
   accel() {
-    const boost = (this.onFire > 0 ? 1.12 : 1) * (this.powerup && this.powerup.kind === 'turbo' ? 1.24 : 1) * (this.legendActive ? 1.22 : 1) * (this.eventTurbo ? 1.2 : 1);
+    const boost = (this.onFire > 0 ? 1.12 : 1) * (this.powerup && this.powerup.kind === 'turbo' ? 1.24 : 1) * (this.legendActive ? 1.22 : 1) * (this.eventTurbo ? 1.2 : 1) * (this.freshSubT > 0 ? 1.05 : 1);
     const f = clamp(this.fatigue || 0, 0, 1);
     const mins = Math.max(0, (this.minutesPlayed || 0) - 50) / 50;
     const sprintLoad = clamp((this._sprintBursts || 0) / 105, 0, 1.5);
@@ -493,6 +500,8 @@ export class Player {
     }
     if (this.crampT > 0) this.crampT = Math.max(0, this.crampT - dt);
     if (this.crampCd > 0) this.crampCd = Math.max(0, this.crampCd - dt);
+    if (this.freshSubT > 0) this.freshSubT = Math.max(0, this.freshSubT - dt);
+    if (this._injuryLoad > 0 && this.speed < 4.5) this._injuryLoad = Math.max(0, this._injuryLoad - dt * 0.008);
     if (this.onFire > 0) this.onFire = Math.max(0, this.onFire - dt);
     if (this.powerup) {
       this.powerup.t -= dt;
