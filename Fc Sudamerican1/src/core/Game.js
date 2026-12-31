@@ -1640,6 +1640,11 @@ export class Game {
               this.lastPlayerCareerNote = `🌎 ${ntRes.msg || ''} · ★${rawRate}${cardTxt}${ntRes.leveled ? ' · ¡SUBISTE DE NIVEL!' : ''}`;
               savePlayerCareer(pc);
             } else {
+              const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
+              const proMinutes = Math.max(15, Number(pro?.matchStats?.minutes ?? pro?.minutesPlayed ?? 90));
+              const proTacklesRecv = Number(pro?.matchStats?.tacklesReceived || 0);
+              const proFat = Number(pro?.fatigue ?? 0.35);
+              const highIntensityMins = Math.round(proMinutes * Math.max(0.2, Math.min(0.68, 0.24 + proFat * 0.48)));
               const perf = evaluateMatchPerformance(pc, {
                 goals: proGoals,
                 assists: proAssists,
@@ -1651,10 +1656,14 @@ export class Game {
                 redCards: proRed,
                 cleanSheet,
                 saves: proSaves,
+                minutes: proMinutes,
+                highIntensityMins,
+                tacklesReceived: proTacklesRecv,
+                opponentOvr: fx?.opponentOvr,
+                opponentId: fx?.opponentId,
                 result,
                 simulated: false,
               });
-              const fx = pc.fixtures.find((f) => f.week === ref.fxWeek && !f.played);
               const objective = resolveMatchObjective(pc, fx, perf);
               if (fx) {
                 fx.played = true;

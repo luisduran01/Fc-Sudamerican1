@@ -8,9 +8,10 @@ import {
   getTeam, getTeamRegion, getLeagueTier, teamsByLeague,
 } from '../data/TeamsData.js';
 import { clamp } from '../core/MathUtils.js';
-import { createPlayerProfile, computePlayerOvr, calcMarketValue } from './PlayerCreator.js';
+import { createPlayerProfile, computePlayerOvr, calcMarketValue, defaultDevTraitForPos } from './PlayerCreator.js';
 import {
   generateSeasonObjectives, evaluateMatchPerformance, createMatchObjective, ensureMatchObjective, resolveMatchObjective,
+  ensureLoadState, decayWeeklyLoad, clearMentor,
 } from './ProgressionSystem.js';
 import { createInitialContract, tickMarketOffers, generateMarketOffers } from './TransferMarket.js';
 import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone } from './NarrativeSystem.js';
@@ -223,7 +224,7 @@ export function buildSeasonCalendar(clubId, season = 1, startWeek = 1, maxFixtur
       rating: null,
       goals: 0,
       assists: 0,
-      matchObjective: createMatchObjective(idx),
+      matchObjective: createMatchObjective(idx, career, { opponentId: opp.id, opponentShort: opp.short, opponentOvr: opp.ovr }),
       label: `Fecha ${week} · ${month} · ${lgInfo.name} (${tierTag})${season > 1 ? ` · T${season}` : ''}`,
     };
   });
@@ -319,7 +320,11 @@ export function savePlayerCareer(career) {
 
 function normalizeLoadedCareer(data) {
   if (!data || !data.player || !data.clubId || !Array.isArray(data.fixtures)) return null;
-  data.fixtures.forEach((fixture, index) => ensureMatchObjective(fixture, index));
+  if (!data.player.devTrait) data.player.devTrait = defaultDevTraitForPos(data.player.pos || 'CAM');
+  if (!data.player.attrProgress || typeof data.player.attrProgress !== 'object') data.player.attrProgress = {};
+  ensureLoadState(data.player);
+  if (data.player.mentor && data.player.mentor.clubId !== data.clubId) data.player.mentor = null;
+  data.fixtures.forEach((fixture, index) => ensureMatchObjective(fixture, index, data));
   if (!Array.isArray(data.news)) data.news = [];
   if (!Array.isArray(data.history)) data.history = [];
   if (!Array.isArray(data.offers)) data.offers = [];
@@ -440,10 +445,15 @@ export function simulateNextFixture(career) {
       redCards,
       cleanSheet,
       saves,
+      minutes: 90,
+      tacklesReceived: Math.round((isDef ? 1.5 : 0.8) + Math.random() * (isDef ? 3 : 2)),
+      opponentOvr: opp.ovr,
+      opponentId: opp.id,
       result,
       simulated: true,
     });
   } else {
+    decayWeeklyLoad(p, true, career.week);
     career.news.unshift({ week: career.week, text: `Te perdiste el partido ante ${opp.short} por lesión (${p.injuryName}).` });
   }
 
@@ -470,6 +480,7 @@ export function advanceCareerWeek(career, perf = null) {
   career.trainedThisWeek = false;
   tickOffPitchWeek(career, perf?.goals || 0);
   if (p.injuryWeeks > 0) {
+    decayWeeklyLoad(p, true, career.week);
     p.injuryWeeks -= 1;
     if (p.injuryWeeks === 0) {
       p.injuryName = '';
@@ -478,6 +489,7 @@ export function advanceCareerWeek(career, perf = null) {
     }
   } else {
     p.fitness = clamp(p.fitness + 8, 12, 100);
+    decayWeeklyLoad(p, false, career.week);
   }
   if (career.contract.onLoanFrom && career.contract.loanWeeksLeft > 0) {
     career.contract.loanWeeksLeft -= 1;
@@ -488,6 +500,7 @@ export function advanceCareerWeek(career, perf = null) {
       career.clubId = parentId;
       career.contract.clubId = parentId;
       career.contract.onLoanFrom = null;
+      clearMentor(career, 'fin de cesión');
       rebuildFixturesOnTransfer(career, prevId, parentId);
       career.news.unshift({ week: career.week, text: `Finalizó tu cesión. Regresas a ${parent?.name || 'tu club'}.` });
     }
@@ -608,6 +621,7 @@ export function startNextPlayerSeason(career) {
   p.fitness = 100;
   p.injuryWeeks = 0;
   p.injuryName = '';
+  p.loadState = { weeklyLoad: 0, consecutiveMatches: 0, highIntensityMins: 0, tacklesReceived: 0, lastInjuryRisk: 0, lastRestWeek: 0 };
   if (p.age >= 32) {
     if (p.attrs.ritmo > 42 && Math.random() < 0.7) p.attrs.ritmo -= 1;
     if (p.attrs.aceleracion > 42 && Math.random() < 0.65) p.attrs.aceleracion -= 1;

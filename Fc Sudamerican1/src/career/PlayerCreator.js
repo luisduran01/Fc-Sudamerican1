@@ -798,6 +798,82 @@ export function defaultCreatorDraft(teamId = null) {
   };
 }
 
+export const DEV_TRAITS = [
+  {
+    id: 'finalizador_nato',
+    label: 'Finalizador Nato',
+    short: 'Finalizador',
+    desc: '+45% progreso en Tiro y Control; +15% en Aceleración.',
+    boostAttrs: { tiro: 1.45, control: 1.45, aceleracion: 1.15 },
+    positions: ['ST', 'LW', 'RW'],
+  },
+  {
+    id: 'motor_mediocampo',
+    label: 'Motor de Medio Campo',
+    short: 'Motor MC',
+    desc: '+45% progreso en Resistencia y Pase; +20% en Defensa y Físico.',
+    boostAttrs: { resistencia: 1.45, pase: 1.45, defensa: 1.2, fisico: 1.2 },
+    positions: ['CM', 'CDM', 'CAM'],
+  },
+  {
+    id: 'mago_regate',
+    label: 'Mago del Regate',
+    short: 'Mago Regate',
+    desc: '+50% progreso en Regate y Control; +15% en Ritmo.',
+    boostAttrs: { regate: 1.5, control: 1.5, ritmo: 1.15 },
+    positions: ['LW', 'RW', 'CAM', 'ST'],
+  },
+  {
+    id: 'muro_defensivo',
+    label: 'Muro Defensivo',
+    short: 'Muro DEF',
+    desc: '+50% progreso en Defensa y Fuerza; +20% en Físico.',
+    boostAttrs: { defensa: 1.5, fuerza: 1.5, fisico: 1.2 },
+    positions: ['CB', 'CDM', 'LB', 'RB'],
+  },
+  {
+    id: 'velocista_ruptura',
+    label: 'Velocista de Ruptura',
+    short: 'Velocista',
+    desc: '+45% progreso en Ritmo y Aceleración; +15% en Regate.',
+    boostAttrs: { ritmo: 1.45, aceleracion: 1.45, regate: 1.15 },
+    positions: ['LW', 'RW', 'LB', 'RB', 'ST'],
+  },
+  {
+    id: 'arquitecto_juego',
+    label: 'Arquitecto de Juego',
+    short: 'Arquitecto',
+    desc: '+50% progreso en Pase y Control; +15% en Tiro.',
+    boostAttrs: { pase: 1.5, control: 1.5, tiro: 1.15 },
+    positions: ['CAM', 'CM', 'CDM'],
+  },
+  {
+    id: 'guardian_arco',
+    label: 'Guardián del Arco',
+    short: 'Guardián',
+    desc: '+45% progreso en Defensa, Fuerza y Control; +20% en Físico.',
+    boostAttrs: { defensa: 1.45, fuerza: 1.45, control: 1.35, fisico: 1.2 },
+    positions: ['GK'],
+  },
+];
+
+export function defaultDevTraitForPos(pos = 'CAM') {
+  if (pos === 'GK') return 'guardian_arco';
+  if (pos === 'CB') return 'muro_defensivo';
+  if (pos === 'LB' || pos === 'RB') return 'velocista_ruptura';
+  if (pos === 'CDM' || pos === 'CM') return 'motor_mediocampo';
+  if (pos === 'LW' || pos === 'RW') return 'mago_regate';
+  if (pos === 'ST') return 'finalizador_nato';
+  return 'arquitecto_juego';
+}
+
+export function getDevTraitDef(traitId, pos = 'CAM') {
+  const found = DEV_TRAITS.find((t) => t.id === traitId);
+  if (found) return found;
+  const fallbackId = defaultDevTraitForPos(pos);
+  return DEV_TRAITS.find((t) => t.id === fallbackId) || DEV_TRAITS[0];
+}
+
 export function createPlayerProfile(draft) {
   const base = defaultCreatorDraft(draft?.clubId);
   const posDef = getPosDef(draft?.pos || base.pos);
@@ -816,6 +892,9 @@ export function createPlayerProfile(draft) {
   const short = parts.length > 1 ? `${parts[0][0]}. ${parts[parts.length - 1]}`.slice(0, 14) : name.slice(0, 14);
   const marketValue = calcMarketValue(ovr, age, 72);
   const wageK = calcWeeklyWage(ovr, marketValue);
+  const devTrait = DEV_TRAITS.some((t) => t.id === draft?.devTrait)
+    ? draft.devTrait
+    : defaultDevTraitForPos(posDef.id);
 
   return {
     name,
@@ -825,6 +904,17 @@ export function createPlayerProfile(draft) {
     number: clamp(Number(draft?.number ?? 10), 1, 99),
     pos: posDef.id,
     roleStyle: draft?.roleStyle || (ROLE_STYLE_MAP[posDef.id]?.[0] || 'Equilibrado'),
+    devTrait,
+    attrProgress: {},
+    loadState: {
+      weeklyLoad: 0,
+      consecutiveMatches: 0,
+      highIntensityMins: 0,
+      tacklesReceived: 0,
+      lastInjuryRisk: 0,
+      lastRestWeek: 0,
+    },
+    mentor: null,
     foot: ['right', 'left', 'both'].includes(draft?.foot) ? draft.foot : 'right',
     heightCm: clamp(Number(draft?.heightCm ?? base.heightCm), 162, 202),
     appearance: {

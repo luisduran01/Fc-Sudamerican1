@@ -134,6 +134,55 @@ const CAREER_PHASE_EVENTS = [
       { label: 'Llamar al técnico y pedir más minutos', toneLabel: 'Competitivo', reply: 'Tu fuego sigue intacto y contagia al equipo.', effects: { coachTrust: 6, morale: 8, skillPoints: 1 } },
     ],
   },
+  {
+    id: 'h2h_rematch_buzz',
+    timing: 'pre',
+    priority: 91,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'press',
+    speaker: 'Redes y Prensa',
+    title: 'Reencuentro Personal: {h2hRivalName}',
+    body: 'Las redes arden antes del duelo contra {rivalClub}. Tu historial frente a {h2hRivalName} marca {h2hRecord} en {h2hMeetings} choques. ¿Cómo afrontas este nuevo capítulo?',
+    conditions: { revanchaH2H: true },
+    bonusObjective: { id: 'rival_duel_win', label: 'Supera ★7.6 ante {h2hRivalName}', rewardSp: 2 },
+    choices: [
+      { label: 'Avivar el duelo en redes sociales', toneLabel: 'Picante', reply: 'Tu publicación se vuelve viral y la rivalidad sube de temperatura.', effects: { fame: 9, fanSupport: 7, rivalIntensity: 12, morale: 4 } },
+      { label: 'Hablar de respeto y dejarlo en el césped', toneLabel: 'Sereno', reply: 'Tu temple impresiona al vestuario y al cuerpo técnico.', effects: { coachTrust: 7, teamChem: 6, rivalIntensity: 5 } },
+    ],
+  },
+  {
+    id: 'h2h_social_burn',
+    timing: 'post',
+    priority: 87,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'press',
+    speaker: 'Tendencia Viral',
+    title: 'Dominio en el Cara a Cara',
+    body: 'Tras firmar ★{rating} frente a {h2hRivalName} ({rivalClub}), los hinchas celebran tu historial ({h2hRecord}). ¿Envías un mensaje?',
+    conditions: { revanchaH2H: true, calificacionMin: 7.5 },
+    choices: [
+      { label: 'Publicar foto celebrando con el escudo', toneLabel: 'Viral', reply: 'Miles de interacciones impulsan tu reputación continental.', effects: { fame: 10, fanSupport: 9, morale: 6 } },
+      { label: 'Reconocer el nivel de {h2hRivalName}', toneLabel: 'Caballero', reply: 'Ganaste respeto incluso en la tribuna visitante.', effects: { coachTrust: 6, teamChem: 5, fame: 5 } },
+    ],
+  },
+  {
+    id: 'h2h_classic_grudge',
+    timing: 'pre',
+    priority: 95,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'tunnel',
+    speaker: 'Túnel de Clásico',
+    title: 'Clásico con Historia: {h2hRivalName}',
+    body: 'Otro clásico frente a {rivalClub}. Ya te cruzaste {h2hMeetings} veces con {h2hRivalName} ({h2hRecord}) y ambos saben que el continente mira.',
+    conditions: { revanchaH2H: true, esClasico: true },
+    choices: [
+      { label: 'Encender al plantel antes de salir', toneLabel: 'Capitán', reply: 'El vestuario sale mordiendo en cada pelota dividida.', effects: { teamChem: 10, fanSupport: 8, morale: 8, rivalIntensity: 10 } },
+      { label: 'Mantener concentración táctica total', toneLabel: 'Frío', reply: 'El DT destaca tu lectura de partido en la previa.', effects: { coachTrust: 9, morale: 5 } },
+    ],
+  },
 ];
 
 export function getNarrativeEventsCatalog() {
@@ -243,7 +292,116 @@ export function ensureNarrativeState(career) {
   if (!n.rival || n.rival.clubId === career.clubId) {
     n.rival = pickRivalForClub(career.clubId, career);
   }
+  if (!n.rivalries || typeof n.rivalries !== 'object') {
+    n.rivalries = {};
+  }
+  // Migrar rival clásico principal al registro H2H si aún no existe
+  if (n.rival?.clubId && !n.rivalries[n.rival.clubId]) {
+    const w = n.rival.duelsWon || 0;
+    const l = n.rival.duelsLost || 0;
+    n.rivalries[n.rival.clubId] = {
+      id: n.rival.id || `riv_${n.rival.clubId}`,
+      name: n.rival.name,
+      short: n.rival.short,
+      pos: n.rival.pos,
+      clubId: n.rival.clubId,
+      clubName: n.rival.clubName,
+      clubShort: n.rival.clubShort,
+      isClassic: isClassicMatch(career.clubId, n.rival.clubId),
+      intensity: n.rival.intensity || 42,
+      meetings: w + l,
+      wins: w,
+      draws: 0,
+      losses: l,
+      goals: 0,
+      assists: 0,
+      ratingSum: 0,
+      avgRating: 0,
+      lastWeek: 0,
+      lastSeason: 0,
+      lastResult: '',
+      lastRating: 0,
+    };
+  }
   return n;
+}
+
+/** Devuelve la lista de rivalidades personales H2H ordenadas por intensidad y enfrentamientos. */
+export function ensureRivalries(career) {
+  const n = ensureNarrativeState(career);
+  return n ? n.rivalries : {};
+}
+
+export function getRivalriesList(career) {
+  const map = ensureRivalries(career);
+  return Object.values(map)
+    .filter((r) => r && r.clubId && r.clubId !== career.clubId)
+    .sort((a, b) => ((b.intensity || 0) - (a.intensity || 0)) || ((b.meetings || 0) - (a.meetings || 0)));
+}
+
+function getOrCreateRivalryEntry(career, oppId) {
+  const n = ensureNarrativeState(career);
+  if (!n || !oppId || oppId === career.clubId) return null;
+  if (n.rivalries[oppId]) return n.rivalries[oppId];
+  const opp = getTeam(oppId);
+  if (!opp) return null;
+  const targetPos = career.player?.pos || 'CAM';
+  const star = (opp.squad || []).find((pl) => pl.pos === targetPos)
+    || (opp.squad || []).filter((pl) => pl.pos !== 'GK').sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0]
+    || { id: `riv_${opp.id}`, name: 'Rival Directo', short: 'Rival', pos: targetPos };
+  const classic = isClassicMatch(career.clubId, oppId);
+  const entry = {
+    id: star.id || `riv_${opp.id}`,
+    name: star.name || star.short || 'Rival Directo',
+    short: star.short || star.name || 'Rival',
+    pos: star.pos || targetPos,
+    clubId: opp.id,
+    clubName: opp.name,
+    clubShort: opp.short,
+    isClassic: classic,
+    intensity: classic ? 52 : 28,
+    meetings: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    goals: 0,
+    assists: 0,
+    ratingSum: 0,
+    avgRating: 0,
+    lastWeek: 0,
+    lastSeason: 0,
+    lastResult: '',
+    lastRating: 0,
+  };
+  n.rivalries[oppId] = entry;
+  return entry;
+}
+
+/** Registra un partido en el historial head-to-head personal contra el rival correspondiente. */
+export function recordRivalryMatch(career, fx, perf, result) {
+  const n = ensureNarrativeState(career);
+  if (!n || !fx?.opponentId || fx.opponentId === career.clubId) return null;
+  const entry = getOrCreateRivalryEntry(career, fx.opponentId);
+  if (!entry) return null;
+  const rating = Number(perf?.rating || 0);
+  entry.meetings = (entry.meetings || 0) + 1;
+  if (result === 'win') entry.wins = (entry.wins || 0) + 1;
+  else if (result === 'loss') entry.losses = (entry.losses || 0) + 1;
+  else entry.draws = (entry.draws || 0) + 1;
+  entry.goals = (entry.goals || 0) + (perf?.goals || 0);
+  entry.assists = (entry.assists || 0) + (perf?.assists || 0);
+  entry.ratingSum = (entry.ratingSum || 0) + rating;
+  entry.avgRating = Math.round((entry.ratingSum / Math.max(1, entry.meetings)) * 100) / 100;
+  entry.lastWeek = career.week || 1;
+  entry.lastSeason = career.season || 1;
+  entry.lastResult = result || 'draw';
+  entry.lastRating = rating;
+  const heat = (entry.isClassic ? 10 : 6) + (rating >= 7.8 || (perf?.goals || 0) > 0 ? 6 : 2);
+  entry.intensity = clamp((entry.intensity || 25) + heat, 0, 100);
+  if (entry.clubId === n.rival?.clubId) {
+    n.rival.intensity = Math.max(n.rival.intensity || 0, entry.intensity);
+  }
+  return entry;
 }
 
 /** Marca una cinemática como vista (incluso si se omite) para no volver a repetirla. */
@@ -273,6 +431,8 @@ export function buildEventContext(career, timing, extra = {}) {
   const playedCount = (career.fixtures || []).filter((f) => f.played).length;
 
   const phase = getCareerPhase(career);
+  const h2hEntry = oppId ? n.rivalries?.[oppId] : null;
+  const revanchaH2H = !!extra.revanchaH2H || !!(h2hEntry && h2hEntry.meetings >= 1 && (h2hEntry.intensity >= 38 || h2hEntry.isClassic));
   return {
     timing,
     phase,
@@ -284,6 +444,8 @@ export function buildEventContext(career, timing, extra = {}) {
     esFinal: extra.esFinal ?? (!!fx && fx.week >= totalFixtures && timing === 'pre'),
     esFichaje: !!extra.esFichaje,
     rivalidad: extra.rivalidad ?? (oppId === n.rival.clubId || n.rival.intensity >= 70),
+    revanchaH2H,
+    h2hMeetings: h2hEntry?.meetings || 0,
     lesionGrave: !!extra.lesionGrave,
     premio: !!extra.premio,
     ascenso: !!extra.ascenso,
@@ -324,7 +486,7 @@ function matchesConditions(cond, ctx) {
   if (!cond) return true;
   const boolKeys = [
     'esDebut', 'faseDebut', 'enCrisisForma', 'anosFinales',
-    'esClasico', 'esFinal', 'esFichaje', 'rivalidad',
+    'esClasico', 'esFinal', 'esFichaje', 'rivalidad', 'revanchaH2H',
     'lesionGrave', 'premio', 'ascenso', 'descenso',
     'golUltimoMinuto', 'derrotaHumillante', 'partidoSinGoles',
     'enBanquillo', 'esCapitan', 'falloPenal', 'revanchaClasico',
@@ -348,12 +510,18 @@ function matchesConditions(cond, ctx) {
 export function fillNarrativeTemplate(text, career, extra = {}) {
   const n = ensureNarrativeState(career);
   const club = getTeam(career.clubId);
-  const opp = getTeam(extra.opponentId || '') || getTeam(n.rival.clubId);
+  const oppId = extra.opponentId || n.rival.clubId;
+  const opp = getTeam(oppId) || getTeam(n.rival.clubId);
+  const h2h = n.rivalries?.[oppId] || n.rivalries?.[n.rival.clubId] || null;
+  const h2hRecord = h2h ? `${h2h.wins}G-${h2h.draws}E-${h2h.losses}P` : `${n.rival.duelsWon}G-0E-${n.rival.duelsLost}P`;
   return String(text || '')
     .replaceAll('{player}', career.player.name || career.player.short)
     .replaceAll('{club}', club?.name || 'tu club')
     .replaceAll('{rivalClub}', opp?.name || n.rival.clubName || 'el rival')
     .replaceAll('{rivalName}', n.rival.name || 'tu rival')
+    .replaceAll('{h2hRivalName}', h2h?.name || n.rival.name || 'tu rival')
+    .replaceAll('{h2hMeetings}', String(h2h?.meetings || 0))
+    .replaceAll('{h2hRecord}', h2hRecord)
     .replaceAll('{rating}', (extra.calificacion ?? n.lastRating ?? 7.0).toFixed(1));
 }
 
@@ -488,6 +656,11 @@ export function recordMatchNarrative(career, fx, perf, result) {
 
   if (fx && isClassicMatch(career.clubId, fx.opponentId)) {
     n.lastClassicLost = result === 'loss';
+  }
+
+  // Registrar historial personal head-to-head contra el rival del partido
+  if (fx?.opponentId) {
+    recordRivalryMatch(career, fx, perf, result);
   }
 
   // Duelo contra el club del rival personal

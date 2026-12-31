@@ -21,10 +21,13 @@ import {
   BOOT_COLORS, BOOT_SOLE_OPTIONS,
   BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
   SOCK_STYLES, SOCK_COLORS, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
+  DEV_TRAITS, defaultDevTraitForPos, getDevTraitDef,
   defaultCreatorDraft, computePlayerOvr, calcMarketValue, injectPlayerIntoTeam, randomizeCreatorDraft,
 } from '../career/PlayerCreator.js';
 import {
-  TRAINING_DRILLS, spendSkillPoint, ensureMatchObjective,
+  TRAINING_DRILLS, getDynamicDrills, ensureLoadState,
+  getAvailableMentors, assignMentor, clearMentor,
+  spendSkillPoint, ensureMatchObjective,
 } from '../career/ProgressionSystem.js';
 import {
   requestTransfer, requestLoan, requestEuropeanTransfer, cancelMarketRequest, acceptMarketOffer,
@@ -38,7 +41,7 @@ import {
 } from '../career/CareerSave.js';
 import {
   NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
-  popPendingMilestone, retirePlayerCareer, isClassicMatch,
+  popPendingMilestone, retirePlayerCareer, isClassicMatch, getRivalriesList,
 } from '../career/NarrativeSystem.js';
 import {
   playCinematic, renderLegacyScreen, playCarArrivalAnimation,
@@ -1160,6 +1163,11 @@ export function renderPlayerCreator(ui, editingCareer = null) {
       ${optionChips(roles.map((r) => ({ id: r, label: r })), draft.roleStyle, 'setRole')}
     </div>
     <div class="pc-sec">
+      <h4>RASGO DE DESARROLLO (CRECIMIENTO A LARGO PLAZO)</h4>
+      ${optionChips(DEV_TRAITS.map((t) => ({ id: t.id, label: t.short })), draft.devTrait || defaultDevTraitForPos(draft.pos), 'setDevTrait')}
+      <p class="pc-muted" style="margin:6px 0 0;font-size:11px">${esc(getDevTraitDef(draft.devTrait, draft.pos).desc)}</p>
+    </div>
+    <div class="pc-sec">
       <h4>PIE HÁBIL Y ESTATURA (${draft.heightCm} cm)</h4>
       <div class="pc-grid2">
         <div><span class="pc-sub">PIE HÁBIL</span>${optionChips(FOOT_OPTIONS, draft.foot, 'setFoot')}</div>
@@ -1615,9 +1623,11 @@ export function renderPlayerCreator(ui, editingCareer = null) {
     setPos: (v) => {
       draft.pos = v;
       draft.roleStyle = (ROLE_STYLE_MAP[v] || ['Equilibrado'])[0];
+      if (!draft._traitLocked) draft.devTrait = defaultDevTraitForPos(v);
       renderPlayerCreator(ui, editingCareer);
     },
     setRole: (v) => { draft.roleStyle = v; renderPlayerCreator(ui, editingCareer); },
+    setDevTrait: (v) => { draft.devTrait = v; draft._traitLocked = true; renderPlayerCreator(ui, editingCareer); },
     setFoot: (v) => { draft.foot = v; renderPlayerCreator(ui, editingCareer); },
     setHeight: (v) => { draft.heightCm = Number(v) || 178; renderPlayerCreator(ui, editingCareer); },
     setFace: (v) => { draft.appearance.facePreset = Number(v); renderPlayerCreator(ui, editingCareer); },
@@ -1817,6 +1827,7 @@ export function renderPlayerCreator(ui, editingCareer = null) {
         }
         editingCareer.player.pos = draft.pos;
         editingCareer.player.roleStyle = draft.roleStyle;
+        editingCareer.player.devTrait = draft.devTrait || defaultDevTraitForPos(draft.pos);
         editingCareer.player.foot = draft.foot;
         editingCareer.player.heightCm = draft.heightCm;
         editingCareer.player.appearance = { ...draft.appearance };
@@ -1896,7 +1907,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
   const club = getTeam(career.clubId) || TEAMS[0];
   const nextFx = getNextFixture(career);
   const callup = nextFx ? getMatchdayStatus(career, nextFx) : null;
-  const nextObjective = nextFx ? ensureMatchObjective(nextFx, nextFx.week - 1) : null;
+  const nextObjective = nextFx ? ensureMatchObjective(nextFx, nextFx.week - 1, career) : null;
   const xpPct = Math.round((p.xp / Math.max(1, p.xpNeed)) * 100);
   const seasonDone = !nextFx;
   const nextIsClassic = nextFx ? isClassicMatch(career.clubId, nextFx.opponentId) : false;
@@ -1945,6 +1956,12 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           <div class="pc-status-bars">
             <div class="pc-sbar"><span>MORAL</span><i style="width:${p.morale}%;background:#38bdf8"></i><b>${p.morale}%</b></div>
             <div class="pc-sbar"><span>FORMA FÍSICA</span><i style="width:${p.fitness}%;background:${p.fitness < 40 ? '#ef4444' : '#22c55e'}"></i><b>${p.fitness}%</b></div>
+            ${(() => {
+              const ls = ensureLoadState(p);
+              const load = ls?.weeklyLoad || 0;
+              const riskPct = Math.round((ls?.lastInjuryRisk || 0) * 100);
+              return `<div class="pc-sbar"><span>CARGA SEMANAL (${ls?.consecutiveMatches || 0} PJ)</span><i style="width:${load}%;background:${load >= 70 ? '#ef4444' : load >= 48 ? '#f59e0b' : '#22c55e'}"></i><b>${load}% · ${riskPct}% riesgo</b></div>`;
+            })()}
           </div>
           ${canSuggestRetire ? `
             <div class="pc-injury" style="border-color:rgba(245,158,11,0.55);background:rgba(120,53,15,0.28);color:#fde68a;display:flex;justify-content:space-between;align-items:center;gap:10px">
@@ -1997,7 +2014,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
               </div>
             </div>
             <div class="pc-match-objective">
-              🎯 OBJETIVO DEL DT: <b>${esc(nextObjective.label)}</b> · Recompensa: +${nextObjective.rewardSp} punto de mejora y +${nextObjective.rewardXp} XP
+              🎯 OBJETIVO DEL DT${nextObjective.contextTag ? ` <span class="lg-pill lg-zone-sub_cup">${esc(nextObjective.contextTag)}</span>` : ''}: <b>${esc(nextObjective.label)}</b> · Recompensa: +${nextObjective.rewardSp} punto de mejora y +${nextObjective.rewardXp} XP
             </div>
           ` : `
             <div class="pc-next-match">
@@ -2062,18 +2079,22 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       </div>
     `;
   } else if (tab === 'entrenamiento') {
+    const dynDrills = getDynamicDrills(p);
+    const devDef = getDevTraitDef(p.devTrait, p.pos);
+    const mentors = getAvailableMentors(career);
+    const activeMentor = p.mentor || null;
     bodyHtml = `
       <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.48)), url('${PLAYER_CAREER_ASSETS.trainingBanner}')">
         <div class="pc-banner-left">
           <div>
             <h2>CENTRO DE ENTRENAMIENTO</h2>
-            <p>Supera minijuegos activos para ganar XP y puntos de mejora · Estado semanal: <b>${career.trainedThisWeek ? 'SESIÓN COMPLETADA' : 'DISPONIBLE'}</b>${offBon.xpBonusPct ? ` · <b style="color:#86efac">+${offBon.xpBonusPct}% XP BONUS</b>` : ''}</p>
+            <p>Drills dinámicos según tu nivel/OVR · Rasgo: <b>${esc(devDef.label)}</b>${activeMentor ? ` · Mentor: <b>${esc(activeMentor.short)}</b>` : ''}${offBon.xpBonusPct ? ` · <b style="color:#86efac">+${offBon.xpBonusPct}% XP BONUS</b>` : ''}</p>
           </div>
         </div>
         <div class="pc-banner-kpis">
           <div><b>${p.skillPoints}</b><span>PTS MEJORA</span></div>
           <div><b>${p.fitness}%</b><span>ENERGÍA</span></div>
-          <div><b>+${offBon.xpBonusPct}%</b><span>BONUS XP</span></div>
+          <div><b>NV ${p.level}</b><span>${dynDrills[0]?.tierLabel || 'Básico'}</span></div>
         </div>
       </div>
 
@@ -2081,13 +2102,15 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
 
       <div class="pc-grid2 pc-hub-cols">
         <section class="pc-card">
-          <h3>DRILLS Y MINIJUEGOS</h3>
+          <h3>DRILLS DINÁMICOS (${dynDrills.length})</h3>
           <div class="pc-drill-list">
-            ${TRAINING_DRILLS.map((d) => `
+            ${dynDrills.map((d) => `
               <div class="pc-drill-row">
                 <div>
                   <b>${esc(d.name)}</b> <em>${esc(d.category)}</em>
-                  <p>${esc(d.desc)}</p>
+                  ${d.recommended ? ' <span class="lg-pill lg-zone-top_cup">Ideal para tu rol</span>' : ''}
+                  ${d.id !== 'recovery_session' ? ` <small style="color:#93c5fd;font-size:10px">${esc(d.tierBadge)}</small>` : ''}
+                  <p>${esc(d.variantDesc || d.desc)}</p>
                 </div>
                 <button class="btn${d.id === 'recovery_session' ? '' : ' go'}" data-act="startDrill" data-arg="${d.id}">${d.id === 'recovery_session' ? 'DESCANSAR' : 'JUGAR DRILL'}</button>
               </div>
@@ -2097,13 +2120,35 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
 
         <section class="pc-card">
           <h3>ATRIBUTOS (${p.skillPoints} PTS DISPONIBLES)</h3>
+          <p class="pc-muted" style="font-size:11px;margin:0 0 8px">Rasgo <b>${esc(devDef.label)}</b>: ${esc(devDef.desc)}</p>
           <div class="pc-attrs">
-            ${ATTR_KEYS.map((k) => `
+            ${ATTR_KEYS.map((k) => {
+              const progPct = Math.round(Math.min(0.99, Number(p.attrProgress?.[k]) || 0) * 100);
+              const boosted = !!devDef.boostAttrs?.[k];
+              return `
               <div class="pc-attr-row">
-                <span>${esc(ATTR_LABELS[k])}</span>
-                <div class="pc-attr-bar"><i style="width:${p.attrs[k]}%"></i></div>
+                <span${boosted ? ' style="color:#7dd3fc"' : ''}>${esc(ATTR_LABELS[k])}${boosted ? ' ▲' : ''}</span>
+                <div class="pc-attr-bar" title="Progreso orgánico: ${progPct}%"><i style="width:${p.attrs[k]}%"></i></div>
                 <b>${p.attrs[k]}</b>
                 <button type="button" class="pc-plus" data-act="upAttr" data-arg="${k}" ${p.skillPoints <= 0 || p.attrs[k] >= 99 ? 'disabled' : ''}>+</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <h4 style="margin-top:14px">ACADEMIA / MENTORÍA DE VETERANOS</h4>
+          ${activeMentor ? `
+            <div class="pc-next-match" style="margin-bottom:8px">
+              <div>
+                <strong>🤝 ${esc(activeMentor.name)} (${esc(activeMentor.pos)} · ${activeMentor.age} años)</strong>
+                <p style="font-size:11px;margin:2px 0 0">${esc(activeMentor.summary)}</p>
+              </div>
+              <button type="button" class="btn warn" data-act="clearMentor">QUITAR</button>
+            </div>
+          ` : `<p class="pc-muted" style="font-size:11px;margin:0 0 6px">Elige un compañero veterano para acelerar una categoría a cambio de un ligero ajuste en otra.</p>`}
+          <div class="pc-cal-list" style="max-height:190px">
+            ${mentors.map((m) => `
+              <div class="pc-cal-row${activeMentor?.playerId === m.playerId ? ' next' : ''}">
+                <span style="font-size:11px"><b>${esc(m.short)}</b> (${esc(m.pos)} · ${m.age}a · OVR ${m.ovr})<br><small style="color:#94a3b8">${esc(m.summary)}</small></span>
+                <button type="button" class="btn${activeMentor?.playerId === m.playerId ? '' : ' go'}" style="padding:4px 8px;font-size:11px" data-act="assignMentor" data-arg="${esc(m.playerId)}" ${activeMentor?.playerId === m.playerId ? 'disabled' : ''}>${activeMentor?.playerId === m.playerId ? 'ACTIVO' : 'ELEGIR'}</button>
               </div>
             `).join('')}
           </div>
@@ -2211,6 +2256,18 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                 <b>+${bo.rewardSp} PTS</b>
               </div>
             `).join('') : `<p class="pc-muted">Responde con carácter en clásicos o duelos directos para desbloquear objetivos extra.</p>`}
+          </div>
+          <h4>RIVALIDADES PERSONALES (H2H)</h4>
+          <div class="pc-cal-list" style="max-height:170px">
+            ${(() => {
+              const rList = getRivalriesList(career).slice(0, 6);
+              return rList.length ? rList.map((r) => `
+                <div class="pc-cal-row">
+                  <span style="font-size:11px"><b>${esc(r.short)}</b> (${esc(r.clubShort)}${r.isClassic ? ' · Clásico' : ''})<br><small style="color:#94a3b8">${r.meetings} PJ · ${r.wins}G-${r.draws}E-${r.losses}P · ${r.goals}G</small></span>
+                  <b style="color:${r.intensity >= 65 ? '#f97316' : '#93c5fd'}">${r.intensity}%</b>
+                </div>
+              `).join('') : `<p class="pc-muted">Juega partidos para construir tu historial personal frente a otros cracks.</p>`;
+            })()}
           </div>
         </section>
         <section class="pc-card">
@@ -2979,6 +3036,17 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
           : `${res.drillName}: ${res.grade} (${res.score} pts) · +${res.xpGain} XP · +${res.spGain} pts mejora${res.attrGains.length ? ` · +1 ${ATTR_LABELS[res.attrGains[0]]}` : ''}`;
         renderPlayerCareerHub(ui, 'entrenamiento', msg, true);
       });
+    },
+    assignMentor: (mentorId) => {
+      const r = assignMentor(career, mentorId);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'entrenamiento', r.msg, true);
+    },
+    clearMentor: () => {
+      const r = clearMentor(career, 'decisión del jugador');
+      savePlayerCareer(career);
+      renderPlayerCareerHub(ui, 'entrenamiento', r.msg, true);
     },
     reqLoan: () => {
       const r = requestLoan(career);

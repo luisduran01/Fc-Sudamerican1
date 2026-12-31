@@ -209,6 +209,11 @@ export function acceptMarketOffer(career, offerId) {
   }
 
   career.clubId = offer.clubId;
+  if (career.player?.mentor && career.player.mentor.clubId !== offer.clubId) {
+    const prevM = career.player.mentor.short || career.player.mentor.name;
+    career.player.mentor = null;
+    career.news.unshift({ week: career.week, text: `Finalizó tu mentoría con ${prevM} tras cambiar de club.` });
+  }
   career.transferStatus = 'happy';
   career.player.morale = clamp(career.player.morale + 14, 0, 100);
   career.offers = [];

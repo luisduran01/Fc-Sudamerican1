@@ -471,6 +471,9 @@ export class Match {
       } else if (d.clean === false && d.player) {
         this.adjustPlayerRating(d.player, -0.08, d.slip ? 'RESBALÓN' : 'ENTRADA MAL');
       }
+      if (d.victim && d.victim.team !== d.player?.team && d.victim.matchStats) {
+        d.victim.matchStats.tacklesReceived = (d.victim.matchStats.tacklesReceived || 0) + 1;
+      }
       if (d.clean && d.victim && d.victim.team !== d.player?.team && (this.clock - (d.victim._lastTurnoverAt || -99)) > 0.35) {
         d.victim.matchStats.turnovers = (d.victim.matchStats.turnovers || 0) + 1;
         d.victim._lastTurnoverAt = this.clock;
