@@ -3088,3 +3088,566 @@ export function solveLimbSpringIkProArr(target32, state32, spring16, extra4, dt,
   else jsSolveLimbSpringIkPro(target32, state32, spring16, extra4, dt, h, state, prevState,
                               aux, skillOrTrap, accel, turnRate, seed, landImpact, snap, out32, ikOut4);
 }
+
+// ---------------------------------------------------------------------------
+// #57. Rebote viscoelástico con deformación Hertziana y mordida de giro
+// ---------------------------------------------------------------------------
+function jsSolveBallDeformationBounce(vx, vy, vz, wx, wy, wz, impactVy, turfWear, moisture, baseRest, isIndoor, out6) {
+  const vImp = Math.max(0, Math.abs(impactVy));
+  const wear = isIndoor ? 0 : clamp(turfWear, 0, 0.45);
+  const wet = isIndoor ? 0 : clamp(moisture, 0, 1);
+  const rBall = isIndoor ? 0.10 : 0.11;
+
+  const compStrain = clamp((vImp - 3.0) / 24.0, 0, 1);
+  const hystLoss = isIndoor
+    ? (0.045 * compStrain + 0.055 * compStrain * compStrain)
+    : (0.075 * compStrain + 0.090 * compStrain * compStrain + wear * 0.06);
+  const effRest = clamp(baseRest * (1 - hystLoss) * (1 - wet * 0.12), 0.18, 0.86);
+  const newVy = vImp > 0.05 ? vImp * effRest : 0;
+
+  const slipX = vx + wz * rBall;
+  const slipZ = vz - wx * rBall;
+  const slipSpd = Math.hypot(slipX, slipZ);
+
+  const muBase = isIndoor ? 0.24 : (0.48 - wet * 0.21 + wear * 0.10);
+  const gripFrac = slipSpd > 0.02
+    ? clamp((muBase * (1 + compStrain * 0.35) * vImp * 0.12) / (slipSpd + 0.35), 0, isIndoor ? 0.42 : 0.62)
+    : 0;
+
+  const jX = -slipX * gripFrac * 0.42;
+  const jZ = -slipZ * gripFrac * 0.42;
+
+  let outVx = vx + jX;
+  let outVz = vz + jZ;
+
+  if (!isIndoor && wet > 0.25 && vImp > 1.2) {
+    const skidBoost = 1 + wet * 0.06 * (1 - clamp(Math.abs(wx) + Math.abs(wz), 0, 12) / 16);
+    outVx *= skidBoost;
+    outVz *= skidBoost;
+  }
+
+  const invIR = 1.5 / rBall;
+  const outWx = clamp(wx + jZ * invIR * 0.48, -42, 42);
+  const outWz = clamp(wz - jX * invIR * 0.48, -42, 42);
+  const spinYDrag = isIndoor ? 0.88 : (0.80 - wear * 0.08 + wet * 0.08);
+  const outWy = clamp(wy * clamp(spinYDrag, 0.55, 0.96), -28, 28);
+
+  out6[0] = outVx;
+  out6[1] = newVy;
+  out6[2] = outVz;
+  out6[3] = outWx;
+  out6[4] = outWy;
+  out6[5] = outWz;
+}
+
+export function solveBallDeformationBounceArr(vx, vy, vz, wx, wy, wz, impactVy, turfWear, moisture, baseRest, isIndoor, out6) {
+  if (native && native.solveBallDeformationBounce) {
+    native.solveBallDeformationBounce(vx, vy, vz, wx, wy, wz, impactVy, turfWear, moisture, baseRest, !!isIndoor, out6);
+  } else {
+    jsSolveBallDeformationBounce(vx, vy, vz, wx, wy, wz, impactVy, turfWear, moisture, baseRest, !!isIndoor, out6);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #58. Crisis de arrastre de Reynolds y efecto knuckleball (vórtices de Kármán)
+// ---------------------------------------------------------------------------
+function jsSolveAeroKnuckleDrag(x, y, z, vx, vy, vz, wx, wy, wz, airDensity, dt, timeSec, dragMul, out6) {
+  const spd = Math.sqrt(vx * vx + vy * vy + vz * vz);
+  if (spd < 1.0 || dt <= 0.0) {
+    out6[0] = vx; out6[1] = vy; out6[2] = vz;
+    out6[3] = 1.0; out6[4] = 0.0; out6[5] = 0.0;
+    return;
+  }
+
+  const rho = clamp(airDensity, 0.72, 1.18);
+  const reMid = 20.5;
+  const crisisSig = 1.0 / (1.0 + Math.exp(-(spd - reMid) * 0.38));
+  const cdRatio = (1.0 - 0.36 * crisisSig) * clamp(dragMul, 0.65, 1.35);
+
+  const kDiff = (cdRatio - 1.0) * 0.022 * rho * spd;
+  const dragScale = Math.exp(-kDiff * dt);
+  let dvx = vx * (dragScale - 1.0);
+  let dvy = vy * (dragScale - 1.0);
+  let dvz = vz * (dragScale - 1.0);
+
+  const spinMag = Math.sqrt(wx * wx + wy * wy + wz * wz);
+  const lowSpinFactor = clamp(1.0 - spinMag / 5.5, 0.0, 1.0);
+  const speedFactor = clamp((spd - 14.5) / 14.0, 0.0, 1.0);
+  const knuckleAmp = lowSpinFactor * lowSpinFactor * speedFactor * rho;
+
+  let latAcc = 0.0;
+  let dipAcc = 0.0;
+  if (knuckleAmp > 0.01 && y > 0.45) {
+    const hs = Math.hypot(vx, vz);
+    if (hs > 1.0) {
+      const rx = -vz / hs;
+      const rz = vx / hs;
+      const phaseSeed = (x * 0.17 + z * 0.23) * 0.25;
+      const oscLat = 0.65 * Math.sin(timeSec * 11.4 + phaseSeed)
+                   + 0.35 * Math.sin(timeSec * 19.7 - phaseSeed * 1.6);
+      const oscVert = 0.55 * Math.cos(timeSec * 13.8 + phaseSeed * 0.8) - 0.45;
+      latAcc = knuckleAmp * 2.65 * oscLat;
+      const lateDip = (0.35 + 0.65 * Math.exp(-((spd - 19.0) * (spd - 19.0)) / 36.0));
+      dipAcc = knuckleAmp * 1.85 * oscVert * lateDip;
+      dvx += rx * latAcc * dt;
+      dvz += rz * latAcc * dt;
+      dvy += dipAcc * dt;
+    }
+  }
+
+  out6[0] = vx + dvx;
+  out6[1] = vy + dvy;
+  out6[2] = vz + dvz;
+  out6[3] = cdRatio;
+  out6[4] = latAcc;
+  out6[5] = dipAcc;
+}
+
+export function solveAeroKnuckleDragArr(x, y, z, vx, vy, vz, wx, wy, wz, airDensity, dt, timeSec, dragMul, out6) {
+  if (native && native.solveAeroKnuckleDrag) {
+    native.solveAeroKnuckleDrag(x, y, z, vx, vy, vz, wx, wy, wz, airDensity, dt, timeSec, dragMul, out6);
+  } else {
+    jsSolveAeroKnuckleDrag(x, y, z, vx, vy, vz, wx, wy, wz, airDensity, dt, timeSec, dragMul, out6);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #59. Solver iterativo Gauss-Seidel multi-cuerpo para melés y córners
+// ---------------------------------------------------------------------------
+function jsSolveMultiBodyImpulsePro(pBuf, count, stride, iters, dt) {
+  if (!pBuf || count < 2 || stride < 16) return 0;
+  const nIters = Math.max(1, Math.min(iters | 0, 6));
+  const safeDt = clamp(dt, 0.004, 0.05);
+  const slop = 0.008;
+  const baumgarte = 0.36;
+  const muTang = 0.24;
+  let resolvedContacts = 0;
+
+  for (let it = 0; it < nIters; it++) {
+    for (let i = 0; i < count; i++) {
+      const ao = i * stride;
+      const fixA = pBuf[ao + 9];
+      const radA = Math.max(0.20, pBuf[ao + 5]);
+      const massA = Math.max(45.0, pBuf[ao + 7]) * (1.0 + (pBuf[ao + 8] - 70.0) * 0.005);
+      const invMA = fixA > 0.5 ? 0.0 : (1.0 / massA);
+
+      for (let j = i + 1; j < count; j++) {
+        const bo = j * stride;
+        const fixB = pBuf[bo + 9];
+        if (fixA > 0.5 && fixB > 0.5) continue;
+
+        const dx = pBuf[bo] - pBuf[ao];
+        const dz = pBuf[bo + 2] - pBuf[ao + 2];
+        const minDist = radA + Math.max(0.20, pBuf[bo + 5]);
+        const distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) continue;
+
+        const dist = Math.sqrt(Math.max(1e-8, distSq));
+        const nx = dist > 1e-4 ? dx / dist : 1.0;
+        const nz = dist > 1e-4 ? dz / dist : 0.0;
+        const pen = minDist - dist;
+        const massB = Math.max(45.0, pBuf[bo + 7]) * (1.0 + (pBuf[bo + 8] - 70.0) * 0.005);
+        const invMB = fixB > 0.5 ? 0.0 : (1.0 / massB);
+        const invSum = invMA + invMB;
+        if (invSum <= 1e-8) continue;
+
+        if (it === 0) resolvedContacts++;
+
+        const corrMag = (Math.max(0.0, pen - slop) * baumgarte) / invSum;
+        if (invMA > 0.0) { pBuf[ao] -= nx * corrMag * invMA; pBuf[ao + 2] -= nz * corrMag * invMA; }
+        if (invMB > 0.0) { pBuf[bo] += nx * corrMag * invMB; pBuf[bo + 2] += nz * corrMag * invMB; }
+
+        const rvx = pBuf[bo + 3] - pBuf[ao + 3];
+        const rvz = pBuf[bo + 4] - pBuf[ao + 4];
+        const vn = rvx * nx + rvz * nz;
+        const bias = Math.max(0.0, pen - slop) * 0.25 / safeDt;
+
+        if (vn < 0.0 || pen > slop * 2.0) {
+          const e = pBuf[ao + 10] !== pBuf[bo + 10] ? 0.14 : 0.06;
+          let jn = (-(1.0 + e) * Math.min(0.0, vn) + bias * 0.12) / invSum;
+          jn = clamp(jn, 0.0, 420.0);
+
+          const jnx = nx * jn, jnz = nz * jn;
+          if (invMA > 0.0) { pBuf[ao + 3] -= jnx * invMA; pBuf[ao + 4] -= jnz * invMA; }
+          if (invMB > 0.0) { pBuf[bo + 3] += jnx * invMB; pBuf[bo + 4] += jnz * invMB; }
+
+          const tx = -nz, tz = nx;
+          const vt = rvx * tx + rvz * tz;
+          const jt = clamp(-vt / invSum, -jn * muTang, jn * muTang);
+          const jtx = tx * jt, jtz = tz * jt;
+          if (invMA > 0.0) { pBuf[ao + 3] -= jtx * invMA; pBuf[ao + 4] -= jtz * invMA; }
+          if (invMB > 0.0) { pBuf[bo + 3] += jtx * invMB; pBuf[bo + 4] += jtz * invMB; }
+
+          if (it === 0 && pBuf[ao + 10] !== pBuf[bo + 10] && jn > 90.0) {
+            const extraImb = clamp((jn - 90.0) / 1400.0, 0.0, 0.08);
+            if (invMA > 0.0) pBuf[ao + 13] = Math.max(pBuf[ao + 13], extraImb * (massB / (massA + massB)));
+            if (invMB > 0.0) pBuf[bo + 13] = Math.max(pBuf[bo + 13], extraImb * (massA / (massA + massB)));
+          }
+        }
+      }
+    }
+  }
+  return resolvedContacts;
+}
+
+export function solveMultiBodyImpulseProArr(pBuf, count, stride = 16, iters = 3, dt = 0.016667) {
+  if (native && native.solveMultiBodyImpulsePro) {
+    return native.solveMultiBodyImpulsePro(pBuf, count, stride, iters, dt);
+  }
+  return jsSolveMultiBodyImpulsePro(pBuf, count, stride, iters, dt);
+}
+
+// ---------------------------------------------------------------------------
+// #60. Reacción contextual del arquero, cierre de ángulo y estabilidad
+// ---------------------------------------------------------------------------
+function jsSolveGkDeflectionReaction(
+  baseReact, minReact, isImposible, deflectAge, yAtGoal, isFutsal,
+  gkX, gkZ, carrierX, carrierZ, goalX, idealX, idealZ, fatigue, nerves, out5,
+) {
+  const rawReact = isImposible
+    ? Math.max(minReact, baseReact * 0.68)
+    : Math.max(minReact, baseReact);
+
+  const freshDeflect = deflectAge >= 0.0 && deflectAge < 0.30;
+  const surpriseMul = freshDeflect
+    ? (1.25 + clamp((0.30 - deflectAge) / 0.30, 0.0, 1.0) * 0.15)
+    : 1.0;
+
+  const lowCapBase = yAtGoal < 0.72 ? (isFutsal ? 0.14 : 0.22) : 0.45;
+  const lowShotCap = lowCapBase * surpriseMul;
+
+  let angleFactor = 0.0;
+  if (Math.hypot(carrierX - goalX, carrierZ) > 0.05) {
+    const lgx = goalX - carrierX, lgz = -carrierZ;
+    const lgLen = Math.hypot(lgx, lgz);
+    const kgx = gkX - carrierX, kgz = gkZ - carrierZ;
+    const kgLen = Math.hypot(kgx, kgz);
+    if (lgLen > 1e-4 && kgLen > 1e-4) {
+      const alignCos = (lgx * kgx + lgz * kgz) / (lgLen * kgLen);
+      const distIdeal = Math.hypot(gkX - idealX, gkZ - idealZ);
+      const advance = clamp(Math.abs(gkX - goalX) / (isFutsal ? 4.2 : 8.0), 0.0, 1.0);
+      const alignScore = clamp((alignCos - 0.86) / 0.14, -1.0, 1.0);
+      const posBonus = clamp(1.0 - distIdeal / (isFutsal ? 2.8 : 4.5), -0.5, 1.0) * 0.08;
+      angleFactor = clamp(alignScore * 0.11 + advance * 0.06 + posBonus - 0.04, -0.18, 0.18);
+    }
+  }
+
+  const fat = clamp(fatigue, 0.0, 1.0);
+  const nrv = clamp(nerves, 0.0, 1.0);
+  const stabilityMul = clamp(1.0 - nrv * 0.38 - fat * 0.24, 0.42, 1.0);
+
+  out5[0] = rawReact * surpriseMul;
+  out5[1] = surpriseMul;
+  out5[2] = lowShotCap;
+  out5[3] = angleFactor;
+  out5[4] = stabilityMul;
+}
+
+export function solveGkDeflectionReactionArr(
+  baseReact, minReact, isImposible, deflectAge, yAtGoal, isFutsal,
+  gkX, gkZ, carrierX, carrierZ, goalX, idealX, idealZ, fatigue, nerves, out5,
+) {
+  if (native && native.solveGkDeflectionReaction) {
+    native.solveGkDeflectionReaction(
+      baseReact, minReact, !!isImposible, deflectAge, yAtGoal, !!isFutsal,
+      gkX, gkZ, carrierX, carrierZ, goalX, idealX, idealZ, fatigue, nerves, out5,
+    );
+  } else {
+    jsSolveGkDeflectionReaction(
+      baseReact, minReact, !!isImposible, deflectAge, yAtGoal, !!isFutsal,
+      gkX, gkZ, carrierX, carrierZ, goalX, idealX, idealZ, fatigue, nerves, out5,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #61. Animación física híbrida (reacción PD por impulsos y fatiga)
+// ---------------------------------------------------------------------------
+function jsSolveHybridAnimImpulse(accel, latDot, turnRate, cutForce, impactPulse, recoilPulse, moisture, fatigue, out7) {
+  const imp = clamp(impactPulse, 0, 2);
+  const rec = clamp(recoilPulse, 0, 1.5);
+  const fat = clamp(fatigue, 0, 1);
+  const wet = clamp(moisture, 0, 1);
+  const cut = clamp(cutForce, 0, 1.5);
+
+  const accLean = clamp(accel * 0.011, -0.14, 0.16);
+  const pitchOff = clamp(accLean + imp * 0.16 - rec * 0.11 + fat * 0.085, -0.26, 0.34);
+  const wetSlip = 1 + wet * 0.28;
+  const rollOff = clamp((-latDot * 0.095 - turnRate * 0.022) * wetSlip + imp * 0.06, -0.28, 0.28);
+  const yawOff = clamp(rec * 0.18 + turnRate * 0.025 + imp * 0.12, -0.32, 0.32);
+  const kneeBrace = clamp(cut * 0.16 + imp * 0.22 + (accel < -4 ? (-accel - 4) * 0.018 : 0) + fat * 0.07, 0, 0.42);
+  const armFlare = clamp(cut * 0.22 + imp * 0.30 + wet * cut * 0.14 + rec * 0.16, 0, 0.56);
+  const headLag = clamp(-accLean * 0.45 - imp * 0.11 + rec * 0.06 - fat * 0.04, -0.18, 0.18);
+  const hipDrop = clamp(kneeBrace * 0.11 + imp * 0.03, 0, 0.08);
+
+  out7[0] = pitchOff;
+  out7[1] = rollOff;
+  out7[2] = yawOff;
+  out7[3] = kneeBrace;
+  out7[4] = armFlare;
+  out7[5] = headLag;
+  out7[6] = hipDrop;
+}
+
+export function solveHybridAnimImpulseArr(accel, latDot, turnRate, cutForce, impactPulse, recoilPulse, moisture, fatigue, out7) {
+  if (native && native.solveHybridAnimImpulse) {
+    native.solveHybridAnimImpulse(accel, latDot, turnRate, cutForce, impactPulse, recoilPulse, moisture, fatigue, out7);
+  } else {
+    jsSolveHybridAnimImpulse(accel, latDot, turnRate, cutForce, impactPulse, recoilPulse, moisture, fatigue, out7);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #62. Colisión avanzada barrida balón-cuerpo por zonas anatómicas
+// ---------------------------------------------------------------------------
+function jsSolveBallLimbCollisionPro(
+  bx0, by0, bz0, bx1, by1, bz1, bvx, bvy, bvz, wx, wy, wz,
+  px, pz, pvx, pvz, pRadius, pHeight, pMass, pFacing, isSlide, ballR, out11,
+) {
+  const sx = bx1 - bx0, sz = bz1 - bz0;
+  const segLenSq = sx * sx + sz * sz;
+  let tHit = 1;
+  if (segLenSq > 1e-6) {
+    tHit = clamp(((px - bx0) * sx + (pz - bz0) * sz) / segLenSq, 0, 1);
+  }
+  const cx = bx0 + sx * tHit;
+  const cy = by0 + (by1 - by0) * tHit;
+  const cz = bz0 + sz * tHit;
+  if (cy > pHeight + ballR + 0.06 || cy < 0) return 0;
+
+  let zone = 0;
+  let zoneR = pRadius + ballR + (isSlide ? 0.24 : 0.08);
+  let rest = isSlide ? 0.56 : 0.52;
+  if (cy >= pHeight * 0.86) {
+    zone = 3;
+    zoneR = 0.21 + ballR;
+    rest = 0.46;
+  } else if (cy >= pHeight * 0.56) {
+    const fx = Math.cos(pFacing), fz = Math.sin(pFacing);
+    const lat = Math.abs((cx - px) * (-fz) + (cz - pz) * fx);
+    if (lat > pRadius * 0.62) {
+      zone = 2;
+      zoneR = pRadius + ballR + 0.06;
+      rest = 0.58;
+    } else {
+      zone = 1;
+      zoneR = pRadius + ballR + 0.03;
+      rest = 0.39;
+    }
+  }
+
+  const dx = cx - px, dz = cz - pz;
+  const dist = Math.hypot(dx, dz);
+  if (dist > zoneR) return 0;
+
+  const rvx = bvx - pvx, rvz = bvz - pvz;
+  const rSpd = Math.hypot(rvx, rvz);
+  if (rSpd < 1.1) return 0;
+
+  let nx = dist > 1e-4 ? dx / dist : (-rvx / rSpd);
+  let nz = dist > 1e-4 ? dz / dist : (-rvz / rSpd);
+  let vn = rvx * nx + rvz * nz;
+  if (tHit < 0.999 && vn >= -1.1) {
+    nx = -rvx / rSpd;
+    nz = -rvz / rSpd;
+    vn = rvx * nx + rvz * nz;
+  }
+  if (vn >= -1.1) return 0;
+
+  const jn = -(1 + rest) * vn;
+  let outVx = bvx + nx * jn + pvx * 0.22;
+  let outVz = bvz + nz * jn + pvz * 0.22;
+  const outVy = zone === 3
+    ? Math.max(bvy * 0.45, 2.2 + Math.min(3.0, Math.abs(vn) * 0.16))
+    : zone === 1
+      ? Math.max(bvy * 0.50, 1.5 + Math.min(2.4, Math.abs(vn) * 0.10))
+      : Math.max(bvy * 0.58, 2.5 + Math.min(3.6, Math.abs(vn) * 0.15));
+
+  const tx = -nz, tz = nx;
+  const vt = rvx * tx + rvz * tz;
+  const mu = zone === 1 ? 0.36 : 0.28;
+  const jt = clamp(-vt * mu, -Math.abs(jn) * 0.42, Math.abs(jn) * 0.42);
+  outVx += tx * jt;
+  outVz += tz * jt;
+
+  const outWy = clamp(wy * 0.45 + vt * 0.85, -28, 28);
+  const outWx = clamp(wx * 0.58 - (outVz - bvz) * 0.52, -40, 40);
+  const outWz = clamp(wz * 0.58 + (outVx - bvx) * 0.52, -40, 40);
+
+  const massSafe = Math.max(48, pMass);
+  const recoilScale = (0.43 / massSafe) * 14.0;
+  out11[0] = px + nx * (zoneR + 0.04);
+  out11[1] = pz + nz * (zoneR + 0.04);
+  out11[2] = outVx;
+  out11[3] = outVy;
+  out11[4] = outVz;
+  out11[5] = outWx;
+  out11[6] = outWy;
+  out11[7] = outWz;
+  out11[8] = -nx * jn * recoilScale;
+  out11[9] = -nz * jn * recoilScale;
+  out11[10] = zone;
+  return 1;
+}
+
+export function solveBallLimbCollisionProArr(
+  bx0, by0, bz0, bx1, by1, bz1, bvx, bvy, bvz, wx, wy, wz,
+  px, pz, pvx, pvz, pRadius, pHeight, pMass, pFacing, isSlide, ballR, out11,
+) {
+  if (native && native.solveBallLimbCollisionPro) {
+    return native.solveBallLimbCollisionPro(
+      bx0, by0, bz0, bx1, by1, bz1, bvx, bvy, bvz, wx, wy, wz,
+      px, pz, pvx, pvz, pRadius, pHeight, pMass, pFacing, !!isSlide, ballR, out11,
+    );
+  }
+  return jsSolveBallLimbCollisionPro(
+    bx0, by0, bz0, bx1, by1, bz1, bvx, bvy, bvz, wx, wy, wz,
+    px, pz, pvx, pvz, pRadius, pHeight, pMass, pFacing, !!isSlide, ballR, out11,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// #63. Biomecánica del jugador (COM, GRF, frenado, giro y estabilidad de tiro)
+// ---------------------------------------------------------------------------
+function jsSolvePlayerBiomechanicsPro(
+  vx, vz, comLagX, comLagZ, wantVx, wantVz, facing,
+  mass, agility, strength, fatigue, turfGrip, hasBall, prefFootSign, dt, out7,
+) {
+  const spd = Math.hypot(vx, vz);
+  const fat = clamp(fatigue, 0, 1);
+  const agi = clamp(agility / 100, 0.40, 0.99);
+  const str = clamp(strength / 100, 0.40, 0.99);
+  const grip = clamp(turfGrip, 0.45, 1.25);
+
+  const comErr = Math.hypot(vx - comLagX, vz - comLagZ);
+  const stanceCap = 0.85 + agi * 0.65 + str * 0.35 - fat * 0.25;
+  const comMargin = clamp(1 - comErr / Math.max(0.45, stanceCap), 0, 1);
+
+  const safeDt = clamp(dt, 0.004, 0.05);
+  const reqAcc = Math.hypot(wantVx - vx, wantVz - vz) / Math.max(0.08, safeDt * 6.0);
+  const latDir = spd > 0.3 ? (-(wantVx - vx) * vz + (wantVz - vz) * vx) / spd : 0;
+  const footAsym = (prefFootSign * latDir >= 0) ? 1.03 : 0.97;
+  const grfBW = clamp(1 + reqAcc * 0.14 + spd * 0.12 + (1 - comMargin) * 0.65, 1, 3.8);
+
+  const maxBrakeA = (11.5 + agi * 6.5 + str * 2.5) * grip * footAsym * (1 - fat * 0.22);
+  const brakeDist = (spd * spd) / (2 * Math.max(4, maxBrakeA));
+  const turnCap = clamp((0.55 + agi * 0.45) * grip * (0.72 + 0.28 * comMargin) * (1 - fat * 0.18), 0.35, 1.25);
+  const speedPen = hasBall ? clamp((spd - 6.0) * 0.06, 0, 0.22) : 0;
+  const kickStability = clamp(0.35 + comMargin * 0.55 + agi * 0.15 - fat * 0.16 - speedPen, 0.20, 1.05);
+  const loadRate = (grfBW > 2.25 ? (grfBW - 2.25) * 0.022 : 0) * (1.35 - comMargin * 0.55) * (1 + fat * 0.65) * (1.15 - str * 0.25);
+  const brakeMul = clamp(0.82 + (1 - clamp((mass - 60) / 38, 0, 1)) * 0.18 + agi * 0.12, 0.78, 1.16);
+
+  out7[0] = comMargin;
+  out7[1] = grfBW;
+  out7[2] = brakeDist;
+  out7[3] = turnCap;
+  out7[4] = kickStability;
+  out7[5] = loadRate;
+  out7[6] = brakeMul;
+}
+
+export function solvePlayerBiomechanicsProArr(
+  vx, vz, comLagX, comLagZ, wantVx, wantVz, facing,
+  mass, agility, strength, fatigue, turfGrip, hasBall, prefFootSign, dt, out7,
+) {
+  if (native && native.solvePlayerBiomechanicsPro) {
+    native.solvePlayerBiomechanicsPro(
+      vx, vz, comLagX, comLagZ, wantVx, wantVz, facing,
+      mass, agility, strength, fatigue, turfGrip, !!hasBall, prefFootSign | 0, dt, out7,
+    );
+  } else {
+    jsSolvePlayerBiomechanicsPro(
+      vx, vz, comLagX, comLagZ, wantVx, wantVz, facing,
+      mass, agility, strength, fatigue, turfGrip, !!hasBall, prefFootSign | 0, dt, out7,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #64. Fricción dinámica anisotrópica del césped (celdas, charcos y grano)
+// ---------------------------------------------------------------------------
+function jsEvalDynamicTurfFriction(x, z, dirX, dirZ, cellWear, moisture, tempC, baseGrip, isIndoor, out5) {
+  if (isIndoor) {
+    out5[0] = 0.84;
+    out5[1] = 1.04;
+    out5[2] = 0.0018;
+    out5[3] = 1.0;
+    out5[4] = 0.0;
+    return;
+  }
+  const wear = clamp(cellWear, 0, 1);
+  const wet = clamp(moisture, 0, 1);
+  const dLen = Math.hypot(dirX, dirZ);
+  const ux = dLen > 1e-4 ? dirX / dLen : 1.0;
+
+  const stripe = Math.floor((x + 52.5) / 5.25);
+  const grainSign = (stripe & 1) ? 1.0 : -1.0;
+  const alongGrain = ux * grainSign;
+  const grainMul = 1 - alongGrain * 0.032;
+
+  const puddle = clamp(wet * (0.25 + wear * 1.15) - 0.32, 0, 1);
+  const coldHard = tempC < 4 ? clamp((4 - tempC) / 10, 0, 1) : 0;
+
+  out5[0] = clamp(grainMul * (1 - wet * 0.14 + puddle * 0.38 + wear * 0.16 - coldHard * 0.05), 0.76, 1.58);
+  out5[1] = clamp(baseGrip * (1 - wear * 0.24 - wet * 0.18 - puddle * 0.20 + coldHard * 0.06), 0.46, 1.18);
+  out5[2] = clamp(wet * (1 - puddle * 0.85) * 0.0020, 0, 0.0024);
+  out5[3] = clamp(1 - puddle * 0.28 - wear * 0.09 + coldHard * 0.08, 0.62, 1.12);
+  out5[4] = wear > 0.18 ? clamp((wear - 0.18) * 0.24 * (1 - puddle * 0.5), 0, 0.22) : 0;
+}
+
+export function evalDynamicTurfFrictionArr(x, z, dirX, dirZ, cellWear, moisture, tempC, baseGrip, isIndoor, out5) {
+  if (native && native.evalDynamicTurfFriction) {
+    native.evalDynamicTurfFriction(x, z, dirX, dirZ, cellWear, moisture, tempC, baseGrip, !!isIndoor, out5);
+  } else {
+    jsEvalDynamicTurfFriction(x, z, dirX, dirZ, cellWear, moisture, tempC, baseGrip, !!isIndoor, out5);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// #65. Modelo de decisión IA informado por física (césped, biomecánica y balón)
+// ---------------------------------------------------------------------------
+function jsEvalPhysicsAiDecision(
+  passDist, ballSpd, rollDragMul, shooterKickStab, passerComMargin,
+  mateBrakeDist, defInterceptTime, ballFlightTime, defTurnCap, moisture, out4,
+) {
+  const drag = clamp(rollDragMul, 0.72, 1.65);
+  const wet = clamp(moisture, 0, 1);
+  const flight = Math.max(0.08, ballFlightTime);
+
+  const dragLoss = Math.max(0, drag - 1) * (passDist / 26.0);
+  const wetSkidRisk = wet * clamp((ballSpd - 14.0) / 14.0, 0, 1) * 0.22;
+  out4[0] = clamp(1 - dragLoss * 0.55 - wetSkidRisk - (1 - passerComMargin) * 0.28 - mateBrakeDist * 0.035, 0.15, 1.08);
+  out4[1] = clamp((shooterKickStab - 0.72) * 0.65, -0.34, 0.22);
+  const effDefTime = defInterceptTime / clamp(defTurnCap, 0.40, 1.25);
+  out4[2] = clamp(0.5 - (effDefTime - flight) * 0.95, 0, 1);
+  out4[3] = clamp(0.92 + (drag - 1) * 0.48 - wet * 0.10, 0.80, 1.32);
+}
+
+export function evalPhysicsAiDecisionArr(
+  passDist, ballSpd, rollDragMul, shooterKickStab, passerComMargin,
+  mateBrakeDist, defInterceptTime, ballFlightTime, defTurnCap, moisture, out4,
+) {
+  if (native && native.evalPhysicsAiDecision) {
+    native.evalPhysicsAiDecision(
+      passDist, ballSpd, rollDragMul, shooterKickStab, passerComMargin,
+      mateBrakeDist, defInterceptTime, ballFlightTime, defTurnCap, moisture, out4,
+    );
+  } else {
+    jsEvalPhysicsAiDecision(
+      passDist, ballSpd, rollDragMul, shooterKickStab, passerComMargin,
+      mateBrakeDist, defInterceptTime, ballFlightTime, defTurnCap, moisture, out4,
+    );
+  }
+}
+
+export {
+  jsSolveBallDeformationBounce,
+  jsSolveAeroKnuckleDrag,
+  jsSolveMultiBodyImpulsePro,
+  jsSolveGkDeflectionReaction,
+  jsSolveHybridAnimImpulse,
+  jsSolveBallLimbCollisionPro,
+  jsSolvePlayerBiomechanicsPro,
+  jsEvalDynamicTurfFriction,
+  jsEvalPhysicsAiDecision,
+};

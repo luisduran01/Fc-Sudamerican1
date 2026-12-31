@@ -5,7 +5,7 @@ import { clamp, pointSeg, angDiff } from '../core/MathUtils.js';
 import { PITCH, FUTSAL_PITCH } from '../core/Config.js';
 import { LINE_OF } from '../data/TeamsData.js';
 import * as Act from './Actions.js';
-import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr, evalCrowdMomentumWaveArr } from './PhysicsBridge.js';
+import { evalPitchXt, evalDribbleEvasionConeArr, evalCounterAttackTriggerArr, evalCrowdMomentumWaveArr, evalPhysicsAiDecisionArr } from './PhysicsBridge.js';
 import { FIFA16_TUNING } from './FIFA16Gameplay.js';
 import { getGameplayTuning, detectPlayStylesPlus } from './NextGenGameplay.js';
 
@@ -14,6 +14,7 @@ const _oppBuf4 = new Float64Array(48);
 const _dribOut = new Float64Array(4);
 const _caOut = new Float64Array(3);
 const _momAiOut = new Float64Array(3);
+const _physAiOut = new Float64Array(4);
 
 function roleGroup(role) {
   const r = String(role || '').toUpperCase();
@@ -204,12 +205,18 @@ export function decide(m, p, tai, press) {
     if (score > bestScore) { bestScore = score; best = act; }
   };
 
+  const physRollDrag = isF ? 0.84 : (m.ball?.turfRollDragMul || 1.0);
+  const physWet = isF ? 0 : (m.ball?.wetness || (m.currentWeather === 'lluvia' ? 0.85 : 0.14));
+  const myKickStab = p.bio ? p.bio.kickStability : 0.85;
+  const myComMargin = p.bio ? p.bio.comMargin : 0.90;
+
   // Tiro
   const maxShotDist = isF ? 21 : 33;
   if (dGoal < maxShotDist) {
     const q = Act.shotQuality(m, p);
     const mp = Act.matchPressure(m, p);
-    let s = q.xg * 3.2 - (isF ? 0.10 : 0.15) + (dGoal < (isF ? 11.5 : 11) ? 0.35 : 0) - (dGoal > (isF ? 16 : 24) ? 0.25 : 0) - mp.nerv * 0.22;
+    evalPhysicsAiDecisionArr(dGoal, 22, physRollDrag, myKickStab, myComMargin, 0.5, 0.8, dGoal / 22, 1.0, physWet, _physAiOut);
+    let s = q.xg * 3.2 - (isF ? 0.10 : 0.15) + (dGoal < (isF ? 11.5 : 11) ? 0.35 : 0) - (dGoal > (isF ? 16 : 24) ? 0.25 : 0) - mp.nerv * 0.22 + _physAiOut[1] * 0.65;
     if (q.blockers > 1) s -= 0.2;
     consider(s, { type: 'shot', q });
     // Vaselina si el portero ha salido mucho
@@ -236,9 +243,29 @@ export function decide(m, p, tai, press) {
     if (d > (isF ? 14 : 22) && rng.next() > prof.vision) continue;
     const tu = t.u, tv = t.v;
     const lr = Act.laneRisk(team, p.x, p.z, t.x, t.z, isF ? 14 : 16);
-    const open = Math.min(Act.nearestOpponentDist(team, t.x, t.z), isF ? 4.8 : 7) / (isF ? 4.8 : 7);
+    const opps = team.opponent.players;
+    let nearOppD = 99, nearOppTurnCap = 1.0;
+    for (let k = 0; k < opps.length; k++) {
+      const o = opps[k];
+      if (o.isGK || o.sentOff) continue;
+      const od = Math.hypot(o.x - t.x, o.z - t.z);
+      if (od < nearOppD) {
+        nearOppD = od;
+        nearOppTurnCap = o.bio ? o.bio.turnCap : 1.0;
+      }
+    }
+    const open = Math.min(nearOppD, isF ? 4.8 : 7) / (isF ? 4.8 : 7);
     const gain = fieldValue(tu, tv, isF, { role: t.role, phase }) - myVal;
-    let s = 0.42 + gain * 1.6 * tempoK + open * 0.24 - lr * 0.95 - (d > (isF ? 18 : 30) ? 0.12 : 0) + press * 0.28 * (1 - lr);
+    const estPassSpd = isF ? 17 : 18.5;
+    const flightT = d / estPassSpd;
+    const defTime = nearOppD / 6.5;
+    evalPhysicsAiDecisionArr(
+      d, estPassSpd, physRollDrag, myKickStab, myComMargin,
+      t.bio ? t.bio.brakeDist : 0.6, defTime, flightT,
+      nearOppTurnCap, physWet, _physAiOut,
+    );
+    const physFeasMod = (_physAiOut[0] - 0.85) * 0.32 - _physAiOut[2] * 0.14;
+    let s = 0.42 + gain * 1.6 * tempoK + open * 0.24 - lr * 0.95 - (d > (isF ? 18 : 30) ? 0.12 : 0) + press * 0.28 * (1 - lr) + physFeasMod;
     if (gain > 0.03 && lr < 0.24 && open > 0.42) s += 0.10;
     // Pase atrás peligroso (cutback) desde cerca de la línea de fondo
     if (u > F.HL - (isF ? 9 : 16) && Math.abs(v) > (isF ? 4.5 : 8) && tu > F.HL - (isF ? 11.5 : 20) && Math.abs(tv) < (isF ? 5.5 : 9.5) && open > 0.3 && lr < 0.45) {
@@ -259,7 +286,7 @@ export function decide(m, p, tai, press) {
     const offside = offsidePos && !retreating;
     if (offside) s -= prof.offsideDiscipline;
     else if (offsidePos && retreating) s -= prof.offsideDiscipline * 0.35;
-    consider(s, { type: 'pass', t, pivotWall: pivotHold });
+    consider(s, { type: 'pass', t, pivotWall: pivotHold, weightMul: _physAiOut[3] });
     if (!isF && d > 26 && lr > 0.6 && open > 0.7 && !offside && !t.isGK) {
       // Cambio de juego por arriba: solo en fútbol 11
       consider(0.2 + gain * 1.1 + open * 0.12 - (1 - p.a.pase / 100) * 0.3 + (press > 0.8 ? 0.1 : 0), { type: 'lob', t });

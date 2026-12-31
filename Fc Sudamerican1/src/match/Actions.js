@@ -196,22 +196,41 @@ export function release(match, p, vx, vy, vz, spinY, lift, meta) {
   // Peso efectivo extra del balón mojado (absorción de agua)
   const wetMassMul = 1 / Math.sqrt(1 + (b.wetness || 0) * 0.14);
   const isGroundPass = meta.type === 'pass' || meta.type === 'through';
-  const isLowPass = isGroundPass || meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || (meta.type === 'header' && !meta.shot);
   const isShot = meta.type === 'shot' || !!meta.shot;
+  const isAerialPass = meta.type === 'lob' || meta.type === 'cross' || meta.type === 'throw' || meta.type === 'clear' || (meta.type === 'header' && !meta.shot);
+  const indoor = !!match.isFutsal;
   b.vx = vx * pMul * wetMassMul; b.vy = vy * pMul * wetMassMul; b.vz = vz * pMul * wetMassMul;
-  if (isLowPass) {
+  if (isGroundPass) {
     b.vy = 0;
-    if (isGroundPass && b.y < 0.65) b.y = BALL.R;
+    if (b.y < 0.65) b.y = BALL.R;
+    b.lift = 0;
   } else if (isShot) {
-    b.vy = Math.min(b.vy, meta.header ? 1.85 : 0.65);
+    const isChipShot = !!(meta.shot && meta.shot.chip);
+    const isDrivenShot = !!(meta.shot && meta.shot.driven);
+    const maxShotVy = indoor
+      ? (isChipShot ? 8.2 : isDrivenShot ? 3.2 : meta.header ? 2.6 : 5.6)
+      : (isChipShot ? 12.2 : isDrivenShot ? 4.4 : meta.header ? 3.6 : 10.0);
+    b.vy = clamp(b.vy, -6.5, maxShotVy);
+    b.lift = clamp(lift || 0, -0.58, isChipShot ? 0.24 : 0.06);
+  } else if (isAerialPass) {
+    const maxPassVy = indoor
+      ? (meta.type === 'cross' ? 5.6 : meta.type === 'lob' ? 6.0 : meta.type === 'throw' ? 5.0 : meta.type === 'clear' ? 7.8 : 3.8)
+      : (meta.type === 'cross' ? 10.4 : meta.type === 'lob' ? 11.4 : meta.type === 'throw' ? 8.4 : meta.type === 'clear' ? 14.2 : 4.8);
+    b.vy = clamp(b.vy, -4.5, maxPassVy);
+    b.lift = clamp(lift || 0, -0.22, 0.16);
+  } else {
+    b.lift = lift || 0;
   }
   const footCurve = applyPreferredFootCurve(p, spinY || 0, meta);
   b.spinY = footCurve * sMul;
-  b.lift = isLowPass ? 0 : isShot ? Math.min(lift || 0, 0) : (lift || 0);
   if (isGroundPass) {
     b.wx = 0;
     b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
     b.wz = 0;
+  } else if (isShot && !meta.knuckle) {
+    // Mantiene wx/wy/wz sincronizados exactamente con lift y spinY resueltos por solveShot
+    b.wx = 0; b.wy = 0; b.wz = 0;
+    syncSpin3D(b);
   } else if (meta && meta.wx !== undefined) {
     b.wx = meta.wx * sMul;
     b.wy = (meta.wy ?? (b.spinY * 14.0)) * sMul;
@@ -399,10 +418,16 @@ function passSigma(match, p, ang, base, first) {
   const chem = (match.chemistry && match.chemistry[p.team.side]) || 70;
   const chemMul = chem >= 80 ? 1 - (chem - 75) * 0.004 : 1 + (70 - chem) * 0.003;
   const fatErr = nonlinearFatigueErrorMul(p);
+  const bioStab = p.bio && Number.isFinite(p.bio.kickStability) ? clamp(p.bio.kickStability, 0.55, 1) : 1;
+  const bioErr = 1 + (1 - bioStab) * 0.42;
+  const pf = (p.data && p.data.preferredFoot) || 'right';
+  const relAng = angDiff(p.facing, ang);
+  const wrongFoot = pf !== 'both' && ((pf === 'right' && relAng < -0.58) || (pf === 'left' && relAng > 0.58));
+  const wfErr = wrongFoot ? 1.14 : 1.0;
   const s = base * (1.7 - (p.a.pase / 100) * 1.3) * (1 + pressVal * 0.5) * pen.err *
-    comp.errorMul * musc.errorMul *
+    comp.errorMul * musc.errorMul * bioErr * wfErr *
     p.team.profile.passError * (first ? 1.2 : 1) * fatErr * cap * chemMul;
-  return { sigma: s, pow: pen.pow };
+  return { sigma: s, pow: pen.pow * (wrongFoot ? 0.96 : 1) * (0.94 + 0.06 * bioStab) };
 }
 
 /** Pase raso. o: { dirx, dirz, power, target, driven, dink, firstTouch, oneTwo } */
@@ -450,8 +475,9 @@ export function pass(match, p, o = {}) {
     tx = clamp(t.x + t.vx * lead, -HL + 1.4, HL - 1.4);
     tz = clamp(t.z + t.vz * lead, -HW + 1.4, HW - 1.4);
     d = Math.hypot(tx - b.x, tz - b.z);
+    const surfMul = p.surface === 'nieve' ? 1.06 : p.surface === 'lluvia' ? 0.94 : 1.0;
     const minGroundSp = d < 8 ? 6.8 : 8.6;
-    speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.18 : 1.08 + power * 0.12), driven ? 14.5 : minGroundSp, 32.0);
+    speed = clamp(rollSpeedFor(d, vEnd) * (driven ? 1.18 : 1.08 + power * 0.12) * surfMul, driven ? 14.5 : minGroundSp, 32.0);
   } else {
     if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
     const len = Math.hypot(dirx, dirz) || 1;
@@ -643,19 +669,25 @@ export function lob(match, p, o = {}) {
   const rawBanana = o.curl !== undefined
     ? o.curl
     : clamp(natSign * clamp((passDist - 12) / 28, 0.25, 1.0) * 0.46 * curveSkill, -0.78, 0.78);
+  const indoor = !!match.isFutsal;
   let v, ang;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
-    const ft = d0 / 20;
-    const tx = clamp(t.x + t.vx * ft * 0.72, -HL + 2, HL - 2), tz = clamp(t.z + t.vz * ft * 0.72, -HW + 2, HW - 2);
-    const flightAngle = clamp(0.18 + d0 * 0.0015, 0.2, 0.29);
-    v = aimVelocity(b.x, b.z, tx, tz, flightAngle, rawBanana, 0.1, b.y);
+    const ft = d0 / (indoor ? 16 : 20);
+    const F = indoor ? FUTSAL_PITCH : PITCH;
+    const tx = clamp(t.x + t.vx * ft * 0.72, -F.HL + 1.6, F.HL - 1.6), tz = clamp(t.z + t.vz * ft * 0.72, -F.HW + 1.6, F.HW - 1.6);
+    const flightAngle = indoor
+      ? clamp(0.12 + d0 * 0.0022, 0.12, 0.21)
+      : clamp(0.19 + d0 * 0.0022, 0.19, 0.31);
+    v = aimVelocity(b.x, b.z, tx, tz, flightAngle, rawBanana, indoor ? 0.02 : 0.08, b.y, 0.18);
     ang = v.yaw;
   } else {
     if (!dirx && !dirz) { dirx = p.dirX; dirz = p.dirZ; }
     ang = Math.atan2(dirz, dirx);
-    const sp = 17.5 + power * 15.5;
-    const flightAngle = clamp(0.18 + power * 0.11, 0.18, 0.29);
+    const sp = (indoor ? 13.5 : 17.0) + power * (indoor ? 9.5 : 14.0);
+    const flightAngle = indoor
+      ? clamp(0.13 + power * 0.08, 0.13, 0.21)
+      : clamp(0.19 + power * 0.11, 0.19, 0.30);
     v = {
       vx: Math.cos(ang) * sp * Math.cos(flightAngle),
       vy: sp * Math.sin(flightAngle),
@@ -665,16 +697,16 @@ export function lob(match, p, o = {}) {
   const lobTech = evaluateKickTechniqueProfile(p, 'centro_globo', { ang, power, first });
   const lobSpinProf = applyStrikeSpinProfile(p, 'centro_globo', rawBanana, power);
   p._kickTech = lobTech;
-  const e = passSigma(match, p, ang, 0.032, first);
+  const e = passSigma(match, p, ang, 0.030, first);
   rotate(v, rng.gauss() * e.sigma * lobTech.sigmaMul);
-  const k = e.pow * lobTech.powerMul * 1.04 * (1 + rng.gauss() * 0.03);
+  const k = clamp(e.pow * lobTech.powerMul * 1.02 * (1 + rng.gauss() * 0.025), 0.86, 1.12);
   v.vx *= k; v.vy *= k; v.vz *= k;
   const lobSp = Math.hypot(v.vx, v.vy, v.vz);
-  const lobContact = computeFootBallContact(p, b, ang, lobSp, 0.24, {
+  const lobContact = computeFootBallContact(p, b, ang, lobSp, 0.22, {
     surface: 'inside', power, spinSign: Math.sign(lobSpinProf.spinY || 1),
   });
   startKick(p, 2, lobTech.windupSec, lobTech.totalSec, ang, () => {
-    if (release(match, p, v.vx, v.vy, v.vz, lobSpinProf.spinY, lobSpinProf.lift || 0.14, {
+    if (release(match, p, v.vx, v.vy, v.vz, lobSpinProf.spinY, indoor ? 0.02 : (lobSpinProf.lift || 0.08), {
       type: 'lob', target: t, wx: lobContact.wx, wy: lobSpinProf.spinY * 14, wz: lobContact.wz,
     })) p.team.stats.passes++;
   });
@@ -717,15 +749,29 @@ export function cross(match, p, o = {}) {
       return true;
     }
   }
+  const indoor = !!match.isFutsal;
+  const drivenCross = !!o.driven;
+  const whippedCross = !drivenCross && !!o.whipped;
+  const floatedCross = !drivenCross && !whippedCross && !!o.floated;
   let tu, tv, angle;
   if (o.olympic) {
-    tu = HL - 0.6; tv = -side * 1.4; angle = 0.42;
-  } else if (zone === 'near') { tu = HL - 5.5; tv = side * 3.3; angle = o.driven ? 0.24 : 0.38; }
-  else if (zone === 'far') { tu = HL - 6.2; tv = -side * 4.8; angle = o.driven ? 0.34 : 0.56; }
-  else { tu = HL - 10.6; tv = -side * 0.25; angle = o.driven ? 0.28 : 0.48; }
-  let tx = tu * dir, tz = tv * dir;
+    tu = HL - 0.6; tv = -side * 1.4; angle = indoor ? 0.24 : 0.35;
+  } else if (zone === 'near') {
+    tu = HL - 5.5; tv = side * 3.3;
+    angle = drivenCross ? 0.19 : whippedCross ? 0.26 : floatedCross ? 0.34 : 0.28;
+  } else if (zone === 'far') {
+    tu = HL - 6.2; tv = -side * 4.8;
+    angle = drivenCross ? 0.23 : whippedCross ? 0.33 : floatedCross ? 0.42 : 0.39;
+  } else {
+    tu = HL - 10.6; tv = -side * 0.25;
+    angle = drivenCross ? 0.21 : whippedCross ? 0.29 : floatedCross ? 0.38 : 0.34;
+  }
+  if (indoor) angle = clamp(angle * 0.62, 0.13, 0.24);
+  const F = indoor ? FUTSAL_PITCH : PITCH;
+  let tx = (indoor ? clamp(tu, 2, F.HL - 2.5) : tu) * dir;
+  let tz = (indoor ? clamp(tv, -F.HW + 2.0, F.HW - 2.0) : tv) * dir;
   // Si hay un compañero atacando esa zona, se le busca anticipando su carrera.
-  let mate = null, md = 10.5;
+  let mate = null, md = indoor ? 8.5 : 10.5;
   for (const t of p.team.players) {
     if (t === p || t.isGK) continue;
     const d = Math.hypot(t.x - tx, t.z - tz);
@@ -733,20 +779,20 @@ export function cross(match, p, o = {}) {
   }
   if (mate && !o.olympic) {
     const runTarget = mate.ai && mate.ai.setRun;
-    const leadX = runTarget ? lerp(mate.x + mate.vx * 0.75, runTarget.tx, 0.55) : mate.x + mate.vx * 0.72;
-    const leadZ = runTarget ? lerp(mate.z + mate.vz * 0.75, runTarget.tz, 0.55) : mate.z + mate.vz * 0.72;
+    const leadX = runTarget ? lerp(mate.x + mate.vx * 0.72, runTarget.tx, 0.55) : mate.x + mate.vx * 0.68;
+    const leadZ = runTarget ? lerp(mate.z + mate.vz * 0.72, runTarget.tz, 0.55) : mate.z + mate.vz * 0.68;
     tx = lerp(tx, leadX, 0.65);
     tz = lerp(tz, leadZ, 0.65);
   }
   const gkOpp = p.team.opponent.gk;
   let boxDef = 0;
   for (const opp of p.team.opponent.players) {
-    if (!opp.isGK && opp.u < -HL + 18 && Math.abs(opp.v) < 16) boxDef++;
+    if (!opp.isGK && opp.u < -F.HL + 18 && Math.abs(opp.v) < 16) boxDef++;
   }
-  const crossMode = o.olympic ? 2 : (o.driven ? 1 : (zone === 'far' ? 2 : 0));
+  const crossMode = o.olympic ? 2 : (drivenCross ? 1 : (floatedCross || zone === 'far' ? 2 : 0));
   solveCrossTrajectoryProArr(
     b.x, b.z, tx, tz, mate ? mate.vx : 0, mate ? mate.vz : 0,
-    gkOpp ? gkOpp.x : HL * dir, gkOpp ? gkOpp.z : 0,
+    gkOpp ? gkOpp.x : F.HL * dir, gkOpp ? gkOpp.z : 0,
     boxDef, p.a.pase || 74, p.a.control || 72, crossMode, _crossProOut,
   );
   if (!o.olympic && _crossProOut[3] > 5) {
@@ -754,7 +800,8 @@ export function cross(match, p, o = {}) {
     tz = lerp(tz, _crossProOut[2], 0.42);
   }
   const tech = 0.78 + (p.a.pase / 100) * 0.36;
-  const baseBanana = -side * (0.58 + (p.a.pase / 100) * 0.32) * (o.olympic ? 1.22 : o.driven ? 0.78 : 1.0);
+  const curlMul = o.olympic ? 1.20 : drivenCross ? 0.76 : whippedCross ? 1.18 : floatedCross ? 0.85 : 1.0;
+  const baseBanana = -side * (0.58 + (p.a.pase / 100) * 0.32) * curlMul;
   const curl = clamp(
     o.curl !== undefined
       ? o.curl * tech
@@ -762,25 +809,29 @@ export function cross(match, p, o = {}) {
     -1.25,
     1.25
   );
-  const drivenCross = !!o.driven;
-  if (drivenCross) angle = Math.min(angle, 0.28);
-  const lift = drivenCross ? -0.08 : o.olympic ? -0.14 : 0.04;
-  const targetH = drivenCross ? 1.12 : o.olympic ? 1.65 : clamp(_crossProOut[1] || 1.82, 1.35, 2.25);
+  const lift = drivenCross ? -0.10 : whippedCross ? -0.06 : floatedCross ? 0.06 : o.olympic ? -0.14 : 0.02;
+  const targetH = indoor
+    ? clamp(drivenCross ? 0.72 : 1.15, 0.60, 1.32)
+    : drivenCross ? 1.12
+      : whippedCross ? clamp(_crossProOut[1] || 1.72, 1.35, 2.02)
+        : floatedCross ? clamp((_crossProOut[1] || 1.92) + 0.12, 1.65, 2.22)
+          : o.olympic ? 1.65
+            : clamp(_crossProOut[1] || 1.78, 1.32, 2.15);
   const v = aimVelocity(b.x, b.z, tx, tz, angle, curl, lift, b.y, targetH);
-  const e = passSigma(match, p, v.yaw, 0.042, first);
+  const e = passSigma(match, p, v.yaw, 0.036, first);
   rotate(v, rng.gauss() * e.sigma);
-  const k = e.pow * (1 + rng.gauss() * 0.035);
+  const k = clamp(e.pow * (1 + rng.gauss() * 0.025), 0.88, 1.10);
   v.vx *= k; v.vy *= k; v.vz *= k;
   const isCorner = match.setPiece && match.setPiece.type === 'CORNER' && match.setPiece.taker === p;
   if (isCorner) p.fixed = false;
   const rabona = !isCorner && !first && Math.abs(angDiff(p.facing, v.yaw)) > 1.05 && (p.a.pase >= 82 || p.a.regate >= 82);
   const kickFace = rabona ? p.facing + Math.sign(angDiff(p.facing, v.yaw)) * 0.45 : v.yaw;
-  const wind = isCorner ? 0.2 : first ? 0.08 : 0.16;
+  const wind = isCorner ? 0.2 : first ? 0.08 : 0.15;
   const crossSp = Math.hypot(v.vx, v.vy, v.vz);
   const contact = computeFootBallContact(p, b, v.yaw, crossSp, angle, {
     surface: drivenCross ? 'instep' : 'inside', power, spinSign: Math.sign(curl || 1),
   });
-  startKick(p, rabona ? -1 : 2, wind, isCorner ? 0.44 : 0.38, kickFace, () => {
+  startKick(p, rabona ? -1 : 2, wind, isCorner ? 0.44 : 0.36, kickFace, () => {
     if (release(match, p, v.vx, v.vy, v.vz, curl, lift, {
       type: 'cross', target: mate, wx: contact.wx, wy: curl * 14, wz: contact.wz,
     })) p.team.stats.passes++;
@@ -793,8 +844,8 @@ export function cross(match, p, o = {}) {
 // ---------------------------------------------------------------------------
 
 export const SHOT_NAMES = {
-  low: 'RASO', mid: 'MEDIA ALTURA', high: 'ALTO', finesse: 'CON EFECTO',
-  power: 'POTENTE', knuckle: 'FOLHA SECA', chip: 'VASELINA',
+  low: 'RASO', mid: 'MEDIA ALTURA', high: 'ALTO', finesse: 'COLOCADO',
+  power: 'POTENTE', knuckle: 'FOLHA SECA', chip: 'VASELINA', lifted: 'LEVANTADO',
   outside: 'EXTERIOR', trivela: 'TRIVELA', driven: 'RASO POTENTE',
   volley: 'VOLEA', bicycle: 'CHILENA', scorpion: 'ESCORPIÓN', scissor: 'TIJERA', header: 'CABEZA',
   underwall: 'POR DEBAJO', freekick: 'TIRO LIBRE',
@@ -805,11 +856,14 @@ export const SHOT_NAMES = {
 export function shotKind(power, finesse, style = '') {
   if (style === 'cometDrop') return 'cometDrop';
   if (style === 'roarCannon') return 'roarCannon';
+  if (style === 'lifted') return 'lifted';
   if (style === 'outside') return 'trivela';
   if (style === 'power') return power >= 0.88 ? 'knuckle' : 'power';
   if (style === 'driven') return 'driven';
   if (finesse) return 'finesse';
-  return 'low';
+  if (power < 0.34) return 'low';
+  if (power < 0.72) return 'mid';
+  return 'high';
 }
 
 /** Disparo. o: { dirz, power, finesse, aimZ, aimY, style, perfect, overWall, underWall } */
@@ -855,14 +909,22 @@ export function shoot(match, p, o = {}) {
   const perfect = !!o.perfect;
   const superNova = false;
   let speed = (19.2 + 16.8 * power) * (0.84 + (0.30 * p.a.tiro) / 100) * pen.pow * clamp(_shotProOut[1], 0.94, 1.12);
+  const safeBar = F.GOAL_H - (match.isFutsal ? 0.26 : 0.30);
+  const isChip = !!(o.chip || o.chipPen || style === 'chip');
+  const isLifted = style === 'lifted';
   let yT;
   if (o.aimY !== undefined) yT = o.aimY;
-  else if (finesse || style === 'outside') yT = 0.35 + power * 0.3;
-  else if (power < 0.3) yT = 0.16;
-  else if (power < 0.65) yT = 0.22 + ((power - 0.3) / 0.35) * 0.35;
-  else yT = 0.57 + ((power - 0.65) / 0.35) * 0.18;
-  if (style === 'driven' || o.underWall) yT = 0.14 + power * 0.16;
-  yT = clamp(yT, 0.14, 0.35);
+  else if (style === 'driven' || o.underWall) yT = 0.14 + power * 0.18;
+  else if (isChip) yT = (match.isFutsal ? 1.18 : 1.52) + power * (match.isFutsal ? 0.38 : 0.44);
+  else if (isLifted) yT = (match.isFutsal ? 0.96 : 1.24) + power * (match.isFutsal ? 0.56 : 0.72);
+  else if (finesse) yT = 0.46 + power * (match.isFutsal ? 0.96 : 1.40);
+  else if (style === 'outside') yT = 0.52 + power * (match.isFutsal ? 0.92 : 1.36);
+  else if (style === 'power') yT = 0.42 + power * (match.isFutsal ? 1.02 : 1.50);
+  else if (power < 0.32) yT = 0.18 + (power / 0.32) * 0.26;
+  else if (power < 0.68) yT = 0.44 + ((power - 0.32) / 0.36) * (match.isFutsal ? 0.66 : 0.86);
+  else yT = (match.isFutsal ? 1.10 : 1.30) + ((power - 0.68) / 0.32) * (match.isFutsal ? 0.48 : 0.62);
+  if (style === 'driven' || o.underWall) yT = clamp(yT, 0.14, 0.36);
+  else yT = clamp(yT, 0.16, safeBar - 0.06);
 
   const tech = 0.78 + (p.a.tiro / 100) * 0.36;
   let spin = rng.gauss() * 0.06;
@@ -872,14 +934,20 @@ export function shoot(match, p, o = {}) {
     spin = o.curl ?? (-Math.sign(zT || 1) * dir * 0.25 * tech);
     lift = -0.06;
   } else if (finesse) {
-    speed *= o.overWall ? 0.97 : 0.93;
-    spin = o.curl ?? (-Math.sign(zT || 1) * dir * (o.overWall ? 1.05 : 0.9) * tech);
-    lift = o.lift ?? (o.overWall ? -0.26 : -0.18);
-  } else if (style === 'outside') {
+    speed *= o.overWall ? 1.04 : 1.06;
+    if (!match.isFutsal && !o.overWall) speed = Math.max(speed, 26.8 + power * 3.2);
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * (o.overWall ? 0.72 : 0.56) * tech);
+    lift = o.lift ?? (o.overWall ? -0.26 : -0.24);
+  } else if (style === 'outside' || style === 'trivela') {
     const curveSide = Math.abs(o.dirz || 0) > 0.25 ? Math.sign(o.dirz) : (zT >= 0 ? 1 : -1);
-    spin = o.curl ?? (curveSide * dir * 1.08 * tech);
+    spin = o.curl ?? (curveSide * dir * 0.68 * tech);
     speed *= 1.03;
-    lift = o.lift ?? (o.overWall ? -0.22 : -0.15);
+    lift = o.lift ?? (o.overWall ? -0.22 : -0.16);
+  } else if (isLifted) {
+    // Tiro levantado controlado: parábola media-alta que supera defensas y cae bajo el larguero
+    speed *= 0.76;
+    spin = o.curl ?? (-Math.sign(zT || 1) * dir * 0.42 * tech);
+    lift = o.lift ?? -0.10;
   } else if (style === 'cometDrop') {
     // Tiro con efecto descendente pronunciado: sube con curva limpia y cae en picado hacia la escuadra
     speed *= 1.15;
@@ -895,7 +963,7 @@ export function shoot(match, p, o = {}) {
   } else if (style === 'power') {
     speed *= 1.20;
     spin *= 0.25;
-    lift = o.lift ?? (o.overWall ? -0.34 : -0.28); // efecto folha seca: sube tenso y cae en picado
+    lift = o.lift ?? (o.overWall ? -0.34 : -0.30); // efecto folha seca: sube tenso y cae en picado
   } else if (style === 'driven') {
     speed *= 1.22;
     spin *= 0.28;
@@ -917,20 +985,21 @@ export function shoot(match, p, o = {}) {
     lift = Math.min(lift, _volOut[2]);
     volleyBonusErr = clamp(_volOut[3] / 0.14, 0.78, 1.35);
   }
-  const isChip = !!(o.chip || o.chipPen || style === 'chip');
   const isVolleyStrike = first && b.y > 0.38;
-  const shotArch = isChip ? 'vaselina_picada' : isVolleyStrike ? 'volea_primera' : (finesse || style === 'outside') ? 'colocado_rosca' : 'potente_empeine';
+  const shotArch = isChip ? 'vaselina_picada' : isLifted ? 'levantado_controlado' : isVolleyStrike ? 'volea_primera' : (finesse || style === 'outside' || style === 'trivela') ? 'colocado_rosca' : 'potente_empeine';
   const shotTech = evaluateKickTechniqueProfile(p, shotArch, { ang, power, first });
   const shotSpinProf = applyStrikeSpinProfile(p, shotArch, spin, power);
   p._kickTech = shotTech;
   if (isChip) {
-    speed *= 0.72;
-    lift = Math.max(lift, shotSpinProf.lift);
+    speed = match.isFutsal
+      ? clamp(o.chipPen ? 8.2 + power * 1.4 : 7.8 + D * 0.32, 8.2, 13.0)
+      : clamp(o.chipPen ? 10.6 + power * 2.0 : 9.6 + D * 0.34, 10.0, 17.8);
+    lift = shotSpinProf.lift;
     spin = shotSpinProf.spinY;
   } else {
     spin = shotSpinProf.spinY || spin;
+    if (isLifted) lift = Math.max(lift, -0.14);
   }
-  const sol = solveShot(D, speed, isChip ? Math.max(2.15, yT + 0.95) : yT, spin, b.y, lift);
   const cap = p.team.hasCaptainOnPitch() ? 0.94 : 1;
   const shotPress = pressure(match, p);
   const shotComp = evaluatePlayerComposure(match, p, shotPress);
@@ -939,14 +1008,38 @@ export function shoot(match, p, o = {}) {
   const f16Kind = isChip ? 'chip' : style === 'driven' ? 'driven' : (finesse || style === 'outside') ? 'finesse' : 'normal';
   const f16Finish = tuneFIFA16Finishing(p, f16Kind, D, angDiff(p.facing, ang), gkDistFromGoal);
   const ngFinish = evaluateNextGenFinishing(match, p, f16Kind, D, match.gameplayMode);
-  const ngStun = !isChip ? tuneStunningAction(match, p, 'shot', power, match.gameplayMode) : { isStunning: false, speedMul: 1, spinMul: 1, liftAdd: 0, sigmaMul: 1, windupAdd: 0 };
+  const ngStun = (!isChip && !isLifted) ? tuneStunningAction(match, p, 'shot', power, match.gameplayMode) : { isStunning: false, speedMul: 1, spinMul: 1, liftAdd: 0, sigmaMul: 1, windupAdd: 0 };
   speed *= f16Finish.speedMul * ngFinish.speedMul * ngStun.speedMul;
-  spin *= f16Finish.spinMul * ngFinish.spinMul * ngStun.spinMul;
-  lift += ngStun.liftAdd;
-  if (f16Finish.yCap !== null) yT = Math.min(yT, f16Finish.yCap);
-  if (ngFinish.yCap !== null) yT = Math.min(yT, ngFinish.yCap);
+  const maxShotSpin = (finesse || style === 'outside' || style === 'trivela' || style === 'cometDrop')
+    ? (match.isFutsal ? 0.58 : 0.76)
+    : 0.48;
+  spin = clamp(spin * f16Finish.spinMul * ngFinish.spinMul * ngStun.spinMul, -maxShotSpin, maxShotSpin);
+  lift = clamp(lift + ngStun.liftAdd, -0.56, isChip ? 0.20 : 0.04);
+  if (f16Finish.yCap !== null && style === 'driven') yT = Math.min(yT, f16Finish.yCap);
+  if (ngFinish.yCap !== null && style === 'driven') yT = Math.min(yT, ngFinish.yCap);
+  const bioShotStab = p.bio && Number.isFinite(p.bio.kickStability) ? clamp(p.bio.kickStability, 0.55, 1) : 1;
+  const shotPf = (p.data && p.data.preferredFoot) || 'right';
+  const shotRelAng = angDiff(p.facing, ang);
+  const shotWrongFoot = !isPen && shotPf !== 'both' && ((shotPf === 'right' && shotRelAng < -0.62) || (shotPf === 'left' && shotRelAng > 0.62));
+  const wfShotErr = shotWrongFoot ? 1.18 : 1.0;
+  const wetVolleySlip = (p.surface === 'lluvia' && isVolleyStrike) ? 1.12 : 1.0;
+  if (shotWrongFoot) speed *= 0.95;
+  speed *= 0.95 + 0.05 * bioShotStab;
+  if (!isChip) {
+    const maxShotSp = match.isFutsal
+      ? (style === 'roarCannon' ? 30.5 : style === 'power' ? 28.5 : 26.5)
+      : (style === 'roarCannon' ? 41.5 : style === 'power' ? 38.5 : style === 'cometDrop' ? 37.5 : 35.0);
+    speed = Math.min(speed, maxShotSp);
+  }
+  if (p.surface === 'lluvia' && style === 'driven') yT = Math.min(yT, 0.22);
+  // Resuelve la elevación DESPUÉS de fijar velocidad, efecto y caída finales para evitar que el balón se eleve de más
+  const solvedY = isChip
+    ? clamp(Math.min(safeBar - 0.18, yT), 1.08, safeBar - 0.14)
+    : clamp(yT, 0.14, finesse && !o.overWall ? safeBar - 0.24 : safeBar - 0.08);
+  const sol = solveShot(D, speed, solvedY, spin, b.y, lift);
   let sigma = 0.056 * (1.72 - (1.25 * p.a.tiro) / 100) * (1 + shotPress * 0.34) * pen.err *
     shotComp.errorMul * shotMusc.errorMul * shotTech.sigmaMul * f16Finish.sigmaMul * ngFinish.sigmaMul * ngStun.sigmaMul *
+    (1 + (1 - bioShotStab) * 0.45) * wfShotErr * wetVolleySlip *
     nonlinearFatigueErrorMul(p) *
     (1 + Math.max(0, power - 0.84) * 2.4) * p.team.profile.shotError * (first ? 1.24 * volleyBonusErr : 1) * (finesse ? 0.78 : 1) * cap;
   if (perfect) sigma *= 0.44;
@@ -955,20 +1048,24 @@ export function shoot(match, p, o = {}) {
   if (isPen) sigma *= 0.42;
   if (o.sigmaMul) sigma *= o.sigmaMul;
   ang += sol.yawFix + rng.gauss() * sigma;
-  const elev = sol.elev + rng.gauss() * sigma * 0.48;
+  const maxSafeElev = isChip
+    ? (match.isFutsal ? 0.48 : 0.60)
+    : o.overWall ? 0.40 : finesse ? (match.isFutsal ? 0.22 : 0.25) : (match.isFutsal ? 0.28 : 0.36);
+  const elevJitter = rng.gauss() * sigma * (isChip ? 0.10 : 0.14);
+  const elevUpper = Math.min(maxSafeElev, sol.elev + (isChip ? 0.022 : 0.020));
+  const elev = clamp(sol.elev + elevJitter, -0.04, elevUpper);
   const q = shotQuality(match, p);
   q.xg = clamp(q.xg + _shotProOut[2], 0.01, 0.96);
-  const ch = Math.cos(elev) * speed;
   const volley = first && b.y > 0.45;
   const scorpion = first && b.y >= 0.65 && b.y <= 1.44 && Math.abs(angDiff(p.facing, ang)) > 1.78 && p.speed > 2.6 && (p.a.tiro >= 70 || p.a.regate >= 74);
   const bicycle = !scorpion && first && b.y > 0.85 && Math.abs(angDiff(p.facing, ang)) > 1.25;
   const scissor = !scorpion && !bicycle && first && b.y >= 0.58 && b.y <= 1.28 && Math.abs(angDiff(p.facing, ang)) >= 0.72;
   const kind = o.underWall ? 'underwall' : isChip ? 'chip' : scorpion ? 'scorpion' : bicycle ? 'bicycle' : scissor ? 'scissor' : volley ? 'volley' : shotKind(power, finesse, style);
-  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : isChip ? 2 : style === 'outside' ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
+  const kickAnim = o.underWall ? 1 : scorpion ? -2 : bicycle ? 4 : scissor ? 7 : (b.y > 0.78 && first) ? 4 : isChip ? 2 : (style === 'outside' || style === 'trivela') ? 6 : (finesse || o.overWall) ? 3 : (style === 'power' || power >= 0.82) ? 5 : 1;
   const kickVar = (scorpion || bicycle) ? 1 : 0;
   const wind = isFK ? 0.19 : isPen ? 0.14 : Math.max(first ? 0.05 : 0.09, shotTech.windupSec);
   const total = isFK ? 0.42 : isPen ? 0.46 : (kickAnim === 4 || kickAnim === 7 || scorpion ? 0.42 : Math.max(0.32, shotTech.totalSec));
-  const bootSurface = o.underWall ? 'inside' : style === 'outside' ? 'outside' : finesse ? 'inside' : 'instep';
+  const bootSurface = o.underWall ? 'inside' : (style === 'outside' || style === 'trivela') ? 'outside' : finesse ? 'inside' : 'instep';
   const contact = computeFootBallContact(p, b, ang, speed, elev, {
     surface: bootSurface, power, spinSign: Math.sign(spin || 0),
   });
@@ -982,15 +1079,17 @@ export function shoot(match, p, o = {}) {
   const altSpeedMul = altKm >= 1.8 ? 1 + Math.min(0.11, (altKm - 1.5) * 0.038) : 1;
   startKick(p, kickAnim, wind, total, ang, () => {
     const tq = p.pending ? p.pending.timedQuality : null;
-    const tSpeed = (tq === 'green' ? 1.18 : tq === 'yellow' ? 1.04 : tq === 'red' ? 0.78 : 1) * altSpeedMul;
-    const tSpin = tq === 'green' ? spin * 1.28 : spin;
-    const tErr = tq === 'green' ? 0.45 : tq === 'red' ? 1.85 : 1;
-    const fxAng = tErr === 1 ? ang : (ang + rng.gauss() * 0.04 * (tErr - 1));
+    const tSpeed = (tq === 'green' ? 1.14 : tq === 'yellow' ? 1.03 : tq === 'red' ? 0.82 : 1) * altSpeedMul;
+    const tSpin = tq === 'green' ? spin * 1.24 : spin;
+    const tErr = tq === 'green' ? 0.45 : tq === 'red' ? 1.65 : 1;
+    const fxAng = tErr === 1 ? ang : (ang + rng.gauss() * 0.035 * (tErr - 1));
+    // Escala todo el vector proporcionalmente para no deformar el ángulo de salida ni elevar de más
     const effCh = Math.cos(elev) * speed * tSpeed;
-    const effVy = Math.sin(elev) * speed * (tq === 'green' ? 1.06 : tq === 'red' ? 1.22 : 1) * altSpeedMul;
+    const effVy = Math.sin(elev) * speed * tSpeed;
     const ok = release(match, p, Math.cos(fxAng) * effCh, effVy, Math.sin(fxAng) * effCh, tSpin, lift, {
       type: 'shot',
-      wx: wxOut, wy: wyOut * (tq === 'green' ? 1.22 : 1), wz: wzOut,
+      knuckle: isKnuckle,
+      wx: wxOut, wy: wyOut * (tq === 'green' ? 1.20 : 1), wz: wzOut,
       shot: {
         team: p.team, shooter: p, xg: q.xg, dist: q.d, kind,
         specialStyle: (style === 'cometDrop' || style === 'roarCannon') ? style : null,
@@ -1049,9 +1148,15 @@ export function roarShot(match, p, o = {}) {
   });
 }
 
-/** Disparo colocado raso. */
+/** Tiro levantado / bombeado controlado: supera defensas y cae bajo el larguero. */
+export function liftedShot(match, p, o = {}) {
+  return shoot(match, p, { ...o, style: 'lifted', power: clamp(o.power ?? 0.56, 0.30, 0.92) });
+}
+
+/** Vaselina / picarla: parábola suave con backspin para superar al portero sin pasarse del larguero. */
 export function chip(match, p, o = {}) {
-  return shoot(match, p, { ...o, aimY: 0.16, chip: false, chipPen: false, style: '' });
+  const pow = clamp(o.power ?? 0.48, 0.22, 0.85);
+  return shoot(match, p, { ...o, power: pow, chip: true, style: 'chip' });
 }
 
 /** Despeje: lejos y arriba, hacia la banda o hacia delante (C++20 #45). */
@@ -1168,8 +1273,8 @@ export function header(match, p, mode, opts = {}) {
     p.facing = ang;
     meta = { type: 'clear', header: true };
   }
-  if (meta.type === 'shot') vy = Math.min(vy, 0.65);
-  else if (meta.type === 'header') vy = 0;
+  if (meta.type === 'shot') vy = clamp(vy, -3.8, match.isFutsal ? 2.2 : 3.2);
+  else if (meta.type === 'header') vy = clamp(vy, -1.5, 2.8);
   const hSp = Math.hypot(vx, vy, vz);
   const hContact = computeFootBallContact(p, b, p.facing, hSp, Math.atan2(vy, Math.hypot(vx, vz)), {
     surface: 'header', power: pow, spinSign: 0,

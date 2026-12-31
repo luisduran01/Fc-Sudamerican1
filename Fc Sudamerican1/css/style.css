@@ -1400,7 +1400,7 @@ kbd {
 .pad-col { flex: 1.25 1 22em; max-width: 36em; }
 .pad-keys td { vertical-align: middle; padding: 0.28em 0.45em 0.28em 0; }
 .pad-bind-cell { display: flex; align-items: center; gap: 0.28em; white-space: nowrap; }
-.pad-key kbd { margin-right: 0; min-width: 4.2em; display: inline-block; text-align: center; }
+.pad-key kbd { margin-right: 0; min-width: 4.2em; padding-left: 0.48em; padding-right: 0.48em; display: inline-block; text-align: center; white-space: nowrap; }
 .pad-key.capturing { border-color: var(--card); background: rgba(227, 38, 63, 0.25); }
 .pad-key.capturing kbd { background: var(--card); color: #fff; }
 .pad-clear {

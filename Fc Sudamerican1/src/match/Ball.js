@@ -3,13 +3,14 @@
 
 import { BALL, PITCH, FUTSAL_PITCH, getBallProfile } from '../core/Config.js';
 import { stepBall, collideGoal, predictTrajectory, applyPostBounceSpinRecovery } from './Physics.js';
-import { solvePassGuidanceArr } from './PhysicsBridge.js';
+import { solvePassGuidanceArr, solveAeroKnuckleDragArr } from './PhysicsBridge.js';
 import { computeDribbleTouchOffset } from './BallPhysics.js';
 
 const R = BALL.R;
 const PRED_N = 40;
 const PRED_DT = 0.1;
 const _guidOut = new Float64Array(3);
+const _knuckleOut = new Float64Array(6);
 
 export class Ball {
   constructor(isFutsal = false) {
@@ -54,6 +55,8 @@ export class Ball {
     this.lastTouch = null;      // último jugador que lo tocó
     this.lastKicker = null;     // último que lo golpeó voluntariamente
     this.kickTime = -99;
+    this.lastDeflectTime = -99;
+    this.lastDeflectBy = null;
     this.kickType = null;       // pass, through, lob, cross, shot, clear, header, throw, tackle...
     this.passTarget = null;     // destinatario previsto
     this.shot = null;           // datos del tiro en curso
@@ -95,6 +98,10 @@ export class Ball {
         }
       }
     }
+    // Guardar posición previa para colisiones continuas barridas (evita túneles en tiros potentes)
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.prevZ = this.z;
     const n = this.speed > 24 ? 10 : BALL.SUBSTEPS;
     const h = dt / n;
     const gScale = clampGravity(this.gravityScale);
@@ -143,6 +150,32 @@ export class Ball {
             this.vz *= df;
           }
         }
+      }
+      // Aerodinámica C++20: densidad por altitud/temperatura/humedad + crisis de arrastre + knuckleball
+      if (!this.isFutsal && this.y > effR + 0.35) {
+        const curSpdSq = this.vx * this.vx + this.vy * this.vy + this.vz * this.vz;
+        if (curSpdSq > 196) {
+          const tempAdj = 1 - (((Number.isFinite(this.tempC) ? this.tempC : 20) - 20) * 0.0032);
+          const humidAdj = 1 - (this.wetness || 0) * 0.025;
+          const airRho = Math.max(0.74, Math.min(1.16, (1 - altFactor * 0.9) * tempAdj * humidAdj));
+          solveAeroKnuckleDragArr(
+            this.x, this.y, this.z,
+            this.vx, this.vy, this.vz,
+            this.wx || 0, this.wy || 0, this.wz || 0,
+            airRho, h, (match && match.clock) || 0, sp ? sp.dragMul : 1,
+            _knuckleOut,
+          );
+          this.vx = _knuckleOut[0];
+          this.vy = _knuckleOut[1];
+          this.vz = _knuckleOut[2];
+        }
+      }
+      if (bounce > 2.0 && !this.isFutsal) {
+        // Micro-variación por orientación de costuras/paneles del balón (según fase angular real, no mapa)
+        const seamPhase = (this.wx || 0) * 0.71 + (this.wy || 0) * 0.53 + (this.wz || 0) * 0.39 + (this.kickId || 0) * 1.618;
+        const seamJ = Math.sin(seamPhase) * 0.018 * Math.min(1, bounce / 12);
+        this.vx += seamJ * Math.sign(this.vz || 1);
+        this.vz -= seamJ * Math.sign(this.vx || 1);
       }
       if (sp && bounce > 0.6 && sp.bounceMul !== 1 && this.vy > 0) {
         this.vy = Math.min(28, this.vy * sp.bounceMul);

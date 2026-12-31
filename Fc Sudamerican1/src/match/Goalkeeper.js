@@ -11,11 +11,13 @@ import {
   solveGkDistributionVisionArr,
   solvePenaltyMindgameArr,
   evalGkWallCoordArr,
+  solveGkDeflectionReactionArr,
 } from './PhysicsBridge.js';
 import * as Act from './Actions.js';
 import { computeGkParryVector } from './TacticalAI.js';
 import { FIFA16_TUNING } from './FIFA16Gameplay.js';
 import { getGameplayTuning } from './NextGenGameplay.js';
+import { ensureRealismState } from './MatchController.js';
 
 const { HL, HW, GOAL_HW, GOAL_H, BOX_D, BOX_HW } = PITCH;
 const _gkPosOut = new Float64Array(4);
@@ -25,12 +27,14 @@ const _distOut = new Float64Array(4);
 const _mateBuf5 = new Float64Array(55);
 const _penOut = new Float64Array(4);
 const _wallOut = new Float64Array(4);
+const _gkDeflOut = new Float64Array(5);
 
 export class GoalkeeperAI {
   constructor(team, match) {
     this.team = team;
     this.m = match;
     this.handled = -1;      // último golpeo ya leído
+    this.handledDeflect = -1;
     this.reactT = 0;
     this.threat = null;
     this.scanT = 0;
@@ -40,6 +44,9 @@ export class GoalkeeperAI {
     this.noiseT = 0;
     this.saveCd = 0;
     this.userRush = false;
+    this.lastNerves = 0;
+    this.lastReactMul = 1;
+    this.lastAngleFactor = 0;
   }
 
   get gk() { return this.team.gk; }
@@ -123,8 +130,13 @@ export class GoalkeeperAI {
         if (g && Math.abs(g.z) < F.GOAL_HW + 0.85 && g.y < F.GOAL_H + 0.6) {
           const at = predictGoalCross(ball, p.x, 2.2) || g;
           this.threat = { z: at.z, y: at.y, t: at.t, kick: ball.kickId, onTarget: Math.abs(g.z) < F.GOAL_HW && g.y < F.GOAL_H };
-          if (this.handled !== ball.kickId) {
+          const deflectT = ball.lastDeflectTime ?? -99;
+          const deflectAge = m.clock - deflectT;
+          const isFreshDeflect = deflectT >= 0 && deflectAge >= 0 && deflectAge < 0.3;
+          const needReact = this.handled !== ball.kickId || (isFreshDeflect && this.handledDeflect !== deflectT);
+          if (needReact) {
             this.handled = ball.kickId;
+            if (isFreshDeflect) this.handledDeflect = deflectT;
             solveGkSaveProArr(
               p.z,
               p.a.porteria || 70,
@@ -141,8 +153,18 @@ export class GoalkeeperAI {
               at.y,
               _gkSaveOut,
             );
-            const lowShotCap = at.y < 0.72 ? (this.m.isFutsal ? 0.14 : 0.22) : 0.45;
-            this.reactT = Math.min(_gkSaveOut[0] + m.rng.next() * 0.04, lowShotCap);
+            const minReact = prof.gkMinReact ?? 0.07;
+            solveGkDeflectionReactionArr(
+              _gkSaveOut[0], minReact, prof.id === 'imposible',
+              isFreshDeflect ? deflectAge : -1, at.y, this.m.isFutsal,
+              p.x, p.z, ball.x, ball.z, gx, p.x, p.z,
+              p.fatigue || 0, this.lastNerves || 0,
+              _gkDeflOut,
+            );
+            this.lastReactMul = _gkDeflOut[1];
+            const lowShotCap = _gkDeflOut[2];
+            const jitter = m.rng.next() * (prof.id === 'imposible' ? 0.015 : 0.04) * _gkDeflOut[1];
+            this.reactT = Math.min(_gkDeflOut[0] + jitter, lowShotCap);
           }
         } else this.threat = null;
       } else if (toward <= 3.5) this.threat = null;
@@ -195,14 +217,55 @@ export class GoalkeeperAI {
       _gkPosOut,
     );
 
+    const { nerv: gkNerv } = Act.matchPressure(m, p);
+    const gkFatigue = clamp(p.fatigue || 0, 0, 1);
+    this.lastNerves = gkNerv;
     this.noiseT -= dt;
     if (this.noiseT <= 0) {
-      this.noiseT = 1.5 + m.rng.next() * 2;
-      this.noise = m.rng.gauss() * prof.gkPosError;
+      solveGkDeflectionReactionArr(
+        0, 0, false, -1, 1.0, m.isFutsal,
+        p.x, p.z, bx, bz, gx, _gkPosOut[0], _gkPosOut[1],
+        gkFatigue, gkNerv,
+        _gkDeflOut,
+      );
+      const stabilityMul = _gkDeflOut[4];
+      this.noiseT = (1.5 + m.rng.next() * 2) * stabilityMul;
+      const noiseAmp = prof.gkPosError * (1 + gkFatigue * 0.75 + gkNerv * 1.15);
+      this.noise = m.rng.gauss() * noiseAmp;
     }
     let tx = _gkPosOut[0];
     let tz = _gkPosOut[1] + (_gkPosOut[3] > 0.5 ? 0 : this.noise);
     let sprint = _gkPosOut[2] > 0.5;
+
+    // Salida moderna con el arquero como apoyo central abierto cuando el equipo inicia desde atrás
+    if (!m.isFutsal && !oppCarrier && m.possession === team && ballU < -4 && c && c.team === team) {
+      const passIQ = clamp(((p.a.pase || 62) * 0.55 + (p.a.control || 60) * 0.45) / 100, 0.35, 0.98);
+      const stepOut = clamp((5.0 + (team.tactics.line || 0.5) * 4.5) * (0.72 + passIQ * 0.38), 4.5, 10.5);
+      const targetBuildX = gx + dir * stepOut;
+      // Ofrecer ángulo limpio opuesto al rival que presiona al poseedor
+      let nearOpp = null, nd = 99;
+      for (const o of team.opponent.players) {
+        if (o.isGK) continue;
+        const dd = Math.hypot(o.x - c.x, o.z - c.z);
+        if (dd < nd) { nd = dd; nearOpp = o; }
+      }
+      const laneShift = nearOpp ? clamp(-Math.sign((nearOpp.z - c.z) || 1) * 2.2, -3.2, 3.2) : 0;
+      const targetBuildZ = clamp(c.z * 0.24 + laneShift, -4.2, 4.2);
+      tx = lerp(tx, targetBuildX, 0.65);
+      tz = lerp(tz, targetBuildZ, 0.55);
+      if (m.tick % 120 === 0 && !m.training) ensureRealismState(m).gkBuildUpOutlets++;
+    }
+
+    const computeAngleFactor = (carrier) => {
+      if (!carrier) return 0;
+      solveGkDeflectionReactionArr(
+        0, 0, false, -1, 1.0, m.isFutsal,
+        p.x, p.z, carrier.x, carrier.z, gx, _gkPosOut[0], _gkPosOut[1],
+        gkFatigue, gkNerv,
+        _gkDeflOut,
+      );
+      return _gkDeflOut[3];
+    };
 
     if (oppCarrier) {
       // Mano a mano: achicar espacios y salida a los pies
@@ -213,13 +276,24 @@ export class GoalkeeperAI {
         const db = Math.hypot(ball.x - p.x, ball.z - p.z);
         if (db < 1.35 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1) {
           this.smotherCd = 0.9;
-          const prob = clamp(0.5 * prof.gkReach + ((p.a.porteria || 70) - c.a.regate) * 0.004 + (c.feintT > 0 ? -0.2 : 0), 0.1, 0.8);
+          const angleFactor = computeAngleFactor(c);
+          this.lastAngleFactor = angleFactor;
+          const smotherMax = prof.id === 'imposible' ? 0.90 : 0.82;
+          const prob = clamp(
+            0.5 * prof.gkReach
+              + (prof.gkSmotherBonus || 0)
+              + angleFactor
+              + ((p.a.porteria || 70) - c.a.regate) * 0.004
+              + (c.feintT > 0 ? -0.2 : 0),
+            0.1,
+            smotherMax,
+          );
           if (m.rng.chance(prob)) {
             c.setState('stun', 0.5);
             c.cooldownControl = 0.6;
             m.giveBall(p, true);
             ball.held = true;
-            m.emit('save', { gk: p, shooter: c, claim: true });
+            m.emit('save', { gk: p, shooter: c, claim: true, angleFactor });
             return;
           }
         }
@@ -257,8 +331,42 @@ export class GoalkeeperAI {
           if (db < 1.15 && ball.y < 2.45) {
             if (this.inBox(ball.x, ball.z)) {
               const backpass = ball.lastKicker && ball.lastKicker.team === team && ball.kickType === 'pass';
+              let contestCount = 0;
+              for (const o of team.opponent.players) {
+                if (o.sentOff || o.state === 'down') continue;
+                const dO = Math.min(Math.hypot(o.x - ball.x, o.z - ball.z), Math.hypot(o.x - p.x, o.z - p.z));
+                if (dO < 1.5) contestCount++;
+              }
               const contestedCross = !backpass && (ball.kickType === 'cross' || ball.kickType === 'lob') && ball.y > 1.35
-                && Act.nearestOpponentDist(team, ball.x, ball.z) < 2.6;
+                && (contestCount > 0 || Act.nearestOpponentDist(team, ball.x, ball.z) < 2.6);
+              if (!backpass && ball.y > 1.0 && contestCount > 0) {
+                const gkNorm = clamp((p.a.porteria || 70) / 100, 0.45, 0.99);
+                const fumbleProb = clamp(
+                  0.08 + contestCount * 0.14 - (gkNorm - 0.65) * 0.38 + (p.fatigue || 0) * 0.12 - ((prof.gkReach || 0.93) - 0.93) * 0.25,
+                  0.03,
+                  0.62,
+                );
+                if (m.rng.chance(fumbleProb)) {
+                  // Puñetazo errado / rechace suelto en disputa aérea: el balón sigue vivo en el área
+                  const sp = 5.2 + m.rng.next() * 4.0;
+                  const looseAng = Math.atan2((m.rng.next() - 0.5) * 1.45, dir * (0.45 + m.rng.next() * 0.55));
+                  ball.vx = Math.cos(looseAng) * sp;
+                  ball.vz = Math.sin(looseAng) * sp;
+                  ball.vy = 1.8 + m.rng.next() * 2.1;
+                  ball.spinY = 0; ball.lift = 0;
+                  ball.lastTouch = p; ball.lastKicker = p;
+                  ball.kickType = 'save'; ball.passTarget = null; ball.offside = null; ball.shot = null; ball.predTick = -1;
+                  ball.lastDeflectTime = m.clock;
+                  p.facing = looseAng;
+                  p.jumpH = 0.42;
+                  p.setState('jump', 0.48, 4);
+                  p.cooldownControl = 0.45;
+                  this.saveCd = 0.55;
+                  m.emit('gkPunch', { gk: p, speed: sp, fumble: true, contestCount });
+                  m.emit('touch', { player: p, block: true, speed: sp, gk: true, fumble: true });
+                  return;
+                }
+              }
               if (contestedCross) {
                 const outSide = Math.abs(ball.z) > 1.2 ? Math.sign(ball.z) : (m.rng.chance(0.5) ? 1 : -1);
                 const punchAng = Math.atan2(outSide * (0.72 + m.rng.next() * 0.28), dir * (0.65 + m.rng.next() * 0.25));
@@ -279,12 +387,12 @@ export class GoalkeeperAI {
                 }
                 p.cooldownControl = 0.35;
                 this.saveCd = 0.35;
-                m.emit('gkPunch', { gk: p, speed: sp });
+                m.emit('gkPunch', { gk: p, speed: sp, fumble: false, contestCount });
                 return;
               }
               m.giveBall(p, false);
               ball.held = !backpass;
-              m.emit('gkClaim', { gk: p });
+              m.emit('gkClaim', { gk: p, contestCount });
               return;
             } else if (ball.y < 1.0 && m.live) {
               // Fuera del área: el portero-líbero despeja con el pie sin usar las manos
@@ -304,13 +412,23 @@ export class GoalkeeperAI {
       const db = Math.hypot(ball.x - p.x, ball.z - p.z);
       if (c && db < 1.5 && this.inBox(p.x, p.z) && this.smotherCd <= 0 && ball.y < 1.1) {
         this.smotherCd = 0.85;
-        const prob = clamp(0.55 * prof.gkReach + ((p.a.porteria || 70) - c.a.regate) * 0.004, 0.15, 0.85);
+        const angleFactor = computeAngleFactor(c);
+        this.lastAngleFactor = angleFactor;
+        const smotherMax = prof.id === 'imposible' ? 0.92 : 0.85;
+        const prob = clamp(
+          0.55 * prof.gkReach
+            + (prof.gkSmotherBonus || 0)
+            + angleFactor
+            + ((p.a.porteria || 70) - c.a.regate) * 0.004,
+          0.15,
+          smotherMax,
+        );
         if (m.rng.chance(prob)) {
           c.setState('stun', 0.5);
           c.cooldownControl = 0.6;
           m.giveBall(p, true);
           ball.held = true;
-          m.emit('save', { gk: p, shooter: c, claim: true });
+          m.emit('save', { gk: p, shooter: c, claim: true, angleFactor });
           return;
         }
       }
@@ -451,9 +569,13 @@ export class GoalkeeperAI {
       animVar = 5; // Embolsado aéreo protegido
       kind = 'cradle';
     }
+    // Coste físico realista de cada estirada aérea y ajuste por terreno mojado
+    p.fatigue = Math.min(0.95, (p.fatigue || 0) + (isLow ? 0.008 : 0.014));
+    p.balance = Math.max(0.35, (p.balance ?? 1) - (isLow ? 0.12 : 0.18));
+    const wetDiveMul = this.m.currentWeather === 'lluvia' ? 0.96 : 1.0;
     p.dive = {
       vx: cutVx,
-      vz: side * v,
+      vz: side * v * wetDiveMul,
       h: isLow ? 0 : clamp(cy - 0.48, 0.04, 1.95),
       side,
       y: cy,
@@ -523,7 +645,9 @@ export class GoalkeeperAI {
     const kSkill = clamp((p.a.porteria || 70) / 100, 0.5, 0.99);
     const ngGk = getGameplayTuning(m.gameplayMode);
     const lowDrivenPen = (shot && shot.driven && impactY < 0.65) ? ngGk.gkLowDrivenVuln * 0.45 : 0;
-    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.32 - (distShot < (m.isFutsal ? 6.5 : 10.5) ? 0.16 : 0) - lowDrivenPen + ngGk.gkReactionBoost + (kSkill - 0.75) * 0.9, 0.06, 0.94);
+    const wetGlovePen = m.currentWeather === 'lluvia' ? (sp > 14 ? 0.14 : 0.07) : 0;
+    const gkFatPen = clamp(p.fatigue || 0, 0, 1) * 0.08;
+    const pc = clamp(0.84 - (sp - 11.5) * 0.042 - stretch * 0.32 - (distShot < (m.isFutsal ? 6.5 : 10.5) ? 0.16 : 0) - lowDrivenPen - wetGlovePen - gkFatPen + ngGk.gkReactionBoost + (kSkill - 0.75) * 0.9, 0.06, 0.94);
     this.saveCd = 0.38;
     this.threat = null;
     // Mano blanda: solo en tiros muy potentes y muy estirados (nunca en bloqueos bajos limpios)

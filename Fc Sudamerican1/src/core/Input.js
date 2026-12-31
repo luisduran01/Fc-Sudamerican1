@@ -165,25 +165,68 @@ export const GAMEPAD_BUTTON_LABELS = {
   },
 };
 
-export function gamepadButtonLabel(btnIdx, style = 'xbox') {
-  if (btnIdx === undefined || btnIdx === null || btnIdx < 0) return '—';
+const PAD_MODIFIER_ORDER = {
+  4: 0, 5: 1, 6: 2, 7: 3,
+  10: 4, 11: 5,
+  12: 6, 13: 7, 14: 8, 15: 9,
+  0: 10, 1: 11, 2: 12, 3: 13,
+  8: 14, 9: 15,
+};
+
+export function normalizeGamepadBinding(val) {
+  if (val === undefined || val === null || val === -1) return null;
+  if (Array.isArray(val)) {
+    const uniq = new Set();
+    for (const v of val) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 32) {
+        uniq.add(Math.floor(v));
+      }
+    }
+    const arr = Array.from(uniq).sort((a, b) => a - b).slice(0, 4);
+    return arr.length ? arr : null;
+  }
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val < 32) {
+    return [Math.floor(val)];
+  }
+  return null;
+}
+
+export function gamepadBindingKey(val) {
+  const norm = normalizeGamepadBinding(val);
+  return norm ? norm.join(',') : '';
+}
+
+function serializeGamepadBinding(arr) {
+  return arr.length === 1 ? arr[0] : arr.slice();
+}
+
+export function gamepadButtonLabel(btnOrCombo, style = 'xbox') {
+  const norm = normalizeGamepadBinding(btnOrCombo);
+  if (!norm) return '—';
   const tbl = GAMEPAD_BUTTON_LABELS[style] || GAMEPAD_BUTTON_LABELS.xbox;
-  return tbl[btnIdx] || `BTN ${btnIdx}`;
+  const ordered = norm.slice().sort((a, b) => {
+    const oa = PAD_MODIFIER_ORDER[a] ?? (100 + a);
+    const ob = PAD_MODIFIER_ORDER[b] ?? (100 + b);
+    return oa - ob;
+  });
+  return ordered.map((idx) => tbl[idx] || `BTN ${idx}`).join(' + ');
 }
 
 export const GAMEPAD_ACTIONS = [
   { action: 'pass', label: 'Pase raso / Pared (+L1) · Entrada de pie', group: 'principal' },
   { action: 'shoot', label: 'Disparo bajo / Colocado (+R1) · Deslizante', group: 'principal' },
-  { action: 'lob', label: 'Pase largo raso / Centro raso (también despeje)', group: 'principal' },
+  { action: 'lob', label: 'Centro (tenso / rosca / bombeado) · Pase aéreo', group: 'principal' },
   { action: 'through', label: 'Pase filtrado raso (△)', group: 'principal' },
   { action: 'sprint', label: 'Sprint / Turbo Sprint con más consumo (×2 R2/RT)', group: 'principal' },
   { action: 'shield', label: 'Proteger balón / Trivela (+Tiro) / Jockey (Contención)', group: 'principal' },
-  { action: 'switch', label: 'Cambiar jugador / Modificador de tiro y Pared 1-2', group: 'principal' },
+  { action: 'switch', label: 'Cambiar jugador / Vaselina (+Tiro) y Pared 1-2', group: 'principal' },
   { action: 'feint', label: 'Recorte / Tiro colocado (+Tiro) · Presión 2.º jugador', group: 'principal' },
   { action: 'jump', label: 'Salto manual / Disputa aérea', group: 'avanzado' },
   { action: 'skill', label: 'Regates especiales (también con Stick Derecho)', group: 'avanzado' },
   { action: 'gkRush', label: 'Salida manual del portero (botón dedicado)', group: 'avanzado' },
-  { action: 'chip', label: 'Disparo raso colocado (botón dedicado)', group: 'avanzado' },
+  { action: 'chip', label: 'Vaselina / Picarla (o L1+Tiro · Panenka en penalti)', group: 'avanzado' },
+  { action: 'finesseShot', label: 'Tiro colocado con rosca (o R1+Tiro)', group: 'avanzado' },
+  { action: 'liftedShot', label: 'Tiro levantado / bombeado controlado (o C+F)', group: 'avanzado' },
   { action: 'powerShot', label: 'Disparo potente / Folha seca (o L1+R1+Tiro)', group: 'avanzado' },
   { action: 'outsideShot', label: 'Trivela / Disparo exterior (o L2+Tiro)', group: 'avanzado' },
   { action: 'callRun', label: 'Pedir desmarque de compañero', group: 'avanzado' },
@@ -205,16 +248,16 @@ export const CONTROLS_HELP = {
     ['CTRL + ESPACIO / ALT', 'Pase en pared (1-2 con desmarque)'],
     ['ALT o V / C + ALT', 'Pase filtrado raso / Pared filtrada'],
     ['H', 'Lanzar desmarque de un compañero'],
-    ['R / R × 2 / C + R', 'Pase largo raso / Centro raso tenso (buscapies)'],
-    ['E o CLIC DER.', 'Disparo (zona dorada = tiro perfecto)'],
+    ['R / R × 2 / C + R / Q + R', 'Centro / Tenso / Con rosca / Bombeado o pase aéreo'],
+    ['E o CLIC DER.', 'Disparo (carga = altura · zona dorada = perfecto)'],
     ['E → ESPACIO o X', 'Amago de tiro (cancelar disparo)'],
     ['E × 2', 'Tiro raso potente'],
-    ['G (mantener)', 'Disparo raso potente / Folha seca'],
-    ['B (mantener)', 'Disparo raso de exterior'],
-    ['K (mantener)', 'Disparo raso Cometa'],
-    ['O (mantener)', 'Disparo raso potente'],
-    ['C + E', 'Disparo colocado con efecto'],
-    ['F', 'Disparo raso colocado'],
+    ['G (mantener)', 'Disparo potente / Folha seca'],
+    ['B (mantener)', 'Trivela / Disparo exterior'],
+    ['K (mantener)', 'Tiro Cometa descendente'],
+    ['O (mantener)', 'Disparo ultrasónico recto'],
+    ['C + E', 'Tiro colocado con rosca'],
+    ['F / C + F', 'Vaselina (picarla) / Tiro levantado controlado'],
     ['C / C + dir.', 'Proteger balón / Regate técnico ágil'],
     ['X / SHIFT+C', 'Recorte / Cabezazo manual (aire) / Super Cancel'],
     ['Z / Q+SHIFT+Z', 'Regates técnicos y Acrobáticos (Giro Elevado, Meteoro, Huracán)'],
@@ -264,6 +307,7 @@ export class Input {
     this.splitMode = false;
     this.keymap = {};
     this.padMap = {};
+    this.padBindings = [];
     this.applyBindings();
     this.applyGamepadBindings();
     this.keys = new Set();
@@ -274,13 +318,17 @@ export class Input {
     this.enabled = true;
     this.padUsing = false;
     this.padListener = null;
+    this.padPreviewListener = null;
+    this._captureCombo = new Set();
+    this._captureStarted = false;
+    this._captureIgnore = new Set();
     this._move = { x: 0, z: 0 };
     this._padMove = { x: 0, z: 0 };
     this._touchMove = { x: 0, z: 0 };
     this._rsDir = { x: 0, z: 0 };
     this._rsActive = false;
     this._rsSkill = false;
-    this._prevRawPad = new Uint8Array(20);
+    this._prevRawPad = new Uint8Array(32);
     this._menuPadPrev = new Uint8Array(20);
     this._menuPadFresh = false;
     this._menuNavDir = null;
@@ -322,25 +370,35 @@ export class Input {
 
   applyGamepadBindings() {
     const preset = GAMEPAD_PRESETS[this.gamepadPreset] || GAMEPAD_PRESETS.alternativo;
-    const actionToBtn = { ...preset.buttons };
+    const actionToCombo = {};
+    for (const [act, raw] of Object.entries(preset.buttons)) {
+      const norm = normalizeGamepadBinding(raw);
+      if (norm) actionToCombo[act] = norm;
+    }
     if (this.gamepadDpadMove) {
-      for (const [act, b] of Object.entries(actionToBtn)) {
-        if (b >= 12 && b <= 15) delete actionToBtn[act];
+      for (const [act, combo] of Object.entries(actionToCombo)) {
+        if (combo.some((b) => b >= 12 && b <= 15)) delete actionToCombo[act];
       }
     }
-    for (const [action, btn] of Object.entries(this.gamepadBindings)) {
-      if (btn === null || btn === -1) {
-        delete actionToBtn[action];
-      } else if (typeof btn === 'number' && Number.isFinite(btn) && btn >= 0) {
-        for (const [otherAct, otherBtn] of Object.entries(actionToBtn)) {
-          if (otherBtn === btn) delete actionToBtn[otherAct];
+    for (const [action, raw] of Object.entries(this.gamepadBindings)) {
+      const norm = normalizeGamepadBinding(raw);
+      if (!norm) {
+        delete actionToCombo[action];
+      } else {
+        const key = norm.join(',');
+        // Solo sustituye otra acción si coincide exactamente la misma combinación
+        for (const [otherAct, otherCombo] of Object.entries(actionToCombo)) {
+          if (otherAct !== action && otherCombo.join(',') === key) delete actionToCombo[otherAct];
         }
-        actionToBtn[action] = btn;
+        actionToCombo[action] = norm;
       }
     }
+    this.padBindings = Object.entries(actionToCombo)
+      .map(([action, buttons]) => ({ action, buttons, key: buttons.join(',') }))
+      .sort((a, b) => (b.buttons.length - a.buttons.length) || a.action.localeCompare(b.action));
     this.padMap = {};
-    for (const [action, btn] of Object.entries(actionToBtn)) {
-      this.padMap[btn] = action;
+    for (const entry of this.padBindings) {
+      if (entry.buttons.length === 1) this.padMap[entry.buttons[0]] = entry.action;
     }
   }
 
@@ -354,8 +412,8 @@ export class Input {
 
   gamepadBindingsMap() {
     const out = {};
-    for (const [btnStr, action] of Object.entries(this.padMap)) {
-      out[action] = Number(btnStr);
+    for (const entry of this.padBindings) {
+      out[entry.action] = serializeGamepadBinding(entry.buttons);
     }
     return out;
   }
@@ -364,17 +422,18 @@ export class Input {
     return Object.keys(this.gamepadBindings).length > 0;
   }
 
-  rebindGamepad(action, btnIndex) {
-    if (!action || typeof btnIndex !== 'number' || btnIndex < 0) return;
-    // Si otra acción estaba asignada a este botón en el preset base, la liberamos o intercambiamos
-    const prevAction = this.padMap[btnIndex];
-    const oldBtnForAction = this.gamepadBindingsMap()[action];
-    if (prevAction && prevAction !== action && oldBtnForAction !== undefined) {
-      this.gamepadBindings[prevAction] = oldBtnForAction;
-    } else if (prevAction && prevAction !== action) {
-      this.gamepadBindings[prevAction] = -1;
+  rebindGamepad(action, btnOrCombo) {
+    const norm = normalizeGamepadBinding(btnOrCombo);
+    if (!action || !norm) return;
+    const newKey = norm.join(',');
+    const prevEntry = this.padBindings.find((e) => e.key === newKey && e.action !== action);
+    const oldEntry = this.padBindings.find((e) => e.action === action);
+    if (prevEntry && oldEntry) {
+      this.gamepadBindings[prevEntry.action] = serializeGamepadBinding(oldEntry.buttons);
+    } else if (prevEntry) {
+      this.gamepadBindings[prevEntry.action] = -1;
     }
-    this.gamepadBindings[action] = btnIndex;
+    this.gamepadBindings[action] = serializeGamepadBinding(norm);
     this.applyGamepadBindings();
     this.padKeys.clear();
   }
@@ -393,14 +452,20 @@ export class Input {
     this.padKeys.clear();
   }
 
-  captureNextGamepadButton(cb) {
+  captureNextGamepadButton(cb, onPreview = null) {
     this.padListener = cb || null;
+    this.padPreviewListener = cb && typeof onPreview === 'function' ? onPreview : null;
+    this._captureCombo.clear();
+    this._captureStarted = false;
+    this._captureIgnore.clear();
     if (typeof navigator !== 'undefined' && navigator.getGamepads) {
       const gp = this.getActiveGamepad();
       if (gp && gp.buttons) {
         for (let i = 0; i < gp.buttons.length && i < this._prevRawPad.length; i++) {
           const b = gp.buttons[i];
-          this._prevRawPad[i] = b && (b.pressed || b.value > 0.45) ? 1 : 0;
+          const down = !!(b && (b.pressed || b.value > 0.45));
+          this._prevRawPad[i] = down ? 1 : 0;
+          if (down) this._captureIgnore.add(i);
         }
       }
     }
@@ -520,20 +585,40 @@ export class Input {
       return;
     }
 
-    // Modo captura para asignar botones del mando desde el menú Controles
+    // Modo captura para asignar uno o varios botones (combo) del mando desde el menú Controles
     if (this.padListener && gp.buttons) {
+      let anyActiveDown = false;
+      let comboChanged = false;
       for (let i = 0; i < gp.buttons.length && i < this._prevRawPad.length; i++) {
         const b = gp.buttons[i];
         const down = !!(b && (b.pressed || b.value > 0.45));
         const was = this._prevRawPad[i] === 1;
         this._prevRawPad[i] = down ? 1 : 0;
-        if (down && !was) {
-          const cb = this.padListener;
-          this.padListener = null;
-          this.padUsing = true;
-          cb(i);
-          return;
+        if (!down) {
+          this._captureIgnore.delete(i);
+          continue;
         }
+        if (this._captureIgnore.has(i)) continue;
+        anyActiveDown = true;
+        if (!was && !this._captureCombo.has(i) && this._captureCombo.size < 4) {
+          this._captureCombo.add(i);
+          this._captureStarted = true;
+          comboChanged = true;
+        }
+      }
+      if (comboChanged && this.padPreviewListener) {
+        this.padPreviewListener(Array.from(this._captureCombo));
+      }
+      if (this._captureStarted && !anyActiveDown) {
+        const result = Array.from(this._captureCombo).sort((a, b) => a - b);
+        const cb = this.padListener;
+        this.padListener = null;
+        this.padPreviewListener = null;
+        this._captureCombo.clear();
+        this._captureStarted = false;
+        this._captureIgnore.clear();
+        this.padUsing = true;
+        cb(serializeGamepadBinding(result));
       }
       return;
     }
@@ -555,7 +640,7 @@ export class Input {
       mx = (rawX / rawMag) * scaled;
       mz = (rawZ / rawMag) * scaled;
       this.padUsing = true;
-    } else if (this.gamepadDpadMove || (!this.padMap[12] && !this.padMap[13] && !this.padMap[14] && !this.padMap[15])) {
+    } else if (this.gamepadDpadMove || !this.padBindings.some((e) => e.buttons.some((b) => b >= 12 && b <= 15))) {
       const hatX = gp.axes?.[6] || 0;
       const hatZ = gp.axes?.[7] || 0;
       const dx = (gp.buttons[15]?.pressed || hatX > 0.5 ? 1 : 0) - (gp.buttons[14]?.pressed || hatX < -0.5 ? 1 : 0);
@@ -587,12 +672,23 @@ export class Input {
       this._rsActive = false;
     }
 
+    const rawDown = gp.buttons
+      ? Array.from(gp.buttons, (btn) => !!(btn && (btn.pressed || btn.value > 0.45)))
+      : [];
+    const consumed = new Set();
     const nextDown = new Set();
-    for (const [idxStr, action] of Object.entries(this.padMap)) {
-      const btn = gp.buttons[Number(idxStr)];
-      if (btn && (btn.pressed || btn.value > 0.45)) {
-        nextDown.add(action);
+    // Prioriza combinaciones más largas y consume sus botones para evitar disparos dobles
+    for (const entry of this.padBindings) {
+      const btns = entry.buttons;
+      let match = true;
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        if (!rawDown[b] || consumed.has(b)) { match = false; break; }
+      }
+      if (match) {
+        nextDown.add(entry.action);
         this.padUsing = true;
+        for (let i = 0; i < btns.length; i++) consumed.add(btns[i]);
       }
     }
     if (rsSkillEdge) {

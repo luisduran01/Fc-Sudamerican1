@@ -97,10 +97,36 @@ export function computeGkParryVector(gk, ball, dir, impactY = 1.0, kSkill = 0.75
 }
 
 /**
- * Micro-IA por rol táctico:
- * - Laterales (LB/RB/LWB/RWB) doblan por banda cuando el equipo ataca en campo rival.
- * - Mediocampistas temporizan y se ofrecen cerca si van ganando en los minutos finales.
- * - Defensas basculan en bloque compacto hacia la banda del balón cuando repliegan.
+ * Ventana moderna de presión tras pérdida (regla de los 5 segundos):
+ * - 0..5s tras perder el balón en campo rival: enjambre de recuperación inmediata.
+ * - 5..11s sin recuperar: repliegue ordenado a bloque medio compacto.
+ */
+export function computeModernCounterPressWindow(teamAI) {
+  if (!teamAI || teamAI.m?.isFutsal) {
+    return { active: false, intensity: 0, dropToMidBlock: false };
+  }
+  const press = teamAI.dynPress ?? teamAI.team?.tactics?.pressing ?? 0.5;
+  const ment = teamAI.team?.tactics?.mentality ?? 0;
+  const lostT = teamAI.lostT ?? 99;
+  const inOppHalf = (teamAI.ballU ?? -99) > -6;
+  const capable = press > 0.50 || ment >= 0 || (teamAI.teamPressT || 0) > 0;
+  if (capable && inOppHalf && lostT < 5.0) {
+    const intensity = clamp((1 - lostT / 5.0) * (0.72 + press * 0.45), 0.25, 1.15);
+    return { active: true, intensity, dropToMidBlock: false };
+  }
+  if (lostT >= 5.0 && lostT < 11.5 && (teamAI.attackness ?? 0.5) < 0.48) {
+    return { active: false, intensity: 0, dropToMidBlock: true };
+  }
+  return { active: false, intensity: 0, dropToMidBlock: false };
+}
+
+/**
+ * Micro-IA por rol táctico moderno (juego de posición actual):
+ * - Salida lavolpiana / centrales abiertos en inicio para superar presión alta.
+ * - Lateral del lado opuesto se interioriza como doble pivote (3-2-5 / rest defense).
+ * - Lateral del lado balón dobla por banda en último tercio.
+ * - Interiores y extremo opuesto ocupan carriles interiores (half-spaces).
+ * - Vigilancia ofensiva de centrales en campo rival.
  */
 export function computeMicroSupportRole(teamAI, player) {
   if (!teamAI || !player || player.isGK) return { du: 0, dv: 0, tag: 'normal' };
@@ -109,13 +135,46 @@ export function computeMicroSupportRole(teamAI, player) {
   const match = teamAI.m;
   const min = match && match.minute ? match.minute() : 0;
   const scoreDiff = teamAI.team.score - teamAI.team.opponent.score;
+  const ment = teamAI.team.tactics?.mentality ?? 0;
+  const isCB = role === 'CB' || role === 'LCB' || role === 'RCB';
+  const isFB = role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB';
 
-  // 1. Laterales doblan por fuera en último tercio
-  if (mine && (role === 'LB' || role === 'RB' || role === 'LWB' || role === 'RWB') && teamAI.ballU > 6) {
+  // 1a. Salida de balón moderna: centrales se abren para ampliar líneas de pase
+  if (mine && isCB && teamAI.ballU < -16) {
+    const wSign = (player.slot?.w || 0) !== 0 ? Math.sign(player.slot.w) : (player.z >= 0 ? 1 : -1);
+    return { du: -2.2, dv: wSign * 3.8, tag: 'cb_split' };
+  }
+
+  // 1b. Laterales modernos: doblar por banda en lado balón o interiorizar (3-2) en lado opuesto
+  if (mine && isFB) {
     const flankSide = (role === 'LB' || role === 'LWB') ? -1 : 1;
     const sameFlank = Math.sign(teamAI.ballV || flankSide) === flankSide;
-    if (sameFlank && player.stamina > 0.32) {
+    if (teamAI.ballU > 6 && sameFlank && player.stamina > 0.32) {
       return { du: 7.5, dv: flankSide * 2.8, tag: 'overlap' };
+    }
+    if (!sameFlank && teamAI.ballU > -8 && teamAI.attackness > 0.60 && ment >= 0) {
+      // Lateral invertido formando doble pivote en carril interior (vigilancia ofensiva 3-2)
+      return { du: 5.5, dv: -flankSide * 10.2, tag: 'inverted_pivot' };
+    }
+  }
+
+  // 1c. Vigilancia ofensiva (rest defense): centrales cierran por dentro en campo rival
+  if (mine && isCB && teamAI.ballU > 12) {
+    const wSign = (player.slot?.w || 0) !== 0 ? Math.sign(player.slot.w) : (player.z >= 0 ? 1 : -1);
+    return { du: 3.4, dv: -wSign * 1.4, tag: 'rest_defense' };
+  }
+
+  // 1d. Ocupación de carriles interiores (half-spaces) cuando el balón está abierto en banda
+  if (mine && teamAI.ballU > 0 && Math.abs(teamAI.ballV || 0) > 13.5) {
+    if (role === 'CAM' || role === 'CM') {
+      const targetV = Math.sign(teamAI.ballV) * 9.5;
+      return { du: 2.8, dv: clamp((targetV - (player.v || 0)) * 0.32, -4.2, 4.2), tag: 'half_space' };
+    }
+    if (role === 'LW' || role === 'RW') {
+      const wingSide = role === 'LW' ? -1 : 1;
+      if (wingSide !== Math.sign(teamAI.ballV)) {
+        return { du: 4.0, dv: -wingSide * 7.8, tag: 'half_space' };
+      }
     }
   }
 
@@ -125,7 +184,7 @@ export function computeMicroSupportRole(teamAI, player) {
   }
 
   // 3. Defensas basculan en bloque compacto hacia la zona del balón
-  if (!mine && (role === 'CB' || role === 'LCB' || role === 'RCB' || role === 'LB' || role === 'RB')) {
+  if (!mine && (isCB || role === 'LB' || role === 'RB')) {
     const compactPull = clamp((teamAI.ballV - player.v) * 0.22, -4.5, 4.5);
     const depthDrop = (scoreDiff > 0 && min >= 75) ? -2.4 : 0;
     return { du: depthDrop, dv: compactPull, tag: 'compact_shift' };

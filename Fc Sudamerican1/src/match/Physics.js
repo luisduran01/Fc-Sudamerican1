@@ -16,6 +16,7 @@ import {
   solveWeatherBallAeroArr,
   evalNetRipplesImpulseArr,
   solveBallSpinRecoveryArr,
+  solveBallDeformationBounceArr,
 } from './PhysicsBridge.js';
 
 const R = BALL.R;
@@ -31,6 +32,7 @@ const _crossOut = new Float64Array(3);
 const _aeroOut = new Float64Array(5);
 const _netOut = new Float64Array(4);
 const _spinRecOut = new Float64Array(6);
+const _defBounceOut = new Float64Array(6);
 
 /** Desgaste espacial del terreno (0 = intacto, 0..0.38 = zonas castigadas). */
 export function turfWearAt(x, z) {
@@ -143,11 +145,20 @@ export function applyPostBounceSpinRecovery(b, bounceVy, surface = 'soleado', tu
     b.wx || 0, b.wy || 0, b.wz || 0,
     wear, moisture, eRest, _spinRecOut,
   );
-  b.vx = b.vx * 0.55 + _spinRecOut[0] * 0.45;
-  b.vz = b.vz * 0.55 + _spinRecOut[2] * 0.45;
-  b.wx = _spinRecOut[3];
-  b.wy = _spinRecOut[4];
-  b.wz = _spinRecOut[5];
+  solveBallDeformationBounceArr(
+    b.vx, -Math.abs(bounceVy), b.vz,
+    b.wx || 0, b.wy || 0, b.wz || 0,
+    bounceVy, wear, moisture, eRest, indoor, _defBounceOut,
+  );
+  b.vx = b.vx * 0.35 + _spinRecOut[0] * 0.30 + _defBounceOut[0] * 0.35;
+  b.vz = b.vz * 0.35 + _spinRecOut[2] * 0.30 + _defBounceOut[2] * 0.35;
+  if (bounceVy > 3.2 && b.vy > 0.2) {
+    // Histéresis viscoelástica en botes fuertes: la deformación absorbe energía extra
+    b.vy = b.vy * 0.65 + _defBounceOut[1] * 0.35;
+  }
+  b.wx = _spinRecOut[3] * 0.50 + _defBounceOut[3] * 0.50;
+  b.wy = _spinRecOut[4] * 0.50 + _defBounceOut[4] * 0.50;
+  b.wz = _spinRecOut[5] * 0.50 + _defBounceOut[5] * 0.50;
   b.spinY = b.wy / SPIN_RAD;
 }
 

@@ -2665,7 +2665,7 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                     <button class="btn" data-act="simNational">SIMULAR</button>
                   </div>
                 </div>
-              ` : `<p class="pc-muted">${nt.calledUp ? 'Próxima convocatoria disponible en la siguiente fecha FIFA.' : 'Sube tu media (68+) y forma (58+) para ser citado a las Eliminatorias.'}</p>`}
+              ` : `<p class="pc-muted">${nt.calledUp ? 'Próxima convocatoria disponible en la siguiente fecha internacional.' : 'Sube tu media (68+) y forma (58+) para ser citado a las Eliminatorias.'}</p>`}
 
               <div class="nt-section wc-section">
                 <div class="nt-sec-hd">

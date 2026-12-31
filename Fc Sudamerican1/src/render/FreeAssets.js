@@ -473,4 +473,64 @@ export const PIVOTED_HUD_SVGS = {
   passLock: `<svg class="hud-pivot-svg" data-pivot="center" style="transform-origin: 50% 50%;" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2.6" fill="#38bdf8"/></svg>`,
 };
 
+/**
+ * Asset gratuito #14: Calcomanía procedural de huella/arrancón de césped (tierra + marcas de tacos)
+ * para visualizar el desgaste real acumulado por duelos, frenadas y barridas.
+ */
+export function createTurfDivotDecalTexture() {
+  const S = 128;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 6, S * 0.5, S * 0.5, S * 0.46);
+  g.addColorStop(0, 'rgba(78, 56, 36, 0.58)');
+  g.addColorStop(0.55, 'rgba(64, 54, 34, 0.32)');
+  g.addColorStop(1, 'rgba(64, 54, 34, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(S * 0.5, S * 0.5, S * 0.46, S * 0.30, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Marcas paralelas de tacos arrastrados
+  ctx.strokeStyle = 'rgba(42, 28, 16, 0.55)';
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  for (let i = -2; i <= 2; i++) {
+    const oy = S * 0.5 + i * 9;
+    ctx.beginPath();
+    ctx.moveTo(S * 0.22, oy + 4);
+    ctx.lineTo(S * 0.78, oy - 4);
+    ctx.stroke();
+  }
+  return c;
+}
+
+/**
+ * Asset gratuito #15: Halo especular de charco/agua dinámico para lluvia en zonas bajas desgastadas.
+ */
+export function createDynamicPuddleRingTexture() {
+  const S = 128;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, 8, S * 0.5, S * 0.5, S * 0.45);
+  g.addColorStop(0, 'rgba(180, 224, 255, 0.26)');
+  g.addColorStop(0.65, 'rgba(125, 190, 235, 0.14)');
+  g.addColorStop(1, 'rgba(125, 190, 235, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(S * 0.5, S * 0.5, S * 0.44, S * 0.34, 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(235, 248, 255, 0.30)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(S * 0.5, S * 0.5, S * 0.32, S * 0.22, 0.22, 0.2, Math.PI * 1.15);
+  ctx.stroke();
+  return c;
+}
+
+
 

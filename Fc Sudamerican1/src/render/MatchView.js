@@ -886,6 +886,15 @@ export class MatchView {
           pLook.wear.dirt = clamp(pLook.wear.dirt + 0.0012 * wetMul * dt, 0, 1);
         }
       }
+      const prevStKin = kin.prevState;
+      if (st === 1 && prevStKin !== 1) kin.recoilPulse = 0.85;
+      else kin.recoilPulse = Math.max(0, (kin.recoilPulse || 0) - dt * 3.8);
+      if (st === 9 && f[k + 7] === -2) kin.impactPulse = Math.max(0, (kin.impactPulse || 0) - dt * 8.0);
+      else if ((st === 4 || st === 10) && prevStKin !== st) kin.impactPulse = 1.2;
+      else if (st === 2 || st === 3) kin.impactPulse = Math.max(kin.impactPulse || 0, 0.55);
+      else if (kin.accel < -9.5) kin.impactPulse = Math.max(kin.impactPulse || 0, clamp((-kin.accel - 9.5) * 0.08, 0, 0.65));
+      else kin.impactPulse = Math.max(0, (kin.impactPulse || 0) - dt * 4.2);
+
       fig.emit(pLook, x, y, z, facing, sp, f[k + 5], st, f[k + 7], f[k + 8], time, dt, {
         snap: relocated,
         fwdDot: kin.fwd,
@@ -897,6 +906,10 @@ export class MatchView {
         ballDist,
         cutForce,
         landImpact: kin.landImpact,
+        impactPulse: kin.impactPulse || 0,
+        recoilPulse: kin.recoilPulse || 0,
+        moisture: this.turf?.moisture || 0.14,
+        fatigue: Math.min(1, pLook.wear?.sweat || 0),
         windX,
         windZ,
         seed: e,

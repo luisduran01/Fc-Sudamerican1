@@ -209,7 +209,8 @@ export class MatchRules {
     m.deadBall(STATE.OFFSIDE, 1.2, { type: 'FREE_KICK', team: p.team.opponent, x: clamp(x, -HL + 1, HL - 1), z: clamp(z, -HW + 1, HW - 1), indirect: true });
     m.addStoppage(0.35);
     if (p.state === 'free') p.setState('gesture', 1.25, -2);
-    m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender });
+    const lateFlag = !m.isFutsal && margin <= 1.35 && Math.abs(x) > HL - 34;
+    m.emit('offside', { player: p, team: p.team, x, z, lineX, margin, defender, lateFlag });
     m.emit('whistle', { kind: 'short' });
   }
 
@@ -235,9 +236,23 @@ export class MatchRules {
     }
     if (Math.abs(b.z) > HW + R && Math.abs(b.x) <= HL + R) {
       const x = clamp(b.x, -HL + 0.5, HL - 0.5), z = Math.sign(b.z) * HW;
+      const restartTeam = last.opponent;
+      const tw = computeTimeWastingBehavior(m, restartTeam);
+      const extraDelay = tw.active ? 0.35 : 0;
+      if (tw.active && m.addStoppage) m.addStoppage(tw.delaySec);
+      if (tw.active && !m.training && m.rng.chance(0.08)) {
+        const offender = restartTeam.players.find((pl) => !pl.isGK && !pl.sentOff && pl.yellow < 1);
+        if (offender) {
+          offender.yellow = (offender.yellow || 0) + 1;
+          restartTeam.stats.yellow = (restartTeam.stats.yellow || 0) + 1;
+          if (m.referee) m.referee.recordFoul(restartTeam.side, true);
+          ensureRealismState(m).timeWastingBookings++;
+          m.emit('card', { player: offender, team: restartTeam, card: 'yellow', reason: 'time_wasting' });
+        }
+      }
       m.referee.signal(GESTURE.point, 1.2);
-      m.deadBall(STATE.BALL_OUT, 0.8, { type: 'THROW_IN', team: last.opponent, x, z });
-      m.emit('out', { kind: 'THROW_IN', team: last.opponent, lastKicker: b.lastKicker, kickType: b.kickType });
+      m.deadBall(STATE.BALL_OUT, 0.8 + extraDelay, { type: 'THROW_IN', team: restartTeam, x, z });
+      m.emit('out', { kind: 'THROW_IN', team: restartTeam, lastKicker: b.lastKicker, kickType: b.kickType, timeWasting: tw.active });
       return;
     }
     if (Math.abs(b.x) > HL + R && !b.inNet) {
@@ -250,11 +265,21 @@ export class MatchRules {
         m.deadBall(STATE.BALL_OUT, 0.9, { type: 'CORNER', team: defending.opponent, x: s * HL, z: kz * HW });
         m.emit('out', { kind: 'CORNER', team: defending.opponent });
       } else {
-        m.deadBall(STATE.BALL_OUT, 0.9, { type: 'GOAL_KICK', team: defending, x: s * (HL - SIX_D), z: kz * 5.5 });
+        const tw = computeTimeWastingBehavior(m, defending);
+        const extraDelay = tw.active ? 0.45 : 0;
+        if (tw.active && m.addStoppage) m.addStoppage(tw.delaySec);
+        if (tw.active && !m.training && defending.gk && defending.gk.yellow < 1 && m.rng.chance(0.10)) {
+          defending.gk.yellow = (defending.gk.yellow || 0) + 1;
+          defending.stats.yellow = (defending.stats.yellow || 0) + 1;
+          if (m.referee) m.referee.recordFoul(defending.side, true);
+          ensureRealismState(m).timeWastingBookings++;
+          m.emit('card', { player: defending.gk, team: defending, card: 'yellow', reason: 'time_wasting' });
+        }
+        m.deadBall(STATE.BALL_OUT, 0.9 + extraDelay, { type: 'GOAL_KICK', team: defending, x: s * (HL - SIX_D), z: kz * 5.5 });
         if (m.lastShooter && m.clock - m.lastShooter.time < 2.5 && m.lastShooter.xg > 0.16 && m.lastShooter.player.state === 'free') {
           m.lastShooter.player.setState('gesture', 0.95, -1);
         }
-        m.emit('out', { kind: 'GOAL_KICK', team: defending, lastKicker: b.lastKicker, kickType: b.kickType });
+        m.emit('out', { kind: 'GOAL_KICK', team: defending, lastKicker: b.lastKicker, kickType: b.kickType, timeWasting: tw.active });
       }
     }
   }

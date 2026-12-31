@@ -5,8 +5,32 @@
 import { clamp } from '../core/MathUtils.js';
 import { BALL, resolveTurf } from '../core/Config.js';
 import { syncSpin3D } from './Physics.js';
+import { solveBallLimbCollisionProArr, evalDynamicTurfFrictionArr } from './PhysicsBridge.js';
 
 const R = BALL.R;
+const _collOut = new Float64Array(11);
+const _turfDynOut = new Float64Array(5);
+const ZONE_NAMES = ['leg', 'chest', 'shoulder', 'head'];
+
+/** Consulta el desgaste real acumulado en una celda concreta del campo (0..1). */
+export function getDynamicTurfCellWear(turfWear, x, z) {
+  if (!turfWear) return 0;
+  if (turfWear.grid && turfWear.grid.length > 0) {
+    const cols = turfWear.cols || TURF_GRID_COLS;
+    const rows = turfWear.rows || TURF_GRID_ROWS;
+    const gx = clamp(Math.floor(((x + 52.5) / 105) * cols), 0, cols - 1);
+    const gz = clamp(Math.floor(((z + 34) / 68) * rows), 0, rows - 1);
+    return clamp(turfWear.grid[gz * cols + gx] || 0, 0, 1);
+  }
+  const inHomeBox = x < -36 && Math.abs(z) < 18;
+  const inAwayBox = x > 36 && Math.abs(z) < 18;
+  const inCenter = Math.hypot(x, z) < 11;
+  return clamp(
+    inHomeBox ? (turfWear.homeBox || 0) : inAwayBox ? (turfWear.awayBox || 0) : inCenter ? (turfWear.center || 0) : 0,
+    0,
+    0.78,
+  );
+}
 
 /**
  * Devuelve un perfil legible de cómo el clima y el césped afectan al bote,
@@ -52,8 +76,9 @@ export function applyPreferredFootCurve(player, spinY, meta = {}) {
   const naturalSign = foot === 'left' ? -dir : dir;
   const withNatural = Math.sign(raw) === naturalSign;
   const weakFactor = foot === 'both' ? 1.06 : (withNatural ? 1.12 : 0.88);
-  const styleBoost = meta.type === 'shot' && meta.shot && (meta.shot.kind === 'finesse' || meta.shot.kind === 'trivela') ? 1.14 : 1.0;
-  return clamp(raw * weakFactor * styleBoost, -1.9, 1.9);
+  const styleBoost = meta.type === 'shot' && meta.shot && (meta.shot.kind === 'finesse' || meta.shot.kind === 'trivela') ? 1.08 : 1.0;
+  const maxAbs = (meta.type === 'shot' || meta.shot) ? 1.02 : 1.6;
+  return clamp(raw * weakFactor * styleBoost, -maxAbs, maxAbs);
 }
 
 /**
@@ -69,63 +94,69 @@ export function resolveBallBodyDeflections(match) {
   const fresh = (match.clock - b.kickTime) < 0.14;
   const all = match.active;
 
+  const bx0 = Number.isFinite(b.prevX) ? b.prevX : (b.x - b.vx * (1 / 60));
+  const by0 = Number.isFinite(b.prevY) ? b.prevY : (b.y - b.vy * (1 / 60));
+  const bz0 = Number.isFinite(b.prevZ) ? b.prevZ : (b.z - b.vz * (1 / 60));
+
   for (let i = 0; i < all.length; i++) {
     const p = all[i];
     if (p.sentOff || p.isGK || p.state === 'down') continue;
     if (fresh && p === b.lastKicker) continue;
     if (p.cooldownControl > 0 && p === b.lastTouch) continue;
 
-    const dx = b.x - p.x;
-    const dz = b.z - p.z;
-    const d = Math.hypot(dx, dz);
-    const bodyR = (p.radius || 0.34) + R + (p.state === 'slide' || p.state === 'tackle' ? 0.22 : 0.08);
-    if (d > bodyR || d < 0.001) continue;
-
-    const height = 1.82 * ((p.data && p.data.height) || 1);
-    if (b.y > height + R) continue;
-
-    // Solo rebota si se dirige hacia el cuerpo (producto punto negativo con la normal)
-    const nx = dx / d;
-    const nz = dz / d;
-    const vn = b.vx * nx + b.vz * nz;
-    if (vn >= -1.2) continue;
-
     // Los propios compañeros solo bloquean tiros muy cercanos si están de espaldas; rivales siempre
     const isEnemy = !b.lastKicker || p.team !== b.lastKicker.team;
     const isShot = b.kickType === 'shot';
     if (!isEnemy && (!isShot || sp < 14 || match.clock - b.kickTime < 0.25)) continue;
 
-    // Restitución realista según zona de impacto (pecho absorbe más, espinilla/pierna rechaza seco)
-    const chestHit = b.y >= height * 0.56 && b.y <= height * 0.85;
-    const restitution = chestHit ? 0.42 : (p.state === 'slide' ? 0.56 : 0.52);
-    const impulse = -(1 + restitution) * vn;
+    const height = 1.82 * ((p.data && p.data.height) || 1);
+    const hit = solveBallLimbCollisionProArr(
+      bx0, by0, bz0, b.x, b.y, b.z,
+      b.vx, b.vy, b.vz, b.wx || 0, b.wy || 0, b.wz || 0,
+      p.x, p.z, p.vx || 0, p.vz || 0,
+      p.radius || 0.34, height, p.mass || 72,
+      p.facing || 0, p.state === 'slide', R, _collOut,
+    );
+    if (!hit) continue;
 
-    b.x = p.x + nx * (bodyR + 0.04);
-    b.z = p.z + nz * (bodyR + 0.04);
-    b.vx = b.vx + nx * impulse + p.vx * 0.25;
-    b.vz = b.vz + nz * impulse + p.vz * 0.25;
-    b.vy = Math.max(b.vy * 0.55, chestHit ? 1.8 : 2.6 + Math.min(3.5, Math.abs(vn) * 0.14));
+    const zoneIdx = _collOut[10] | 0;
+    const chestHit = zoneIdx === 1;
+    b.x = _collOut[0];
+    b.z = _collOut[1];
+    b.vx = _collOut[2];
+    b.vy = _collOut[3];
+    b.vz = _collOut[4];
+    b.wx = _collOut[5];
+    b.wy = _collOut[6];
+    b.wz = _collOut[7];
+    b.spinY = clamp(b.wy / 14.0, -1.6, 1.6);
 
-    // Transferencia tangencial de giro (desvío envenenado)
-    const tx = -nz;
-    const tz = nx;
-    const vt = b.vx * tx + b.vz * tz;
-    b.spinY = clamp((b.spinY || 0) * 0.45 + vt * 0.055, -1.6, 1.6);
-    syncSpin3D(b);
+    // Impulso de retroceso físico al cuerpo del defensor/bloqueador
+    const rx = _collOut[8], rz = _collOut[9];
+    const recoilMag = Math.hypot(rx, rz);
+    if (recoilMag > 0.02) {
+      p.impulseX = (p.impulseX || 0) + rx;
+      p.impulseZ = (p.impulseZ || 0) + rz;
+      p.balance = Math.max(0.18, (p.balance ?? 1) - Math.min(0.18, recoilMag * 0.08));
+      p._hitImpactPulse = Math.min(1.8, (p._hitImpactPulse || 0) + Math.min(1.1, recoilMag * 0.45));
+    }
 
     b.lastTouch = p;
+    b.lastDeflectTime = match.clock;
+    b.lastDeflectBy = p;
+    b.lastDeflectZone = ZONE_NAMES[zoneIdx] || 'leg';
     b.passTarget = null;
     b.predTick = -1;
     p.cooldownControl = Math.max(p.cooldownControl, 0.22);
 
     if (isEnemy && isShot && p.team) {
       if (p.team.stats) p.team.stats.blocks = (p.team.stats.blocks || 0) + 1;
-      match.emit('touch', { player: p, block: true, speed: sp, gk: false });
+      match.emit('touch', { player: p, block: true, speed: sp, gk: false, zone: b.lastDeflectZone });
       if (match.audio && match.audio.bounce) match.audio.bounce(Math.min(12, sp * 0.65), b);
     } else {
-      match.emit('touch', { player: p, block: false, deflect: true, speed: sp, gk: false });
+      match.emit('touch', { player: p, block: false, deflect: true, speed: sp, gk: false, zone: b.lastDeflectZone });
     }
-    return { player: p, speed: sp, chestHit, isShot };
+    return { player: p, speed: sp, chestHit, isShot, zone: b.lastDeflectZone };
   }
   return null;
 }
@@ -209,16 +240,8 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
 
   const wet = weather === 'lluvia' || turfMode === 'humedo';
   const heavy = weather === 'nieve' || turfMode === 'pesado';
-
-  if (wet) {
-    // El balón se desliza más rápido y bajo sobre césped mojado
-    ball.vx *= 1.0012;
-    ball.vz *= 1.0012;
-    if (ball.vy > 0.4) ball.vy *= 0.92;
-  } else if (heavy) {
-    ball.vx *= 0.9968;
-    ball.vz *= 0.9968;
-  }
+  const moisture = clamp(ball.wetness || (wet ? 0.85 : heavy ? 0.45 : 0.14), 0, 1);
+  const tempC = Number.isFinite(ball.tempC) ? ball.tempC : 20;
 
   let wear = 0;
   let gradX = 0;
@@ -250,15 +273,41 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
     const evt = turfWear.events || 0;
     eventPhase = ((evt & 1) ? 1 : -1) * Math.min(1, evt / 40);
   } else if (turfWear) {
-    // Respaldo compatible si se recibe un objeto turfWear antiguo sin grid
-    const inHomeBox = ball.x < -36 && Math.abs(ball.z) < 18;
-    const inAwayBox = ball.x > 36 && Math.abs(ball.z) < 18;
-    const inCenter = Math.hypot(ball.x, ball.z) < 11;
-    wear = clamp(
-      inHomeBox ? (turfWear.homeBox || 0) : inAwayBox ? (turfWear.awayBox || 0) : inCenter ? (turfWear.center || 0) : 0,
-      0,
-      0.78,
-    );
+    wear = getDynamicTurfCellWear(turfWear, ball.x, ball.z);
+  }
+
+  // Fricción dinámica anisotrópica C++20 #64 (celdas reales, charcos y grano de corte)
+  evalDynamicTurfFrictionArr(ball.x, ball.z, ball.vx, ball.vz, wear, moisture, tempC, 0.94, false, _turfDynOut);
+  const rollDragMul = _turfDynOut[0];
+  const skidBoost = _turfDynOut[2];
+  const bounceRestMul = _turfDynOut[3];
+  const divotPop = _turfDynOut[4];
+  ball.turfRollDragMul = rollDragMul;
+
+  if (wet && wear > 0.28) {
+    // Charco real en zona muy pisada: frena el balón en seco y mata el efecto
+    const puddleDrag = clamp(1 - (wear - 0.22) * 0.032, 0.968, 0.996);
+    ball.vx *= puddleDrag;
+    ball.vz *= puddleDrag;
+    ball.spinY = (ball.spinY || 0) * 0.96;
+    if (ball.vy > 0.25) ball.vy *= 0.86;
+  } else if (skidBoost > 0 && wet) {
+    ball.vx *= 1 + skidBoost * 0.65;
+    ball.vz *= 1 + skidBoost * 0.65;
+    if (ball.vy > 0.4) ball.vy *= Math.min(0.95, bounceRestMul);
+  } else if (rollDragMul > 1.01) {
+    const dragStep = Math.max(0.992, 1 - (rollDragMul - 1) * 0.0045);
+    ball.vx *= dragStep;
+    ball.vz *= dragStep;
+  } else if (rollDragMul < 0.99) {
+    const fastStep = Math.min(1.003, 1 + (1 - rollDragMul) * 0.0028);
+    ball.vx *= fastStep;
+    ball.vz *= fastStep;
+  }
+
+  if (heavy && rollDragMul < 1.15) {
+    ball.vx *= 0.9975;
+    ball.vz *= 0.9975;
   }
 
   if (wear > 0.08 && sp > 7.0) {
@@ -270,12 +319,12 @@ export function applyTurfWearDeflection(ball, weather = 'soleado', turfMode = 'a
     ball.vx += tx * lateral;
     ball.vz += tz * lateral;
     const isGroundPass = ball.kickType === 'pass' || ball.kickType === 'through' || ball.kickType === 'lob' || ball.kickType === 'cross';
-    if (!isGroundPass && ball.vy <= 0.12 && wear > 0.20) {
-      ball.vy += 0.16 * wear * (0.5 + Math.min(1, (Math.hypot(gradX, gradZ) + Math.abs(diagDiff)) * 2.5));
+    if (!isGroundPass && ball.vy <= 0.12 && divotPop > 0.01) {
+      ball.vy += divotPop * (0.5 + Math.min(1, (Math.hypot(gradX, gradZ) + Math.abs(diagDiff)) * 2.5));
     }
     return true;
   }
-  return wet || heavy;
+  return wet || heavy || Math.abs(rollDragMul - 1) > 0.03;
 }
 
 /**
@@ -323,17 +372,20 @@ export function applyStrikeSpinProfile(player, strikeKind, rawSpin = 0, power = 
     return { spinY: clamp(spin * 0.22, -0.45, 0.45), lift: -0.22 - power * 0.14 };
   }
   if (strikeKind === 'colocado_rosca') {
-    const base = Math.abs(spin) > 0.08 ? spin : natSign * 0.85;
-    return { spinY: clamp(applyPreferredFootCurve(player, base, { type: 'shot', shot: { kind: 'finesse' } }), -1.9, 1.9), lift: -0.18 };
+    const base = Math.abs(spin) > 0.08 ? spin : natSign * 0.54;
+    return { spinY: clamp(base, -0.78, 0.78), lift: -0.14 };
   }
   if (strikeKind === 'vaselina_picada') {
-    return { spinY: clamp(spin * 0.35, -0.4, 0.4), lift: 0.24 };
+    return { spinY: clamp(spin * 0.35, -0.45, 0.45), lift: 0.18 };
+  }
+  if (strikeKind === 'levantado_controlado') {
+    return { spinY: clamp(spin * 0.48, -0.75, 0.75), lift: -0.14 - power * 0.10 };
   }
   if (strikeKind === 'volea_primera') {
     return { spinY: clamp(spin * 0.55, -1.0, 1.0), lift: -0.28 };
   }
   if (strikeKind === 'centro_globo') {
-    return { spinY: clamp(spin * 1.05, -1.75, 1.75), lift: 0.14 };
+    return { spinY: clamp(spin * 1.05, -1.75, 1.75), lift: 0.08 };
   }
   if (strikeKind === 'filtrado') {
     return { spinY: clamp(applyPreferredFootCurve(player, spin, { type: 'through' }), -1.4, 1.4), lift: 0 };

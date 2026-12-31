@@ -60,7 +60,7 @@ export const DIFFICULTIES = {
     positioning: 0.45, anchorNoise: 5, marking: 0.3, trackRunners: 0.25,
     pressers: 1, cover: false, laneBlock: false, tackleSkill: 0.6, tackleRate: 0.6,
     runs: 0.5, offsideDiscipline: 0.6, support: 0.5,
-    gkReaction: 0.2, gkPosError: 1.3, gkReach: 0.84,
+    gkReaction: 0.2, gkPosError: 1.3, gkReach: 0.84, gkMinReact: 0.18, gkSmotherBonus: -0.06,
   },
   normal: {
     id: 'normal', name: 'MEDIO', desc: 'Rival con nivel equilibrado.',
@@ -69,7 +69,7 @@ export const DIFFICULTIES = {
     positioning: 0.72, anchorNoise: 2.2, marking: 0.6, trackRunners: 0.6,
     pressers: 1, cover: true, laneBlock: false, tackleSkill: 0.82, tackleRate: 0.9,
     runs: 0.8, offsideDiscipline: 0.82, support: 0.75,
-    gkReaction: 0.1, gkPosError: 0.6, gkReach: 0.93,
+    gkReaction: 0.1, gkPosError: 0.6, gkReach: 0.93, gkMinReact: 0.11, gkSmotherBonus: 0,
   },
   dificil: {
     id: 'dificil', name: 'DIFÍCIL', desc: 'Rival rápido y más preciso.',
@@ -78,7 +78,7 @@ export const DIFFICULTIES = {
     positioning: 0.9, anchorNoise: 1, marking: 0.82, trackRunners: 0.85,
     pressers: 2, cover: true, laneBlock: true, tackleSkill: 0.95, tackleRate: 1.15,
     runs: 1, offsideDiscipline: 0.93, support: 0.92,
-    gkReaction: 0.04, gkPosError: 0.3, gkReach: 0.98,
+    gkReaction: 0.04, gkPosError: 0.3, gkReach: 0.98, gkMinReact: 0.07, gkSmotherBonus: 0.04,
   },
   experto: {
     id: 'experto', name: 'EXPERTO', desc: 'Rival fuerte que presiona mucho.',
@@ -87,7 +87,7 @@ export const DIFFICULTIES = {
     positioning: 1, anchorNoise: 0.3, marking: 1, trackRunners: 1,
     pressers: 2, cover: true, laneBlock: true, tackleSkill: 1.05, tackleRate: 1.35,
     runs: 1.2, offsideDiscipline: 0.99, support: 1,
-    gkReaction: 0, gkPosError: 0.12, gkReach: 1.02,
+    gkReaction: 0, gkPosError: 0.12, gkReach: 1.02, gkMinReact: 0.04, gkSmotherBonus: 0.08,
   },
   imposible: {
     id: 'imposible', name: 'IMPOSIBLE', desc: 'Rival muy difícil de vencer.',
@@ -96,7 +96,7 @@ export const DIFFICULTIES = {
     positioning: 1, anchorNoise: 0.08, marking: 1, trackRunners: 1,
     pressers: 3, cover: true, laneBlock: true, tackleSkill: 1.12, tackleRate: 1.55,
     runs: 1.35, offsideDiscipline: 1, support: 1,
-    gkReaction: 0, gkPosError: 0.04, gkReach: 1.06,
+    gkReaction: 0, gkPosError: 0.025, gkReach: 1.09, gkMinReact: 0.015, gkSmotherBonus: 0.14,
   },
 };
 

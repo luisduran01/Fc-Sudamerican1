@@ -39,41 +39,54 @@ function shotElevation(options) {
   mate.z = player.z;
   assert.equal(Actions.lob(match, player, { target: mate, power: 0.5 }), true);
   player.pending.fn();
-  assert.equal(match.ball.vy, 0, 'Lob inputs must produce a ground pass');
-  assert.equal(match.ball.lift, 0, 'Ground passes must not gain upward lift');
+  assert.ok(match.ball.vy > 2.5 && match.ball.vy <= 11.4, `Lob pass must arc realistically without skying, got vy=${match.ball.vy}`);
+  assert.ok(match.ball.lift <= 0.16, 'Lob passes must stay controlled in lift');
 }
 
 {
   const normalShot = shotElevation({});
   const placedShot = shotElevation({ finesse: true });
-  const controlledTarget = solveShot(52, 40, 0.65, 0, 0.12, -0.28).elev;
-  const crossbarTarget = solveShot(52, 40, 2.65, 0, 0.12, -0.28).elev;
-  assert.ok(normalShot < 0.25, `Expected a controlled default shot, got ${normalShot} rad`);
-  assert.ok(placedShot < 0.25, `Expected a controlled placed shot, got ${placedShot} rad`);
+  const controlledTarget = solveShot(52, 35, 0.65, 0, 0.12, -0.28).elev;
+  const crossbarTarget = solveShot(52, 35, 2.15, 0, 0.12, -0.28).elev;
+  assert.ok(normalShot > 0.04 && normalShot <= 0.36, `Expected a controlled default shot, got ${normalShot} rad`);
+  assert.ok(placedShot > 0.04 && placedShot <= 0.36, `Expected a controlled placed shot, got ${placedShot} rad`);
   assert.ok(controlledTarget < crossbarTarget, 'Low shot targeting should use a flatter trajectory');
 }
 
 {
   const { match, player } = prepareKick();
-  assert.equal(Actions.shoot(match, player, { power: 1, aimY: 2.4, style: 'power' }), true);
+  assert.equal(Actions.shoot(match, player, { power: 1, aimY: 2.0, style: 'power' }), true);
   player.pending.fn();
-  assert.ok(match.ball.vy <= 0.65, 'Shots aimed high must stay low');
-  assert.ok(match.ball.lift <= 0, 'Shots must not gain upward lift');
+  assert.ok(match.ball.vy > 1.5 && match.ball.vy <= 10.0, `Power shot must lift cleanly under cap, got vy=${match.ball.vy}`);
+  assert.ok(match.ball.lift <= 0.06, 'Power shots must not float upward');
 }
 
 {
   const { match, player } = prepareKick();
-  assert.equal(Actions.chip(match, player, { power: 0.8 }), true);
+  player.x = 34; player.z = 0;
+  match.ball.x = 34.35; match.ball.z = 0;
+  assert.equal(Actions.chip(match, player, { power: 0.6 }), true);
   player.pending.fn();
-  assert.ok(match.ball.vy <= 0.65, 'Chip inputs must become low shots');
-  assert.ok(match.ball.lift <= 0, 'Chip inputs must not gain upward lift');
+  assert.ok(match.ball.vy > 4.0 && match.ball.vy <= 12.2, `Chip shot must loop cleanly, got vy=${match.ball.vy}`);
+  assert.ok(match.ball.lift > 0 && match.ball.lift <= 0.24, 'Chip shot should have controlled backspin lift');
 }
 
 {
   const { match, player } = prepareKick();
-  match.firePenaltyKick(player, { power: 0.8, aimY: 2, chip: true });
+  player.x = 34; player.z = 0;
+  match.ball.x = 34.35; match.ball.z = 0;
+  assert.equal(Actions.liftedShot(match, player, { power: 0.65 }), true);
   player.pending.fn();
-  assert.ok(match.ball.vy <= 0.65, 'Penalty shots must stay low');
+  assert.ok(match.ball.vy > 3.5 && match.ball.vy <= 10.0, `Lifted shot must rise under cap, got vy=${match.ball.vy}`);
+}
+
+{
+  const { match, player } = prepareKick();
+  player.x = 41.5; player.z = 0;
+  match.ball.x = 41.5; match.ball.z = 0;
+  match.firePenaltyKick(player, { power: 0.55, aimY: 1.7, chip: true });
+  player.pending.fn();
+  assert.ok(match.ball.vy > 3.0 && match.ball.vy <= 12.2, `Panenka penalty must lift cleanly, got vy=${match.ball.vy}`);
 }
 
 {
@@ -82,21 +95,22 @@ function shotElevation(options) {
   const plan = { t: mate, x: mate.x + 8, z: mate.z, time: 0.5 };
   assert.equal(Actions.throughPass(match, player, { plan, lofted: true }), true);
   player.pending.fn();
-  assert.equal(match.ball.vy, 0, 'Double-tap through passes must stay on the ground');
+  assert.equal(match.ball.vy, 0, 'Through passes must stay on the ground');
 }
 
 {
   const { match, player } = prepareKick();
-  assert.equal(Actions.cross(match, player, { power: 0.8 }), true);
+  player.x = 40; player.z = 22;
+  match.ball.x = 40; match.ball.z = 22;
+  assert.equal(Actions.cross(match, player, { power: 0.6, whipped: true }), true);
   player.pending.fn();
-  assert.equal(match.ball.vy, 0, 'Crosses must stay on the ground');
-  assert.equal(match.ball.lift, 0, 'Crosses must not gain upward lift');
+  assert.ok(match.ball.vy > 2.5 && match.ball.vy <= 10.4, `Whipped cross must arc cleanly, got vy=${match.ball.vy}`);
 }
 
 {
   const { match, player } = prepareKick();
   assert.equal(Actions.header(match, player, 'pass', { dirx: 1 }), undefined);
-  assert.equal(match.ball.vy, 0, 'Header passes must not be lifted');
+  assert.ok(match.ball.vy >= 0 && match.ball.vy <= 2.8, `Header passes must stay controlled, got vy=${match.ball.vy}`);
 }
 
 {

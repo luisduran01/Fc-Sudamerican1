@@ -13,6 +13,7 @@ import {
   solvePassKinematicsProArr,
   solveTackleKinematicsProArr,
   solveLimbSpringIkProArr,
+  solveHybridAnimImpulseArr,
 } from '../match/PhysicsBridge.js';
 import {
   unitLimb, unitSphere, unitTorso, unitBox,
@@ -26,6 +27,7 @@ const _target32 = new Float64Array(32);
 const _gait32 = new Float64Array(32);
 const _gaitExtra4 = new Float64Array(4);
 const _out32 = new Float64Array(32);
+const _hybOut = new Float64Array(7);
 const _extra4 = new Float64Array(4);
 
 const BOOTS = [[0.09, 0.09, 0.11], [0.94, 0.94, 0.96], [0.95, 0.34, 0.1], [0.1, 0.74, 0.92], [0.92, 0.86, 0.14], [0.78, 0.14, 0.24]];
@@ -748,8 +750,23 @@ export class Figures {
         }
         break;
       }
-      case 9: { // Celebraciones de gol realistas
-        if (aux === -1) {
+      case 9: { // Celebraciones de gol y reacción realista del equipo que encaja
+        if (aux === -2) {
+          // Decepción realista tras encajar gol: manos en la cintura, cabeza gacha y respiración pesada
+          const breathe = Math.sin(time * 2.6 + seed * 0.9);
+          const sigh = Math.max(0, breathe);
+          lean = 0.13 + sigh * 0.05;
+          head = 0.28 + sigh * 0.07;
+          headYaw = Math.sin(time * 0.85 + seed * 1.7) * 0.14;
+          roll = Math.sin(time * 0.7 + seed) * 0.025;
+          shLz = 0.54; shRz = 0.54;
+          shLx = -0.10 + sigh * 0.03; shRx = -0.10 + sigh * 0.03;
+          elL = 1.48; elR = 1.48;
+          wristL = -0.22; wristR = -0.22;
+          hipLz = 0.09; hipRz = 0.09;
+          knL = 0.09 + sigh * 0.02; knR = 0.09 + sigh * 0.02;
+          yOff = -sigh * 0.015;
+        } else if (aux === -1) {
           // Aplauso y saltos de alegría (compañeros)
           const clap = Math.abs(Math.sin(time * 10.5 + x));
           const hop = Math.max(0, Math.sin(time * 5.5 + z)) * 0.09;
@@ -990,6 +1007,27 @@ export class Figures {
       roll = s * 0.04 * wMove + latDot * 0.09 * wMove;
     } else if (shield) {
       lean = -0.05; torsoYaw = 0.22; shLz = 0.98; shRz = 0.98; knL += 0.38; knR += 0.38; hipLz = 0.14; hipRz = 0.14;
+    }
+
+    // Animación física híbrida C++20 #61: reacción PD por impulso, desaceleración, resbalón y fatiga
+    if (ground && state !== 4 && state !== 6) {
+      solveHybridAnimImpulseArr(
+        accel, latDot, turnRate, cutForce,
+        (meta && meta.impactPulse) || 0,
+        (meta && meta.recoilPulse) || 0,
+        (meta && meta.moisture) || 0.14,
+        (meta && meta.fatigue) || 0,
+        _hybOut,
+      );
+      lean += _hybOut[0] * 0.55;
+      roll += _hybOut[1] * 0.55;
+      torsoYaw += _hybOut[2] * 0.48;
+      knL += _hybOut[3] * 0.45;
+      knR += _hybOut[3] * 0.45;
+      shLz += _hybOut[4] * 0.48;
+      shRz += _hybOut[4] * 0.48;
+      head += _hybOut[5] * 0.65;
+      yOff -= _hybOut[6] * 0.65;
     }
 
     // --- Mezcla, física articular resorte-amortiguador y altura de cadera en C++20 #56 ---

@@ -10,6 +10,7 @@ import { nearestOpponentDist } from './Actions.js';
 import {
   computeZonalTacticalOverlay,
   computeMicroSupportRole,
+  computeModernCounterPressWindow,
   evaluateAdaptiveCoachPlan,
   tryAdaptiveCoachSubstitution,
 } from './TacticalAI.js';
@@ -97,11 +98,18 @@ export class TeamAI {
     const mine = poss === team, theirs = poss === opp;
     if (poss !== this.lastPoss) {
       if (this.lastPoss === team && theirs) this.lostT = 0;
-      if (mine && this.lastPoss !== team) this.wonT = 0;
+      if (mine && this.lastPoss !== team) {
+        if (this.cpActive && this.lostT < 5.0 && !m.training && !m.isFutsal) {
+          ensureRealismState(m).counterPressRecoveries++;
+        }
+        this.wonT = 0;
+      }
       this.lastPoss = poss;
     }
     this.lostT += dt;
     this.wonT += dt;
+    this.cpWindow = computeModernCounterPressWindow(this);
+    this.cpActive = !!this.cpWindow.active;
 
     // Cambio dinámico de ritmo, altura y presión táctica + presupuesto energético (#47, #40)
     const hl = m.currentHalfLen ? m.currentHalfLen() : 300;
@@ -240,15 +248,16 @@ export class TeamAI {
       this.counterpress = counterpress;
       return;
     }
+    const midBlockDrop = (this.cpWindow && this.cpWindow.dropToMidBlock) ? -3.2 : 0;
     const defA = clamp(this.ballU - 30 + m * 3 + lineVal * 8 + zonal.lineDelta * 0.65, -38, 12 + lineVal * 12);
-    const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5 + zonal.lineDelta * 0.45, -46.5, 7 + lineVal * 10);
+    const defD = clamp(this.ballU - 13 - (1 - lineVal) * 9 + m * 1.5 + lineReact + _offOut[0] * 0.5 + zonal.lineDelta * 0.45 + midBlockDrop, -46.5, 7 + lineVal * 10);
     this.defLine = lerp(defD, defA, A) + (this.offsideTrapT > 0 ? 8.5 : 0);
     this.len = lerp(25 + tac.depth * 9, 33 + tac.depth * 13, A) * (1 + m * 0.03);
     this.wide = lerp(0.48 + tac.width * 0.2, 0.7 + tac.width * 0.3, A) * zonal.widthScale;
     this.vShift = this.ballV * lerp(0.42, 0.12, A);
-    // Zona a partir de la cual el equipo sale a morder
-    this.engage = counterpress || this.teamPressT > 0 || this.ballU < -15 + pressVal * 55 * zonal.pressScale;
-    this.counterpress = counterpress;
+    // Zona a partir de la cual el equipo sale a morder (incluye presión tras pérdida 5s)
+    this.engage = counterpress || this.cpActive || this.teamPressT > 0 || this.ballU < -15 + pressVal * 55 * zonal.pressScale;
+    this.counterpress = counterpress || this.cpActive;
   }
 
   /** Posición base del jugador según formación, táctica y posición del balón. */
@@ -360,6 +369,11 @@ export class TeamAI {
         u += defSlip.lineDrift;
       }
     }
+    if (micro.tag === 'inverted_pivot' && (this.m.tick % 90 === 0) && !this.m.training) {
+      ensureRealismState(this.m).invertedBuildUps++;
+    } else if (micro.tag === 'half_space' && (this.m.tick % 90 === 0) && !this.m.training) {
+      ensureRealismState(this.m).halfSpaceEntries++;
+    }
     ai.microTag = micro.tag;
     ai.au = clamp(u, -HL + 4, HL - 3);
     ai.av = clamp(v, -HW + 1.5, HW - 1.5);
@@ -429,6 +443,9 @@ export class TeamAI {
         _trapOut,
       );
       let n = _trapOut[2] | 0;
+      if (this.cpActive && !m.isFutsal && this.cpWindow.intensity > 0.55) {
+        n = Math.min(3, Math.max(n, 2 + (this.cpWindow.intensity > 0.85 ? 1 : 0)));
+      }
       if (this.ballU < -25 && !prof.cover) n = Math.max(1, n - 1);
       if (userHere) {
         // El usuario es el primer hombre; los compañeros solo ayudan si lo pide

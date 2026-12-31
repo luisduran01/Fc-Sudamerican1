@@ -1175,6 +1175,151 @@ napi_value js_solve_limb_spring_ik_pro(napi_env env, napi_callback_info info) {
   return make_undef(env);
 }
 
+napi_value js_solve_ball_deformation_bounce(napi_env env, napi_callback_info info) {
+  size_t argc = 12;
+  napi_value args[12];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out6 = get_f64_ptr(env, args[11], 6);
+  if (!out6) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=6)"); return nullptr; }
+  fc_physics::solve_ball_deformation_bounce(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_bool(env, args[10]), out6
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_aero_knuckle_drag(napi_env env, napi_callback_info info) {
+  size_t argc = 14;
+  napi_value args[14];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out6 = get_f64_ptr(env, args[13], 6);
+  if (!out6) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=6)"); return nullptr; }
+  fc_physics::solve_aero_knuckle_drag(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_double(env, args[11]),
+    get_double(env, args[12]), out6
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_multi_body_impulse_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 5;
+  napi_value args[5];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  const int count = get_int(env, args[1]);
+  const int stride = argc >= 3 ? get_int(env, args[2]) : 16;
+  const int iters = argc >= 4 ? get_int(env, args[3]) : 3;
+  const double dt = argc >= 5 ? get_double(env, args[4]) : 0.016667;
+  double* pBuf = get_f64_ptr(env, args[0], static_cast<size_t>(count > 0 ? count * stride : 1));
+  if (!pBuf) { napi_throw_type_error(env, nullptr, "Expected Float64Array player buffer"); return nullptr; }
+  const int contacts = fc_physics::solve_multi_body_impulse_pro(pBuf, count, stride, iters, dt);
+  napi_value ret;
+  napi_create_int32(env, contacts, &ret);
+  return ret;
+}
+
+napi_value js_solve_gk_deflection_reaction(napi_env env, napi_callback_info info) {
+  size_t argc = 16;
+  napi_value args[16];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out5 = get_f64_ptr(env, args[15], 5);
+  if (!out5) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=5)"); return nullptr; }
+  fc_physics::solve_gk_deflection_reaction(
+    get_double(env, args[0]), get_double(env, args[1]), get_bool(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_bool(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_double(env, args[11]),
+    get_double(env, args[12]), get_double(env, args[13]), get_double(env, args[14]),
+    out5
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_hybrid_anim_impulse(napi_env env, napi_callback_info info) {
+  size_t argc = 9;
+  napi_value args[9];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out7 = get_f64_ptr(env, args[8], 7);
+  if (!out7) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=7)"); return nullptr; }
+  fc_physics::solve_hybrid_anim_impulse(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]), get_double(env, args[3]),
+    get_double(env, args[4]), get_double(env, args[5]), get_double(env, args[6]), get_double(env, args[7]),
+    out7
+  );
+  return make_undef(env);
+}
+
+napi_value js_solve_ball_limb_collision_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 23;
+  napi_value args[23];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out11 = get_f64_ptr(env, args[22], 11);
+  if (!out11) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=11)"); return nullptr; }
+  const int hit = fc_physics::solve_ball_limb_collision_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]), get_double(env, args[5]),
+    get_double(env, args[6]), get_double(env, args[7]), get_double(env, args[8]),
+    get_double(env, args[9]), get_double(env, args[10]), get_double(env, args[11]),
+    get_double(env, args[12]), get_double(env, args[13]), get_double(env, args[14]), get_double(env, args[15]),
+    get_double(env, args[16]), get_double(env, args[17]), get_double(env, args[18]),
+    get_double(env, args[19]), get_bool(env, args[20]), get_double(env, args[21]),
+    out11
+  );
+  napi_value ret;
+  napi_create_int32(env, hit, &ret);
+  return ret;
+}
+
+napi_value js_solve_player_biomechanics_pro(napi_env env, napi_callback_info info) {
+  size_t argc = 16;
+  napi_value args[16];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out7 = get_f64_ptr(env, args[15], 7);
+  if (!out7) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=7)"); return nullptr; }
+  fc_physics::solve_player_biomechanics_pro(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]), get_double(env, args[3]),
+    get_double(env, args[4]), get_double(env, args[5]), get_double(env, args[6]),
+    get_double(env, args[7]), get_double(env, args[8]), get_double(env, args[9]), get_double(env, args[10]),
+    get_double(env, args[11]), get_bool(env, args[12]), get_int(env, args[13]), get_double(env, args[14]),
+    out7
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_dynamic_turf_friction(napi_env env, napi_callback_info info) {
+  size_t argc = 10;
+  napi_value args[10];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out5 = get_f64_ptr(env, args[9], 5);
+  if (!out5) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=5)"); return nullptr; }
+  fc_physics::eval_dynamic_turf_friction(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]), get_double(env, args[3]),
+    get_double(env, args[4]), get_double(env, args[5]), get_double(env, args[6]), get_double(env, args[7]),
+    get_bool(env, args[8]), out5
+  );
+  return make_undef(env);
+}
+
+napi_value js_eval_physics_ai_decision(napi_env env, napi_callback_info info) {
+  size_t argc = 11;
+  napi_value args[11];
+  napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+  double* out4 = get_f64_ptr(env, args[10], 4);
+  if (!out4) { napi_throw_type_error(env, nullptr, "Expected Float64Array(>=4)"); return nullptr; }
+  fc_physics::eval_physics_ai_decision(
+    get_double(env, args[0]), get_double(env, args[1]), get_double(env, args[2]),
+    get_double(env, args[3]), get_double(env, args[4]),
+    get_double(env, args[5]), get_double(env, args[6]), get_double(env, args[7]),
+    get_double(env, args[8]), get_double(env, args[9]),
+    out4
+  );
+  return make_undef(env);
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor desc[] = {
     { "stepBall", nullptr, js_step_ball, nullptr, nullptr, nullptr, napi_default, nullptr },
@@ -1241,6 +1386,15 @@ napi_value Init(napi_env env, napi_value exports) {
     { "solvePassKinematicsPro", nullptr, js_solve_pass_kinematics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "solveTackleKinematicsPro", nullptr, js_solve_tackle_kinematics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
     { "solveLimbSpringIkPro", nullptr, js_solve_limb_spring_ik_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveBallDeformationBounce", nullptr, js_solve_ball_deformation_bounce, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveAeroKnuckleDrag", nullptr, js_solve_aero_knuckle_drag, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveMultiBodyImpulsePro", nullptr, js_solve_multi_body_impulse_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveGkDeflectionReaction", nullptr, js_solve_gk_deflection_reaction, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveHybridAnimImpulse", nullptr, js_solve_hybrid_anim_impulse, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solveBallLimbCollisionPro", nullptr, js_solve_ball_limb_collision_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "solvePlayerBiomechanicsPro", nullptr, js_solve_player_biomechanics_pro, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalDynamicTurfFriction", nullptr, js_eval_dynamic_turf_friction, nullptr, nullptr, nullptr, napi_default, nullptr },
+    { "evalPhysicsAiDecision", nullptr, js_eval_physics_ai_decision, nullptr, nullptr, nullptr, napi_default, nullptr },
   };
   napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
   return exports;

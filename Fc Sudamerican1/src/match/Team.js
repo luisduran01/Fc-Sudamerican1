@@ -48,6 +48,9 @@ export class Team {
     this.dismissed = [];
     this.subsUsed = 0;
     this.maxSubs = this.isFutsal ? Infinity : 5;
+    this.subWindowsUsed = 0;
+    this.maxSubWindows = this.isFutsal ? Infinity : 3;
+    this._lastSubWindowKey = null;
     this.powerPlay = false;
     this.subbedOut = [];
     const fallbackForm = this.isFutsal ? '1-2-1' : '4-3-3';

@@ -16,7 +16,7 @@ import { Replay, HEADER, STRIDE } from './Replay.js';
 import { PSTATE } from './Player.js';
 import * as Act from './Actions.js';
 import { getBallDef } from '../core/Progression.js';
-import { resolveBallBodyDeflections, evaluateFirstTouchProfile, applyTurfWearDeflection } from './BallPhysics.js';
+import { resolveBallBodyDeflections, evaluateFirstTouchProfile, applyTurfWearDeflection, getDynamicTurfCellWear } from './BallPhysics.js';
 import { computeAerialDuelMicroBonus } from './TacticalAI.js';
 import {
   tickInMatchInjuryRisk, buildLiveMatchStats,
@@ -42,6 +42,7 @@ import {
 } from './NextGenGameplay.js';
 import {
   resolvePlayerCollisionsArr,
+  solveMultiBodyImpulseProArr,
   computeReceptionArr,
   solveFirstTouchProArr,
   solveAerialDuelProArr,
@@ -533,13 +534,13 @@ export class Match {
 
   addStoppage(sec) {
     if (this.training || this.state === STATE.SHOOTOUT) return;
-    this.stoppageSec = clamp(this.stoppageSec + sec, 0, 8);
+    this.stoppageSec = clamp(this.stoppageSec + sec, 0, 12);
   }
 
   addedMinutes() {
     if (this.addedMin && this.external && this.stoppageSec === 0) return this.addedMin;
-    const scale = this.half >= 3 ? 0.45 : 0.68;
-    return clamp(Math.round(Math.max(1, this.stoppageSec * scale)), 1, 5);
+    const scale = this.half >= 3 ? 0.5 : 0.72;
+    return clamp(Math.round(Math.max(1, this.stoppageSec * scale)), 1, 8);
   }
 
   emit(type, data) {
@@ -1145,6 +1146,12 @@ export class Match {
     }
     Act.header(this, win, mode, opts);
     if (runnerUp && runnerUp.team !== win.team && Math.hypot(b.x - runnerUp.x, b.z - runnerUp.z) < 1.25) {
+      const cdx = runnerUp.x - win.x, cdz = runnerUp.z - win.z;
+      const clen = Math.hypot(cdx, cdz) || 1;
+      const push = clamp(1.1 + ((win.a.fuerza || 72) - (runnerUp.a.fuerza || 72)) * 0.03, 0.7, 2.2);
+      runnerUp.impulseX = (runnerUp.impulseX || 0) + (cdx / clen) * push;
+      runnerUp.impulseZ = (runnerUp.impulseZ || 0) + (cdz / clen) * push;
+      runnerUp.balance = Math.max(0.28, (runnerUp.balance ?? 1) - 0.22);
       runnerUp.cooldownControl = Math.max(runnerUp.cooldownControl, 0.38);
       if (runnerUp.state === 'free' && runnerUp.a.fuerza < win.a.fuerza) runnerUp.setState('stun', 0.25, 0);
     }
@@ -1181,6 +1188,10 @@ export class Match {
       _pBuf[o + 15] = 0;
     }
     const pairCount = resolvePlayerCollisionsArr(_pBuf, n, _pPairs, _MAX_PAIRS);
+    if (pairCount >= 2) {
+      // Estabilización iterativa Gauss-Seidel para melés y córners con 3+ cuerpos en contacto
+      solveMultiBodyImpulseProArr(_pBuf, n, 16, 3, 1 / 60);
+    }
     for (let i = 0; i < n; i++) {
       const p = all[i];
       const o = i * 16;
@@ -1189,7 +1200,7 @@ export class Match {
       p.vx = _pBuf[o + 3];
       p.vz = _pBuf[o + 4];
       const imb = _pBuf[o + 13];
-      if (imb > 0) {
+      if (imb > 0 && this.state !== STATE.GOAL) {
         p.impulseX += _pBuf[o + 14] * 0.78;
         p.impulseZ += _pBuf[o + 15] * 0.78;
         p.balance = Math.max(0.08, (p.balance ?? 1) - imb);
@@ -1354,6 +1365,9 @@ export class Match {
     b.offside = null;
     b.lastPassOffsideClose = false;
     b.lastKickSetPiece = null;
+    b.owner = null;
+    b.held = false;
+    b.passTarget = null;
     team.score += doubleValue ? 2 : 1;
     if (this.training) this.training.goals++;
     const topBins = !own && Math.abs(b.z) >= PITCH.GOAL_HW - 0.88 && b.y >= PITCH.GOAL_H - 0.88;
@@ -1388,7 +1402,46 @@ export class Match {
     this.setState(STATE.GOAL);
     this.chanceFlag = null;
     this.replayRequested = false;
-    // Celebración: 5 coreografías distintas (deslizamiento, salto con giro, avión+oído, acrobacia, baile)
+    // Reinicio seguro de ambos porteros y jugadores: evita que el arquero salga volando en plena estirada
+    for (const gkAI of this.gks) {
+      if (!gkAI) continue;
+      gkAI.threat = null;
+      gkAI.userRush = false;
+      gkAI.reactT = 0;
+      gkAI.handled = -1;
+      gkAI.handledDeflect = -1;
+      gkAI.saveCd = 0.6;
+    }
+    const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    const netMaxX = F.HL + Math.max(0.9, (F.GOAL_D || 2.0) - 0.42);
+    const resetAirborne = (p, hardStop) => {
+      const wasAir = p.y > 0.01 || p.state === 'dive' || p.state === 'jump' || p.state === 'down' || p.state === 'slide' || p.state === 'tackle';
+      p.dive = null;
+      p.impulseX = 0;
+      p.impulseZ = 0;
+      p.comLagX = 0;
+      p.comLagZ = 0;
+      p.pending = null;
+      p.queued = null;
+      p.manualJump = false;
+      p.y = 0;
+      if (hardStop || wasAir || p.isGK) {
+        p.vx = 0;
+        p.vz = 0;
+      } else {
+        p.vx *= 0.38;
+        p.vz *= 0.38;
+      }
+      if (p.isGK && Math.abs(p.x) > netMaxX) {
+        p.x = Math.sign(p.x || 1) * (F.HL - 0.4);
+      }
+    };
+    if (b.inNet) {
+      b.vx *= 0.32;
+      b.vz *= 0.32;
+      b.vy *= 0.3;
+    }
+    // Celebración: coreografías distintas + reacción realista del equipo que encaja el gol
     const hero = own ? null : scorer;
     const cornerZ = b.z >= 0 ? HW - 4.0 : -(HW - 4.0);
     const cx = clamp(Math.sign(b.x) * (HL - 7.5), -HL + 6, HL - 6);
@@ -1400,12 +1453,20 @@ export class Match {
     let i = 0;
     for (const p of team.players) {
       const isHero = p === hero;
+      resetAirborne(p, p.isGK);
+      p.stop();
       p.setState('celeb', 0, isHero ? 0 : -1);
       p.ai.cx = cx; p.ai.cz = cz;
       p.ai.celebStyle = celebration;
       p.ai.slot = i++;
     }
-    for (const p of team.opponent.players) if (p.state !== 'free') p.setState('free');
+    let j = 0;
+    for (const p of team.opponent.players) {
+      resetAirborne(p, true);
+      p.stop();
+      p.setState('celeb', 0, -2);
+      p.ai.slot = j++;
+    }
     this.celebHero = hero || team.players[team.players.length - 1];
     this.referee.signal(GESTURE.point, 1.5);
     this.emit('whistle', { kind: 'goal' });
@@ -1438,20 +1499,38 @@ export class Match {
     const info = this.goalInfo, team = info.team, hero = this.celebHero;
     const style = this.celebStyle ?? 0;
     const t = this.stateT;
+    const b = this.ball;
+    const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    // Amortiguación realista del balón dentro del bolsillo de la red
+    if (b.inNet) {
+      const dampXZ = Math.exp(-3.4 * dt);
+      b.vx *= dampXZ;
+      b.vz *= dampXZ;
+      if (b.y > 0.14) b.vy *= Math.exp(-2.2 * dt);
+      const maxNetX = F.HL + Math.max(0.85, (F.GOAL_D || 2.0) - 0.3);
+      if (Math.abs(b.x) > maxNetX) { b.x = Math.sign(b.x) * maxNetX; b.vx *= -0.15; }
+      const maxNetZ = (F.GOAL_HW || 3.66) - 0.24;
+      if (Math.abs(b.z) > maxNetZ) { b.z = Math.sign(b.z) * maxNetZ; b.vz *= -0.15; }
+    }
     const setAux = (p, nextAux) => {
       if (p.aux !== nextAux) {
         p.aux = nextAux;
         p.stateT = 0;
       }
     };
+    const heroFatigue = clamp(hero?.fatigue || 0, 0, 1);
+    const heroSprintOk = heroFatigue < 0.72;
+    const heroPaceMul = heroFatigue > 0.65 ? 0.76 : 1;
     for (const p of team.players) {
+      if (p.y > 0) p.y = 0;
+      p.dive = null;
       const it = p.intent;
       if (p === hero) {
         const dx = p.ai.cx - p.x, dz = p.ai.cz - p.z, d = Math.hypot(dx, dz);
         if (style === 0) {
           // 0: Carrera con puño -> deslizamiento de rodillas -> saludo al cielo
           if (t < 1.85 && d > 1.4) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = true; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = heroSprintOk; it.face = null;
             setAux(p, 0);
           } else if (t < 3.65) {
             const dirA = Math.atan2(dz, dx);
@@ -1466,7 +1545,7 @@ export class Match {
         } else if (style === 1) {
           // 1: Carrera rápida -> Salto con giro 180º y caída firme ("SIUUU") -> saludo
           if (t < 1.7 && d > 1.8) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = true; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = heroSprintOk; it.face = null;
             setAux(p, 0);
           } else if (t < 4.4) {
             it.mx = 0; it.mz = 0; it.speed = 0;
@@ -1479,7 +1558,7 @@ export class Match {
         } else if (style === 2) {
           // 2: Planeador con brazos abiertos hacia la banda -> mano al oído escuchando al estadio
           if (t < 2.5 && d > 1.2) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = false; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = false; it.face = null;
             setAux(p, 1);
           } else {
             it.mx = 0; it.mz = 0; it.speed = 0;
@@ -1489,7 +1568,7 @@ export class Match {
         } else if (style === 3) {
           // 3: Carrera corta -> voltereta acrobática -> señalar al cielo
           if (t < 1.5 && d > 2.0) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = true; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = heroSprintOk; it.face = null;
             setAux(p, 0);
           } else if (t < 3.4) {
             it.mx = 0; it.mz = 0; it.speed = 0;
@@ -1503,7 +1582,7 @@ export class Match {
         } else if (style === 4) {
           // 4: Carrera hacia los compañeros -> baile rítmico sudamericano
           if (t < 1.5 && d > 2.2) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = false; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = false; it.face = null;
             setAux(p, 0);
           } else {
             it.mx = 0; it.mz = 0; it.speed = 0;
@@ -1513,7 +1592,7 @@ export class Match {
         } else if (style === 5) {
           // 5: Deslizamiento largo al córner -> mano al oído provocando a la grada
           if (t < 1.55 && d > 1.6) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = true; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = heroSprintOk; it.face = null;
             setAux(p, 1);
           } else if (t < 3.35) {
             const dirA = Math.atan2(dz, dx);
@@ -1528,7 +1607,7 @@ export class Match {
         } else {
           // 6: Avión hacia la banda -> beso al escudo -> salto con giro 180º
           if (t < 1.6 && d > 1.8) {
-            it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = true; it.face = null;
+            it.mx = dx / d; it.mz = dz / d; it.speed = heroPaceMul; it.sprint = heroSprintOk; it.face = null;
             setAux(p, 1);
           } else if (t < 3.0) {
             it.mx = 0; it.mz = 0; it.speed = 0; it.face = Math.sign(p.z || 1) * Math.PI * 0.5;
@@ -1541,30 +1620,90 @@ export class Match {
         continue;
       }
       if (p.isGK) {
-        it.mx = 0; it.mz = 0; it.speed = 0; it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
+        // Arquero goleador se queda en su área celebrando con aplausos sin cruzar toda la cancha
+        it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
+        it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
         setAux(p, -1);
         continue;
       }
+      const tiredMate = (p.fatigue || 0) > 0.65;
       const angle = (p.ai.slot * 0.85) + 0.4;
       const rad = 1.65 + (p.ai.slot % 3) * 0.65;
       const tx = hero.x + Math.cos(angle) * rad;
       const tz = hero.z + Math.sin(angle) * rad;
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      if (d > 1.0 && t < 5.5) {
-        it.mx = dx / d; it.mz = dz / d; it.speed = 1; it.sprint = d > 4; it.face = null;
+      // Los compañeros cansados o muy lejanos celebran aplaudiendo desde su zona
+      if (d > 1.0 && t < 5.5 && !(tiredMate && d > 24)) {
+        it.mx = dx / d; it.mz = dz / d;
+        it.speed = tiredMate ? 0.62 : (d < 8 ? 0.92 : 0.85);
+        it.sprint = !tiredMate && d > 6 && d < 22;
+        it.face = null;
         setAux(p, 0);
       } else {
-        it.mx = 0; it.mz = 0; it.speed = 0;
+        it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
         it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
         setAux(p, (style === 4 && p.ai.slot % 2 === 0) ? 7 : (p.ai.slot % 2 === 0 ? 3 : -1));
       }
     }
-    this.ais[team.opponent.side].update(dt);
+    // Reacción realista del equipo rival: manos en la cintura/cabeza gacha, sin IA activa ni porteros volando
+    for (const p of team.opponent.players) {
+      if (p.y > 0) p.y = 0;
+      p.dive = null;
+      p.impulseX = 0;
+      p.impulseZ = 0;
+      if (p.state !== 'celeb') p.setState('celeb', 0, -2);
+      const it = p.intent;
+      if (p.isGK) {
+        // El arquero vencido queda dentro de su área chica mirando hacia el goleador o el balón
+        const gkGoalX = -F.HL * team.opponent.dir;
+        const maxBack = F.HL - 0.55;
+        if (Math.abs(p.x) > maxBack) p.x = Math.sign(p.x || gkGoalX) * maxBack;
+        p.vx *= Math.exp(-9 * dt);
+        p.vz *= Math.exp(-9 * dt);
+        it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
+        it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
+        setAux(p, -2);
+      } else if (t > 1.6 && (p.ai.slot % 3 === 0)) {
+        // Algunos jugadores caminan despacio hacia el círculo central para reanudar
+        const rx = -p.x, rz = -p.z, rd = Math.hypot(rx, rz);
+        if (rd > 6.0) {
+          it.mx = rx / rd; it.mz = rz / rd; it.speed = 0.28; it.sprint = false; it.face = null;
+          setAux(p, -2);
+        } else {
+          it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
+          it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
+          setAux(p, -2);
+        }
+      } else {
+        it.mx = 0; it.mz = 0; it.speed = 0; it.sprint = false;
+        it.face = Math.atan2(hero.z - p.z, hero.x - p.x);
+        setAux(p, -2);
+      }
+    }
   }
 
   resumeAfterGoal() {
     if (this.state !== STATE.GOAL) return;
     this.goalInfo = null;
+    for (const gkAI of this.gks) {
+      if (!gkAI) continue;
+      gkAI.threat = null;
+      gkAI.userRush = false;
+      gkAI.reactT = 0;
+      gkAI.handled = -1;
+      gkAI.handledDeflect = -1;
+    }
+    for (const p of this.active) {
+      p.y = 0;
+      p.vx = 0;
+      p.vz = 0;
+      p.dive = null;
+      p.impulseX = 0;
+      p.impulseZ = 0;
+      p.pending = null;
+      p.queued = null;
+      p.manualJump = false;
+    }
     if (this.arcadeMode === 'goldengoal' && !this.training && !this.targetMode) {
       const [h, a] = this.teams;
       this.goldenGoalWin = true;
@@ -1683,17 +1822,30 @@ export class Match {
     if (this.state === STATE.FULL_TIME || this.state === STATE.SHOOTOUT) return null;
     const t = this.teams[side];
     if (!t) return null;
+    const isHalfTime = this.state === STATE.HALF_TIME;
+    const windowKey = `${this.half}:${this.state}:${Math.round(this.clock * 0.25)}`;
+    const isNewWindow = !this.isFutsal && !isHalfTime && t._lastSubWindowKey !== windowKey;
+    if (isNewWindow && (t.subWindowsUsed || 0) >= (t.maxSubWindows || 3)) {
+      return null;
+    }
     const res = t.substitute(outPlayerId, benchPlayerId);
     if (!res) return null;
+    if (isNewWindow) {
+      t.subWindowsUsed = (t.subWindowsUsed || 0) + 1;
+      t._lastSubWindowKey = windowKey;
+    }
+    if (!this.isFutsal && !isHalfTime) this.addStoppage(0.45);
     const slotIndex = this.roster.indexOf(res.player);
     const subsLeft = this.isFutsal ? Infinity : Math.max(0, (t.maxSubs || 5) - res.subsUsed);
+    const subWindowsLeft = this.isFutsal ? Infinity : Math.max(0, (t.maxSubWindows || 3) - (t.subWindowsUsed || 0));
     this.emit('sub', {
       side, team: t, outPlayer: res.outData, inPlayer: res.inData,
       slotIndex, benchLookIdx: res.benchLookIdx, subsUsed: res.subsUsed,
-      subsLeft, outFatigue: res.outFatigue ?? res.outData?.fatigue ?? 0,
+      subsLeft, subWindowsUsed: t.subWindowsUsed || 0, subWindowsLeft,
+      outFatigue: res.outFatigue ?? res.outData?.fatigue ?? 0,
       freshStamina: res.freshStamina ?? 1, flying: !!this.isFutsal,
     });
-    return { ...res, slotIndex, subsLeft };
+    return { ...res, slotIndex, subsLeft, subWindowsUsed: t.subWindowsUsed || 0, subWindowsLeft };
   }
 
   adjustMentality(side, delta) {
@@ -2335,20 +2487,24 @@ export class Match {
     const pow = clamp(o.power ?? 0.55, 0, 1);
     const finesse = !!o.finesse;
     const style = o.style || '';
-    const maxZ = this.isFutsal ? FUTSAL_PITCH.GOAL_HW - 0.18 : 3.28;
+    const F = this.isFutsal ? FUTSAL_PITCH : PITCH;
+    const maxZ = F.GOAL_HW - (this.isFutsal ? 0.18 : 0.38);
+    const maxY = F.GOAL_H - (this.isFutsal ? 0.28 : 0.30);
     const aimZ = clamp(o.aimZ ?? 0, -maxZ, maxZ);
-    const aimY = clamp(o.aimY ?? (0.25 + pow * 1.7), 0.14, 0.35);
-    const sigmaMul = o.sigmaMul ?? (finesse ? 0.36 : pow > 0.9 ? 0.95 : 0.48);
+    const aimY = clamp(o.aimY ?? (0.28 + pow * 1.45), 0.14, maxY);
+    const isChip = !!o.chip;
+    const sigmaMul = o.sigmaMul ?? (isChip ? 0.34 : finesse ? 0.36 : pow > 0.9 ? 0.92 : 0.48);
     const shotPower = style === 'power' ? clamp(0.76 + pow * 0.22, 0.76, 0.98) : clamp(0.42 + pow * 0.46, 0.40, 0.90);
     const dir = p.team.dir || 1;
     p.vx = dir * 1.4; p.vz = 0;
     Act.shoot(this, p, {
       power: shotPower,
       aimZ,
-      aimY,
+      aimY: isChip ? Math.min(maxY - 0.1, 1.38 + pow * 0.32) : aimY,
       finesse,
-      chipPen: false,
-      style,
+      chip: isChip,
+      chipPen: isChip,
+      style: isChip ? 'chip' : style,
       isPen: true,
       sigmaMul,
     });
@@ -2757,6 +2913,11 @@ export class Match {
       }
       if (p._quickStepT > 0 || p._quickStepCd > 0) {
         stepQuickStepBurst(p, dt);
+      }
+      if (!this.isFutsal) {
+        p._cellWear = getDynamicTurfCellWear(ensureRealismState(this).turfWear, p.x, p.z);
+      } else {
+        p._cellWear = 0;
       }
       if (playing && !this.training) {
         const altDrain = (this.isHighAltitude && p.team.side === 1) ? 1.18 : 1;

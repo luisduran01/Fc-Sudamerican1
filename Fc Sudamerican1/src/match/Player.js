@@ -2,7 +2,7 @@
 // Las decisiones vienen de fuera (IA o usuario) a través de player.intent.
 
 import { clamp, angDiff, lerp } from '../core/MathUtils.js';
-import { PITCH, resolveTurf } from '../core/Config.js';
+import { PITCH, FUTSAL_PITCH, resolveTurf } from '../core/Config.js';
 import { resolveTackle } from './Actions.js';
 import { evaluateLocomotionKinematics } from './MatchController.js';
 import {
@@ -10,12 +10,16 @@ import {
   evalFatigueStepArr,
   solveBodyLeanInertiaArr,
   solveShieldingPivotProArr,
+  solvePlayerBiomechanicsProArr,
+  evalDynamicTurfFrictionArr,
 } from './PhysicsBridge.js';
 
 const _tracOut = new Float64Array(5);
 const _fatOut = new Float64Array(3);
 const _leanOut = new Float64Array(4);
 const _shieldOut = new Float64Array(4);
+const _bioOut = new Float64Array(7);
+const _pTurfOut = new Float64Array(5);
 
 export const PSTATE = {
   free: 0, kick: 1, tackle: 2, slide: 3, down: 4, jump: 5, dive: 6,
@@ -43,6 +47,9 @@ export class Player {
     this.surface = 'soleado';
     this.turf = 'auto';
     this.radius = 0.34;
+    this._cellWear = 0;
+    this._hitImpactPulse = 0;
+    this.bio = { comMargin: 1, grfBW: 1, brakeDist: 0, turnCap: 1, kickStability: 1, loadRate: 0, brakeMul: 1 };
     this.mass = clamp(68 + ((this.a.fuerza || 70) - 70) * 0.24 + (((entry.player.height || 1) - 1) * 34), 56, 94);
     this.balance = 1;
     this.impulseX = 0; this.impulseZ = 0;
@@ -214,6 +221,7 @@ export class Player {
     this.animVar = animVar;
     if (state !== 'kick' && state !== 'throw') this.pending = null;
     if (state !== 'jump') this.manualJump = false;
+    if (state !== 'dive') this.dive = null;
     if (state === 'tackle' || state === 'slide' || state === 'down' || state === 'stun' || state === 'celeb') {
       this.queued = null;
     }
@@ -276,7 +284,13 @@ export class Player {
     const latGripMul = this.surface === 'lluvia' ? 0.78 : this.surface === 'nieve' ? 0.72 : isSynthetic ? 1.14 : 1.0;
     const brakeGripMul = this.surface === 'lluvia' ? 0.84 : this.surface === 'nieve' ? 0.76 : isSynthetic ? 1.10 : 1.04;
     const dirGrip = cutDot < 0.35 ? lerp(brakeGripMul, latGripMul, 1 - Math.abs(cutDot)) : 1.0;
-    const grip = _tracOut[0] * dirGrip;
+    const isIndoor = this.turf === 'parquet';
+    const wetLvl = isIndoor ? 0 : (this.surface === 'lluvia' ? 0.85 : this.surface === 'nieve' ? 0.45 : 0.14);
+    evalDynamicTurfFrictionArr(
+      this.x, this.z, mx || Math.cos(this.facing), mz || Math.sin(this.facing),
+      this._cellWear || 0, wetLvl, 20, _tracOut[0] * dirGrip, isIndoor, _pTurfOut,
+    );
+    const grip = _pTurfOut[1];
 
     // Momentum acumulado en regates: la inercia lateral aumenta el riesgo de perder control en recortes bruscos
     if (hasBall && spNow > 3.2) {
@@ -350,9 +364,18 @@ export class Player {
       const balFactor = 0.72 + 0.28 * this.balance;
       const loco = evaluateLocomotionKinematics(this, mx, mz, hasBall, dt);
       if (loco.pivotBalanceLoss > 0) this.balance = Math.max(0.2, this.balance - loco.pivotBalanceLoss);
-      const a = (braking ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake * loco.pivotBrakeMul * brakeGripMul : this.accel() * turnBoost * sprintAccel * loco.inertiaDrag * (cutDot < 0.55 ? latGripMul : 1)) * grip * balFactor;
+      const bioBrakeMul = this.bio && Number.isFinite(this.bio.brakeMul) ? clamp(this.bio.brakeMul, 0.72, 1.25) : 1;
+      const massAccelMul = clamp(74 / Math.max(58, this.mass || 72), 0.90, 1.12);
+      const cellWear = clamp(this._cellWear || 0, 0, 1);
+      const wearGripMul = cellWear > 0.25 ? clamp(1 - (cellWear - 0.25) * 0.22, 0.84, 1) : 1;
+      if (cellWear > 0.35 && cutDot < 0.3 && postSpeed > 4.2) {
+        this.balance = Math.max(0.18, (this.balance ?? 1) - dt * (cellWear - 0.35) * 0.42);
+      }
+      const a = (braking
+        ? (13.8 + (8.2 * this.a.aceleracion) / 100) * controlBrake * sprintBrake * loco.pivotBrakeMul * brakeGripMul * bioBrakeMul
+        : this.accel() * massAccelMul * turnBoost * sprintAccel * loco.inertiaDrag * (cutDot < 0.55 ? latGripMul : 1)) * grip * wearGripMul * balFactor;
       if (target < 1e-3 && postSpeed < 1.35) {
-        const settle = Math.exp(-10.5 * grip * dt);
+        const settle = Math.exp(-10.5 * grip * wearGripMul * dt);
         this.vx *= settle;
         this.vz *= settle;
         if (Math.hypot(this.vx, this.vz) < 0.04) { this.vx = 0; this.vz = 0; }
@@ -415,6 +438,27 @@ export class Player {
     this.bodyLean = _leanOut[0];
     this.vx += _leanOut[1] * dt * 0.4;
     this.vz += _leanOut[2] * dt * 0.4;
+
+    // Biomecánica del jugador C++20 #63: polígono de apoyo COM, fuerza de reacción (GRF), frenado y carga muscular real
+    const pf = (this.data && this.data.preferredFoot) === 'left' ? -1 : 1;
+    solvePlayerBiomechanicsProArr(
+      this.vx, this.vz, this.comLagX, this.comLagZ,
+      mx * target, mz * target, this.facing,
+      this.mass || 72, this.a.regate || 72, this.a.fuerza || 72,
+      this.fatigue || 0, grip, hasBall, pf, dt, _bioOut,
+    );
+    const bio = this.bio || (this.bio = {});
+    bio.comMargin = _bioOut[0];
+    bio.grfBW = _bioOut[1];
+    bio.brakeDist = _bioOut[2];
+    bio.turnCap = _bioOut[3];
+    bio.kickStability = _bioOut[4];
+    bio.loadRate = _bioOut[5];
+    bio.brakeMul = _bioOut[6];
+    if (bio.loadRate > 0.0005) {
+      this._injuryLoad = Math.min(1, (this._injuryLoad || 0) + bio.loadRate * dt);
+      this._muscleFatigue = Math.min(1, (this._muscleFatigue || 0) + bio.loadRate * dt * 0.65);
+    }
 
     // Cobertura corporal y pivote con balón (C++20 #38)
     let want = null;
@@ -502,6 +546,7 @@ export class Player {
     if (this.crampCd > 0) this.crampCd = Math.max(0, this.crampCd - dt);
     if (this.freshSubT > 0) this.freshSubT = Math.max(0, this.freshSubT - dt);
     if (this._injuryLoad > 0 && this.speed < 4.5) this._injuryLoad = Math.max(0, this._injuryLoad - dt * 0.008);
+    if (this._hitImpactPulse > 0) this._hitImpactPulse = Math.max(0, this._hitImpactPulse - dt * 4.5);
     if (this.onFire > 0) this.onFire = Math.max(0, this.onFire - dt);
     if (this.powerup) {
       this.powerup.t -= dt;
@@ -519,6 +564,7 @@ export class Player {
 
     switch (this.state) {
       case 'free':
+        if (this.y > 0) this.y = Math.max(0, this.y - 9.0 * dt);
         this.locomote(dt, 1, hasBall);
         if (this._dribbleSlip > 0 && match.ball.owner === this && match.live) {
           const b = match.ball, s = this._dribbleSlip;
@@ -536,12 +582,15 @@ export class Player {
         }
         break;
       case 'hold':
+        if (this.y > 0) this.y = Math.max(0, this.y - 9.0 * dt);
         this.locomote(dt, 0.45, false);
         break;
       case 'celeb':
+        if (this.y > 0) this.y = Math.max(0, this.y - 12.0 * dt);
         this.locomote(dt, 0.8, false);
         break;
       case 'stun':
+        if (this.y > 0) this.y = Math.max(0, this.y - 9.0 * dt);
         this.locomote(dt, 0.34, false);
         if (p >= 1) this.setState('free');
         break;
@@ -598,29 +647,48 @@ export class Player {
         break;
       }
       case 'slide': {
-        const wet = this.surface === 'lluvia' ? 1.18 : this.surface === 'nieve' ? 0.90 : 1;
+        const wearSlide = clamp(this._cellWear || 0, 0, 1);
+        const wet = this.surface === 'lluvia' ? (1.18 + wearSlide * 0.14) : this.surface === 'nieve' ? 0.90 : (1.0 - wearSlide * 0.08);
         const baseSp = this.aux === 2 ? 6.4 : this.aux === 1 ? 9.1 : 8.4;
         if (this.surface === 'nieve') this.balance = Math.max(0.12, (this.balance ?? 1) - dt * 0.35);
-        const sp = (baseSp * wet) * Math.pow(Math.max(0, 1 - p), this.aux === 2 ? 1.25 : 1.08);
+        // Las barridas desgastan realmente la celda pisada del césped
+        if (!match.isFutsal && match._realism && match._realism.turfWear && match._realism.turfWear.grid && Math.random() < dt * 8) {
+          const tw = match._realism.turfWear;
+          const cols = tw.cols || 21, rows = tw.rows || 14;
+          const gx = clamp(Math.floor(((this.x + 52.5) / 105) * cols), 0, cols - 1);
+          const gz = clamp(Math.floor(((this.z + 34) / 68) * rows), 0, rows - 1);
+          const idx = gz * cols + gx;
+          tw.grid[idx] = Math.min(1, (tw.grid[idx] || 0) + 0.018);
+          tw.events = (tw.events || 0) + 1;
+        }
+        const sp = (baseSp * wet) * Math.pow(Math.max(0, 1 - p), this.aux === 2 ? 1.25 : (this.surface === 'lluvia' ? 0.92 : 1.08));
         this.vx = Math.cos(this.tackleDir) * sp;
         this.vz = Math.sin(this.tackleDir) * sp;
         this.facing = this.tackleDir;
         if (!this.tackleResolved && p > 0.08 && p < 0.8) resolveTackle(match, this);
         if (p >= 1) {
           this.cooldownTackle = Math.max(this.cooldownTackle, 0.48);
-          this.setState('down', this.aux === 2 ? 0.48 : 0.62, 1, this.aux);
+          const fatGetUp = 1 + clamp(this.fatigue || 0, 0, 1) * 0.32;
+          this.setState('down', (this.aux === 2 ? 0.48 : 0.62) * fatGetUp, 1, this.aux);
         }
         break;
       }
       case 'down': {
-        const damp = Math.exp(-5.5 * dt);
+        const damp = Math.exp(-(this.surface === 'lluvia' ? 4.4 : 5.5) * dt);
         this.vx *= damp;
         this.vz *= damp;
-        if (p >= 1) this.setState('free');
+        if (p >= 1) {
+          this.balance = Math.max(0.45, Math.min(1, (this.balance ?? 1) + 0.12));
+          this.setState('free');
+        }
         break;
       }
       case 'jump': {
-        this.y = 4 * this.jumpH * (match.isLowGrav ? 1.48 : 1) * p * (1 - p);
+        const jumpFatMul = 1 - clamp(this.fatigue || 0, 0, 1) * 0.12;
+        const jumpSurfMul = this.surface === 'nieve' ? 0.91 : this.surface === 'lluvia' ? 0.95 : 1;
+        const runBoost = this.speed > 4.2 ? 1.06 : 1;
+        const effH = this.jumpH * jumpFatMul * jumpSurfMul * runBoost * (match.isLowGrav ? 1.48 : 1);
+        this.y = 4 * effH * p * (1 - p);
         const drag = this.aux === 5 ? 0.28 : this.aux === 2 ? 0.88 : 1.3;
         this.vx *= Math.max(0, 1 - drag * dt);
         this.vz *= Math.max(0, 1 - drag * dt);
@@ -628,6 +696,10 @@ export class Player {
         else if (this.intent.mx || this.intent.mz) this.turnToward(Math.atan2(this.intent.mz, this.intent.mx), 3.6, dt);
         if (p >= 1) {
           this.y = 0;
+          // Absorción real de aterrizaje: reduce un poco el equilibrio y amortigua la inercia
+          this.vx *= 0.86;
+          this.vz *= 0.86;
+          this.balance = Math.max(0.42, (this.balance ?? 1) - (effH > 0.65 ? 0.14 : 0.08));
           this.manualJump = false;
           this.setState('free');
         }
@@ -635,7 +707,15 @@ export class Player {
       }
       case 'dive': {
         // Impulso progresivo -> arco parabólico aéreo -> caída amortiguada con deslizamiento sobre el césped
-        const d = this.dive, pc = Math.max(0.18, Math.min(0.85, d.pc));
+        const d = this.dive;
+        if (!d) {
+          this.y = 0;
+          this.vx *= 0.4;
+          this.vz *= 0.4;
+          this.setState('free');
+          break;
+        }
+        const pc = Math.max(0.18, Math.min(0.85, d.pc));
         const isSplit = this.animVar === 1;
         let k, sp;
         if (p < pc) {
@@ -671,13 +751,65 @@ export class Player {
       this.vx = 0;
       this.vz = 0;
     }
+    const px0 = this.x, pz0 = this.z;
     const sp = this.speed;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     this.dist += sp * dt;
     this.stride = clamp(sp / Math.max(0.1, this.topSpeed()), 0, 1);
     this.runPhase += (sp * dt * Math.PI) / (0.78 - this.sprintBlend * 0.13 + 0.1 * sp);
-    const lx = PITCH.HL + 4.5, lz = PITCH.HW + 3.8;
+
+    // Contención física contra postes y red de ambas porterías (evita atravesar el arco al lanzarse o celebrar)
+    const F = match.isFutsal ? FUTSAL_PITCH : PITCH;
+    const ghw = F.GOAL_HW || 3.66;
+    const gd = F.GOAL_D || 2.0;
+    const pr = (F.POST_R || 0.06) + (this.radius || 0.34);
+    const maxNetDepth = Math.max(0.9, gd - 0.42);
+    for (let s = -1; s <= 1; s += 2) {
+      const gx = s * F.HL;
+      // Colisión circular con ambos postes
+      for (let side = -1; side <= 1; side += 2) {
+        const postZ = side * ghw;
+        const dx = this.x - gx, dz = this.z - postZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist < pr && dist > 1e-5) {
+          const nx = dx / dist, nz = dz / dist;
+          this.x = gx + nx * pr;
+          this.z = postZ + nz * pr;
+          const vn = this.vx * nx + this.vz * nz;
+          if (vn < 0) {
+            this.vx -= 1.2 * vn * nx;
+            this.vz -= 1.2 * vn * nz;
+            if (this.dive) { this.dive.vx *= 0.25; this.dive.vz *= 0.25; }
+          }
+        }
+      }
+      // Pared trasera de la red
+      const depth = s * this.x - F.HL;
+      const netZPad = ghw + 0.18;
+      if (depth > maxNetDepth && Math.abs(this.z) < netZPad && s * px0 <= F.HL + gd + 0.1) {
+        this.x = s * (F.HL + maxNetDepth);
+        if (this.vx * s > 0) this.vx *= -0.15;
+        if (this.dive) { this.dive.vx *= 0.2; this.dive.vz *= 0.35; }
+      }
+      // Redes laterales (evita salir o entrar atravesando los costados del arco)
+      if (depth > 0.18 && depth < gd + 0.25) {
+        const innerZ = Math.max(0.5, ghw - (this.radius || 0.34));
+        const outerZ = ghw + (this.radius || 0.34);
+        const wasInside = Math.abs(pz0) < ghw;
+        if (wasInside && Math.abs(this.z) > innerZ) {
+          this.z = Math.sign(this.z || 1) * innerZ;
+          if (this.vz * Math.sign(this.z || 1) > 0) this.vz *= -0.15;
+          if (this.dive) this.dive.vz *= 0.2;
+        } else if (!wasInside && Math.abs(this.z) < outerZ) {
+          this.z = Math.sign(pz0 || this.z || 1) * outerZ;
+          if (this.vz * Math.sign(this.z || 1) < 0) this.vz *= -0.15;
+          if (this.dive) this.dive.vz *= 0.2;
+        }
+      }
+    }
+
+    const lx = F.HL + (match.isFutsal ? 1.8 : 4.5), lz = F.HW + (match.isFutsal ? 1.5 : 3.8);
     if (this.x > lx) this.x = lx; else if (this.x < -lx) this.x = -lx;
     if (this.z > lz) this.z = lz; else if (this.z < -lz) this.z = -lz;
   }

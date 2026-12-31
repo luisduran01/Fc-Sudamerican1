@@ -2390,7 +2390,7 @@ export class UI {
     const renderPadRow = (item) => {
       const curBtn = padMap[item.action];
       const capturing = this.rebindingPad === item.action;
-      const lbl = capturing ? 'PULSA BOTÓN…' : gamepadButtonLabel(curBtn, padStyle);
+      const lbl = capturing ? 'PULSA BOTÓN O COMBO…' : gamepadButtonLabel(curBtn, padStyle);
       return `<tr>
         <td class="pad-bind-cell">
           <button class="arrow sm" data-act="padStep" data-arg="${item.action}:-1" title="Botón anterior">◀</button>
@@ -2433,7 +2433,7 @@ export class UI {
           </span>
         </div>
       </div>
-      <p class="pad-status ${padConnected ? 'on' : ''}">${padConnected ? `MANDO DETECTADO: ${esc(padConnected)}` : 'Sin mando conectado ahora mismo · Usa ◀ ▶ para editar cualquier botón o conecta un mando y pulsa el botón a asignar.'}</p>
+      <p class="pad-status ${padConnected ? 'on' : ''}">${padConnected ? `MANDO DETECTADO: ${esc(padConnected)}` : 'Sin mando conectado ahora mismo · Usa ◀ ▶ para editar un botón único o conecta un mando para asignar botones o combinaciones (ej. L1+R1+□).'}</p>
       <div class="cols">
         <div class="col pad-col">
           <h3>PRINCIPALES (${esc(preset.name)})</h3>
@@ -2465,8 +2465,8 @@ export class UI {
         </div>
       </div>
       <p class="mute sm">${this.rebindingPad
-        ? `Pulsa ahora un botón en tu mando para asignarlo · ESC para cancelar.`
-        : `Esquema activo: ${esc(preset.desc)}. Modifica cualquier botón pulsándolo (con mando conectado) o usando las flechas ◀ ▶.`}</p>
+        ? `Mantén pulsados uno o varios botones juntos (ej. L1+R1+□, hasta 4) y suelta para asignar · ESC para cancelar.`
+        : `Esquema activo: ${esc(preset.desc)}. Asigna un botón o una combinación (ej. L1+R1+□) pulsándolos juntos con el mando, o usa las flechas ◀ ▶ para un botón único.`}</p>
     `;
 
     const col = (title, rows, editable = true) => `<div class="col"><h3>${title}</h3><table class="keys">${rows.map(([key, label]) => {
@@ -2564,12 +2564,15 @@ export class UI {
         }
         this.rebinding = null;
         this.rebindingPad = action;
-        inp.captureNextGamepadButton((btnIdx) => {
-          inp.rebindGamepad(action, btnIdx);
+        inp.captureNextGamepadButton((binding) => {
+          inp.rebindGamepad(action, binding);
           g.save.setSetting('gamepadControls', { ...inp.gamepadBindings });
           this.rebindingPad = null;
           g.audio.ui('ok');
           this.controls(onBack);
+        }, (combo) => {
+          const el = document.querySelector('.pad-key.capturing kbd');
+          if (el) el.textContent = `${gamepadButtonLabel(combo, padStyle)}…`;
         });
         this.controls(onBack);
       },
@@ -2578,7 +2581,8 @@ export class UI {
         const dir = Number(dirStr) || 1;
         if (!action) return;
         const maxBtn = dpadMove ? 11 : 15;
-        const cur = padMap[action];
+        const curRaw = padMap[action];
+        const cur = Array.isArray(curRaw) ? curRaw[curRaw.length - 1] : curRaw;
         let next;
         if (cur === undefined || cur < 0) next = dir > 0 ? 0 : maxBtn;
         else next = (cur + dir + (maxBtn + 1)) % (maxBtn + 1);

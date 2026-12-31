@@ -46,7 +46,7 @@ export class UserControl {
   get inSweetSpot() {
     if (!this.charge) return false;
     const t = this.charge.type;
-    if (t !== 'shoot' && t !== 'powerShot' && t !== 'outsideShot' && t !== 'cometShot' && t !== 'roarShot') return false;
+    if (t !== 'shoot' && t !== 'finesseShot' && t !== 'liftedShot' && t !== 'powerShot' && t !== 'outsideShot' && t !== 'cometShot' && t !== 'roarShot') return false;
     const pow = this.power;
     return pow >= 0.72 && pow <= 0.87;
   }
@@ -96,7 +96,8 @@ export class UserControl {
     }
     // W/↑ (mv.z < 0) eleva el tiro hacia la escuadra; S/↓ (mv.z > 0) lo ajusta raso
     if (Math.abs(mv.z) > 0.08) {
-      this.penAimY = clamp(this.penAimY - mv.z * 3.1 * dt, 0.14, 0.35);
+      const maxY = m.isFutsal ? FUTSAL_PITCH.GOAL_H - 0.28 : PITCH.GOAL_H - 0.30;
+      this.penAimY = clamp(this.penAimY - mv.z * 3.1 * dt, 0.14, maxY);
     }
   }
 
@@ -332,10 +333,10 @@ export class UserControl {
     const padDown = (a) => (inp.isPadDown ? inp.isPadDown(a) : false);
     this.updatePenaltyAim(p, dt);
     if (!this.charge) {
-      for (const type of ['shoot', 'chip', 'powerShot']) {
+      for (const type of ['shoot', 'finesseShot', 'liftedShot', 'chip', 'powerShot']) {
         if (inp.pressed(type)) {
           let effType = type;
-          let finesse = false;
+          let finesse = type === 'finesseShot';
           if (type === 'shoot') {
             if (isPad) {
               if (padDown('switch')) effType = 'chip';
@@ -384,7 +385,7 @@ export class UserControl {
 
     let canceledFakeShot = false;
     // Amago de tiro: cancelar disparo o centro en carga pulsando pase o recorte
-    if (this.charge && (this.charge.type === 'shoot' || this.charge.type === 'lob' || this.charge.type === 'powerShot' || this.charge.type === 'outsideShot' || this.charge.type === 'chip')
+    if (this.charge && (this.charge.type === 'shoot' || this.charge.type === 'finesseShot' || this.charge.type === 'liftedShot' || this.charge.type === 'lob' || this.charge.type === 'powerShot' || this.charge.type === 'outsideShot' || this.charge.type === 'chip')
       && !taking && (inp.pressed('pass') || inp.pressed('feint'))) {
       this.charge = null;
       this.lastKind = 'AMAGO';
@@ -394,11 +395,11 @@ export class UserControl {
     }
 
     if (!this.charge && !canceledFakeShot) {
-      for (const type of ['pass', 'lob', 'shoot', 'powerShot', 'outsideShot', 'cometShot', 'roarShot']) {
+      for (const type of ['pass', 'lob', 'shoot', 'chip', 'liftedShot', 'finesseShot', 'powerShot', 'outsideShot', 'cometShot', 'roarShot']) {
         if (inp.pressed(type)) {
           let effType = type;
-          let finesse = false;
-          let driven = false, dink = false, drivenCross = false;
+          let finesse = type === 'finesseShot';
+          let driven = false, dink = false, drivenCross = false, whippedCross = false, floatedCross = false;
           let oneTwo = inp.down('oneTwo');
           if (type === 'shoot') {
             driven = (m.clock - this.lastShootTap) < 0.28;
@@ -423,6 +424,8 @@ export class UserControl {
             } else {
               finesse = inp.down('shield');
             }
+          } else if (type === 'chip') {
+            if (inp.down('shield')) effType = 'liftedShot';
           } else if (type === 'pass') {
             // El pase normal (X / Espacio) va SIEMPRE raso por el piso; nunca se levanta por tocar rápido.
             dink = false;
@@ -433,13 +436,15 @@ export class UserControl {
             if (isPad && padDown('switch')) oneTwo = true;
           } else if (type === 'lob') {
             drivenCross = (m.clock - this.lastLobTap) < 0.28 || (isPad && padDown('feint'));
+            whippedCross = !drivenCross && (isPad ? padDown('shield') : inp.down('shield'));
+            floatedCross = !drivenCross && !whippedCross && (isPad ? padDown('switch') : inp.down('switch'));
             if (isPad && padDown('feint')) this.feintComboUsed = true;
             this.lastLobTap = m.clock;
           }
           const startMag = Math.hypot(mv.x, mv.z);
           this.charge = {
             type: effType, btn: type, t: 0, finesse, driven,
-            dink, drivenCross, oneTwo,
+            dink, drivenCross, whippedCross, floatedCross, oneTwo,
             aimX: startMag > 0.12 ? mv.x : 0,
             aimZ: startMag > 0.12 ? mv.z : 0,
             aimMag: startMag,
@@ -483,7 +488,7 @@ export class UserControl {
       } else {
         c.target = null;
       }
-      if (c.type === 'shoot' || c.type === 'lob') {
+      if (c.type === 'shoot') {
         if (isPad ? padDown('feint') : inp.down('shield')) {
           c.finesse = true;
           if (isPad) this.feintComboUsed = true;
@@ -496,9 +501,18 @@ export class UserControl {
         }
         if (inp.down('oneTwo') || (isPad && padDown('switch'))) c.oneTwo = true;
       }
-      if (c.type === 'lob' && isPad && padDown('feint')) {
-        c.drivenCross = true;
-        this.feintComboUsed = true;
+      if (c.type === 'lob') {
+        if (isPad ? padDown('feint') : false) {
+          c.drivenCross = true;
+          c.whippedCross = false;
+          c.floatedCross = false;
+          this.feintComboUsed = true;
+        } else if (!c.drivenCross && (isPad ? padDown('shield') : inp.down('shield'))) {
+          c.whippedCross = true;
+          c.floatedCross = false;
+        } else if (!c.drivenCross && !c.whippedCross && (isPad ? padDown('switch') : inp.down('switch'))) {
+          c.floatedCross = true;
+        }
       }
       const pow = this.power;
       const sp = m.setPiece;
@@ -506,19 +520,24 @@ export class UserControl {
         this.lastKind = c.type === 'chip' ? 'PANENKA' : c.type === 'powerShot' ? 'PENALTI POTENTE' : c.finesse ? 'PENALTI COLOCADO' : 'PENALTI';
       } else if (taking && sp && sp.type === 'CORNER' && (c.type === 'lob' || c.type === 'shoot')) {
         const zLbl = pow < 0.35 ? '1.ER PALO' : pow < 0.72 ? 'PENALTI' : '2.º PALO';
-        const mod = c.drivenCross ? ' TENSO' : c.finesse ? ' CERRADO' : '';
+        const mod = c.drivenCross ? ' TENSO' : c.whippedCross ? ' CON ROSCA' : c.floatedCross ? ' BOMBEADO' : c.finesse ? ' CERRADO' : '';
         this.lastKind = `CÓRNER ${zLbl}${mod}`;
-      } else if (taking && sp && sp.type === 'FREE_KICK' && sp.direct && (c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot')) {
+      } else if (taking && sp && sp.type === 'FREE_KICK' && sp.direct && (c.type === 'shoot' || c.type === 'finesseShot' || c.type === 'powerShot' || c.type === 'outsideShot' || c.type === 'liftedShot')) {
         if (c.type === 'outsideShot') this.lastKind = 'TRIVELA';
+        else if (c.type === 'liftedShot') this.lastKind = 'LIBRE LEVANTADO';
         else if (c.type === 'powerShot' || pow >= 0.76) this.lastKind = 'FOLHA SECA';
         else if (pow < 0.25 && !c.finesse) this.lastKind = 'POR DEBAJO BARRERA';
-        else this.lastKind = c.finesse ? 'LIBRE CON EFECTO' : 'TIRO LIBRE';
+        else this.lastKind = c.finesse ? 'LIBRE COLOCADO' : 'TIRO LIBRE';
       } else if (c.type === 'chip') {
         this.lastKind = 'VASELINA';
+      } else if (c.type === 'liftedShot') {
+        this.lastKind = 'TIRO LEVANTADO';
+      } else if (c.type === 'finesseShot') {
+        this.lastKind = 'COLOCADO';
       } else if (c.type === 'shoot') {
         const style = c.driven ? 'driven' : '';
         const baseLbl = Act.SHOT_NAMES[Act.shotKind(pow, c.finesse, style)];
-        this.lastKind = (pow >= 0.86 && m.gameplayMode !== 'fifa16') ? `STUNNING ${baseLbl}` : c.driven ? 'LOW DRIVEN+' : c.finesse ? 'FINESSE+' : baseLbl;
+        this.lastKind = c.driven ? 'RASO POTENTE' : c.finesse ? 'COLOCADO' : baseLbl;
       } else if (c.type === 'powerShot') {
         this.lastKind = Act.SHOT_NAMES[Act.shotKind(clamp(0.76 + pow * 0.24, 0.76, 1), false, 'power')];
       } else if (c.type === 'outsideShot') {
@@ -527,20 +546,28 @@ export class UserControl {
         this.lastKind = Act.SHOT_NAMES.cometDrop;
       } else if (c.type === 'roarShot') {
         this.lastKind = Act.SHOT_NAMES.roarCannon;
+      } else if (c.type === 'lob') {
+        const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+        const isWing = p.u > (m.isFutsal ? F.HL - 14 : F.HL - 34) && Math.abs(p.v) > (m.isFutsal ? 4.5 : 9.5);
+        this.lastKind = isWing
+          ? (c.drivenCross ? 'CENTRO TENSO' : c.whippedCross ? 'CENTRO CON ROSCA' : c.floatedCross ? 'CENTRO BOMBEADO' : 'CENTRO')
+          : 'PASE AÉREO';
       } else if (c.type === 'pass') {
         this.lastKind = (pow >= 0.86 && m.gameplayMode !== 'fifa16') ? 'PASE POTENTE' : (c.driven || pow > 0.72) ? 'PASE TENSO' : c.oneTwo ? 'PARED' : 'PASE RASO';
       }
       const btn = c.btn || c.type;
       if (inp.released(btn) || !inp.down(btn) || c.t > CHARGE_TIME + 0.2) {
         const power = this.power;
-        const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot' || c.type === 'cometShot' || c.type === 'roarShot';
+        const isShot = c.type === 'shoot' || c.type === 'finesseShot' || c.type === 'liftedShot' || c.type === 'powerShot' || c.type === 'outsideShot' || c.type === 'cometShot' || c.type === 'roarShot';
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
-        const style = c.type === 'cometShot' ? 'cometDrop' : c.type === 'roarShot' ? 'roarCannon' : c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
+        const style = c.type === 'cometShot' ? 'cometDrop' : c.type === 'roarShot' ? 'roarCannon' : c.type === 'liftedShot' ? 'lifted' : c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
         const hasChargeDir = !!(c.aimX || c.aimZ);
         const extra = {
           driven: !!c.driven,
           dink: !!c.dink,
           drivenCross: !!c.drivenCross,
+          whippedCross: !!c.whippedCross,
+          floatedCross: !!c.floatedCross,
           oneTwo: !!(c.oneTwo || inp.down('oneTwo') || (isPad && padDown('switch'))),
           dirx: hasChargeDir ? c.aimX : (mv.x || 0),
           dirz: hasChargeDir ? c.aimZ : (mv.z || 0),
@@ -550,7 +577,7 @@ export class UserControl {
         };
         this.lastPerfect = perfect;
         this.charge = null;
-        this.fire(p, c.type, power, c.finesse, style, perfect, extra);
+        this.fire(p, c.type, power, c.finesse || c.type === 'finesseShot', style, perfect, extra);
       }
     }
     if (this.pendingThrough) {
@@ -605,7 +632,6 @@ export class UserControl {
         });
       }
     }
-    if (inp.pressed('chip')) this.fire(p, 'chip', 0.5, false);
     const ball = m.ball;
     const dAir = Math.hypot(ball.x - p.x, ball.z - p.z);
     const inAir = !ball.owner && !taking && (ball.y > 0.95 || ball.vy > 1.1) && dAir < 4.8;
@@ -744,7 +770,10 @@ export class UserControl {
     const o = {
       dirx, dirz, power, finesse, style, perfect,
       driven: !!extra.driven,
-      dink: !!extra.dink, drivenCross: !!extra.drivenCross,
+      dink: !!extra.dink,
+      drivenCross: !!extra.drivenCross,
+      whippedCross: !!extra.whippedCross,
+      floatedCross: !!extra.floatedCross,
       oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
       passAssist: assist, dirMag, strongDir,
     };
@@ -768,12 +797,26 @@ export class UserControl {
       case 'through': return Act.throughPass(m, p, o);
       case 'lob': {
         const u = p.u, v = p.v;
+        const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
         const first = !!o.firstTouch || m.ball.owner !== p;
-        if (u > HL - 30 && Math.abs(v) > 11) return Act.cross(m, p, { power: o.power, driven: !!(o.finesse || o.drivenCross), firstTouch: first });
-        if (u < -HL + 26 && (first || Act.pressure(m, p) > 0.7)) return Act.clearBall(m, p, o);
+        const inWingZone = m.isFutsal
+          ? (u > F.HL - 14 && Math.abs(v) > 4.5)
+          : (u > F.HL - 34 && Math.abs(v) > 9.5);
+        if (inWingZone) {
+          return Act.cross(m, p, {
+            power: o.power,
+            driven: !!o.drivenCross,
+            whipped: !!o.whippedCross,
+            floated: !!o.floatedCross,
+            firstTouch: first,
+          });
+        }
+        if (u < -F.HL + (m.isFutsal ? 10 : 26) && (first || Act.pressure(m, p) > 0.7)) return Act.clearBall(m, p, o);
         return Act.lob(m, p, o);
       }
       case 'shoot': return Act.shoot(m, p, o);
+      case 'finesseShot': return Act.shoot(m, p, { ...o, finesse: true });
+      case 'liftedShot': return Act.liftedShot(m, p, o);
       case 'powerShot': return Act.powerShot(m, p, { ...o, power: clamp(0.76 + (o.power ?? 0.5) * 0.24, 0.76, 1) });
       case 'outsideShot': return Act.outsideShot(m, p, { ...o, power: clamp(0.36 + (o.power ?? 0.5) * 0.58, 0.36, 0.94) });
       case 'cometShot': return Act.cometShot(m, p, { ...o, power: clamp(0.68 + (o.power ?? 0.5) * 0.32, 0.68, 1) });
@@ -807,16 +850,19 @@ export class UserControl {
         Act.throwIn(m, p, { dirx: o.dirx, dirz: o.dirz, long: type === 'lob' || type === 'shoot' });
         break;
       case 'PENALTY': {
-        if (type !== 'shoot' && type !== 'chip' && type !== 'powerShot' && type !== 'outsideShot') return;
-        const aimZ = clamp(this.penAimZ, -3.28, 3.28);
-        const aimY = clamp(this.penAimY, 0.14, 0.35);
+        if (type !== 'shoot' && type !== 'finesseShot' && type !== 'liftedShot' && type !== 'chip' && type !== 'powerShot' && type !== 'outsideShot') return;
+        const F = m.isFutsal ? FUTSAL_PITCH : PITCH;
+        const maxZ = F.GOAL_HW - (m.isFutsal ? 0.18 : 0.38);
+        const maxY = F.GOAL_H - (m.isFutsal ? 0.28 : 0.30);
+        const aimZ = clamp(this.penAimZ, -maxZ, maxZ);
+        const aimY = clamp(this.penAimY, 0.14, maxY);
         m.startPenaltyRunup(p, {
           power: o.power,
           aimZ,
           aimY,
-          finesse: !!o.finesse,
+          finesse: !!(o.finesse || type === 'finesseShot'),
           chip: type === 'chip',
-          style: type === 'powerShot' ? 'power' : type === 'outsideShot' ? 'outside' : '',
+          style: type === 'powerShot' ? 'power' : type === 'outsideShot' ? 'outside' : type === 'liftedShot' ? 'lifted' : '',
         });
         break;
       }
@@ -825,13 +871,15 @@ export class UserControl {
           Act.pass(m, p, sp.shortMate && !(o.dirx || o.dirz) ? { ...o, target: sp.shortMate, power: 0.26 } : o);
         } else {
           const side = Math.sign(p.z * dir);
-          const inswing = !!(o.finesse || o.dirx * dir > 0.22);
+          const inswing = !!(o.finesse || o.whippedCross || o.dirx * dir > 0.22);
           const olympic = !!(o.finesse && o.dirx * dir > 0.7 && o.power > 0.62);
           const zone = o.power < 0.35 ? 'near' : o.power < 0.72 ? 'spot' : 'far';
           Act.cross(m, p, {
             zone,
             power: o.power,
             driven: !!(o.drivenCross || o.driven),
+            whipped: !!o.whippedCross,
+            floated: !!o.floatedCross,
             olympic,
             curl: (inswing ? 1 : -1) * side * (olympic ? 0.92 : 0.64),
           });
