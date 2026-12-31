@@ -21,7 +21,7 @@ import {
   BOOT_COLORS, BOOT_SOLE_OPTIONS,
   BOOT_DESIGNS, BOOT_LACE_COLORS, BOOT_EDITIONS,
   SOCK_STYLES, SOCK_COLORS, SHIRT_FITS, CELEBRATION_OPTIONS, ROLE_STYLE_MAP, CREATOR_PRESETS,
-  DEV_TRAITS, defaultDevTraitForPos, getDevTraitDef,
+  DEV_TRAITS, defaultDevTraitForPos, getDevTraitDef, getMarketInflationMult,
   defaultCreatorDraft, computePlayerOvr, calcMarketValue, injectPlayerIntoTeam, randomizeCreatorDraft,
 } from '../career/PlayerCreator.js';
 import {
@@ -31,7 +31,8 @@ import {
 } from '../career/ProgressionSystem.js';
 import {
   requestTransfer, requestLoan, requestEuropeanTransfer, cancelMarketRequest, acceptMarketOffer,
-  rejectMarketOffer, counterOfferWage, renewCurrentContract,
+  rejectMarketOffer, counterOfferWage, renewCurrentContract, getTransferWindowStatus,
+  compareOffers, exerciseLoanBuyOption, finishLoanAndReturn,
 } from '../career/TransferMarket.js';
 import {
   createNewPlayerCareer, loadPlayerCareer, savePlayerCareer, deletePlayerCareer,
@@ -42,6 +43,7 @@ import {
 import {
   NARRATIVE_METERS, ensureNarrativeState, evaluateNarrativeTrigger,
   popPendingMilestone, retirePlayerCareer, isClassicMatch, getRivalriesList,
+  resolveLockerConflict,
 } from '../career/NarrativeSystem.js';
 import {
   playCinematic, renderLegacyScreen, playCarArrivalAnimation,
@@ -2157,17 +2159,24 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
     `;
   } else if (tab === 'mercado') {
     const statusMap = { happy: 'Comprometido con el club', transfer_listed: 'Transferible (solicitado)', loan_listed: 'Disponible para cesión' };
+    const winStatus = getTransferWindowStatus(career);
+    const infPct = Math.round((getMarketInflationMult(career.season || 1) - 1) * 100);
+    const cmpOffers = compareOffers(career);
+    const rels = Object.entries(career.clubRelations || {})
+      .filter(([, r]) => r && (r.cooldownWeek > career.week || r.rep <= -10))
+      .slice(0, 4);
     bodyHtml = `
       <div class="pc-banner" style="background-image:linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0.45)), url('${PLAYER_CAREER_ASSETS.transferBanner}')">
         <div class="pc-banner-left">
           <div>
             <h2>MERCADO Y CONTRATO</h2>
-            <p>${esc(club.name)} · Estado: <b>${esc(statusMap[career.transferStatus] || 'Normal')}</b></p>
+            <p>${esc(club.name)} · Estado: <b>${esc(statusMap[career.transferStatus] || 'Normal')}</b> · <span class="lg-pill ${winStatus.isOpen ? 'lg-zone-top_cup' : 'lg-zone-relegation'}">${esc(winStatus.windowLabel)}</span></p>
           </div>
         </div>
         <div class="pc-banner-kpis">
           <div><b>$${p.marketValue.toFixed(1)}M</b><span>VALOR</span></div>
           <div><b>$${career.contract.wageK}k</b><span>SALARIO/S</span></div>
+          <div><b>+${infPct}%</b><span>INFLACIÓN T${career.season}</span></div>
           <div><b>${career.contract.yearsLeft} AÑO(S)</b><span>CONTRATO</span></div>
         </div>
       </div>
@@ -2179,15 +2188,30 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
             <p><b>Club actual:</b> ${esc(club.name)}</p>
             <p><b>Rol en plantilla:</b> ${esc(career.contract.role)}</p>
             <p><b>Cláusula de rescisión:</b> $${career.contract.releaseClause}M</p>
-            ${career.contract.onLoanFrom ? `<p><b>Club propietario:</b> ${esc(getTeam(career.contract.onLoanFrom)?.name || '')} (${career.contract.loanWeeksLeft} sem)</p>` : ''}
+            ${career.contract.onLoanFrom ? `<p><b>Club propietario:</b> ${esc(getTeam(career.contract.onLoanFrom)?.name || '')} (${career.contract.loanWeeksLeft} sem)${career.contract.loanClause === 'buy_option' ? ` · <b>Opción compra $${career.contract.buyOptionM}M</b>` : career.contract.loanClause === 'buy_obligation' ? ` · <b>Obligación compra $${career.contract.buyOptionM}M</b>` : ' · Simple'}</p>` : ''}
           </div>
+          ${career.contract.loanBuyPending ? `
+            <div class="pc-injury" style="border-color:rgba(34,197,94,0.6);background:rgba(20,83,45,0.3);color:#dcfce7;margin-bottom:8px">
+              <b>🎉 Opción de compra disponible ($${career.contract.buyOptionM}M)</b>
+              <div class="pc-next-btns" style="margin-top:6px">
+                <button class="btn go" data-act="loanBuyAccept">FICHAR DEFINITIVO</button>
+                <button class="btn" data-act="loanBuyDecline">VOLVER AL CLUB</button>
+              </div>
+            </div>
+          ` : ''}
           <div class="pc-action-stack">
             <button class="btn go" data-act="reqLoan">SOLICITAR CESIÓN / PRÉSTAMO</button>
             <button class="btn warn" data-act="reqTransfer">SOLICITAR TRASPASO</button>
-            <button class="btn eu-btn" data-act="reqEurope">⭐ EXPLORAR 5 LIGAS EUROPEAS</button>
+            <button class="btn eu-btn" data-act="reqEurope" ${winStatus.isOpen ? '' : 'title="Ventana europea cerrada"'}>${winStatus.isOpen ? '⭐ EXPLORAR 5 LIGAS EUROPEAS' : '🔒 EUROPA (VENTANA CERRADA)'}</button>
             <button class="btn" data-act="renewContract">RENOVAR CONTRATO (+12%)</button>
             ${career.transferStatus !== 'happy' ? `<button class="btn" data-act="cancelReq">RETIRAR SOLICITUD</button>` : ''}
           </div>
+          ${rels.length ? `
+            <h4>RELACIONES / VETOS</h4>
+            <div class="pc-cal-list" style="max-height:110px">
+              ${rels.map(([cid, r]) => `<div class="pc-cal-row"><span>${esc(getTeam(cid)?.short || cid)} · Rel. <b>${r.rep}</b></span><b>${r.cooldownWeek > career.week ? `Veto hasta S${r.cooldownWeek}` : 'Frío'}</b></div>`).join('')}
+            </div>
+          ` : ''}
           <h4>GUARDADO LOCAL (JSON)</h4>
           <div class="pc-next-btns">
             <button class="btn" data-act="exportJson">EXPORTAR JSON</button>
@@ -2198,20 +2222,45 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
 
         <section class="pc-card">
           <h3>OFERTAS ACTIVAS (${career.offers.length})</h3>
-          ${career.offers.length ? career.offers.map((o) => `
+          ${cmpOffers.length >= 2 ? `
+            <div class="pc-contract-box" style="margin-bottom:8px;padding:8px">
+              <strong style="font-size:11px;color:#93c5fd">⚖ COMPARADOR CARA A CARA</strong>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:6px">
+                ${cmpOffers.slice(0, 3).map((co) => `
+                  <div style="background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.2);border-radius:8px;padding:6px;font-size:10px">
+                    <b>${esc(co.clubName)}</b>${co.isTopClub ? ' 🏆' : ''}<br>
+                    OVR ${co.clubOvr} · Afinidad ${co.fitScore || 75}%<br>
+                    <b style="color:${co.isTopWage ? '#86efac' : '#e2e8f0'}">$${co.wageK}k/s</b> · ${co.years}a<br>
+                    Cláusula est. $${co.estClauseM}M
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+          ${career.offers.length ? career.offers.map((o) => {
+            const loanTag = o.type === 'loan'
+              ? (o.loanClause === 'buy_obligation' ? ` · Oblig. $${o.buyOptionM}M` : o.loanClause === 'buy_option' ? ` · Opción $${o.buyOptionM}M` : ' · Simple')
+              : '';
+            return `
             <div class="pc-offer-card${o.isEliteEurope ? ' eu-elite' : ''}">
               <div>
-                <strong>${esc(o.clubName)} <em>${o.type === 'loan' ? 'CESIÓN' : 'TRASPASO'}</em>${o.isEliteEurope ? ` <b class="eco-badge eu">⭐ ÉLITE EUROPA</b>` : ''}</strong>
-                <p>${esc(o.country)}${o.league ? ` · ${esc(o.league)}` : ''} · Media ${o.clubOvr} · ${esc(o.role)}</p>
-                <p>Salario: <b>$${o.wageK}k/sem</b> · ${o.years} año(s)${o.feeM ? ` · Fee $${o.feeM}M` : ''}</p>
+                <strong>${esc(o.clubName)} <em>${o.type === 'loan' ? `CESIÓN ${o.loanWeeks || 14}s` : 'TRASPASO'}</em>${o.isEliteEurope ? ` <b class="eco-badge eu">⭐ ÉLITE EUROPA</b>` : ''}</strong>
+                <p>${esc(o.country)}${o.league ? ` · ${esc(o.league)}` : ''} · Media ${o.clubOvr} · Afinidad ${o.fitScore || 75}% · ${esc(o.role)}</p>
+                <p>Salario: <b>$${o.wageK}k/sem</b> · ${o.years} año(s)${o.feeM ? ` · Fee $${o.feeM}M` : ''}${esc(loanTag)}</p>
               </div>
               <div class="pc-offer-btns">
                 <button class="btn go" data-act="acceptOffer" data-arg="${o.id}">ACEPTAR</button>
                 <button class="btn" data-act="counterOffer" data-arg="${o.id}">PEDIR +15%</button>
                 <button class="btn" data-act="rejectOffer" data-arg="${o.id}">RECHAZAR</button>
               </div>
+            </div>`;
+          }).join('') : `<p class="pc-muted">Aún no hay ofertas formales. Solicita una cesión, traspaso o explora las 5 grandes ligas europeas en ventana abierta.</p>`}
+          ${(career.passedOffers || []).length ? `
+            <h4>OFERTAS DESCARTADAS RECIENTES</h4>
+            <div class="pc-cal-list" style="max-height:95px">
+              ${career.passedOffers.map((po) => `<div class="pc-cal-row"><span>${esc(po.clubName)} (${esc(po.league || '')})</span><b>$${po.wageK}k/s · OVR ${po.clubOvr}</b></div>`).join('')}
             </div>
-          `).join('') : `<p class="pc-muted">Aún no hay ofertas formales. Solicita una cesión, traspaso o explora las 5 grandes ligas europeas al subir tu media.</p>`}
+          ` : ''}
           <h4>HISTORIAL DE TRASPASOS</h4>
           <div class="pc-cal-list">
             ${(career.transferHistory || []).length ? career.transferHistory.map((tr) => `
@@ -2238,7 +2287,24 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
                 <b>${nar.meters[m.key] ?? 50}%</b>
               </div>
             `).join('')}
+            <div class="pc-sbar">
+              <span>Vestuario / Liderazgo${nar.isCaptain ? ' ©' : ''}</span>
+              <i style="width:${nar.lockerRoom ?? 68}%;background:${(nar.lockerRoom ?? 68) < 48 ? '#ef4444' : nar.isCaptain ? '#facc15' : '#10b981'}"></i>
+              <b>${nar.lockerRoom ?? 68}%${nar.isCaptain ? ' CAPITÁN' : ''}</b>
+            </div>
           </div>
+          ${nar.lockerConflict ? `
+            <div class="pc-injury" style="border-color:rgba(245,158,11,0.65);background:rgba(120,53,15,0.28);color:#fef3c7;margin-top:8px">
+              <b>⚠ ${esc(nar.lockerConflict.title)}</b>
+              <p style="font-size:11px;margin:4px 0">${esc(nar.lockerConflict.desc)}</p>
+              <div class="pc-next-btns">
+                <button class="btn go" data-act="resolveConflict" data-arg="mediate">MEDIAR</button>
+                <button class="btn" data-act="resolveConflict" data-arg="back_veteran">APOYAR DT</button>
+                <button class="btn" data-act="resolveConflict" data-arg="team_meeting">REUNIÓN GRUPAL</button>
+              </div>
+            </div>
+          ` : ''}
+          ${Object.keys(nar.storyFlags || {}).length ? `<p class="pc-muted" style="font-size:11px;margin:6px 0 0">Ramas activas: ${Object.keys(nar.storyFlags).map((f) => esc(f.replaceAll('_', ' '))).join(' · ')}${(nar.dynamicClassics || []).length ? ` · 🔥 ${nar.dynamicClassics.length} clásico(s) dinámico(s)` : ''}</p>` : ''}
           <h4>🔥 RIVALIDAD ACTIVA</h4>
           <div class="pc-next-match">
             <strong>${esc(riv.name)} (${esc(riv.clubName)})</strong>
@@ -3083,6 +3149,23 @@ export function renderPlayerCareerHub(ui, tab = 'resumen', notice = '', skipMile
       const r = rejectMarketOffer(career, id);
       savePlayerCareer(career);
       renderPlayerCareerHub(ui, 'mercado', r.msg);
+    },
+    loanBuyAccept: () => {
+      const r = exerciseLoanBuyOption(career, false);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'mercado', r.msg);
+    },
+    loanBuyDecline: () => {
+      const r = finishLoanAndReturn(career, 'rechazaste la compra');
+      savePlayerCareer(career);
+      renderPlayerCareerHub(ui, 'mercado', r.msg);
+    },
+    resolveConflict: (action) => {
+      const r = resolveLockerConflict(career, action);
+      savePlayerCareer(career);
+      if (r.ok) g.audio.ui('ok');
+      renderPlayerCareerHub(ui, 'historia', r.msg, true);
     },
     buyLifestyle: (id) => {
       const r = buyLifestyleItem(career, id);

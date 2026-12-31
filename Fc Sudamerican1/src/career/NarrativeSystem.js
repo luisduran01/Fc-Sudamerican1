@@ -183,6 +183,83 @@ const CAREER_PHASE_EVENTS = [
       { label: 'Mantener concentración táctica total', toneLabel: 'Frío', reply: 'El DT destaca tu lectura de partido en la previa.', effects: { coachTrust: 9, morale: 5 } },
     ],
   },
+  // --- Cadenas narrativas ramificadas (setFlags -> requireFlag) ---
+  {
+    id: 'arc_ambition_promise',
+    timing: 'post',
+    priority: 93,
+    repeatable: false,
+    scene: 'press',
+    speaker: 'Conferencia Estelar',
+    title: 'La Promesa de ser Figura',
+    body: 'Los periodistas recuerdan que prometiste ser la figura de {club}. Con nota ★{rating}, ¿doblas la apuesta o bajas el perfil?',
+    conditions: { calificacionMin: 7.0, forbidFlag: 'promesa_figura' },
+    choices: [
+      { label: 'Prometer que ganarás el próximo duelo clave', toneLabel: 'Desafiante', reply: 'Tu promesa queda grabada: ahora todos miran tu próximo partido.', effects: { fame: 8, fanSupport: 5, setFlags: { promesa_figura: true } } },
+      { label: 'Hablar del trabajo colectivo del grupo', toneLabel: 'Humilde', reply: 'El vestuario respira tranquilidad y sube la química.', effects: { teamChem: 8, coachTrust: 5, lockerRoom: 6, setFlags: { perfil_equipo: true } } },
+    ],
+  },
+  {
+    id: 'arc_ambition_payoff',
+    timing: 'post',
+    priority: 96,
+    repeatable: false,
+    scene: 'tunnel',
+    speaker: 'Prensa Continental',
+    title: 'Promesa Cumplida en la Cancha',
+    body: 'Cumpliste tu palabra: después de prometer liderar a {club}, firmaste un partidazo (★{rating}). El continente te corona.',
+    conditions: { requireFlag: 'promesa_figura', calificacionMin: 7.8 },
+    choices: [
+      { label: 'Celebrar con la hinchada y pedir más', toneLabel: 'Ídolo', reply: 'Tu liderazgo explota en popularidad y el vestuario te sigue.', effects: { fame: 12, fanSupport: 12, lockerRoom: 8, skillPoints: 1, setFlags: { promesa_cumplida: true } } },
+      { label: 'Dedicar el triunfo al plantel', toneLabel: 'Líder', reply: 'Te ganas definitivamente el respeto del grupo.', effects: { teamChem: 12, coachTrust: 8, lockerRoom: 12, setFlags: { mediador_vestuario: true, promesa_cumplida: true } } },
+    ],
+  },
+  {
+    id: 'arc_ambition_backlash',
+    timing: 'post',
+    priority: 95,
+    repeatable: false,
+    scene: 'press',
+    speaker: 'Crítico Deportivo',
+    title: 'Cobran la Promesa',
+    body: 'Prometiste ser la figura de {club}, pero hoy apenas llegaste a ★{rating}. Las críticas golpean tu fama.',
+    conditions: { requireFlag: 'promesa_figura', calificacionMax: 6.1, forbidFlag: 'promesa_cumplida' },
+    choices: [
+      { label: 'Asumir el error frente al grupo', toneLabel: 'Maduro', reply: 'Te cuesta reputación afuera, pero salvas la confianza del vestuario.', effects: { fame: -6, lockerRoom: 8, coachTrust: 6, setFlags: { promesa_cumplida: true } } },
+      { label: 'Culpar al planteo táctico', toneLabel: 'Polémico', reply: 'Divides el vestuario y el técnico te pone bajo la lupa.', effects: { fame: -3, coachTrust: -12, lockerRoom: -14, setFlags: { tension_dt: true, promesa_cumplida: true } } },
+    ],
+  },
+  {
+    id: 'arc_locker_tension',
+    timing: 'pre',
+    priority: 94,
+    repeatable: true,
+    cooldownSeasons: 1,
+    scene: 'locker',
+    speaker: 'Vestuario Dividido',
+    title: 'Tensión en el Vestuario',
+    body: 'Los malos resultados enfriaron el ambiente en {club}. Dos referentes discuten antes del partido y te miran esperando postura.',
+    conditions: { lockerMax: 52 },
+    choices: [
+      { label: 'Mediar cara a cara y unir al plantel', toneLabel: 'Capitán', reply: 'Logras calmar los ánimos y emerges como líder natural.', effects: { lockerRoom: 14, teamChem: 10, coachTrust: 6, setFlags: { mediador_vestuario: true } } },
+      { label: 'Respaldar la autoridad del cuerpo técnico', toneLabel: 'Disciplina', reply: 'El DT valora tu lealtad, aunque algunos compañeros se molestan.', effects: { coachTrust: 10, lockerRoom: -4, setFlags: { aliado_dt: true } } },
+      { label: 'Mantenerte al margen', toneLabel: 'Frío', reply: 'Evitas el roce, pero la grieta sigue abierta.', effects: { lockerRoom: -8, teamChem: -6 } },
+    ],
+  },
+  {
+    id: 'arc_captain_nod',
+    timing: 'pre',
+    priority: 98,
+    repeatable: false,
+    scene: 'locker',
+    speaker: 'Director Técnico',
+    title: 'La Cinta de Capitán',
+    body: 'Tras liderar al vestuario en momentos duros, el cuerpo técnico y los referentes deciden ofrecerte la capitanía de {club}.',
+    conditions: { requireFlag: 'mediador_vestuario', lockerMin: 72, forbidFlag: 'es_capitan_oficial' },
+    choices: [
+      { label: 'Aceptar la cinta con orgullo', toneLabel: 'Capitán', reply: '¡Eres capitán oficial de {club}! Sube tu peso en vestuario y cancha.', effects: { teamChem: 10, coachTrust: 10, fanSupport: 8, fame: 8, lockerRoom: 12, skillPoints: 1, setFlags: { es_capitan_oficial: true }, grantCaptain: true } },
+    ],
+  },
 ];
 
 export function getNarrativeEventsCatalog() {
@@ -204,7 +281,7 @@ export function getCareerPhase(career) {
   return 'prime';
 }
 
-export function isClassicMatch(clubId, oppId) {
+export function isClassicMatch(clubId, oppId, career = null) {
   const a = getTeam(clubId);
   const b = getTeam(oppId);
   if (!a || !b) return false;
@@ -214,16 +291,29 @@ export function isClassicMatch(clubId, oppId) {
     );
     if (matchPair) return true;
   }
+  const nar = career?.narrative;
+  if (nar) {
+    if (Array.isArray(nar.dynamicClassics) && nar.dynamicClassics.some(
+      ([x, y]) => (x === clubId && y === oppId) || (x === oppId && y === clubId),
+    )) return true;
+    const h2h = nar.rivalries?.[oppId];
+    if (h2h && (h2h.intensity || 0) >= 68) return true;
+  }
   return a.country && b.country && a.country === b.country && Math.abs((a.ovr || 75) - (b.ovr || 75)) <= 6;
 }
 
 function pickRivalForClub(clubId, career) {
   const club = getTeam(clubId) || TEAMS[0];
-  const candidates = TEAMS.filter((t) => t.id !== clubId && (
+  const classicMatches = TEAMS.filter((t) => t.id !== clubId && (
     CLASSIC_PAIRS.some(([x, y]) => (club.short === x && t.short === y) || (club.short === y && t.short === x))
-    || t.country === club.country
   ));
-  const rivalClub = candidates[0] || TEAMS.find((t) => t.id !== clubId) || TEAMS[1];
+  const sameCountry = TEAMS
+    .filter((t) => t.id !== clubId && t.country === club.country)
+    .sort((a, b) => Math.abs((a.ovr || 75) - (club.ovr || 75)) - Math.abs((b.ovr || 75) - (club.ovr || 75)));
+  const closestOverall = TEAMS
+    .filter((t) => t.id !== clubId)
+    .sort((a, b) => Math.abs((a.ovr || 75) - (club.ovr || 75)) - Math.abs((b.ovr || 75) - (club.ovr || 75)));
+  const rivalClub = classicMatches[0] || sameCountry[0] || closestOverall[0] || TEAMS[1];
   const star = (rivalClub.squad || []).find((pl) => pl.pos === (career?.player?.pos || 'CAM'))
     || (rivalClub.squad || []).filter((pl) => pl.pos !== 'GK').sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0]
     || { id: `riv_${rivalClub.id}`, name: 'Nicolás Vega', short: 'N. Vega', number: 10, pos: 'CAM', ovr: 82 };
@@ -323,7 +413,113 @@ export function ensureNarrativeState(career) {
       lastRating: 0,
     };
   }
+  if (!Array.isArray(n.dynamicClassics)) n.dynamicClassics = [];
+  if (!n.storyFlags || typeof n.storyFlags !== 'object') n.storyFlags = {};
+  if (typeof n.lockerRoom !== 'number' || !Number.isFinite(n.lockerRoom)) n.lockerRoom = 68;
+  n.lockerRoom = clamp(n.lockerRoom, 0, 100);
+  if (typeof n.isCaptain !== 'boolean') n.isCaptain = false;
+  if (n.lockerConflict === undefined) n.lockerConflict = null;
   return n;
+}
+
+/** Registra dinámicamente un par de clubes como nuevo clásico en la narrativa. */
+export function promoteDynamicClassic(career, clubId, oppId) {
+  const n = ensureNarrativeState(career);
+  if (!n || !clubId || !oppId || clubId === oppId) return false;
+  const exists = n.dynamicClassics.some(
+    ([x, y]) => (x === clubId && y === oppId) || (x === oppId && y === clubId),
+  );
+  if (exists) return false;
+  n.dynamicClassics.push([clubId, oppId]);
+  const a = getTeam(clubId);
+  const b = getTeam(oppId);
+  career.news.unshift({
+    week: career.week,
+    text: `🔥 ¡Nuevo clásico declarado! ${a?.short || clubId} vs ${b?.short || oppId} ya es duelo de máxima rivalidad.`,
+  });
+  return true;
+}
+
+/** Decaimiento gradual de fama si el jugador está inactivo, lesionado o rinde bajo. */
+export function decayFameAndReputation(career, perf = null) {
+  const n = ensureNarrativeState(career);
+  if (!n) return 0;
+  const p = career.player || {};
+  const floor = clamp(Math.round(((p.ovr || 70) - 60) * 0.6 + (n.trophies?.length || 0) * 6), 10, 45);
+  const curFame = n.meters.fame ?? 34;
+  let delta = 0;
+  if (!perf || !perf.rating) {
+    // Semana sin jugar (lesión / pausa)
+    if (curFame > floor) delta = (p.injuryWeeks || 0) > 0 ? -1.5 : -1.0;
+  } else if (perf.rating < 6.2) {
+    delta = -3.0;
+  } else if (perf.rating < 6.8 && (perf.goals || 0) === 0 && (perf.assists || 0) === 0) {
+    delta = -1.2;
+  } else if (perf.rating >= 7.8 || (perf.goals || 0) >= 2) {
+    delta = 2.0;
+  }
+  if (delta !== 0) {
+    const next = delta < 0 ? Math.max(floor, curFame + delta) : Math.min(100, curFame + delta);
+    n.meters.fame = Math.round(clamp(next, 0, 100) * 10) / 10;
+  }
+  return n.meters.fame;
+}
+
+/** Genera un conflicto real de vestuario entre dos compañeros cuando el entorno cae. */
+export function maybeSpawnLockerConflict(career) {
+  const n = ensureNarrativeState(career);
+  if (!n || n.lockerConflict) return null;
+  if (n.lockerRoom > 54 && (n.lossStreak || 0) < 2) return null;
+  const club = getTeam(career.clubId);
+  const mates = (club?.squad || []).filter((pl) => pl && pl.id !== 'career_pro_user' && !pl.isCareerPro);
+  if (mates.length < 2) return null;
+  const a = mates[0];
+  const b = mates[mates.length - 1];
+  n.lockerConflict = {
+    id: `conf_${career.season || 1}_${career.week || 1}`,
+    title: 'Choque entre referentes en el vestuario',
+    teammateA: a.short || a.name || 'Veterano',
+    teammateB: b.short || b.name || 'Compañero',
+    desc: `${a.short || 'El referente'} y ${b.short || 'otro compañero'} discuten tras los últimos resultados y el plantel espera tu postura.`,
+    createdWeek: career.week || 1,
+  };
+  return n.lockerConflict;
+}
+
+/** Permite al jugador intervenir activamente en el vestuario y ganar liderazgo/capitanía. */
+export function resolveLockerConflict(career, action = 'mediate') {
+  const n = ensureNarrativeState(career);
+  const conf = n?.lockerConflict;
+  if (!conf) return { ok: false, msg: 'No hay conflictos activos en el vestuario.' };
+  let msg = '';
+  if (action === 'mediate') {
+    n.lockerRoom = clamp(n.lockerRoom + 14, 0, 100);
+    n.meters.teamChem = clamp(n.meters.teamChem + 10, 0, 100);
+    n.meters.coachTrust = clamp(n.meters.coachTrust + 5, 0, 100);
+    n.storyFlags.mediador_vestuario = true;
+    msg = `Mediaste entre ${conf.teammateA} y ${conf.teammateB}. El vestuario recupera unión (+14 Liderazgo).`;
+  } else if (action === 'back_veteran') {
+    n.lockerRoom = clamp(n.lockerRoom + 5, 0, 100);
+    n.meters.coachTrust = clamp(n.meters.coachTrust + 8, 0, 100);
+    n.meters.teamChem = clamp(n.meters.teamChem - 3, 0, 100);
+    n.storyFlags.aliado_dt = true;
+    msg = `Respaldaste a ${conf.teammateA} y al cuerpo técnico (+8 Confianza DT).`;
+  } else {
+    n.lockerRoom = clamp(n.lockerRoom + 18, 0, 100);
+    n.meters.teamChem = clamp(n.meters.teamChem + 12, 0, 100);
+    career.player.morale = clamp((career.player.morale || 70) + 6, 0, 100);
+    n.storyFlags.mediador_vestuario = true;
+    msg = 'Convocaste reunión de plantel: todos salen comprometidos (+18 Vestuario).';
+  }
+  if (!n.isCaptain && n.storyFlags.mediador_vestuario && n.lockerRoom >= 75 && n.meters.coachTrust >= 70) {
+    n.isCaptain = true;
+    n.storyFlags.es_capitan_oficial = true;
+    career.news.unshift({ week: career.week, text: `© ¡Tu liderazgo te convirtió en capitán oficial de ${getTeam(career.clubId)?.name || 'tu club'}!` });
+    msg += ' ¡Además te nombraron capitán!';
+  }
+  n.lockerConflict = null;
+  career.news.unshift({ week: career.week, text: msg });
+  return { ok: true, msg, lockerRoom: n.lockerRoom, isCaptain: n.isCaptain };
 }
 
 /** Devuelve la lista de rivalidades personales H2H ordenadas por intensidad y enfrentamientos. */
@@ -401,6 +597,11 @@ export function recordRivalryMatch(career, fx, perf, result) {
   if (entry.clubId === n.rival?.clubId) {
     n.rival.intensity = Math.max(n.rival.intensity || 0, entry.intensity);
   }
+  // Promover dinámicamente a clásico cuando la rivalidad supera el umbral de calor
+  if (!entry.isClassic && (entry.intensity >= 68 || (entry.meetings >= 3 && entry.intensity >= 54))) {
+    entry.isClassic = true;
+    promoteDynamicClassic(career, career.clubId, entry.clubId);
+  }
   return entry;
 }
 
@@ -440,7 +641,7 @@ export function buildEventContext(career, timing, extra = {}) {
     faseDebut: phase === 'debut',
     enCrisisForma: extra.enCrisisForma ?? (phase === 'crisis'),
     anosFinales: extra.anosFinales ?? (phase === 'twilight'),
-    esClasico: extra.esClasico ?? isClassicMatch(career.clubId, oppId),
+    esClasico: extra.esClasico ?? isClassicMatch(career.clubId, oppId, career),
     esFinal: extra.esFinal ?? (!!fx && fx.week >= totalFixtures && timing === 'pre'),
     esFichaje: !!extra.esFichaje,
     rivalidad: extra.rivalidad ?? (oppId === n.rival.clubId || n.rival.intensity >= 70),
@@ -460,9 +661,9 @@ export function buildEventContext(career, timing, extra = {}) {
       timing === 'post' && (n.lastScoreFor || 0) === 0 && (n.lastScoreAgainst || 0) === 0 && career.player.careerStats.apps > 0
     ),
     enBanquillo: !!extra.enBanquillo || (career.ecosystem?.squadStatus === 'banquillo'),
-    esCapitan: !!extra.esCapitan,
+    esCapitan: !!extra.esCapitan || !!n.isCaptain,
     falloPenal: !!extra.falloPenal,
-    revanchaClasico: !!extra.revanchaClasico || (isClassicMatch(career.clubId, oppId) && !!n.lastClassicLost),
+    revanchaClasico: !!extra.revanchaClasico || (isClassicMatch(career.clubId, oppId, career) && !!n.lastClassicLost),
     choqueEntrenamiento: !!extra.choqueEntrenamiento,
     golesPartido: extra.golesPartido ?? n.lastMatchGoals ?? 0,
     ofertaEuropa: !!extra.ofertaEuropa,
@@ -478,6 +679,8 @@ export function buildEventContext(career, timing, extra = {}) {
     calificacion: extra.calificacion ?? n.lastRating ?? 0,
     rachaVictorias: n.winStreak || 0,
     rachaDerrotas: n.lossStreak || 0,
+    lockerRoom: n.lockerRoom ?? 68,
+    storyFlags: n.storyFlags || {},
     opponentId: oppId,
   };
 }
@@ -503,6 +706,10 @@ function matchesConditions(cond, ctx) {
   if (cond.rachaVictoriasMin !== undefined && ctx.rachaVictorias < cond.rachaVictoriasMin) return false;
   if (cond.rachaDerrotasMin !== undefined && ctx.rachaDerrotas < cond.rachaDerrotasMin) return false;
   if (cond.edadRetiroMin !== undefined && ctx.edadRetiro < cond.edadRetiroMin) return false;
+  if (cond.lockerMin !== undefined && (ctx.lockerRoom ?? 68) < cond.lockerMin) return false;
+  if (cond.lockerMax !== undefined && (ctx.lockerRoom ?? 68) > cond.lockerMax) return false;
+  if (cond.requireFlag && !ctx.storyFlags?.[cond.requireFlag]) return false;
+  if (cond.forbidFlag && ctx.storyFlags?.[cond.forbidFlag]) return false;
   return true;
 }
 
@@ -596,6 +803,20 @@ export function applyNarrativeChoice(career, event, choiceIndex) {
     n.rival.intensity = clamp(n.rival.intensity + fx.rivalIntensity, 0, 100);
     deltas.rivalIntensity = fx.rivalIntensity;
   }
+  if (fx.lockerRoom) {
+    n.lockerRoom = clamp((n.lockerRoom ?? 68) + fx.lockerRoom, 0, 100);
+    deltas.lockerRoom = fx.lockerRoom;
+  }
+  if (fx.setFlags && typeof fx.setFlags === 'object') {
+    for (const [fk, fv] of Object.entries(fx.setFlags)) {
+      n.storyFlags[fk] = fv;
+    }
+  }
+  if (fx.grantCaptain) {
+    n.isCaptain = true;
+    deltas.isCaptain = true;
+    career.news.unshift({ week: career.week, text: `© ¡Has sido nombrado capitán oficial de ${getTeam(career.clubId)?.name || 'tu club'}!` });
+  }
   if (fx.balanceK) {
     if (!career.offPitch) {
       career.offPitch = { balanceK: 60, ownedLifestyle: [], activeSponsors: [], agentTier: 'standard', goalBonusK: 2.5, totalEarnedK: 60 };
@@ -654,9 +875,23 @@ export function recordMatchNarrative(career, fx, perf, result) {
   n.lastScoreFor = fx?.scoreFor ?? 0;
   n.lastScoreAgainst = fx?.scoreAgainst ?? 0;
 
-  if (fx && isClassicMatch(career.clubId, fx.opponentId)) {
+  if (fx && isClassicMatch(career.clubId, fx.opponentId, career)) {
     n.lastClassicLost = result === 'loss';
   }
+
+  // Impacto real en vestuario, liderazgo y decaimiento/subida de fama
+  if (result === 'win') {
+    n.lockerRoom = clamp((n.lockerRoom ?? 68) + (n.isCaptain ? 5 : 3), 0, 100);
+  } else if (result === 'loss') {
+    const drop = (n.lossStreak >= 2 ? 7 : 4) + ((perf?.rating || 7) < 6.1 ? 3 : 0);
+    n.lockerRoom = clamp((n.lockerRoom ?? 68) - drop, 0, 100);
+    if (n.isCaptain && n.lockerRoom < 32 && n.lossStreak >= 3) {
+      n.isCaptain = false;
+      career.news.unshift({ week: career.week, text: '⚠ Perdiste la capitanía tras una dura racha y caída del vestuario.' });
+    }
+  }
+  maybeSpawnLockerConflict(career);
+  decayFameAndReputation(career, perf);
 
   // Registrar historial personal head-to-head contra el rival del partido
   if (fx?.opponentId) {

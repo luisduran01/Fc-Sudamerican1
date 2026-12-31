@@ -13,8 +13,8 @@ import {
   generateSeasonObjectives, evaluateMatchPerformance, createMatchObjective, ensureMatchObjective, resolveMatchObjective,
   ensureLoadState, decayWeeklyLoad, clearMentor,
 } from './ProgressionSystem.js';
-import { createInitialContract, tickMarketOffers, generateMarketOffers } from './TransferMarket.js';
-import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone } from './NarrativeSystem.js';
+import { createInitialContract, tickMarketOffers, generateMarketOffers, tickLoanStatus, ensureClubRelations } from './TransferMarket.js';
+import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone, decayFameAndReputation } from './NarrativeSystem.js';
 import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
 import { ensureSkillTreeState } from './SkillTree.js';
 import { ensureEcosystemState, syncEcosystemOnTransfer, updateEcosystemAfterMatch, updateEcosystemSeasonEnd } from './LeagueEcosystem.js';
@@ -329,7 +329,8 @@ function normalizeLoadedCareer(data) {
   if (!Array.isArray(data.history)) data.history = [];
   if (!Array.isArray(data.offers)) data.offers = [];
   if (!Array.isArray(data.transferHistory)) data.transferHistory = [];
-  if (!data.contract) data.contract = createInitialContract(data.clubId, data.player.wageK || 5, 2);
+  if (!data.contract) data.contract = createInitialContract(data.clubId, data.player.wageK || 5, 2, data.season || 1);
+  ensureClubRelations(data);
   if (!data.player.seasonStats) {
     data.player.seasonStats = { apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0, tackles: 0, shots: 0, yellowCards: 0, redCards: 0, cleanSheets: 0, saves: 0, ratingSum: 0, avgRating: 0 };
   } else {
@@ -481,6 +482,7 @@ export function advanceCareerWeek(career, perf = null) {
   tickOffPitchWeek(career, perf?.goals || 0);
   if (p.injuryWeeks > 0) {
     decayWeeklyLoad(p, true, career.week);
+    decayFameAndReputation(career, null);
     p.injuryWeeks -= 1;
     if (p.injuryWeeks === 0) {
       p.injuryName = '';
@@ -490,21 +492,9 @@ export function advanceCareerWeek(career, perf = null) {
   } else {
     p.fitness = clamp(p.fitness + 8, 12, 100);
     decayWeeklyLoad(p, false, career.week);
+    if (!perf || !perf.rating) decayFameAndReputation(career, null);
   }
-  if (career.contract.onLoanFrom && career.contract.loanWeeksLeft > 0) {
-    career.contract.loanWeeksLeft -= 1;
-    if (career.contract.loanWeeksLeft === 0) {
-      const prevId = career.clubId;
-      const parentId = career.contract.onLoanFrom;
-      const parent = getTeam(parentId);
-      career.clubId = parentId;
-      career.contract.clubId = parentId;
-      career.contract.onLoanFrom = null;
-      clearMentor(career, 'fin de cesión');
-      rebuildFixturesOnTransfer(career, prevId, parentId);
-      career.news.unshift({ week: career.week, text: `Finalizó tu cesión. Regresas a ${parent?.name || 'tu club'}.` });
-    }
-  }
+  tickLoanStatus(career, perf);
   tickMarketOffers(career);
   checkNationalCallup(career);
   checkContinentalMatch(career);
@@ -627,7 +617,7 @@ export function startNextPlayerSeason(career) {
     if (p.attrs.aceleracion > 42 && Math.random() < 0.65) p.attrs.aceleracion -= 1;
     if (p.attrs.resistencia > 45 && p.age >= 33 && Math.random() < 0.7) p.attrs.resistencia -= 1;
     p.ovr = computePlayerOvr(p.attrs, p.pos);
-    p.marketValue = calcMarketValue(p.ovr, p.age, p.form);
+    p.marketValue = calcMarketValue(p.ovr, p.age, p.form, career.season || 1);
   }
   p.seasonStats = {
     apps: 0, goals: 0, assists: 0, passes: 0, dribbles: 0,

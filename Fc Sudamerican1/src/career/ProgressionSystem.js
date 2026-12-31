@@ -696,7 +696,7 @@ export function applyTrainingResult(career, drillId, score = 75) {
 
   const leveled = addPlayerXp(p, xpGain);
   p.ovr = computePlayerOvr(p.attrs, p.pos);
-  p.marketValue = calcMarketValue(p.ovr, p.age, p.form);
+  p.marketValue = calcMarketValue(p.ovr, p.age, p.form, career.season || 1);
 
   return {
     drillName: drill.name,
@@ -843,7 +843,7 @@ export function evaluateMatchPerformance(career, perf) {
   const leveled = addPlayerXp(p, xpGain);
   p.ovr = computePlayerOvr(p.attrs, p.pos);
   const oldVal = p.marketValue;
-  p.marketValue = calcMarketValue(p.ovr, p.age, p.form);
+  p.marketValue = calcMarketValue(p.ovr, p.age, p.form, career.season || 1);
   const valDelta = Math.round((p.marketValue - oldVal) * 100) / 100;
 
   updateSeasonObjectives(career);

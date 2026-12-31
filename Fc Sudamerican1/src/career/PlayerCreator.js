@@ -700,16 +700,23 @@ export function computePlayerOvr(attrs, posId = 'ST') {
   return Math.round(clamp(sum / (totalW || 1), 40, 99));
 }
 
-export function calcMarketValue(ovr, age = 19, form = 70) {
+export function getMarketInflationMult(season = 1) {
+  const yrs = Math.max(0, Number(season || 1) - 1);
+  return Math.round(clamp(Math.pow(1.048, yrs), 1, 2.25) * 1000) / 1000;
+}
+
+export function calcMarketValue(ovr, age = 19, form = 70, season = 1) {
   const ovrFactor = Math.pow(Math.max(1, ovr - 52), 2.15) * 0.028;
   const ageMul = age <= 21 ? 1.38 : age <= 24 ? 1.2 : age <= 28 ? 1.0 : age <= 31 ? 0.78 : 0.52;
   const formMul = clamp(0.82 + (form - 60) * 0.008, 0.72, 1.35);
-  return Math.round(clamp(ovrFactor * ageMul * formMul, 0.25, 165) * 100) / 100;
+  const inf = getMarketInflationMult(season);
+  return Math.round(clamp(ovrFactor * ageMul * formMul * inf, 0.25, 295) * 100) / 100;
 }
 
-export function calcWeeklyWage(ovr, marketValue) {
-  const raw = 1.5 + marketValue * 1.4 + Math.max(0, ovr - 65) * 0.45;
-  return Math.round(clamp(raw, 1.2, 240) * 10) / 10; // en miles de USD / semana
+export function calcWeeklyWage(ovr, marketValue, season = 1) {
+  const inf = getMarketInflationMult(season);
+  const raw = (1.5 + marketValue * 1.4 + Math.max(0, ovr - 65) * 0.45) * (1 + (inf - 1) * 0.55);
+  return Math.round(clamp(raw, 1.2, 480) * 10) / 10; // en miles de USD / semana
 }
 
 export function defaultCreatorDraft(teamId = null) {
