@@ -38,6 +38,7 @@ function defaults() {
       quality: 'auto', fps: 60, camera: 'tv', showFps: false,
       halfMinutes: 5, stadiumWeather: 'soleado', night: false, difficulty: 'normal',
       turfCondition: 'auto',
+      passAssist: 'assisted',
       tiebreaker: 'none',
       touchControls: 'auto',
       replaySpeed: 0.75,

@@ -1,7 +1,7 @@
 // Control del jugador humano: convierte la entrada en movimiento y acciones
 // del futbolista seleccionado, tanto en juego abierto como en saques y penaltis.
 
-import { clamp } from '../core/MathUtils.js';
+import { clamp, angDiff } from '../core/MathUtils.js';
 import { PITCH, FUTSAL_PITCH, STATE } from '../core/Config.js';
 import * as Act from './Actions.js';
 import { triggerNoTouchDribble, trySlideTackleCancel } from './FIFA16Gameplay.js';
@@ -436,10 +436,17 @@ export class UserControl {
             if (isPad && padDown('feint')) this.feintComboUsed = true;
             this.lastLobTap = m.clock;
           }
+          const startMag = Math.hypot(mv.x, mv.z);
           this.charge = {
             type: effType, btn: type, t: 0, finesse, driven,
             dink, drivenCross, oneTwo,
-            aimX: mv.x, aimZ: mv.z,
+            aimX: startMag > 0.12 ? mv.x : 0,
+            aimZ: startMag > 0.12 ? mv.z : 0,
+            aimMag: startMag,
+            aimRefAng: startMag > 0.12 ? Math.atan2(mv.z, mv.x) : 0,
+            aimHoldT: startMag >= 0.72 ? dt : 0,
+            aimStrong: false,
+            target: null,
           };
           this.pendingThrough = null;
           break;
@@ -449,7 +456,33 @@ export class UserControl {
     const c = this.charge;
     if (c) {
       c.t += dt;
-      if (mv.x || mv.z) { c.aimX = mv.x; c.aimZ = mv.z; }
+      const btnCheck = c.btn || c.type;
+      const isReleasingNow = inp.released(btnCheck) || !inp.down(btnCheck) || c.t > CHARGE_TIME + 0.2;
+      const mvMag = Math.hypot(mv.x, mv.z);
+      if (!isReleasingNow && mvMag > 0.16) {
+        const curAng = Math.atan2(mv.z, mv.x);
+        const aligned = c.aimMag > 0.16 && Math.abs(angDiff(c.aimRefAng, curAng)) < 0.42;
+        c.aimX = mv.x;
+        c.aimZ = mv.z;
+        c.aimMag = Math.max(c.aimMag * 0.6, mvMag);
+        if (mvMag >= 0.72) {
+          c.aimHoldT = aligned ? c.aimHoldT + dt : dt;
+          c.aimRefAng = curAng;
+        } else {
+          c.aimHoldT = Math.max(0, c.aimHoldT - dt * 1.5);
+          c.aimRefAng = curAng;
+        }
+      }
+      c.aimStrong = c.aimMag >= 0.72 && c.aimHoldT >= 0.08;
+      if (c.type === 'pass' || c.type === 'lob') {
+        const assist = m.passAssist || 'assisted';
+        const qOpts = c.type === 'lob'
+          ? { pref: 20 + this.power * 32, min: 9, max: 68, passAssist: assist, strongDir: c.aimStrong, dirMag: c.aimMag }
+          : { passAssist: assist, strongDir: c.aimStrong, dirMag: c.aimMag };
+        c.target = assist === 'manual' ? null : Act.findPassTarget(m, p, c.aimX, c.aimZ, this.power, qOpts);
+      } else {
+        c.target = null;
+      }
       if (c.type === 'shoot' || c.type === 'lob') {
         if (isPad ? padDown('feint') : inp.down('shield')) {
           c.finesse = true;
@@ -503,14 +536,17 @@ export class UserControl {
         const isShot = c.type === 'shoot' || c.type === 'powerShot' || c.type === 'outsideShot' || c.type === 'cometShot' || c.type === 'roarShot';
         const perfect = isShot && !taking && power >= 0.72 && power <= 0.87;
         const style = c.type === 'cometShot' ? 'cometDrop' : c.type === 'roarShot' ? 'roarCannon' : c.type === 'powerShot' ? 'power' : c.type === 'outsideShot' ? 'outside' : c.driven ? 'driven' : '';
-        const hasNow = !!(mv.x || mv.z);
+        const hasChargeDir = !!(c.aimX || c.aimZ);
         const extra = {
           driven: !!c.driven,
           dink: !!c.dink,
           drivenCross: !!c.drivenCross,
           oneTwo: !!(c.oneTwo || inp.down('oneTwo') || (isPad && padDown('switch'))),
-          dirx: hasNow ? mv.x : (c.aimX || 0),
-          dirz: hasNow ? mv.z : (c.aimZ || 0),
+          dirx: hasChargeDir ? c.aimX : (mv.x || 0),
+          dirz: hasChargeDir ? c.aimZ : (mv.z || 0),
+          hasChargeDir,
+          dirMag: c.aimMag || Math.hypot(mv.x, mv.z),
+          strongDir: !!c.aimStrong,
         };
         this.lastPerfect = perfect;
         this.charge = null;
@@ -694,10 +730,14 @@ export class UserControl {
     }
     if (p.state !== 'free' && p.state !== 'hold') return;
     const sp = m.setPiece;
-    const rawDx = (mv.x || mv.z) ? mv.x : (extra.dirx || 0);
-    const rawDz = (mv.x || mv.z) ? mv.z : (extra.dirz || 0);
+    const assist = m.passAssist || 'assisted';
+    // Respeta la dirección sostenida durante toda la carga en vez del último frame al soltar
+    const rawDx = extra.hasChargeDir ? (extra.dirx || 0) : ((mv.x || mv.z) ? mv.x : (extra.dirx || 0));
+    const rawDz = extra.hasChargeDir ? (extra.dirz || 0) : ((mv.x || mv.z) ? mv.z : (extra.dirz || 0));
+    const dirMag = extra.dirMag !== undefined ? extra.dirMag : Math.hypot(rawDx, rawDz);
+    const strongDir = !!extra.strongDir || dirMag >= 0.78;
     const sa = (type === 'pass' || type === 'through') && !sp
-      ? applySmartAssistPass(m, p, rawDx, rawDz, m.gameplayMode)
+      ? applySmartAssistPass(m, p, rawDx, rawDz, m.gameplayMode, { passAssist: assist, strongDir })
       : { dirx: rawDx, dirz: rawDz };
     const dirx = sa.dirx;
     const dirz = sa.dirz;
@@ -706,6 +746,7 @@ export class UserControl {
       driven: !!extra.driven,
       dink: !!extra.dink, drivenCross: !!extra.drivenCross,
       oneTwo: !!extra.oneTwo, lofted: !!extra.lofted,
+      passAssist: assist, dirMag, strongDir,
     };
     if (sp && sp.taker === p) { this.fireSetPiece(p, sp, type, o); return; }
     if (ball.owner === p && ball.held) {

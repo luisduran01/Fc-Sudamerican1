@@ -357,13 +357,16 @@ export function stepQuickStepBurst(player, dt) {
  * Smart Assist estilo eFootball 26: ajusta suavemente la dirección del pase
  * hacia el compañero mejor perfilado en el cono del stick sin robar control.
  */
-export function applySmartAssistPass(match, player, dirx, dirz, mode = 'hybrid26') {
-  if (!match || !match.smartAssist || !player || (!dirx && !dirz)) {
+export function applySmartAssistPass(match, player, dirx, dirz, mode = 'hybrid26', opts = {}) {
+  const assist = opts.passAssist || (match && match.passAssist) || 'assisted';
+  if (assist === 'manual' || !match || !match.smartAssist || !player || (!dirx && !dirz)) {
     return { dirx, dirz, assisted: false };
   }
+  const strongDir = !!opts.strongDir;
   const tune = getGameplayTuning(mode);
   const baseAng = Math.atan2(dirz, dirx);
   const mates = player.team ? player.team.players : [];
+  const maxCone = assist === 'semi' ? (strongDir ? 0.42 : 0.56) : (strongDir ? 0.55 : 0.86);
   let best = null, bestScore = -1e9;
 
   for (let i = 0; i < mates.length; i++) {
@@ -374,14 +377,17 @@ export function applySmartAssistPass(match, player, dirx, dirz, mode = 'hybrid26
     if (d < 2.2 || d > 44) continue;
     const ang = Math.atan2(dz, dx);
     const diff = Math.abs(angDiff(baseAng, ang));
-    if (diff > 0.86) continue;
-    // Prioriza claramente al compañero más cercano dentro del abanico apuntado
-    const sc = (0.9 - diff) * 1.9 - d * 0.055;
+    if (diff > maxCone) continue;
+    const sc = strongDir
+      ? (maxCone - diff) * 3.1 - d * 0.022
+      : (0.9 - diff) * 1.9 - d * 0.055;
     if (sc > bestScore) { bestScore = sc; best = { ang, diff }; }
   }
   if (!best) return { dirx, dirz, assisted: false };
   const delta = angDiff(baseAng, best.ang);
-  const assistStrength = clamp(Math.max(tune.smartAssistAngle, 0.56), 0.2, 0.72);
+  let assistStrength = clamp(Math.max(tune.smartAssistAngle, 0.56), 0.2, 0.72);
+  if (assist === 'semi') assistStrength *= strongDir ? 0.32 : 0.52;
+  else if (strongDir) assistStrength *= 0.45;
   const newAng = baseAng + delta * assistStrength;
   ensureNextGenStats(match).smartAssists++;
   return { dirx: Math.cos(newAng), dirz: Math.sin(newAng), assisted: true };

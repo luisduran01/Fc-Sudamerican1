@@ -114,6 +114,9 @@ export class Match {
     this.ballStyle = o.ballStyle || 'clasico';
     this.gameplayMode = GAMEPLAY_MODES[o.gameplayMode] ? o.gameplayMode : 'hybrid26';
     this.smartAssist = o.smartAssist !== undefined ? !!o.smartAssist : true;
+    this.passAssist = (o.passAssist === 'manual' || o.passAssist === 'semi' || o.passAssist === 'assisted')
+      ? o.passAssist
+      : 'assisted';
     this.challenge = o.challenge || null;
     this.mutators = { ...(o.mutators || {}) };
     this.rouletteMod = null;
@@ -2894,6 +2897,15 @@ export class Match {
   toggleSmartAssist() {
     this.smartAssist = !this.smartAssist;
     return this.smartAssist;
+  }
+
+  setPassAssist(mode) {
+    const order = ['assisted', 'semi', 'manual'];
+    const next = order.includes(mode)
+      ? mode
+      : order[(order.indexOf(this.passAssist) + 1) % order.length];
+    this.passAssist = next;
+    return next;
   }
 
   getNextGenReport() {

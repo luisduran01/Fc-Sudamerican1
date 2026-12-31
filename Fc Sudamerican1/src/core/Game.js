@@ -189,6 +189,9 @@ export class Game {
     });
     this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx, crowd: s.crowd });
     this.hud.showRadar = !!s.radar;
+    if (this.match && typeof this.match.setPassAssist === 'function') {
+      this.match.setPassAssist(s.passAssist || 'assisted');
+    }
     const spIdx = REPLAY_SPEEDS.indexOf(Number(s.replaySpeed));
     if (spIdx >= 0) this.replaySpeedIdx = spIdx;
     if (this.view && this.mode === 'match') this.view.director.setStyle(s.camera);
@@ -364,6 +367,7 @@ export class Game {
       ...cfg,
       ballStyle: cfg.ballStyle || meta.equippedBall || 'clasico',
       arcadeMode: cfg.arcadeMode || 'classic',
+      passAssist: this.save.settings.passAssist || 'assisted',
       mutators: cfg.mutators || {},
       skillBonuses,
       userKitOverride,
@@ -2126,8 +2130,9 @@ export class Game {
         const inPenShootout = m.state === STATE.SHOOTOUT && m.shootout && m.shootout.phase === 'ready' && m.shootout.taker === p;
         const inMatchPen = taking && sp.type === 'PENALTY' && !sp.penRunup;
         const mv = inPenShootout || inMatchPen || !user ? rawMove : user.cameraMovement(p, rawMove);
-        const aimX = (mv.x || mv.z) ? mv.x : (user && user.charge ? (user.charge.aimX || 0) : 0);
-        const aimZ = (mv.x || mv.z) ? mv.z : (user && user.charge ? (user.charge.aimZ || 0) : 0);
+        const hasChargeDir = !!(user && user.charge && (user.charge.aimX || user.charge.aimZ));
+        const aimX = hasChargeDir ? user.charge.aimX : (mv.x || 0);
+        const aimZ = hasChargeDir ? user.charge.aimZ : (mv.z || 0);
         const hasAim = !!(aimX || aimZ);
         if (!isP2 && (inPenShootout || inMatchPen) && user) {
           const dir = p.team.dir || 1;
@@ -2163,10 +2168,35 @@ export class Game {
           }
         }
         if (m.ball.owner === p && m.state === STATE.PLAYING && !m.ball.held) {
-          const t = findPassTarget(m, p, aimX, aimZ, user ? user.power : 0.3);
+          const assist = m.passAssist || 'assisted';
+          const chargingPass = !!(user && user.charge && (user.charge.type === 'pass' || user.charge.type === 'lob'));
+          const strongDir = chargingPass ? !!user.charge.aimStrong : (Math.hypot(aimX, aimZ) >= 0.78);
+          const dirMag = chargingPass ? (user.charge.aimMag || 0) : Math.hypot(aimX, aimZ);
+          const pwrNow = user ? user.power : 0.3;
+          const qOpts = (chargingPass && user.charge.type === 'lob')
+            ? { pref: 20 + pwrNow * 32, min: 9, max: 68, passAssist: assist, strongDir, dirMag }
+            : { passAssist: assist, strongDir, dirMag };
+          const t = assist === 'manual' ? null : findPassTarget(m, p, aimX, aimZ, pwrNow, qOpts);
           if (t) {
             if (isP2) overlay.target2 = m.roster.indexOf(t);
             else overlay.target = m.roster.indexOf(t);
+          }
+          if (chargingPass) {
+            const pAng = hasAim ? Math.atan2(aimZ, aimX) : p.facing;
+            const rayDist = assist === 'manual' ? clamp(7 + pwrNow * 28, 7, 35) : clamp(8 + pwrNow * 22, 8, 30);
+            const tx = t ? t.x : m.ball.x + Math.cos(pAng) * rayDist;
+            const tz = t ? t.z : m.ball.z + Math.sin(pAng) * rayDist;
+            const pp = {
+              x: m.ball.x,
+              z: m.ball.z,
+              tx,
+              tz,
+              hasTarget: !!t,
+              manual: assist === 'manual',
+              strong: strongDir,
+              power: pwrNow,
+            };
+            if (isP2) overlay.passPreview2 = pp; else overlay.passPreview = pp;
           }
           if (!(user && user.charge) && hasAim) {
             const ang = Math.atan2(aimZ, aimX);

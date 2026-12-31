@@ -2311,6 +2311,17 @@ export class UI {
     acts['t:radar'] = () => { g.save.setSetting('radar', !s.radar); g.applySettings(); redraw(); };
     acts['t:voiceCommentary'] = () => { g.save.setSetting('voiceCommentary', !s.voiceCommentary); redraw(); };
     acts['t:showFps'] = () => { g.save.setSetting('showFps', !s.showFps); g.applySettings(); redraw(); };
+    const PASS_ASSIST_OPTS = [['assisted', 'ASISTIDO'], ['semi', 'SEMI-ASISTIDO'], ['manual', 'MANUAL']];
+    const passAssistIds = PASS_ASSIST_OPTS.map((x) => x[0]);
+    const curPassAssist = passAssistIds.includes(s.passAssist) ? s.passAssist : 'assisted';
+    const passAssistLbl = (PASS_ASSIST_OPTS.find((x) => x[0] === curPassAssist) || PASS_ASSIST_OPTS[0])[1];
+    acts.passAssist = (d) => {
+      const i = passAssistIds.indexOf(curPassAssist);
+      g.save.setSetting('passAssist', passAssistIds[(i + Number(d) + passAssistIds.length) % passAssistIds.length]);
+      g.applySettings();
+      g.audio.ui('move');
+      redraw();
+    };
     const qLbl = s.quality === 'auto' ? `AUTO (${(g.autoTier || 'media').toUpperCase()})` : QUALITIES[qi][1];
     const touchLbl = (TOUCH_OPTS.find((x) => x[0] === (s.touchControls || 'auto')) || TOUCH_OPTS[0])[1];
     const repLbl = (REPLAY_SPEEDS.find((x) => x[0] === (Number(s.replaySpeed) || 0.75)) || REPLAY_SPEEDS[1])[1];
@@ -2338,6 +2349,7 @@ export class UI {
           <div class="row" data-nav data-adj="cam"><span class="row-l">CÁMARA</span><span class="row-v"><button class="arrow sm" data-act="cam" data-arg="-1">◀</button><b>${CAMERA_STYLES[s.camera] ? CAMERA_STYLES[s.camera].name : 'RETRANSMISIÓN'}</b><button class="arrow sm" data-act="cam" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="repSpd"><span class="row-l">VELOCIDAD REPETICIÓN</span><span class="row-v"><button class="arrow sm" data-act="repSpd" data-arg="-1">◀</button><b>${repLbl}</b><button class="arrow sm" data-act="repSpd" data-arg="1">▶</button></span></div>
           <div class="row" data-nav data-adj="touch"><span class="row-l">BOTONES TÁCTILES</span><span class="row-v"><button class="arrow sm" data-act="touch" data-arg="-1">◀</button><b>${touchLbl}</b><button class="arrow sm" data-act="touch" data-arg="1">▶</button></span></div>
+          <div class="row" data-nav data-adj="passAssist"><span class="row-l">ASISTENCIA DE PASE</span><span class="row-v"><button class="arrow sm" data-act="passAssist" data-arg="-1">◀</button><b>${passAssistLbl}</b><button class="arrow sm" data-act="passAssist" data-arg="1">▶</button></span></div>
           ${toggle('radar', 'RADAR')}
           ${toggle('showFps', 'MOSTRAR FPS')}
           <p class="mute sm">Compatible también con mando USB/Bluetooth (Gamepad API). Tecla I / F9 para repetir la última jugada.</p>
@@ -2651,6 +2663,7 @@ export class UI {
           ${user ? '<button class="mi" data-nav data-act="tactics"><span class="mi-t">FORMACIÓN Y TÁCTICA</span></button>' : ''}
           ${(myTeam && !m.training) ? `<button class="mi" data-nav data-act="subs"><span class="mi-t">SUSTITUCIONES (${isFlying ? 'LIBRES · ∞' : `${subsLeft} RESTANTES`})</span></button>` : ''}
           ${(myTeam && m.isFutsal && !m.training) ? `<button class="mi" data-nav data-act="powerPlay"><span class="mi-t">PORTERO-JUGADOR: ${myTeam.powerPlay ? 'ACTIVO (5v4)' : 'OFF'}</span></button>` : ''}
+          ${user ? `<button class="mi" data-nav data-act="passAssist"><span class="mi-t">ASISTENCIA DE PASE: ${m.passAssist === 'manual' ? 'MANUAL' : m.passAssist === 'semi' ? 'SEMI-ASISTIDO' : 'ASISTIDO'}</span></button>` : ''}
           <button class="mi" data-nav data-act="replay"><span class="mi-t">VER ÚLTIMA JUGADA (I / F9)</span></button>
           ${m.training ? '<button class="mi" data-nav data-act="trFk"><span class="mi-t">PRÁCTICA: TIRO LIBRE</span></button><button class="mi" data-nav data-act="trPen"><span class="mi-t">PRÁCTICA: PENALTI</span></button><button class="mi" data-nav data-act="trOpen"><span class="mi-t">PRÁCTICA: ATAQUE ABIERTO</span></button>' : ''}
           <button class="mi" data-nav data-act="controls"><span class="mi-t">CONTROLES</span></button>
@@ -2667,6 +2680,14 @@ export class UI {
         if (myTeam && typeof m.togglePowerPlay === 'function') {
           m.togglePowerPlay(myTeam.side);
           g.audio.ui('ok');
+          this.pause();
+        }
+      },
+      passAssist: () => {
+        if (typeof m.setPassAssist === 'function') {
+          const next = m.setPassAssist();
+          g.save.setSetting('passAssist', next);
+          g.audio.ui('move');
           this.pause();
         }
       },

@@ -267,9 +267,18 @@ function rotate(v, a) {
 // ---------------------------------------------------------------------------
 
 export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
+  const assist = opts.passAssist || (p && p.team && p.team.isUser && match && match.passAssist) || 'assisted';
+  if (assist === 'manual' && !opts.forceTarget) return null;
   const hasDir = dirx !== 0 || dirz !== 0;
+  const dirMag = opts.dirMag !== undefined ? opts.dirMag : (hasDir ? Math.hypot(dirx, dirz) : 0);
+  const strongDir = hasDir && (!!opts.strongDir || dirMag >= 0.78);
   if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
-  const maxAng = opts.maxAng ?? (hasDir ? 0.96 : 1.95);
+  const defaultCone = !hasDir
+    ? 1.95
+    : strongDir
+      ? (assist === 'semi' ? 0.48 : 0.55)
+      : (assist === 'semi' ? 0.68 : 0.96);
+  const maxAng = opts.maxAng ?? defaultCone;
   const useClosest = opts.preferClosest !== undefined ? opts.preferClosest : (opts.pref == null);
   const pref = opts.pref ?? (useClosest ? 0 : 7.5 + power * 30);
   const min = opts.min ?? (hasDir ? 1.4 : 2.2), max = opts.max ?? 54;
@@ -287,7 +296,30 @@ export function findPassTarget(match, p, dirx, dirz, power, opts = {}) {
     if (ang > maxAng) continue;
     const runAlong = t.vx * Math.cos(angTo) + t.vz * Math.sin(angTo);
     let s;
-    if (useClosest) {
+    if (strongDir) {
+      // Input direccional fuerte: prioriza alineación exacta con el vector sostenido
+      if (useClosest) {
+        const distW = power > 0.78 ? d / 42 : d / 26;
+        s = ang * 2.55 + distW * 0.48;
+      } else {
+        s = ang * 2.75 + Math.abs(d - pref) / 48;
+      }
+      if (t.isGK) s += 0.30;
+      if (runAlong > 2.4) s -= 0.05;
+      if (t.ai && t.ai.runMode === 'run') s -= 0.04;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.07;
+    } else if (assist === 'semi') {
+      if (useClosest) {
+        const distW = power > 0.78 ? d / 32 : d / 16;
+        s = ang * 1.75 + distW * 0.72;
+      } else {
+        s = ang * 1.95 + Math.abs(d - pref) / 36;
+      }
+      if (t.isGK) s += 0.34;
+      if (runAlong > 2.4) s -= 0.06;
+      if (t.ai && t.ai.runMode === 'run') s -= 0.05;
+      if (opts.lanes !== false) s += laneRisk(p.team, p.x, p.z, t.x, t.z, 18) * 0.10;
+    } else if (useClosest) {
       // Ayuda priorizando al compañero más cercano en la dirección elegida
       const distW = power > 0.78 ? d / 22 : d / 8.5;
       s = ang * 0.92 + distW;
@@ -382,12 +414,26 @@ export function pass(match, p, o = {}) {
   const driven = !!o.driven || power > 0.72;
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
   const hasDir = dirx !== 0 || dirz !== 0;
-  // Ayuda de pase reforzada: siempre busca primero al compañero más cercano en la dirección
-  // y si no hay nadie ahí amplía el abanico al compañero más cercano disponible.
-  const t = o.target
-    || findPassTarget(match, p, dirx, dirz, power, o.opts)
-    || findPassTarget(match, p, dirx, dirz, power, { maxAng: 1.55, max: 46, preferClosest: true, lanes: false })
-    || findPassTarget(match, p, p.dirX, p.dirZ, power, { maxAng: Math.PI, max: 28, preferClosest: true, lanes: false });
+  const assist = o.passAssist || (p.team && p.team.isUser && match.passAssist) || 'assisted';
+  const strongDir = !!o.strongDir || (hasDir && (o.dirMag || 0) >= 0.78);
+  const queryOpts = {
+    ...(o.opts || {}),
+    passAssist: assist,
+    strongDir,
+    dirMag: o.dirMag,
+  };
+  let t = o.target || null;
+  if (!t && assist !== 'manual') {
+    t = findPassTarget(match, p, dirx, dirz, power, queryOpts);
+    if (!t && !strongDir && assist === 'assisted') {
+      // Solo en modo asistido sin dirección fuerte ampliamos el abanico de rescate
+      t = findPassTarget(match, p, dirx, dirz, power, { maxAng: 1.55, max: 46, preferClosest: true, lanes: false, passAssist: assist })
+        || findPassTarget(match, p, p.dirX, p.dirZ, power, { maxAng: Math.PI, max: 28, preferClosest: true, lanes: false, passAssist: assist });
+    } else if (!t && strongDir && assist === 'assisted') {
+      // Con input direccional fuerte solo se permite un ajuste leve (0.72 rad) para no desviar el pase
+      t = findPassTarget(match, p, dirx, dirz, power, { maxAng: 0.72, max: 48, strongDir: true, lanes: false, passAssist: assist });
+    }
+  }
   let tx, tz, speed, d = 14;
   if (t) {
     const d0 = Math.hypot(t.x - b.x, t.z - b.z);
@@ -410,14 +456,16 @@ export function pass(match, p, o = {}) {
     if (!hasDir) { dirx = p.dirX; dirz = p.dirZ; }
     const len = Math.hypot(dirx, dirz) || 1;
     const ndx = dirx / len, ndz = dirz / len;
-    d = clamp(8 + power * 22, 8, 30);
+    d = assist === 'manual' ? clamp(7 + power * 28, 7, 35) : clamp(8 + power * 22, 8, 30);
     tx = b.x + ndx * d;
     tz = b.z + ndz * d;
-    speed = driven ? 20 + power * 9 : 10.5 + power * 13.5;
+    speed = assist === 'manual'
+      ? (driven ? 19 + power * 10.5 : 8.8 + power * 16.5)
+      : (driven ? 20 + power * 9 : 10.5 + power * 13.5);
   }
   let ang = Math.atan2(tz - b.z, tx - b.x);
-  if (!t && !hasDir) {
-    const nearMate = findPassTarget(match, p, Math.cos(ang), Math.sin(ang), power, { maxAng: 0.75, max: 40, lanes: false, preferClosest: true });
+  if (!t && !hasDir && assist === 'assisted') {
+    const nearMate = findPassTarget(match, p, Math.cos(ang), Math.sin(ang), power, { maxAng: 0.75, max: 40, lanes: false, preferClosest: true, passAssist: assist });
     if (nearMate) {
       const mAng = Math.atan2(nearMate.z + nearMate.vz * 0.25 - b.z, nearMate.x + nearMate.vx * 0.25 - b.x);
       ang += angDiff(ang, mAng) * 0.42;
@@ -507,6 +555,10 @@ export function throughPass(match, p, o = {}) {
   if (!canPlayBall(match, p)) return false;
   const b = match.ball, rng = match.rng;
   const power = clamp(o.power ?? 0.5, 0, 1);
+  const assist = o.passAssist || (p.team && p.team.isUser && match.passAssist) || 'assisted';
+  if (assist === 'manual' && !o.plan) {
+    return pass(match, p, { ...o, driven: true, power: Math.max(0.55, power), passAssist: 'manual' });
+  }
   const plan = o.plan || findThroughTarget(match, p, o.dirx || 0, o.dirz || 0, power);
   if (!plan) return pass(match, p, o);
   const first = !!o.firstTouch || b.owner !== p;
@@ -578,7 +630,10 @@ export function lob(match, p, o = {}) {
   const power = o.power ?? 0.5;
   const first = b.owner !== p;
   let dirx = o.dirx || 0, dirz = o.dirz || 0;
-  const t = o.target || findPassTarget(match, p, dirx, dirz, power, { pref: 20 + power * 32, min: 9, max: 68 });
+  const assist = o.passAssist || (p.team && p.team.isUser && match.passAssist) || 'assisted';
+  const t = o.target || (assist === 'manual'
+    ? null
+    : findPassTarget(match, p, dirx, dirz, power, { pref: 20 + power * 32, min: 9, max: 68, passAssist: assist, strongDir: !!o.strongDir, dirMag: o.dirMag }));
   // Efecto lateral "banana" visible en pases largos según distancia, pie hábil y técnica de pase
   const foot = (p.data && p.data.preferredFoot) || 'right';
   const dir = p.team ? p.team.dir : 1;

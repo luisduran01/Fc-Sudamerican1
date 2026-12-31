@@ -1178,6 +1178,42 @@ export class MatchView {
       };
       drawAim(overlay.aim, mc);
       drawAim(overlay.aim2, mc2);
+      const drawPassPreview = (pp) => {
+        if (!pp) return;
+        const dx = pp.tx - pp.x, dz = pp.tz - pp.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 1.2) return;
+        const col = pp.manual
+          ? [1.0, 0.78, 0.28]
+          : pp.strong
+            ? [0.32, 1.0, 0.58]
+            : [0.35, 0.94, 1.0];
+        const pulse = 0.88 + Math.sin(time * 14) * 0.12;
+        const steps = clamp(Math.floor(dist / 2.2), 4, 14);
+        for (let i = 1; i <= steps; i++) {
+          const u = i / (steps + 1);
+          const px = pp.x + dx * u;
+          const pz = pp.z + dz * u;
+          const sz = pp.hasTarget ? 0.34 : 0.28;
+          M.fromTranslation(T, px, 0.036, pz);
+          M.scale(T, T, sz, 1, sz);
+          this.marks.push(T, col[0], col[1], col[2], (0.58 + u * 0.34) * pulse, 0.5, 0, 0.25, 1);
+        }
+        // Marcador final en el destino exacto (compañero o punto manual)
+        const endR = (pp.hasTarget ? 1.55 : 0.92) + Math.sin(time * 11) * 0.12;
+        if (this.passLockBatch && pp.hasTarget) {
+          M.fromTranslation(T, pp.tx, 0.038, pp.tz);
+          M.rotateY(T, T, time * 2.2);
+          M.scale(T, T, endR * 1.15, 1, endR * 1.15);
+          this.passLockBatch.push(T, col[0], col[1], col[2], 0.95);
+        } else {
+          M.fromTranslation(T, pp.tx, 0.038, pp.tz);
+          M.scale(T, T, endR, 1, endR);
+          this.marks.push(T, col[0], col[1], col[2], 0.86, 0, 0, 0.25, 1);
+        }
+      };
+      drawPassPreview(overlay.passPreview);
+      drawPassPreview(overlay.passPreview2);
     }
 
     // Jugadores En Racha (aura ígnea)

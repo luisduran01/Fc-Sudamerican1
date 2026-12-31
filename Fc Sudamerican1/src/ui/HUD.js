@@ -710,13 +710,23 @@ export class HUD {
     }
 
     // Barra de potencia (local o sincronizada por servidor) con zona dorada de Tiro Perfecto
+    const formatPassLabel = (prefix, chObj, ctrl) => {
+      if (!ctrl || !ctrl.charge) return prefix;
+      const assist = m.passAssist || 'assisted';
+      if (assist === 'manual') return `${prefix} · MANUAL`;
+      const tgt = ctrl.charge.target;
+      if (tgt && tgt.data) return `${prefix} → #${tgt.data.number} ${tgt.data.short}${ctrl.charge.aimStrong ? ' ◎' : ''}`;
+      return ctrl.charge.aimStrong ? `${prefix} · AL ESPACIO` : prefix;
+    };
     const ch = extraState.onlineCharge || (user && user.charge ? { type: user.charge.type, power: user.power, kind: user.lastKind, perfect: user.inSweetSpot } : null);
     if (e.power.hidden === !!ch) e.power.hidden = !ch;
     if (ch) {
       e.powerB.style.width = Math.round(ch.power * 100) + '%';
       const isShoot = ch.type === 'shoot' || ch.type === 'powerShot' || ch.type === 'outsideShot';
       e.powerSweet.hidden = !isShoot;
-      const label = isShoot ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}` : ch.type === 'lob' ? 'PASE RASO / CENTRO RASO' : 'PASE';
+      const label = isShoot
+        ? `DISPARO ${ch.kind || ''}${ch.perfect ? ' ★ PERFECTO' : ''}`
+        : formatPassLabel(ch.type === 'lob' ? 'PASE LARGO' : 'PASE', ch, extraState.onlineCharge ? null : user);
       if (L.pl !== label) { L.pl = label; e.powerL.textContent = label; }
       e.powerB.className = ch.perfect && isShoot ? 'perfect' : ch.power > 0.88 && isShoot ? 'hot' : '';
     }
@@ -728,7 +738,9 @@ export class HUD {
       e.power2B.style.width = Math.round(ch2.power * 100) + '%';
       const isShoot2 = ch2.type === 'shoot' || ch2.type === 'powerShot' || ch2.type === 'outsideShot';
       e.power2Sweet.hidden = !isShoot2;
-      const label2 = isShoot2 ? `J2 DISPARO ${ch2.kind || ''}` : ch2.type === 'lob' ? 'J2 PASE RASO' : 'J2 PASE';
+      const label2 = isShoot2
+        ? `J2 DISPARO ${ch2.kind || ''}`
+        : formatPassLabel(ch2.type === 'lob' ? 'J2 PASE LARGO' : 'J2 PASE', ch2, u2);
       if (L.pl2 !== label2) { L.pl2 = label2; e.power2L.textContent = label2; }
       e.power2B.className = ch2.perfect && isShoot2 ? 'perfect' : ch2.power > 0.88 && isShoot2 ? 'hot' : '';
     }
