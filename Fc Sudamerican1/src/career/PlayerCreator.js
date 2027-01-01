@@ -1040,8 +1040,15 @@ export function toMatchPlayerData(player) {
 }
 
 /** Inyecta al jugador creado dentro de la plantilla del club manteniendo compatibilidad total con Match.js. */
-export function injectPlayerIntoTeam(teamBase, player) {
+export function injectPlayerIntoTeam(teamBase, player, attrBoost = null) {
   const proData = toMatchPlayerData(player);
+  if (attrBoost && typeof attrBoost === 'object') {
+    for (const [k, delta] of Object.entries(attrBoost)) {
+      if (typeof proData.attrs?.[k] === 'number' && delta) {
+        proData.attrs[k] = Math.max(1, Math.min(99, proData.attrs[k] + delta));
+      }
+    }
+  }
   const squad = teamBase.squad.map((p) => ({ ...p, attrs: { ...(p.attrs || {}) } }));
   // Buscar titular con la misma posición para reemplazar (o el primero no-arquero)
   let slot = squad.findIndex((p, idx) => idx < 11 && p.pos === proData.pos);

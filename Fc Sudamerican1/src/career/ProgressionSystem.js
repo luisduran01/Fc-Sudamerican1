@@ -804,19 +804,22 @@ export function evaluateMatchPerformance(career, perf) {
   p.careerStats.saves = (p.careerStats.saves || 0) + saves;
   p.careerStats.bestRating = Math.max(p.careerStats.bestRating, rating);
 
-  // Forma física, moral y riesgo de lesión ligado a carga real + engine C++20/JS
-  const fatigueHit = perf.simulated ? 10 : 14;
+  // Forma física, moral y riesgo de lesión ligado a carga real + equipamiento protector
+  const offBonGear = getOffPitchBonuses(career);
+  const baseFatigue = perf.simulated ? 10 : 14;
+  const fatigueHit = Math.max(5, Math.round(baseFatigue * (offBonGear.fatigueMult ?? 1)));
   p.fitness = clamp(p.fitness - fatigueHit, 12, 100);
   p.form = Math.round(clamp(p.form * 0.72 + rating * 10 * 0.28, 35, 99));
   p.morale = clamp(p.morale + (result === 'win' ? 4 : result === 'loss' ? -4 : 1) + (rating >= 7.8 ? 4 : 0) - (redCards ? 5 : 0), 15, 100);
 
   const loadReport = computeInjuryRisk(career, perf);
+  const effectiveInjProb = clamp(loadReport.probability * (offBonGear.injuryRiskMult ?? 1), 0.005, 0.95);
   let injury = null;
-  if (Math.random() < loadReport.probability) {
+  if (Math.random() < effectiveInjProb) {
     const picked = pickPositionInjury(p.pos, loadReport.tacklesReceived, loadReport.highIntensityMins);
     p.injuryName = picked.name;
     p.injuryWeeks = picked.weeks;
-    injury = { name: picked.name, weeks: picked.weeks, risk: Math.round(loadReport.probability * 100), group: picked.group };
+    injury = { name: picked.name, weeks: picked.weeks, risk: Math.round(effectiveInjProb * 100), group: picked.group };
   }
 
   // Desarrollo orgánico guiado por rasgo de desarrollo (devTrait) y mentoría

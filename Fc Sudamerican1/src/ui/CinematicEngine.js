@@ -4,10 +4,15 @@
 // en los medidores y pantalla de legado al retirar al futbolista.
 
 import { getTeam, TEAMS } from '../data/TeamsData.js';
+import { crestURL } from '../render/Crests.js';
+import { clamp } from '../core/MathUtils.js';
 import {
   NARRATIVE_METERS, ensureNarrativeState, fillNarrativeTemplate, applyNarrativeChoice, markCinematicSeen,
 } from '../career/NarrativeSystem.js';
-import { savePlayerCareer } from '../career/CareerSave.js';
+import { savePlayerCareer, getSortedPlayerLeagueTable } from '../career/CareerSave.js';
+import { applyPressWearBonus } from '../career/CareerGearSystem.js';
+import { ensureContinentalState } from '../career/ContinentalCups.js';
+import { ensureNationalTeamState } from '../career/NationalTeam.js';
 import { renderPlayerAvatarSVG } from './PlayerCareerUI.js';
 import { getEquippedCustomItem, renderCustomCarSVG } from '../career/WealthSystem.js';
 import { SPECIAL_CINEMATICS, NEW_SPECIAL_CINEMATICS, playSpecialCinematic } from './LuxuryCinematics.js';
@@ -584,4 +589,698 @@ export function playAnySpecialCinematic(ui, career, cinemaId, onDone = () => {},
     onSwitchCar: () => playCarArrivalAnimation(ui, career, onDone),
     ...opts,
   });
+}
+
+/** Ajusta claridad de un color hex (amount entre -1 y 1). */
+function pressShadeHex(hex, amount) {
+  const clean = String(hex || '#1e3a5f').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '8').slice(0, 6);
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return '#1e293b';
+  let r = (num >> 16) & 255;
+  let g = (num >> 8) & 255;
+  let b = num & 255;
+  if (amount >= 0) {
+    r = Math.round(r + (255 - r) * amount);
+    g = Math.round(g + (255 - g) * amount);
+    b = Math.round(b + (255 - b) * amount);
+  } else {
+    const f = 1 + amount;
+    r = Math.round(r * f);
+    g = Math.round(g * f);
+    b = Math.round(b * f);
+  }
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+/** Calcula color de contraste legible sobre una base hex. */
+function isLightHex(hex) {
+  const clean = String(hex || '#1e293b').replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return false;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 175;
+}
+
+/**
+ * Renderiza al jugador SENTADO detrás de la mesa de prensa, vistiendo el POLO OFICIAL
+ * del club (cuello, botones, vivo de acento, escudo bordado) y la GORRA OFICIAL del club
+ * (visera curva, sombra frontal, parche del escudo, cabello asomando en las sienes).
+ */
+function renderSeatedPressPlayerSVG(player, club, opts = {}) {
+  const ap = player?.appearance || {};
+  const tone = opts.tone || 'neutral'; // neutral | humilde | confiada | polemica
+  const speaking = !!opts.speaking;
+  const isCaptain = !!opts.isCaptain;
+  const crestSrc = opts.crestSrc || '';
+
+  const skin = ap.skin || '#cc9268';
+  const skinLit = pressShadeHex(skin, 0.16);
+  const skinShade = pressShadeHex(skin, -0.2);
+  const skinDeep = pressShadeHex(skin, -0.34);
+  const hairBase = ap.hairColor || '#1a1513';
+  const eyes = ap.eyeColor || '#3b2416';
+  const facialHair = ap.facialHair || 'clean';
+  const browStyle = ap.browStyle || 'natural';
+  const faceDetail = ap.faceDetail || 'none';
+  const watchId = ap.watch || 'none';
+  const chainId = ap.chain || 'none';
+  const hasTat = (ap.tattoo && ap.tattoo !== 'none') || (ap.armTattoo && ap.armTattoo !== 'none');
+
+  // Colores oficiales de polo y gorra (si la camiseta es demasiado blanca, usamos azul/oscuro oficial o el tono del club)
+  const rawShirt = club?.home?.shirt || '#1d4ed8';
+  const rawAccent = club?.home?.accent || '#facc15';
+  const poloColor = isLightHex(rawShirt) ? pressShadeHex(rawShirt, -0.14) : rawShirt;
+  const poloLight = pressShadeHex(poloColor, 0.18);
+  const poloDark = pressShadeHex(poloColor, -0.32);
+  const poloTrim = rawAccent.toLowerCase() === poloColor.toLowerCase() ? '#f8fafc' : rawAccent;
+  const capColor = pressShadeHex(poloColor, -0.22);
+  const capLight = pressShadeHex(capColor, 0.22);
+  const capBrimDark = pressShadeHex(capColor, -0.4);
+  const buttonColor = isLightHex(poloColor) ? '#334155' : '#e2e8f0';
+
+  // Expresión facial reactiva al tono de la respuesta
+  const headTilt = tone === 'polemica' ? -2.6 : tone === 'confiada' ? 1.2 : tone === 'humilde' ? 0.8 : 0;
+  const browOffsetL = tone === 'polemica' ? -3.2 : tone === 'confiada' ? 1.8 : -0.5;
+  const browOffsetR = tone === 'polemica' ? 1.5 : tone === 'confiada' ? -1.4 : -0.5;
+  const browW = browStyle === 'thick' ? 4.2 : browStyle === 'sharp' ? 2.6 : 3.2;
+
+  const mouthPath = speaking
+    ? (tone === 'polemica'
+      ? 'M180 183 Q202 189 224 179 Q204 198 180 183 Z'
+      : tone === 'humilde'
+        ? 'M179 181 Q200 197 221 181 Q200 189 179 181 Z'
+        : 'M181 182 Q200 195 219 182 Q200 191 181 182 Z')
+    : (tone === 'humilde'
+      ? 'M181 182 Q200 193 219 182'
+      : tone === 'confiada'
+        ? 'M180 183 Q202 190 220 179'
+        : tone === 'polemica'
+          ? 'M183 184 Q205 186 222 178'
+          : 'M184 184 Q200 186 216 184');
+
+  const beardCol = pressShadeHex(hairBase, -0.06);
+  let beardSVG = '';
+  if (facialHair === 'full') {
+    beardSVG = `<path d="M159 162 Q160 206 200 212 Q240 206 241 162 Q232 192 200 198 Q168 192 159 162 Z" fill="${beardCol}" opacity="0.78"/>
+      <path d="M180 177 Q200 172 220 177" stroke="${beardCol}" stroke-width="4.2" fill="none" stroke-linecap="round" opacity="0.82"/>`;
+  } else if (facialHair === 'profiled') {
+    beardSVG = `<path d="M161 166 Q164 202 200 207 Q236 202 239 166 Q230 192 200 197 Q170 192 161 166 Z" fill="${beardCol}" opacity="0.56"/>
+      <path d="M182 178 Q200 173 218 178" stroke="${beardCol}" stroke-width="3.2" fill="none" stroke-linecap="round"/>`;
+  } else if (facialHair === 'stubble') {
+    beardSVG = `<path d="M163 170 Q168 202 200 207 Q232 202 237 170 Q228 195 200 199 Q172 195 163 170 Z" fill="${beardCol}" opacity="0.28"/>`;
+  } else if (facialHair === 'goatee') {
+    beardSVG = `<path d="M185 186 Q200 210 215 186 L211 203 Q200 209 189 203 Z" fill="${beardCol}" opacity="0.74"/>
+      <path d="M182 177 Q200 172 218 177" stroke="${beardCol}" stroke-width="3.4" fill="none" stroke-linecap="round" opacity="0.78"/>`;
+  } else if (facialHair === 'mustache') {
+    beardSVG = `<path d="M179 178 Q190 171 200 176 Q210 171 221 178 Q210 181 200 179 Q190 181 179 178 Z" fill="${beardCol}" opacity="0.84"/>`;
+  }
+
+  const detailSVG = faceDetail === 'scar_brow'
+    ? `<path d="M220 132 l-5 15" stroke="${skinDeep}" stroke-width="2.1" stroke-linecap="round" opacity="0.8"/>`
+    : faceDetail === 'scar_cheek'
+      ? `<path d="M172 162 l12 6" stroke="${skinDeep}" stroke-width="2" stroke-linecap="round" opacity="0.78"/>`
+      : faceDetail === 'band_nose'
+        ? `<rect x="188" y="158" width="24" height="6" rx="2.5" fill="#f8fafc" stroke="rgba(0,0,0,0.22)" stroke-width="1"/>`
+        : '';
+
+  const showWatch = watchId && watchId !== 'none';
+  const showChain = (chainId && chainId !== 'none') || !!ap.customChainCfg;
+  const watchCol = watchId === 'gold' ? '#eab308' : watchId === 'rosegold' ? '#e5989b' : watchId === 'diamond' ? '#cbd5e1' : watchId === 'silver' ? '#94a3b8' : '#334155';
+  const chainCol = ap.customChainCfg?.color || (chainId === 'silver_chain' ? '#cbd5e1' : chainId === 'diamond_chain' ? '#e0f2fe' : '#f5c542');
+
+  const tatArmSVG = hasTat ? `
+    <g stroke="#111827" fill="none" stroke-width="2" opacity="0.52" stroke-linecap="round">
+      <path d="M84 316 q18 6 28 22 M90 326 q14 -4 26 8 M78 334 q20 4 24 20"/>
+      <path d="M316 316 q-18 6 -28 22 M310 326 q-14 -4 -26 8 M322 334 q-20 4 -24 20"/>
+    </g>` : '';
+
+  const emblemImg = crestSrc
+    ? `<image href="${crestSrc}" x="225" y="257" width="32" height="32" preserveAspectRatio="xMidYMid meet"/>`
+    : `<circle cx="241" cy="273" r="14" fill="${poloTrim}" stroke="#fff" stroke-width="1.5"/>`;
+  const capEmblemImg = crestSrc
+    ? `<image href="${crestSrc}" x="187" y="75" width="26" height="26" preserveAspectRatio="xMidYMid meet"/>`
+    : `<circle cx="200" cy="88" r="11" fill="${poloTrim}" stroke="#fff" stroke-width="1.2"/>`;
+
+  return `
+    <svg class="pr-player-svg ${speaking ? 'is-speaking' : ''}" viewBox="0 0 400 390" aria-label="${esc(player?.name || 'Jugador')} sentado en rueda de prensa con polo y gorra oficial">
+      <defs>
+        <linearGradient id="pr_skin" x1="0" y1="0" x2="1" y2="0.2">
+          <stop offset="0%" stop-color="${skinDeep}"/>
+          <stop offset="28%" stop-color="${skinLit}"/>
+          <stop offset="68%" stop-color="${skin}"/>
+          <stop offset="100%" stop-color="${skinDeep}"/>
+        </linearGradient>
+        <linearGradient id="pr_polo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${poloLight}"/>
+          <stop offset="48%" stop-color="${poloColor}"/>
+          <stop offset="100%" stop-color="${poloDark}"/>
+        </linearGradient>
+        <linearGradient id="pr_cap" x1="0" y1="0" x2="0.6" y2="1">
+          <stop offset="0%" stop-color="${capLight}"/>
+          <stop offset="55%" stop-color="${capColor}"/>
+          <stop offset="100%" stop-color="${capBrimDark}"/>
+        </linearGradient>
+        <linearGradient id="pr_brim" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${capLight}"/>
+          <stop offset="50%" stop-color="${capColor}"/>
+          <stop offset="100%" stop-color="${capBrimDark}"/>
+        </linearGradient>
+        <radialGradient id="pr_rim" cx="50%" cy="20%" r="70%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </radialGradient>
+        <clipPath id="pr_crest_clip">
+          <circle cx="241" cy="273" r="16"/>
+        </clipPath>
+      </defs>
+
+      <!-- Silla ejecutiva detrás del jugador -->
+      <path d="M126 112 Q126 84 200 84 Q274 84 274 112 L286 286 L114 286 Z" fill="#0f172a" stroke="#1e293b" stroke-width="4"/>
+      <path d="M140 120 Q140 100 200 100 Q260 100 260 120 L268 258 L132 258 Z" fill="#111827" opacity="0.9"/>
+
+      <!-- Hombros y torso con POLO OFICIAL del club -->
+      <path d="M46 378 Q56 266 118 232 L162 214 L238 214 L282 232 Q344 266 354 378 Z" fill="url(#pr_polo)" stroke="rgba(0,0,0,0.45)" stroke-width="2.5"/>
+      <!-- Sombreado anatómico de pliegues del polo -->
+      <path d="M118 232 Q124 294 112 372 M282 232 Q276 294 288 372" stroke="rgba(0,0,0,0.28)" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M146 250 Q168 282 156 346 M254 250 Q232 282 244 346" stroke="rgba(255,255,255,0.08)" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+      <!-- Mangas cortas del polo con vivo de acento oficial -->
+      <path d="M52 292 L124 274 L112 316 L46 322 Z" fill="${poloDark}"/>
+      <path d="M48 313 L114 307 L111 318 L45 324 Z" fill="${poloTrim}"/>
+      <path d="M348 292 L276 274 L288 316 L354 322 Z" fill="${poloDark}"/>
+      <path d="M352 313 L286 307 L289 318 L355 324 Z" fill="${poloTrim}"/>
+
+      <!-- Antebrazos descansando sobre la mesa de prensa -->
+      <path d="M56 318 Q62 356 112 368 L178 374 L182 346 Q130 338 110 314 Z" fill="url(#pr_skin)" stroke="${skinDeep}" stroke-width="1.5"/>
+      <path d="M344 318 Q338 356 288 368 L222 374 L218 346 Q270 338 290 314 Z" fill="url(#pr_skin)" stroke="${skinDeep}" stroke-width="1.5"/>
+      ${tatArmSVG}
+
+      <!-- Reloj en la muñeca izquierda -->
+      ${showWatch ? `
+        <g transform="translate(154 352) rotate(12)">
+          <rect x="-10" y="-13" width="20" height="26" rx="4" fill="${watchCol}" stroke="rgba(0,0,0,0.45)" stroke-width="1.4"/>
+          <circle cx="0" cy="0" r="6.5" fill="#0f172a" stroke="#f8fafc" stroke-width="1"/>
+          <line x1="0" y1="0" x2="0" y2="-4" stroke="#f8fafc" stroke-width="1.2"/>
+          <line x1="0" y1="0" x2="3.2" y2="1" stroke="#f8fafc" stroke-width="1.1"/>
+        </g>` : ''}
+
+      <!-- Manos entrelazadas sobre la mesa -->
+      <ellipse cx="192" cy="360" rx="22" ry="15" fill="url(#pr_skin)" stroke="${skinDeep}" stroke-width="1.4"/>
+      <ellipse cx="212" cy="359" rx="22" ry="15" fill="url(#pr_skin)" stroke="${skinDeep}" stroke-width="1.4"/>
+      <path d="M180 356 q10 2 16 10 M190 350 q10 2 16 10 M202 350 q10 2 16 10 M214 355 q8 2 12 8" stroke="${skinDeep}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+
+      <!-- Cuello -->
+      <rect x="174" y="190" width="52" height="44" rx="14" fill="url(#pr_skin)"/>
+      <path d="M174 206 Q200 222 226 206 L226 194 L174 194 Z" fill="${skinDeep}" opacity="0.34"/>
+
+      <!-- Cadena discreta asomando bajo el cuello abierto -->
+      ${showChain ? `<path d="M184 218 Q200 246 216 218" stroke="${chainCol}" stroke-width="3.2" fill="none" stroke-linecap="round"/>` : ''}
+
+      <!-- Solapa y tapeta con botones del POLO OFICIAL -->
+      <polygon points="164,215 200,262 236,215" fill="${skinShade}" opacity="0.45"/>
+      <rect x="188" y="246" width="24" height="58" rx="4" fill="${poloDark}" stroke="rgba(0,0,0,0.28)" stroke-width="1.2"/>
+      <circle cx="200" cy="260" r="3.4" fill="${buttonColor}" stroke="rgba(0,0,0,0.4)" stroke-width="0.9"/>
+      <circle cx="200" cy="276" r="3.4" fill="${buttonColor}" stroke="rgba(0,0,0,0.4)" stroke-width="0.9"/>
+      <circle cx="200" cy="292" r="3.4" fill="${buttonColor}" stroke="rgba(0,0,0,0.4)" stroke-width="0.9"/>
+
+      <!-- Cuello tipo polo doblado con borde de acento del club -->
+      <path d="M164 210 L146 238 L184 252 L198 228 Z" fill="${poloColor}" stroke="${poloTrim}" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M236 210 L254 238 L216 252 L202 228 Z" fill="${poloColor}" stroke="${poloTrim}" stroke-width="2.6" stroke-linejoin="round"/>
+
+      <!-- Franja diagonal/sutil de indumentaria oficial + escudo del club bordado en el pecho -->
+      <rect x="220" y="252" width="42" height="42" rx="21" fill="rgba(2,6,23,0.22)"/>
+      <g clip-path="url(#pr_crest_clip)">
+        ${emblemImg}
+      </g>
+      <circle cx="241" cy="273" r="16.5" fill="none" stroke="${poloTrim}" stroke-width="1.4" opacity="0.72"/>
+      <!-- Pequeño parche de capitán/marca genérica en pecho derecho -->
+      ${isCaptain
+        ? `<rect x="148" y="264" width="24" height="16" rx="4" fill="#facc15" stroke="#713f12" stroke-width="1.2"/><text x="160" y="276" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a">C</text>`
+        : `<path d="M150 274 L160 264 L170 274 L160 270 Z" fill="${poloTrim}" opacity="0.88"/>`}
+
+      <!-- Cabeza + Gorra Oficial con leve inclinación reactiva -->
+      <g class="pr-head" transform="rotate(${headTilt} 200 182)">
+        <!-- Orejas -->
+        <ellipse cx="150" cy="152" rx="10" ry="16" fill="${skinShade}"/>
+        <ellipse cx="250" cy="152" rx="10" ry="16" fill="${skinShade}"/>
+
+        <!-- Rostro -->
+        <path d="M156 122 Q156 84 200 84 Q244 84 244 122 Q246 184 226 202 Q200 214 174 202 Q154 184 156 122 Z" fill="url(#pr_skin)" stroke="${skinDeep}" stroke-width="1.3"/>
+        <ellipse cx="200" cy="154" rx="42" ry="48" fill="url(#pr_rim)"/>
+
+        <!-- Cabello asomando en las patillas/sienes bajo la gorra -->
+        <path d="M155 128 Q154 146 160 156 Q165 142 164 126 Z" fill="${hairBase}"/>
+        <path d="M245 128 Q246 146 240 156 Q235 142 236 126 Z" fill="${hairBase}"/>
+
+        <!-- Sombra proyectada por la visera de la gorra -->
+        <path d="M156 118 Q200 134 244 118 L244 134 Q200 144 156 134 Z" fill="rgba(2,6,23,0.34)"/>
+
+        <!-- Ojos -->
+        <ellipse cx="180" cy="148" rx="9" ry="5.5" fill="#f8fafc"/>
+        <ellipse cx="220" cy="148" rx="9" ry="5.5" fill="#f8fafc"/>
+        <circle cx="180" cy="148" r="4.6" fill="${eyes}"/>
+        <circle cx="220" cy="148" r="4.6" fill="${eyes}"/>
+        <circle cx="180" cy="148" r="2.2" fill="#0b0f19"/>
+        <circle cx="220" cy="148" r="2.2" fill="#0b0f19"/>
+        <circle cx="178.5" cy="146.5" r="1.4" fill="#fff"/>
+        <circle cx="218.5" cy="146.5" r="1.4" fill="#fff"/>
+
+        <!-- Cejas expresivas -->
+        <path d="M167 ${137 + browOffsetL} Q180 ${132 + browOffsetL * 0.6} 193 ${138 + browOffsetR * 0.3}" stroke="${hairBase}" stroke-width="${browW}" fill="none" stroke-linecap="round"/>
+        <path d="M207 ${138 + browOffsetL * 0.3} Q220 ${132 + browOffsetR * 0.6} 233 ${137 + browOffsetR}" stroke="${hairBase}" stroke-width="${browW}" fill="none" stroke-linecap="round"/>
+
+        <!-- Nariz esculpida -->
+        <path d="M200 146 L195 166 Q200 171 206 166" stroke="${skinDeep}" stroke-width="2.1" fill="none" stroke-linecap="round" opacity="0.58"/>
+        ${detailSVG}
+
+        <!-- Barba / bigote -->
+        ${beardSVG}
+
+        <!-- Boca animada -->
+        <path class="pr-mouth" d="${mouthPath}" stroke="#6b3725" stroke-width="3.2" fill="${speaking ? '#3f1515' : 'none'}" stroke-linecap="round" stroke-linejoin="round"/>
+        ${speaking ? `<line x1="187" y1="184" x2="213" y2="184" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" opacity="0.82"/>` : ''}
+
+        <!-- GORRA OFICIAL DEL CLUB -->
+        <g class="pr-cap">
+          <!-- Botón superior -->
+          <ellipse cx="200" cy="52" rx="8" ry="4" fill="${poloTrim}"/>
+          <!-- Copa estructurada de 6 paneles -->
+          <path d="M148 112 Q146 54 200 52 Q254 54 252 112 Q200 100 148 112 Z" fill="url(#pr_cap)" stroke="rgba(0,0,0,0.45)" stroke-width="1.8"/>
+          <!-- Costuras de los paneles -->
+          <path d="M174 106 Q178 68 197 53 M226 106 Q222 68 203 53" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" fill="none"/>
+          <!-- Franja de acento en la base de la corona -->
+          <path d="M149 109 Q200 97 251 109 L250 115 Q200 103 150 115 Z" fill="${poloTrim}"/>
+          <!-- Escudo oficial bordado en el frente de la gorra -->
+          <circle cx="200" cy="88" r="15.5" fill="rgba(2,6,23,0.48)" stroke="${poloTrim}" stroke-width="1.5"/>
+          ${capEmblemImg}
+          <!-- Visera curva frontal con brillo y parte inferior sombreada -->
+          <path d="M144 113 Q200 99 256 113 L264 127 Q200 114 136 127 Z" fill="url(#pr_brim)" stroke="rgba(0,0,0,0.52)" stroke-width="1.6"/>
+          <path d="M138 126 Q200 113 262 126 Q200 132 138 126 Z" fill="${capBrimDark}"/>
+          <path d="M150 114 Q200 103 250 114" stroke="rgba(255,255,255,0.28)" stroke-width="1.4" fill="none"/>
+        </g>
+      </g>
+    </svg>
+  `;
+}
+
+/** Genera 3 preguntas contextuales reales para la rueda de prensa. */
+function buildPressQuestions(career, club) {
+  const p = career.player;
+  const nar = ensureNarrativeState(career);
+  const ct = ensureContinentalState(career);
+  const nt = ensureNationalTeamState(career);
+  const table = getSortedPlayerLeagueTable(career);
+  const myRow = table.find((r) => r.isSelf);
+  const myRank = myRow?.pos || 1;
+  const playedList = (career.fixtures || []).filter((f) => f.played);
+  const lastFx = playedList.length ? playedList[playedList.length - 1] : null;
+  const st = p.seasonStats || {};
+  const totalFx = (career.fixtures || []).length || 40;
+  const isGK = p.pos === 'GK';
+
+  // Pregunta 1: Último partido o estreno
+  const q1 = lastFx
+    ? {
+      reporter: 'Martín Salgado · Diario Deportivo',
+      badge: 'POST-PARTIDO',
+      text: `En el último duelo ante ${lastFx.opponentName} (${lastFx.scoreFor}-${lastFx.scoreAgainst}) recibiste una nota de ★${lastFx.rating || '—'}${isGK && st.saves ? ` y sumas ${st.saves} atajadas` : st.goals ? ` y llevas ${st.goals} goles en la temporada` : ''}. ¿Qué lectura haces de tu rendimiento?`,
+      choices: [
+        {
+          tone: 'humilde',
+          toneLabel: 'HUMILDE / EQUIPO',
+          label: '«Lo primero siempre es el grupo; toca corregir detalles y seguir sumando.»',
+          reply: '«Lo primero siempre es el grupo. Si yo brillo es porque mis compañeros me respaldan cada partido.»',
+          headline: `${p.short}: "El escudo está por encima de cualquier cifra"`,
+          deltas: { coachTrust: 5, teamChem: 6, fanSupport: 3, morale: 2 },
+        },
+        {
+          tone: 'confiada',
+          toneLabel: 'AMBICIOSO / ESTRELLA',
+          label: '«Sé lo que puedo dar y voy a seguir pidiendo la pelota en los momentos calientes.»',
+          reply: '«Me siento en un gran momento. Vine a este club para ser determinante y asumir esa presión.»',
+          headline: `${p.short} marca territorio: "Estoy listo para liderar"`,
+          deltas: { fame: 6, fanSupport: 5, coachTrust: 2, morale: 4 },
+        },
+        {
+          tone: 'polemica',
+          toneLabel: 'POLÉMICO / PICANTE',
+          label: '«Los críticos hablan mucho desde afuera, pero en la cancha mandamos nosotros.»',
+          reply: '«Hay mucha gente opinando sin pisar el césped. Mi respuesta siempre será dentro del campo.»',
+          headline: `¡Explosivo! ${p.short} responde con dureza a la crítica`,
+          deltas: { fame: 9, fanSupport: 4, coachTrust: -4, teamChem: -2 },
+        },
+      ],
+    }
+    : {
+      reporter: 'Valeria Paredes · Cadena Sur',
+      badge: 'PRESENTACIÓN',
+      text: `Hoy te sientas por primera vez con el polo y la gorra oficial de ${club.name}. ¿Cómo vives el inicio de esta temporada de ${totalFx} fechas?`,
+      choices: [
+        {
+          tone: 'humilde',
+          toneLabel: 'HUMILDE / EQUIPO',
+          label: '«Vengo a trabajar en silencio y ganarme el puesto en cada entrenamiento.»',
+          reply: '«Es un orgullo vestir estos colores. Vengo a escuchar al DT y aportar desde el día uno.»',
+          headline: `${p.short} ilusiona en su presentación: "Vengo a trabajar"`,
+          deltas: { coachTrust: 6, teamChem: 6, fanSupport: 3, morale: 3 },
+        },
+        {
+          tone: 'confiada',
+          toneLabel: 'AMBICIOSO / ESTRELLA',
+          label: '«No vine a ser uno más: quiero pelear títulos y dejar huella aquí.»',
+          reply: '«Prometo entrega y ambición. Esta camiseta merece pelear arriba las 40 fechas.»',
+          headline: `Ambición total en ${club.short}: "${p.short} promete títulos"`,
+          deltas: { fame: 6, fanSupport: 6, coachTrust: 2, morale: 4 },
+        },
+        {
+          tone: 'polemica',
+          toneLabel: 'POLÉMICO / PICANTE',
+          label: '«Que los rivales se preparen, porque este año vamos a romper la liga.»',
+          reply: '«Respeto a todos, pero no le tenemos miedo a ningún estadio. Vamos por todo.»',
+          headline: `Calienta la liga: ${p.short} advierte a todos los rivales`,
+          deltas: { fame: 9, fanSupport: 5, coachTrust: -3, teamChem: -1 },
+        },
+      ],
+    };
+
+  // Pregunta 2: Carrera de 40 fechas / Copa / Selección
+  const q2Topic = ct.pendingTie
+    ? `Estás a un paso de jugar ${ct.pendingTie.roundName} de la ${ct.cupName} ante ${ct.pendingTie.opponentName}. ¿Cómo manejan la doble competencia con la liga de ${totalFx} fechas?`
+    : nt.pendingEvent
+      ? `Acabas de recibir convocatoria con la selección de ${nt.country} para enfrentar a ${nt.pendingEvent.opponent}. ¿Cómo te preparas para representar a tu país?`
+      : `La liga tiene ${totalFx} fechas y 20 clubes peleando cada punto. Hoy ${club.name} marcha ${myRank}.º en la tabla. ¿Para qué está este plantel?`;
+
+  const q2 = {
+    reporter: 'Lucía Mendoza · Tribuna Global',
+    badge: ct.pendingTie ? 'COPA CONTINENTAL' : nt.pendingEvent ? 'SELECCIÓN' : `LIGA · ${myRank}.º DE ${table.length || 20}`,
+    text: q2Topic,
+    choices: [
+      {
+        tone: 'humilde',
+        toneLabel: 'HUMILDE / EQUIPO',
+        label: '«Vamos partido a partido, cuidando el físico en un calendario tan largo.»',
+        reply: '«Con 40 fechas más copas, la clave es la regularidad y que todos estén enchufados.»',
+        headline: `${p.short} pide calma: "La clave es el largo aliento"`,
+        deltas: { coachTrust: 5, teamChem: 5, morale: 3 },
+      },
+      {
+        tone: 'confiada',
+        toneLabel: 'AMBICIOSO / ESTRELLA',
+        label: '«Estamos preparados para competir en todos los frentes y levantar trofeos.»',
+        reply: '«Las noches grandes son para los que se animan. Queremos llegar a la cima en cada torneo.»',
+        headline: `${p.short}: "${club.short} puede pelear en todos los frentes"`,
+        deltas: { fame: 5, fanSupport: 6, coachTrust: 3, morale: 4 },
+      },
+      {
+        tone: 'polemica',
+        toneLabel: 'POLÉMICO / PICANTE',
+        label: '«Al que no aguante la presión de este calendario, mejor que se quede en casa.»',
+        reply: '«El fútbol moderno no perdona excusas. Aquí hay que salir a ganar cada tres días.»',
+        headline: `Frase fuerte de ${p.short} sobre la exigencia del torneo`,
+        deltas: { fame: 8, fanSupport: 2, teamChem: -4, coachTrust: -2 },
+      },
+    ],
+  };
+
+  // Pregunta 3: Clásico / Futuro / Liderazgo
+  const riv = nar.rival || { name: 'la estrella rival', clubName: 'el clásico rival' };
+  const q3 = {
+    reporter: 'Andrés Quiroga · Micrófono Abierto',
+    badge: 'CLÁSICO Y FUTURO',
+    text: `Los hinchas hablan mucho de tu duelo personal ante ${riv.name} (${riv.clubName}) y de tu proyección en el club. ¿Qué mensaje le dejas a la afición de ${club.name}?`,
+    choices: [
+      {
+        tone: 'humilde',
+        toneLabel: 'HUMILDE / EQUIPO',
+        label: '«Gracias por el aliento incondicional. Mi compromiso es dar el 100% cada semana.»',
+        reply: '«Respeto a los rivales, pero mi energía está puesta en hacer feliz a la hinchada que nos sigue siempre.»',
+        headline: `Guiño a la grada: ${p.short} agradece el apoyo total`,
+        deltas: { fanSupport: 7, teamChem: 4, coachTrust: 3, morale: 3 },
+      },
+      {
+        tone: 'confiada',
+        toneLabel: 'AMBICIOSO / ESTRELLA',
+        label: '«Quiero marcar una época en este club y ganar cada duelo importante.»',
+        reply: '«Esos cruces especiales son los que te hacen crecer. Trabajo todos los días para estar a la altura.»',
+        headline: `${p.short} sueña en grande: "Quiero marcar una época"`,
+        deltas: { fame: 6, fanSupport: 5, morale: 4, coachTrust: 2 },
+      },
+      {
+        tone: 'polemica',
+        toneLabel: 'POLÉMICO / PICANTE',
+        label: `«A ${riv.name} lo respeto, pero cuando nos volvamos a cruzar que no pestañee.»`,
+        reply: '«Los clásicos se ganan con personalidad. Yo nunca me escondo y me encanta jugarlos calientes.»',
+        headline: `¡Se enciende el duelo! ${p.short} desafía a ${riv.name}`,
+        deltas: { fame: 10, fanSupport: 5, coachTrust: -3, rivalIntensity: 10 },
+      },
+    ],
+  };
+
+  return [q1, q2, q3];
+}
+
+/**
+ * Cinemática interactiva de RUEDA DE PRENSA en sala oficial:
+ * jugador sentado detrás de la mesa con polo y gorra oficial del club,
+ * micrófonos, flashes, fondo con escudo/patrocinadores y 3 preguntas dinámicas.
+ */
+export function playPressInterviewCinematic(ui, career, extra = {}, onDone = () => {}) {
+  const g = ui.game;
+  const nar = ensureNarrativeState(career);
+  const club = getTeam(career.clubId) || TEAMS[0];
+  const p = career.player;
+  const crestSrc = crestURL(club, 128);
+  const questions = buildPressQuestions(career, club);
+  const leagueName = club.league || 'Liga Oficial';
+
+  let qIdx = 0;
+  let picked = null; // respuesta elegida en la pregunta actual
+  let flashCount = 0;
+  let doneSummary = false;
+  const totals = {};
+  const headlines = [];
+  const tones = [];
+
+  const applyDeltas = (deltas = {}) => {
+    for (const [k, rawV] of Object.entries(deltas)) {
+      const v = Number(rawV) || 0;
+      if (!v) continue;
+      totals[k] = (totals[k] || 0) + v;
+      if (k === 'morale') p.morale = clamp((p.morale || 70) + v, 10, 100);
+      else if (k === 'rivalIntensity' && nar.rival) nar.rival.intensity = clamp((nar.rival.intensity || 40) + v, 0, 100);
+      else if (k === 'lockerRoom') nar.lockerRoom = clamp((nar.lockerRoom ?? 68) + v, 0, 100);
+      else if (nar.meters && k in nar.meters) nar.meters[k] = clamp((nar.meters[k] ?? 50) + v, 0, 100);
+    }
+  };
+
+  const formatDeltaTags = (map) => Object.entries(map).map(([k, v]) => {
+    const lbl = NARRATIVE_METERS.find((m) => m.key === k)?.label
+      || (k === 'morale' ? 'Moral' : k === 'rivalIntensity' ? 'Rivalidad' : k === 'lockerRoom' ? 'Vestuario' : k);
+    return `<span class="cin-delta ${v >= 0 ? 'pos' : 'neg'}">${esc(lbl)} <b>${v >= 0 ? '+' : ''}${v}</b></span>`;
+  }).join('');
+
+  const sponsorWallItems = Array.from({ length: 12 }, (_, i) => `
+    <div class="pr-wall-tile ${i % 2 === 0 ? 'alt' : ''}">
+      <img src="${crestSrc}" alt="" aria-hidden="true">
+      <span>${esc(club.short)}</span>
+      <small>${esc(leagueName.split(' ')[0] || 'LIGA')}</small>
+    </div>
+  `).join('');
+
+  const renderScene = () => {
+    const q = questions[Math.min(qIdx, questions.length - 1)];
+    const activeTone = doneSummary ? 'confiada' : (picked ? picked.tone : 'neutral');
+    const speaking = !!picked && !doneSummary;
+
+    const metersStrip = NARRATIVE_METERS.map((m) => `
+      <div class="cin-meter">
+        <span>${esc(m.label)}</span>
+        <div class="cin-mbar"><i style="width:${nar.meters[m.key] ?? 50}%;background:${m.color}"></i></div>
+        <b>${nar.meters[m.key] ?? 50}</b>
+      </div>
+    `).join('');
+
+    const rightPanelHtml = doneSummary
+      ? `
+        <div class="pr-qcard is-summary">
+          <div class="pr-qhead">
+            <span class="pr-qpill">✓ CONFERENCIA FINALIZADA</span>
+            <span class="pr-qcount">3/3 COMPLETADAS</span>
+          </div>
+          <h3>Titulares de portada</h3>
+          <div class="pr-headline-list">
+            ${headlines.map((h, i) => `<div class="pr-headline-item"><small>PORTADA ${i + 1}</small><b>“${esc(h)}”</b></div>`).join('')}
+          </div>
+          <div class="cin-deltas" style="margin-top:8px">${formatDeltaTags(totals)}</div>
+          ${extra._wearBonusTxt ? `<p class="pr-wear-note">${esc(extra._wearBonusTxt.trim())}</p>` : ''}
+          <div class="cin-actions">
+            <button type="button" class="btn go big" data-act="finishPress">SALIR DE LA SALA ▶</button>
+          </div>
+        </div>
+      `
+      : picked
+        ? `
+          <div class="pr-qcard is-reply tone-${esc(picked.tone)}">
+            <div class="pr-qhead">
+              <span class="pr-qpill">🎙️ TU RESPUESTA · ${esc(picked.toneLabel)}</span>
+              <span class="pr-qcount">PREGUNTA ${qIdx + 1}/${questions.length}</span>
+            </div>
+            <p class="pr-quote">${esc(picked.reply)}</p>
+            <div class="pr-headline-box">
+              <small>📰 TITULAR DE PRENSA</small>
+              <b>“${esc(picked.headline)}”</b>
+            </div>
+            <div class="cin-deltas">${formatDeltaTags(picked.deltas)}</div>
+            <div class="cin-actions">
+              <button type="button" class="btn go big" data-act="nextPressQ">${qIdx < questions.length - 1 ? `SIGUIENTE PREGUNTA (${qIdx + 2}/${questions.length}) ▶` : 'VER TITULARES Y SALIR ▶'}</button>
+            </div>
+          </div>
+        `
+        : `
+          <div class="pr-qcard">
+            <div class="pr-qhead">
+              <span class="pr-qpill">● ${esc(q.badge)}</span>
+              <span class="pr-qcount">PREGUNTA ${qIdx + 1}/${questions.length}</span>
+            </div>
+            <div class="pr-reporter">${esc(q.reporter)}</div>
+            <p class="pr-qtext">“${esc(q.text)}”</p>
+            <div class="pr-choices">
+              ${q.choices.map((c, idx) => `
+                <button type="button" class="cin-choice tone-${esc(c.tone)}" data-act="answerPress" data-arg="${idx}">
+                  <span class="cin-tone-tag">${idx + 1}. ${esc(c.toneLabel)}</span>
+                  <b>${esc(c.label)}</b>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+    ui.render('cinematic-press', `
+      <div class="pr-stage ${flashCount > 0 ? 'has-flash' : ''}" data-flash="${flashCount % 2}" style="--pr-accent:${club?.home?.accent || '#38bdf8'};--pr-primary:${club?.home?.shirt || '#1d4ed8'}">
+        <div class="pr-spot s1"></div>
+        <div class="pr-spot s2"></div>
+        <div class="pr-flash-layer"></div>
+
+        <div class="cin-letterbox top pr-topbar">
+          <span class="cin-cam-tag">● SALA DE PRENSA · EN VIVO</span>
+          <span class="cin-badge">${esc(club.name.toUpperCase())} · POLO Y GORRA OFICIAL</span>
+        </div>
+
+        <div class="pr-room">
+          <!-- Pared de patrocinadores / step-and-repeat -->
+          <div class="pr-wall" aria-hidden="true">${sponsorWallItems}</div>
+
+          <!-- Medidores de carrera -->
+          <div class="pr-meters-hud">${metersStrip}</div>
+
+          <!-- Badges visuales de indumentaria oficial (assets locales) -->
+          <div class="pr-ref-badges">
+            <div class="pr-ref-chip">
+              <img src="./src/assets/career/casual/wear_polo.jpg" alt="Polo y gorra oficial">
+              <span>Polo y gorra</span>
+            </div>
+            <div class="pr-ref-chip">
+              <img src="./src/assets/career/lifestyle/life_press_mic.jpg" alt="Micrófono oficial de prensa">
+              <span>Prensa oficial</span>
+            </div>
+          </div>
+
+          <!-- Jugador sentado detrás de la mesa -->
+          <div class="pr-seated-wrap">
+            ${renderSeatedPressPlayerSVG(p, club, { tone: activeTone, speaking, isCaptain: !!nar.isCaptain, crestSrc })}
+          </div>
+
+          <!-- Mesa de conferencia con micrófonos, agua y placa de nombre -->
+          <div class="pr-desk">
+            <div class="pr-desk-accent"></div>
+            <div class="pr-desk-top">
+              <div class="pr-water" aria-hidden="true">
+                <i class="pr-bottle"></i>
+                <i class="pr-glass"></i>
+              </div>
+              <div class="pr-mics" aria-hidden="true">
+                <div class="pr-mic m1"><span class="pr-mic-head"></span><span class="pr-mic-flag">${esc(club.short.slice(0, 3))}</span><span class="pr-mic-stem"></span></div>
+                <div class="pr-mic m2"><span class="pr-mic-head"></span><span class="pr-mic-flag alt">TV</span><span class="pr-mic-stem"></span></div>
+                <div class="pr-mic m3"><span class="pr-mic-head"></span><span class="pr-mic-flag">FC</span><span class="pr-mic-stem"></span></div>
+              </div>
+              <div class="pr-nameplate">
+                <img src="${crestSrc}" alt="">
+                <div>
+                  <b>${esc(p.name)}</b>
+                  <small>#${p.number} · ${esc(p.pos)} · ${esc(club.short)}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Siluetas borrosas de periodistas en primer plano -->
+          <div class="pr-sil s-left" aria-hidden="true"></div>
+          <div class="pr-sil s-right" aria-hidden="true"></div>
+        </div>
+
+        <div class="cin-letterbox bottom pr-bottom">
+          ${rightPanelHtml}
+          ${!doneSummary ? `<div class="pr-skip-row"><button type="button" class="cin-skip" data-act="finishPress">SALIR SIN TERMINAR</button></div>` : ''}
+        </div>
+      </div>
+    `, {
+      answerPress: (idxStr) => {
+        const idx = Number(idxStr);
+        const choice = q.choices[idx];
+        if (!choice) return;
+        picked = choice;
+        flashCount += 1;
+        applyDeltas(choice.deltas);
+        headlines.push(choice.headline);
+        tones.push(choice.tone);
+        g?.audio?.ui?.('ok');
+        savePlayerCareer(career);
+        renderScene();
+      },
+      nextPressQ: () => {
+        g?.audio?.ui?.('ok');
+        if (qIdx < questions.length - 1) {
+          qIdx += 1;
+          picked = null;
+          flashCount += 1;
+          renderScene();
+          return;
+        }
+        // Finalizar rueda de prensa: aplicar bono de indumentaria oficial y guardar titular en diario/noticias
+        const wearTxt = applyPressWearBonus(career);
+        extra._wearBonusTxt = wearTxt;
+        if (headlines.length) {
+          if (!Array.isArray(nar.journal)) nar.journal = [];
+          nar.journal.unshift({
+            season: career.season || 1,
+            week: career.week || 1,
+            title: headlines[0],
+            tone: tones[0] || 'humilde',
+          });
+          if (!Array.isArray(career.news)) career.news = [];
+          career.news.unshift({
+            week: career.week || 1,
+            text: `🎙️ Rueda de prensa: "${headlines[0]}"${wearTxt}`,
+          });
+        }
+        doneSummary = true;
+        savePlayerCareer(career);
+        renderScene();
+      },
+      finishPress: () => {
+        savePlayerCareer(career);
+        g?.audio?.ui?.('ok');
+        onDone({ headlines, totals, wearBonusTxt: extra._wearBonusTxt || '' });
+      },
+    }, () => {
+      savePlayerCareer(career);
+      onDone({ headlines, totals, wearBonusTxt: extra._wearBonusTxt || '' });
+    });
+  };
+
+  renderScene();
 }

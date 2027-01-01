@@ -4,6 +4,7 @@
 import { clamp } from '../core/MathUtils.js';
 import { ensureNarrativeState, queueNarrativeMilestone } from './NarrativeSystem.js';
 import { getWealthTrainingBonuses, tickWealthWeek } from './WealthSystem.js';
+import { getCareerGearBonuses, ensureCareerGearState } from './CareerGearSystem.js';
 
 export const LIFESTYLE_ITEMS = [
   {
@@ -210,11 +211,18 @@ export function getOffPitchBonuses(career) {
     xpBonusPct += it.xpBonusPct;
   }
   const wb = getWealthTrainingBonuses(career);
+  const gb = getCareerGearBonuses(career);
   return {
-    fitnessPerWeek: fitnessPerWeek + (wb.fitnessPerWeek || 0),
-    moralePerWeek: moralePerWeek + (wb.moralePerWeek || 0),
-    xpBonusPct: xpBonusPct + (wb.xpBonusPct || 0),
+    fitnessPerWeek: fitnessPerWeek + (wb.fitnessPerWeek || 0) + (gb.fitnessPerWeek || 0),
+    moralePerWeek: moralePerWeek + (wb.moralePerWeek || 0) + (gb.moralePerWeek || 0),
+    xpBonusPct: xpBonusPct + (wb.xpBonusPct || 0) + (gb.xpBonusPct || 0),
     injuryRecoveryBonus: wb.injuryRecoveryBonus || 0,
+    injuryRiskMult: gb.injuryRiskMult,
+    fatigueMult: gb.fatigueMult,
+    homeBonus: gb.homeBonus,
+    merchWeeklyK: gb.merchWeeklyK,
+    sponsorMultPct: gb.sponsorMultPct,
+    negotiationBonus: gb.negotiationBonus,
   };
 }
 
@@ -282,7 +290,8 @@ export function negotiateGoalBonus(career) {
   const nar = ensureNarrativeState(career);
   const maxBonus = tier.id === 'super_agent' ? 14 : tier.id === 'elite' ? 8.5 : 5;
   if (op.goalBonusK >= maxBonus) return { ok: false, msg: `Tu agente ya alcanzó el tope de $${maxBonus}k por gol.` };
-  const chance = clamp(0.55 + (nar.meters.coachTrust - 50) * 0.008 + (tier.wageBoostPct * 0.01), 0.35, 0.92);
+  const gb = getCareerGearBonuses(career);
+  const chance = clamp(0.55 + (nar.meters.coachTrust - 50) * 0.008 + (tier.wageBoostPct * 0.01) + (gb.negotiationBonus || 0), 0.35, 0.96);
   if (Math.random() <= chance) {
     op.goalBonusK = Math.min(maxBonus, Math.round((op.goalBonusK + 1.5) * 10) / 10);
     const clause = Math.round(career.player.marketValue * tier.clauseMul * 10) / 10;
@@ -343,15 +352,23 @@ export function tickOffPitchWeek(career, perf = null) {
   const bonuses = getOffPitchBonuses(career);
   const agent = AGENT_TIERS.find((t) => t.id === op.agentTier) || AGENT_TIERS[0];
 
+  const { fanShop } = ensureCareerGearState(career);
+  const gb = getCareerGearBonuses(career);
   const wageNet = (career.contract?.wageK || 5) * (1 - agent.feePct / 100);
-  const sponsorIncome = op.activeSponsors.reduce((acc, id) => {
+  const sponsorBase = op.activeSponsors.reduce((acc, id) => {
     const s = SPONSOR_DEALS.find((x) => x.id === id);
     return acc + (s ? s.weeklyK : 0);
   }, 0);
-  const clauseRes = evaluateSponsorClauses(career, perf);
+  const sponsorIncome = Math.round(sponsorBase * (1 + (gb.sponsorMultPct || 0) / 100) * 10) / 10;
+  const merchIncome = gb.merchWeeklyK || 0;
+  if (merchIncome > 0 && fanShop) {
+    fanShop.totalMerchK = Math.round(((fanShop.totalMerchK || 0) + merchIncome) * 10) / 10;
+  }
+  const perfObj = (perf && typeof perf === 'object') ? perf : null;
+  const clauseRes = evaluateSponsorClauses(career, perfObj);
   const socialSentimentBonus = (career.ecosystem?.socialSentiment || 0) >= 35 ? op.activeSponsors.length * 1.2 : 0;
-  const goalBonus = (perf?.goals || 0) * op.goalBonusK;
-  const totalIn = Math.round((wageNet + sponsorIncome + socialSentimentBonus + clauseRes.netK + goalBonus) * 10) / 10;
+  const goalBonus = (perfObj?.goals ?? (typeof perf === 'number' ? perf : 0)) * op.goalBonusK;
+  const totalIn = Math.round((wageNet + sponsorIncome + merchIncome + socialSentimentBonus + clauseRes.netK + goalBonus) * 10) / 10;
 
   op.balanceK = Math.max(0, Math.round((op.balanceK + totalIn) * 10) / 10);
   if (totalIn > 0) op.totalEarnedK = Math.round((op.totalEarnedK + totalIn) * 10) / 10;
@@ -362,6 +379,9 @@ export function tickOffPitchWeek(career, perf = null) {
   if (op.activeSponsors.length > 0 && Math.random() < 0.35) {
     nar.meters.fame = clamp(nar.meters.fame + 1, 0, 100);
   }
-  const wealthRes = tickWealthWeek(career, perf);
-  return { totalIn, goalBonus, sponsorIncome, clauseNetK: clauseRes.netK, clauseEvents: clauseRes.events, wealthRes };
+  if (gb.activeTier?.id === 'wings') {
+    nar.meters.fame = clamp(nar.meters.fame + 1, 0, 100);
+  }
+  const wealthRes = tickWealthWeek(career, perfObj);
+  return { totalIn, goalBonus, sponsorIncome, merchIncome, clauseNetK: clauseRes.netK, clauseEvents: clauseRes.events, wealthRes };
 }

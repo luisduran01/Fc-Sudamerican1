@@ -6,6 +6,7 @@ import { RNG, hashString, clamp } from '../core/MathUtils.js';
 import {
   SA_SECOND_LEAGUES, EU_SECOND_LEAGUES, SECOND_DIV_LEAGUES, SECOND_DIV_DATA,
 } from './SecondDivisions.js';
+import { expandAllLeaguesTo20 } from './LeagueExpansion.js';
 export { SA_SECOND_LEAGUES, EU_SECOND_LEAGUES, SECOND_DIV_LEAGUES };
 
 const NAMES = {
@@ -1174,7 +1175,9 @@ export function buildSquad(def) {
   return players;
 }
 
-export const TEAMS = TEAM_DEFS.map((def) => {
+export const EXPANDED_TEAM_DEFS = expandAllLeaguesTo20(TEAM_DEFS, ALL_LEAGUES, kit);
+
+export const TEAMS = EXPANDED_TEAM_DEFS.map((def) => {
   const squad = buildSquad(def);
   return {
     ...def,

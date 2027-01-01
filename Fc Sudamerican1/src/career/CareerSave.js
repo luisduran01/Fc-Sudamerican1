@@ -16,10 +16,13 @@ import {
 import { createInitialContract, tickMarketOffers, generateMarketOffers, tickLoanStatus, ensureClubRelations } from './TransferMarket.js';
 import { ensureNarrativeState, recordMatchNarrative, evaluateSeasonEndMilestones, queueNarrativeMilestone, decayFameAndReputation } from './NarrativeSystem.js';
 import { ensureOffPitchState, tickOffPitchWeek } from './OffPitchSystem.js';
+import { getCareerGearBonuses } from './CareerGearSystem.js';
 import { ensureSkillTreeState } from './SkillTree.js';
 import { ensureEcosystemState, syncEcosystemOnTransfer, updateEcosystemAfterMatch, updateEcosystemSeasonEnd } from './LeagueEcosystem.js';
-import { ensureNationalTeamState, checkNationalCallup } from './NationalTeam.js';
-import { ensureContinentalState, checkContinentalMatch, resolveCupByLeagueRank, getRegionalCupPair } from './ContinentalCups.js';
+import { ensureNationalTeamState, checkNationalCallup, NATIONAL_WINDOW_WEEKS } from './NationalTeam.js';
+import { ensureContinentalState, checkContinentalMatch, resolveCupByLeagueRank, getRegionalCupPair, getContinentalScheduleSlots } from './ContinentalCups.js';
+
+export const LEAGUE_SEASON_MATCHDAYS = 40;
 
 const STORAGE_KEY = 'fc_sudamerican1_player_career_v1';
 const SAVE_VERSION = 1;
@@ -44,13 +47,29 @@ export function ensureLeagueRosters(career) {
   if (!career) return null;
   if (!career.leagueRosters) career.leagueRosters = {};
   if (!career.clubTierOverride) career.clubTierOverride = {};
+  const assigned = new Set();
+  for (const ids of Object.values(career.leagueRosters)) {
+    if (Array.isArray(ids)) ids.forEach((id) => assigned.add(id));
+  }
   for (const lg1 of FIRST_DIV_LEAGUES) {
     const lg2 = getChildLeague(lg1.id);
     if (!career.leagueRosters[lg1.id]) {
       career.leagueRosters[lg1.id] = teamsByLeague(lg1.id).map((t) => t.id);
+      career.leagueRosters[lg1.id].forEach((id) => assigned.add(id));
+    } else {
+      for (const t of teamsByLeague(lg1.id)) {
+        if (!assigned.has(t.id)) { career.leagueRosters[lg1.id].push(t.id); assigned.add(t.id); }
+      }
     }
-    if (lg2 && !career.leagueRosters[lg2.id]) {
-      career.leagueRosters[lg2.id] = teamsByLeague(lg2.id).map((t) => t.id);
+    if (lg2) {
+      if (!career.leagueRosters[lg2.id]) {
+        career.leagueRosters[lg2.id] = teamsByLeague(lg2.id).map((t) => t.id);
+        career.leagueRosters[lg2.id].forEach((id) => assigned.add(id));
+      } else {
+        for (const t of teamsByLeague(lg2.id)) {
+          if (!assigned.has(t.id)) { career.leagueRosters[lg2.id].push(t.id); assigned.add(t.id); }
+        }
+      }
     }
   }
   return career.leagueRosters;
@@ -191,23 +210,29 @@ export function buildSeasonCalendar(clubId, season = 1, startWeek = 1, maxFixtur
     .filter(Boolean);
 
   const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
-  const firstLeg = shuffle(sameLeague);
-  // Siempre ida y vuelta en ligas pequeñas (<= 9 equipos), o 1 vuelta en ligas grandes (14+)
-  let schedule = sameLeague.length <= 9
-    ? [...firstLeg.map((t) => ({ opp: t, home: true })), ...shuffle(sameLeague).map((t) => ({ opp: t, home: false }))]
-    : firstLeg.map((t, i) => ({ opp: t, home: i % 2 === 0 }));
+  const firstLegBase = shuffle(sameLeague);
+  // Temporada oficial de 40 fechas: ida y vuelta completa (38 fechas con 20 clubes) + 2 jornadas especiales
+  const firstLeg = firstLegBase.map((t, i) => ({ opp: t, home: i % 2 === 0 }));
+  const secondLeg = shuffle(firstLeg).map((m) => ({ opp: m.opp, home: !m.home }));
+  let schedule = [...firstLeg, ...secondLeg];
 
-  if (!schedule.length) {
-    return [];
+  const targetLen = maxFixtures || LEAGUE_SEASON_MATCHDAYS;
+  let extraIdx = 0;
+  const rivalsPool = [...sameLeague].sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+  while (schedule.length < targetLen && rivalsPool.length > 0) {
+    const opp = rivalsPool[extraIdx % rivalsPool.length];
+    schedule.push({ opp, home: extraIdx % 2 === 0, special: true });
+    extraIdx += 1;
   }
-  if (maxFixtures && schedule.length > maxFixtures) {
-    schedule = schedule.slice(0, maxFixtures);
+  if (schedule.length > targetLen) {
+    schedule = schedule.slice(0, targetLen);
   }
   const tierTag = lgInfo.tier === 2 ? '2.ª Div.' : '1.ª Div.';
 
-  return schedule.map(({ opp, home }, idx) => {
+  return schedule.map(({ opp, home, special }, idx) => {
     const month = getFixtureMonth(region, idx, schedule.length);
     const week = startWeek + idx;
+    const tag = special ? ' · Jornada Especial' : '';
     return {
       week,
       month,
@@ -218,6 +243,7 @@ export function buildSeasonCalendar(clubId, season = 1, startWeek = 1, maxFixtur
       opponentShort: opp.short,
       opponentOvr: opp.ovr,
       home,
+      special: !!special,
       played: false,
       scoreFor: null,
       scoreAgainst: null,
@@ -225,7 +251,7 @@ export function buildSeasonCalendar(clubId, season = 1, startWeek = 1, maxFixtur
       goals: 0,
       assists: 0,
       matchObjective: createMatchObjective(idx, career, { opponentId: opp.id, opponentShort: opp.short, opponentOvr: opp.ovr }),
-      label: `Fecha ${week} · ${month} · ${lgInfo.name} (${tierTag})${season > 1 ? ` · T${season}` : ''}`,
+      label: `Fecha ${idx + 1}/${schedule.length} · ${month} · ${lgInfo.name} (${tierTag})${tag}${season > 1 ? ` · T${season}` : ''}`,
     };
   });
 }
@@ -402,6 +428,133 @@ export function getNextFixture(career) {
   return (career?.fixtures || []).find((f) => !f.played) || null;
 }
 
+/**
+ * Construye la agenda cronológica unificada mezclando en orden exacto:
+ * Copa Continental (semanas 10/20/32) -> Selección Nacional (ventanas 6/13/18/25/30/36) -> Liga (40 fechas).
+ */
+export function getUnifiedMatchSchedule(career) {
+  if (!career) return [];
+  const items = [];
+  const club = getTeam(career.clubId) || TEAMS[0];
+  const region = getTeamRegion(club);
+  const totalFx = (career.fixtures || []).length || LEAGUE_SEASON_MATCHDAYS;
+
+  // 1. Partidos de Liga (40 fechas)
+  (career.fixtures || []).forEach((f, idx) => {
+    const mo = f.month || getFixtureMonth(region, idx, totalFx);
+    items.push({
+      uid: `lg-${f.week}-${idx}`,
+      type: 'league',
+      badge: 'LIGA',
+      priority: 3,
+      week: f.week,
+      month: mo,
+      home: f.home,
+      opponentShort: f.opponentShort,
+      opponentName: f.opponentName,
+      title: `Fecha ${idx + 1}/${totalFx} vs ${f.opponentShort}`,
+      played: !!f.played,
+      resultText: f.played ? `${f.scoreFor}-${f.scoreAgainst}${f.rating ? ` · ★${f.rating}` : ' · LES'}` : 'Pendiente',
+      fixture: f,
+    });
+  });
+
+  // 2. Eliminatorias de Copa Continental (si está clasificado)
+  const ct = ensureContinentalState(career);
+  if (ct?.qualified) {
+    const slots = getContinentalScheduleSlots();
+    const cupHist = (ct.history || []).filter((h) => h.season === career.season);
+    slots.forEach((slot) => {
+      const done = cupHist.find((h) => h.roundName === slot.name);
+      const isPending = ct.pendingTie && ct.pendingTie.round === slot.round;
+      const mo = getFixtureMonth(region, Math.min(totalFx - 1, Math.max(0, slot.week - 1)), totalFx);
+      items.push({
+        uid: `cup-${slot.round}`,
+        type: 'cup',
+        badge: 'COPA',
+        priority: 1,
+        week: slot.week,
+        month: mo,
+        home: true,
+        opponentShort: isPending ? ct.pendingTie.opponentShort : (done ? done.opponent : 'Por definir'),
+        opponentName: isPending ? ct.pendingTie.opponentName : (done ? done.opponent : slot.name),
+        title: `${ct.cupName} · ${slot.name}`,
+        played: !!done,
+        isPending: !!isPending,
+        resultText: done ? `${done.score} (${done.won ? 'PASS' : 'ELIM'})` : (isPending ? '¡JUGAR AHORA!' : 'Programado'),
+        tie: isPending ? ct.pendingTie : null,
+      });
+    });
+  }
+
+  // 3. Ventanas de Selección Nacional
+  const nt = ensureNationalTeamState(career);
+  if (nt) {
+    const pendingEv = nt.pendingEvent;
+    const natWeekPending = pendingEv ? Math.max(career.week || 1, pendingEv.week || career.week || 1) : null;
+    if (pendingEv) {
+      const mo = getFixtureMonth(region, Math.min(totalFx - 1, Math.max(0, natWeekPending - 1)), totalFx);
+      items.push({
+        uid: `nat-pending`,
+        type: 'national',
+        badge: 'SELECCIÓN',
+        priority: 2,
+        week: natWeekPending,
+        month: mo,
+        home: pendingEv.home !== false,
+        opponentShort: pendingEv.opponentShort || pendingEv.opponent,
+        opponentName: pendingEv.opponent,
+        title: `${nt.country} · ${pendingEv.label}`,
+        played: false,
+        isPending: true,
+        resultText: '¡CONVOCADO!',
+        event: pendingEv,
+      });
+    }
+    const qualPlayed = new Set((nt.qualifiers?.fixtures || []).filter((f) => f.played && (f.homeId === nt.teamId || f.awayId === nt.teamId)).map((f) => f.round));
+    NATIONAL_WINDOW_WEEKS.forEach((wk, i) => {
+      if (pendingEv && Math.abs(wk - natWeekPending) <= 1) return;
+      const past = wk < (career.week || 1);
+      if (past && qualPlayed.size <= i) return;
+      const mo = getFixtureMonth(region, Math.min(totalFx - 1, Math.max(0, wk - 1)), totalFx);
+      items.push({
+        uid: `nat-win-${wk}`,
+        type: 'national',
+        badge: 'SELECCIÓN',
+        priority: 2,
+        week: wk,
+        month: mo,
+        home: i % 2 === 0,
+        opponentShort: past ? 'DISPUTADA' : 'Fecha Int.',
+        opponentName: `Ventana Selección ${i + 1}`,
+        title: `${nt.country} · Ventana Internacional ${i + 1}`,
+        played: past,
+        isPending: false,
+        resultText: past ? 'Completada' : 'Programada',
+      });
+    });
+  }
+
+  items.sort((a, b) => (a.week - b.week) || (a.priority - b.priority));
+
+  // Marcar exactamente el primer compromiso pendiente como SIGUIENTE
+  let markedNext = false;
+  for (const it of items) {
+    it.isNext = false;
+    if (!it.played && !markedNext && (it.isPending || it.type === 'league')) {
+      it.isNext = true;
+      markedNext = true;
+    }
+  }
+  return items;
+}
+
+/** Devuelve el próximo partido exacto (Copa > Selección > Liga) en orden cronológico. */
+export function getNextOrderedMatch(career) {
+  const list = getUnifiedMatchSchedule(career);
+  return list.find((it) => it.isNext) || null;
+}
+
 /** Simulación rápida de un partido del calendario con rendimiento coherente al jugador y club. */
 export function simulateNextFixture(career) {
   const fx = getNextFixture(career);
@@ -410,7 +563,8 @@ export function simulateNextFixture(career) {
   const club = getTeam(career.clubId) || TEAMS[0];
   const opp = getTeam(fx.opponentId) || TEAMS[1];
 
-  const myPow = club.ovr + (fx.home ? 2.5 : 0) + (p.injuryWeeks > 0 ? -2.2 : (p.ovr - club.ovr) * 0.25);
+  const gearBon = getCareerGearBonuses(career);
+  const myPow = club.ovr + (fx.home ? 2.5 + (gearBon.homeBonus || 0) : 0) + (p.injuryWeeks > 0 ? -2.2 : (p.ovr - club.ovr) * 0.25);
   const oppPow = opp.ovr + (fx.home ? 0 : 2.5);
   const diff = (myPow - oppPow) * 0.08;
 
@@ -433,7 +587,7 @@ export function simulateNextFixture(career) {
     const cleanSheet = scoreAgainst === 0;
     const isGK = p.pos === 'GK';
     const saves = isGK
-      ? clamp(Math.round((cleanSheet ? 3 : 2) + Math.random() * 4.5 + (p.ovr - 72) * 0.08 - scoreAgainst * 0.45), 1, 11)
+      ? clamp(Math.round(((cleanSheet ? 3 : 2) + Math.random() * 4.5 + (p.ovr - 72) * 0.08 - scoreAgainst * 0.45) * (1 + (gearBon.gkSaveBonus || 0))), 1, 12)
       : 0;
     perf = evaluateMatchPerformance(career, {
       goals: Math.min(goals, scoreFor),
@@ -479,7 +633,7 @@ export function advanceCareerWeek(career, perf = null) {
   const p = career.player;
   career.week += 1;
   career.trainedThisWeek = false;
-  tickOffPitchWeek(career, perf?.goals || 0);
+  tickOffPitchWeek(career, perf);
   if (p.injuryWeeks > 0) {
     decayWeeklyLoad(p, true, career.week);
     decayFameAndReputation(career, null);

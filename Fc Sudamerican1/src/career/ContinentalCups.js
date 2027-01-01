@@ -66,10 +66,14 @@ export const CONTINENTAL_CUPS = {
 };
 
 const ROUND_SCHEDULE = [
-  { round: 0, name: 'Cuartos de Final', week: 4 },
-  { round: 1, name: 'Semifinal', week: 8 },
-  { round: 2, name: 'Gran Final', week: 12 },
+  { round: 0, name: 'Cuartos de Final', week: 10 },
+  { round: 1, name: 'Semifinal', week: 20 },
+  { round: 2, name: 'Gran Final', week: 32 },
 ];
+
+export function getContinentalScheduleSlots() {
+  return ROUND_SCHEDULE.map((s) => ({ ...s }));
+}
 
 export function getRegionalCupPair(region) {
   return region === 'eu'

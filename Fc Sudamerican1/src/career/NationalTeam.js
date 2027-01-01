@@ -15,6 +15,7 @@ import {
 } from '../data/NationalTeamsData.js';
 
 const QUALIFIER_ROUNDS = 18; // Ida y vuelta entre 10 selecciones CONMEBOL (9 + 9 fechas)
+export const NATIONAL_WINDOW_WEEKS = [6, 13, 18, 25, 30, 36];
 const MIN_OVR_CALLUP = 68;
 const MIN_FORM_CALLUP = 58;
 
@@ -795,8 +796,8 @@ export function checkNationalCallup(career) {
     return queueNextWorldCupMatch(career);
   }
 
-  // Prioridad 3: Eliminatorias Sudamericanas activas
-  if (nt.qualifiers.status === 'active' && (career.week % 2 === 0 || nt.caps === 0 || nt.qualifiers.round === 0)) {
+  // Prioridad 3: Eliminatorias Sudamericanas en ventanas internacionales ordenadas
+  if (nt.qualifiers.status === 'active' && NATIONAL_WINDOW_WEEKS.includes(career.week || 1)) {
     const ev = queueNextQualifierEvent(career);
     if (ev) {
       career.news.unshift({
